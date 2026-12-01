@@ -3,9 +3,30 @@ import test from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {ledgerUsageFields, ledgerUsageSpentFields} from '../host-common/ledger-contract.generated.mjs';
+import type {RunState} from '../../packages/sdk/index.mjs';
 
-const spentFields=new Set(ledgerUsageSpentFields);
-const pendingUsage=values=>ledgerUsageFields.flatMap((field,index)=>
+// The isolated public process returns a JSON report of these observations.
+type Usage = readonly string[];
+type CleanupSlice = {before: Usage; after: Usage; pending: boolean; errors: number};
+type CleanupReport = {
+  observedBeforeClose: boolean;
+  status: RunState['status'];
+  physicalStop: NonNullable<RunState['control']>['physical_stop'];
+  audit: {
+    failures: number;
+    primaryPreserved: boolean;
+    closeCalls: number;
+    firstCloseReturned: boolean;
+    retries: number;
+    slices: CleanupSlice[];
+    initialUsage: Usage;
+    beforeClose: Usage;
+    afterClose: Usage;
+  };
+};
+
+const spentFields=new Set<typeof ledgerUsageFields[number]['name']>(ledgerUsageSpentFields);
+const pendingUsage=(values: Usage)=>ledgerUsageFields.flatMap((field,index)=>
   spentFields.has(field.name)?[]:[values[index]]);
 
 // Exercise ordinary public wait before shutdown with a deterministic failure
@@ -81,13 +102,13 @@ try {
 }
 console.log(JSON.stringify(report));
 `;
-for (const [mode, cancel] of [['disabled',false], ['enabled',false], ['enabled',true]]) {
+for (const [mode, cancel] of [['disabled',false], ['enabled',false], ['enabled',true]] as const) {
   test(`failed Local finalization settles before public wait: ${mode}, cancel=${cancel}`, t => {
     const raw = execFileSync(process.execPath, ['--input-type=module','--eval',probe], {
       env:{...process.env, ACTQL_CORE:root, CLEANUP_CONTROL:mode, CLEANUP_CANCEL:cancel?'1':'0'},
       encoding:'utf8',timeout:30000,
     });
-    const result=JSON.parse(raw.trim());
+    const result=JSON.parse(raw.trim()) as CleanupReport;
     assert.equal(result.observedBeforeClose,true);
     assert.equal(result.audit.failures,1);
     assert.equal(result.audit.primaryPreserved,true);
@@ -103,8 +124,8 @@ for (const [mode, cancel] of [['disabled',false], ['enabled',false], ['enabled',
       assert.ok(pendingUsage(pending.before).some(value=>value!=='0'));
       assert.deepEqual(pending.before,pending.after,'an incomplete slice retains original reservations');
       assert.ok(slices.every(slice=>slice.errors===0));
-      assert.equal(slices.at(-1).pending,false);
-      assert.deepEqual(pendingUsage(slices.at(-1).after),pendingUsage(result.audit.initialUsage),
+      assert.equal(slices.at(-1)!.pending,false);
+      assert.deepEqual(pendingUsage(slices.at(-1)!.after),pendingUsage(result.audit.initialUsage),
         'retire task scratch while preserving the same parent reservation');
       assert.ok(pendingUsage(result.audit.beforeClose).every(value=>value==='0'),
         'confirmed dispatch stop retires its original parent before public wait returns');

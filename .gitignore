@@ -8587,6 +8587,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/local-node/carrier-snapshot.test.d.mts
 /adapters/local-node/managed-output-custody.test.mjs
 /adapters/local-node/managed-output-custody.test.d.mts
+/adapters/local-node/managed-failure-public.test.mjs
+/adapters/local-node/managed-failure-public.test.d.mts
+/adapters/local-node/model-pause.test.mjs
+/adapters/local-node/model-pause.test.d.mts
 /adapters/local-node/retained-output.test.mjs
 /adapters/local-node/retained-output.test.d.mts
 

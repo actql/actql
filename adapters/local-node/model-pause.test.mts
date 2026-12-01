@@ -6,12 +6,20 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {runInstalledStrategy} from '../host-common/strategy.mjs';
 import {createExecutionSiteControlFixture} from '../host-common/execution-site-control.fixture.mjs';
 import {claimInferIoNotification, createInferIoNotification} from '../host-node/infer-io-notification.mjs';
-import * as runtime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {SynchronousResultCheck} from '../host-common/runtime-result.mjs';
+import type {ManagedFailure} from '../host-common/managed-failure.mjs';
 
-const ok = value => ({$tag: 1, _0: value});
-const pause = (waiting, settlement) => ({complete: false, waiting, settlement, progress: 0n, work: 0n});
-const tick = () => new Promise(resolve => setTimeout(resolve, 0));
-function fixture(first, handler, observeStopped) {
+type LocalBindings = Parameters<typeof localStrategyContribution>[0];
+type PauseHandler = Parameters<typeof withLocalExecutionPauseHandler>[1];
+type PreparedResult = Awaited<ReturnType<ReturnType<typeof localStrategyContribution>['runPrepared']>>;
+type Paused = Extract<PreparedResult, {checkpoint: object}> & Pick<ManagedFailure, 'cleanupHandle'>;
+const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const runtime = await import(runtimePath) as LocalBindings;
+
+const ok = (value?: unknown) => ({$tag: 1, _0: value});
+const pause = (waiting: boolean, settlement?: number) => ({complete: false, waiting, settlement, progress: 0n, work: 0n});
+const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+function fixture(first: unknown, handler?: PauseHandler, observeStopped?: () => boolean) {
   const setup = {}, registration = {}, task = {index: 1};
   let advances = 0, completed = 0, stopped = false, cancelled = false;
   let reclaim = true, closed = 0;
@@ -38,19 +46,19 @@ function fixture(first, handler, observeStopped) {
     strategyHostManagedProducers: () => [],
     strategyModule_local_Dispatch: () => ok(operations),
     strategyModule_local_ManagedStart: () => ok(operations),
-  }, setup, checked, handler === undefined ? undefined
+  }, setup, checked as SynchronousResultCheck, handler === undefined ? undefined
     : withLocalExecutionPauseHandler(undefined, handler));
   return {entry, setup, registration, task,
     prepared: {task: 1, inputs: [], configuration: {}},
     advances: () => advances, completed: () => completed,
     stopped: () => stopped, closed: () => closed,
-    reclaim: value => { reclaim = value; }};
+    reclaim: (value: boolean) => { reclaim = value; }};
 }
 
 test('Local waits for authority and Store custody without polling or replay', async () => {
   for (const waiting of [true, false]) {
-    let resume;
-    const ready = new Promise(resolve => { resume = resolve; });
+    let resume!: () => void;
+    const ready = new Promise<void>(resolve => { resume = resolve; });
     const f = fixture(pause(waiting, waiting ? undefined : 2), async observation => {
       assert.equal(observation.status, waiting ? 'waiting' : 'settling');
       assert.equal(observation.slot, waiting ? undefined : 2);
@@ -128,7 +136,7 @@ test('Local checkpoint pause skips success and keeps the original cleanup owner'
   const checkpoint = Object.freeze({persisted: true});
   const f = fixture(pause(true), () => ({action: 'waiting_checkpoint', checkpoint}));
   f.reclaim(false);
-  const result = await f.entry.runPrepared(f.prepared);
+  const result = await f.entry.runPrepared(f.prepared) as Paused;
   assert.equal(result.status, 'waiting_checkpoint');
   assert.equal(result.checkpoint, checkpoint);
   assert.equal(f.completed(), 0);
@@ -174,8 +182,8 @@ test('strategy returns durable Waiting and prevents every later task and publica
 });
 
 test('abort during settlement keeps Store ownership until its awaited callback settles', async () => {
-  let release;
-  const pending = new Promise(resolve => { release = resolve; });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
   const controller = new AbortController();
   const f = fixture(pause(false, 0), async () => { await pending; return {action: 'resume'}; });
   let returned = false;
@@ -195,7 +203,7 @@ test('ordinary zero-work Continue remains invalid and explicit pause requires a 
   for (const [observation, expected] of [
     [{complete: false, progress: 0n, work: 0n}, /InvalidLocalManagedAdvance/],
     [pause(true), /MissingLocalExecutionPauseHandler/],
-  ]) {
+  ] as const) {
     const f = fixture(observation);
     await assert.rejects(f.entry.run(f.task), expected);
     assert.equal(f.completed(), 0);
@@ -208,13 +216,13 @@ test('a failed stop observation preserves the primary error and original cleanup
     const secondary = new Error('Stop observation unavailable');
     const f = fixture(pause(true), undefined, () => { throw secondary; });
     f.reclaim(false);
-    let failure;
+    let failure!: ManagedFailure;
     await assert.rejects(prepared ? f.entry.runPrepared(f.prepared) : f.entry.run(f.task), error => {
-      failure = error;
+      failure = error as ManagedFailure;
       assert.notStrictEqual(error, secondary);
-      assert.equal(error.primaryFailure?.message ?? error.message, 'MissingLocalExecutionPauseHandler');
-      assert.equal(error.cleanupPending, true);
-      assert.equal(error.cleanupHandle.status().pending, true);
+      assert.equal((failure.primaryFailure as Error | undefined)?.message ?? failure.message, 'MissingLocalExecutionPauseHandler');
+      assert.equal(failure.cleanupPending, true);
+      assert.equal(failure.cleanupHandle.status().pending, true);
       return true;
     });
     assert.equal(f.completed(), 0);
