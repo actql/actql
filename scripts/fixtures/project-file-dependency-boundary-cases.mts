@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 
+type ResultReference = {stage: string; result: string};
+type Stage = {id: string; inputs: Record<string, unknown>; from?: string;
+  steps: Record<string, unknown>[]; results: Record<string, {from: string; fields: string[]}>;
+  effects?: Record<string, unknown>};
+
 // Real Local files acquisition, serialization, checked Result imports and an
 // ordinary approved STORE row for every group Result.
 // Every declared port is a real RRF input occurrence. Omitting any occurrence
@@ -22,12 +27,12 @@ export function projectFileDependencyBoundary({ports = 2050, groups = 8} = {}) {
     {from: 'ordered', serialize: {format: 'jsonl', fields: ['path', 'size_bytes'], name: 'boundary.jsonl',
     preserve_order: true, bounds: {max_rows: 1, max_bytes: 256}}, as: 'attachment'}],
   results: {rows: {from: 'attachment', fields: contentFields}}};
-  const stages = [acquisition, producer];
+  const stages: Stage[] = [acquisition, producer];
   const groupSizes = Array.from({length: groups}, (_, index) =>
     Math.floor(ports / groups) + (index < ports % groups ? 1 : 0));
-  const finalInputs = {};
+  const finalInputs: Record<string, {result: ResultReference}> = {};
   const observedFields = [...contentFields, 'score', 'rank', 'path'];
-  const results = {producer: {from: {stage: acquisition.id, result: 'rows'}},
+  const results: Record<string, {from: ResultReference}> = {producer: {from: {stage: acquisition.id, result: 'rows'}},
     serialized: {from: {stage: producer.id, result: 'rows'}}};
   for (let group = 0; group < groups; group++) {
     const id = `group${group}`;
@@ -58,7 +63,7 @@ export function projectFileDependencyBoundary({ports = 2050, groups = 8} = {}) {
     finalInputs[`g${group}`] = {result: {stage: id, result: 'rows'}};
     results[id] = {from: {stage: id, result: 'rows'}};
   }
-  const steps = [];
+  const steps: Stage['steps'] = [];
   let current = 'g0';
   for (let group = 1; group < groups; group++) {
     const next = `combined${group}`;

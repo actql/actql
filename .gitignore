@@ -7621,3 +7621,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-initial-from-join-cases.d.mts
 /scripts/test-package-release-initial-from-join.mjs
 /scripts/test-package-release-initial-from-join.d.mts
+/scripts/fixtures/effectful-static-plan-vectors.mjs
+/scripts/fixtures/effectful-static-plan-vectors.d.mts
+/scripts/fixtures/graph-infer-effect-input.mjs
+/scripts/fixtures/graph-infer-effect-input.d.mts
+/scripts/fixtures/project-file-dependency-boundary-cases.mjs
+/scripts/fixtures/project-file-dependency-boundary-cases.d.mts
