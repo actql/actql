@@ -8128,3 +8128,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-journal-policy-selection.test.d.mts
 /scripts/native-runtime-bundle-fixture.test.mjs
 /scripts/native-runtime-bundle-fixture.test.d.mts
+/scripts/test-native-local-source-result.mjs
+/scripts/test-native-local-source-result.d.mts
+/scripts/fixtures/packed-project-dependency-boundary.mjs
+/scripts/fixtures/packed-project-dependency-boundary.d.mts
+/scripts/connector-node-bundles.test.mjs
+/scripts/connector-node-bundles.test.d.mts

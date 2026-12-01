@@ -786,7 +786,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/connector-node-bundles.test.mjs",
+                "path": "scripts/connector-node-bundles.test.mts",
                 "anchor": "Node installation touches only the configured module subset"
               },
               {
@@ -1129,7 +1129,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/connector-node-bundles.test.mjs",
+                "path": "scripts/connector-node-bundles.test.mts",
                 "anchor": "Node installation touches only the configured module subset"
               }
             ]
@@ -1390,7 +1390,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/connector-node-bundles.test.mjs",
+                "path": "scripts/connector-node-bundles.test.mts",
                 "anchor": "Node installation touches only the configured module subset"
               }
             ]
@@ -2616,7 +2616,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/connector-node-bundles.test.mjs",
+                "path": "scripts/connector-node-bundles.test.mts",
                 "anchor": "connector host manifests generate"
               }
             ]

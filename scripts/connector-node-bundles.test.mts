@@ -4,6 +4,12 @@ import {existsSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {installStrategyContributions} from '../adapters/connectors-builtin/strategy.generated.mjs';
 import '../adapters/host-node/installation.test.mjs';
+import type {localStrategyContribution} from '../adapters/local-node/strategy-bundle.mjs';
+
+// Fixture runtimes omit unused factories and can return invalid module selections.
+type FixtureInstaller = (moon: object, setup: unknown, checked: (value: unknown) => unknown,
+  options?: unknown) => ReturnType<typeof installStrategyContributions>;
+type LocalContribution = ReturnType<typeof localStrategyContribution> & {finish?: never};
 
 test('RelA bridge uses the exact shared body with package-local provider selection', t => {
   const sharedPath = fileURLToPath(
@@ -59,7 +65,7 @@ test('Node installation touches only the configured module subset', async () => 
   let executions = 0;
   let taskReads = 0;
   const moon = new Proxy({
-    strategyHostTask: value => {
+    strategyHostTask: (value: unknown) => {
       assert.equal(value, task); taskReads++; return 0;
     },
     strategyHostBeginManagedFailureProgress: () => ({}),
@@ -70,15 +76,15 @@ test('Node installation touches only the configured module subset', async () => 
     strategyHostRecordManagedFailureExecutionSettled: () => true,
     strategyHostRecordManagedFailureCleanupRefreshed: () => true,
     strategyHostManagedFailureAction: () => 5,
-    strategyHostModules: value => { assert.equal(value, setup); return ['local']; },
-    strategyModule_local_Registration: value => { assert.equal(value, setup); return registration; },
+    strategyHostModules: (value: unknown) => { assert.equal(value, setup); return ['local']; },
+    strategyModule_local_Registration: (value: unknown) => { assert.equal(value, setup); return registration; },
     strategyModule_local_ManagedStartSample: undefined,
     strategyModule_local_ReturnPendingSample: undefined,
-    strategyHostRegistrationSelectionKey: value => {
+    strategyHostRegistrationSelectionKey: (value: unknown) => {
       assert.equal(value, registration);
       return 'local-test';
     },
-    strategyModule_local_Dispatch: (owner, value) => {
+    strategyModule_local_Dispatch: (owner: unknown, value: unknown) => {
       assert.equal(owner, setup); assert.equal(value, task); executions++;
       return {inputs: [],
         advance: () => ({complete: true, progress: 0n, work: 0n}),
@@ -88,11 +94,11 @@ test('Node installation touches only the configured module subset', async () => 
   }, {
     get(target, key) {
       assert.ok(Object.hasOwn(target, key), `Absent module accessed ${String(key)}`);
-      return target[key];
+      return target[key as keyof typeof target];
     },
   });
   const options = new Proxy({}, {get() { throw new Error('Absent module read settings'); }});
-  const entries = await installStrategyContributions(moon, setup, value => value, {duckdb: options});
+  const entries = await (installStrategyContributions as FixtureInstaller)(moon, setup, value => value, {duckdb: options}) as readonly LocalContribution[];
   assert.equal(entries.length, 1);
   assert.equal(entries[0].registration, registration);
   assert.equal(entries[0].relationSample, false);
@@ -111,9 +117,9 @@ test('empty installation invokes no factory and malformed subsets fail before an
       strategyModule_local_Registration: () => { configured++; return {}; },
     };
     if (Array.isArray(keys) && keys.length === 0) {
-      assert.deepEqual(await installStrategyContributions(moon, {}, x => x), []);
+      assert.deepEqual(await (installStrategyContributions as FixtureInstaller)(moon, {}, x => x), []);
     } else {
-      await assert.rejects(installStrategyContributions(moon, {}, x => x), /unique Node implementation/);
+      await assert.rejects((installStrategyContributions as FixtureInstaller)(moon, {}, x => x), /unique Node implementation/);
     }
     assert.equal(configured, 0);
   }
@@ -131,7 +137,7 @@ test('connector host manifests generate the installed connector table and refuse
   const {checkHostBundle, generateInstallations} = await import('./connector-node-bundles.mjs');
   const salesforce = checkHostBundle(root, 'salesforce',
     join(root, 'src/connectors/salesforce/host-bundle.json'));
-  assert.equal(salesforce.source.profileVersion, 'actql-installed-salesforce-source/0.1');
+  assert.equal(salesforce.source!.profileVersion, 'actql-installed-salesforce-source/0.1');
   const generated = readFileSync(join(root, 'adapters/connectors-builtin/installations.generated.mjs'), 'utf8');
   const {readdirSync} = await import('node:fs');
   const declared = readdirSync(join(root, 'src/connectors')).sort()
@@ -145,9 +151,19 @@ test('connector host manifests generate the installed connector table and refuse
   assert.doesNotMatch(readFileSync(join(root, 'adapters/host-node/installed-source.mjs'), 'utf8')
     .replace(/\/\/[^\n]*/g, ''), /salesforce/i, 'the common Host names no provider');
 
+  type InstallationFixture = {
+    registration: string; revision: string; providerBundle: string; responseHeaders: string[];
+    source: {
+      profileVersion: string; module: string;
+      exports: {check: string; identityParts: string; load?: string; extra?: string};
+    };
+    effect?: InstallationFixture['source'] & {identityProfile?: unknown};
+    extra?: number;
+    unknown?: object;
+  };
   const scratch = mkdtempSync(join(tmpdir(), 'actql-host-bundle-'));
   try {
-    const write = (manifest, name = 'example') => {
+    const write = (manifest: {installation: InstallationFixture}, name = 'example') => {
       const directory = join(scratch, 'src/connectors', name);
       mkdirSync(directory, {recursive: true});
       const path = join(directory, 'host-bundle.json');
@@ -161,7 +177,7 @@ test('connector host manifests generate the installed connector table and refuse
     writeFileSync(join(scratch, 'adapters/connectors/example/host/installed-example-source.mjs'),
       'export function checkExample() {}\nexport async function partsExample() {}\n' +
       'export async function loadExample() {}\n');
-    const valid = () => ({installation: {
+    const valid = (): {installation: InstallationFixture} => ({installation: {
       registration: 'example', revision: 'example/0.1',
       providerBundle: 'connectors/example/host_node', responseHeaders: ['link'],
       source: {profileVersion: 'actql-installed-example-source/0.1',
@@ -175,7 +191,7 @@ test('connector host manifests generate the installed connector table and refuse
     assert.throws(() => generateInstallations([checked, {...checked, name: 'twin'}],
       join(scratch, 'adapters/connectors-builtin/installations.generated.mjs'), scratch),
     /Duplicate installed source profile version/);
-    const mutate = (change, reason) => {
+    const mutate = (change: (installation: InstallationFixture) => void, reason: string) => {
       const manifest = valid();
       change(manifest.installation);
       assert.throws(() => checkHostBundle(scratch, 'example', write(manifest)),
@@ -200,19 +216,19 @@ test('connector host manifests generate the installed connector table and refuse
       manifest.installation.effect = {...manifest.installation.source,
         profileVersion: 'actql-installed-example-effect/0.1'};
       const withEffect = checkHostBundle(scratch, 'example', write(manifest));
-      assert.equal(withEffect.effect.profileVersion, 'actql-installed-example-effect/0.1');
+      assert.equal(withEffect.effect!.profileVersion, 'actql-installed-example-effect/0.1');
       assert.match(generateInstallations([withEffect],
         join(scratch, 'adapters/connectors-builtin/installations.generated.mjs'), scratch),
       /effect: Object\.freeze\(\{\n      profileVersion: "actql-installed-example-effect\/0\.1"/);
-      manifest.installation.effect.identityProfile = salesforce.effect.identityProfile;
+      manifest.installation.effect!.identityProfile = salesforce.effect!.identityProfile;
       const registered = checkHostBundle(scratch, 'example', write(manifest));
-      assert.deepEqual(registered.effect.identityProfile, salesforce.effect.identityProfile);
+      assert.deepEqual(registered.effect!.identityProfile, salesforce.effect!.identityProfile);
       const invalidProfiles = [null, {},
-        {...salesforce.effect.identityProfile, extra: 'value'},
-        {...salesforce.effect.identityProfile, continuationBinding: 'unregistered'},
-        {...salesforce.effect.identityProfile, unit: ['actql-example-unit', '0.2'].join('/')}];
+        {...salesforce.effect!.identityProfile, extra: 'value'},
+        {...salesforce.effect!.identityProfile, continuationBinding: 'unregistered'},
+        {...salesforce.effect!.identityProfile, unit: ['actql-example-unit', '0.2'].join('/')}];
       for (const identityProfile of invalidProfiles) {
-        manifest.installation.effect.identityProfile = identityProfile;
+        manifest.installation.effect!.identityProfile = identityProfile;
         assert.throws(() => checkHostBundle(scratch, 'example', write(manifest)),
           /Invalid Host bundle manifest \(effect identityProfile\)/);
       }

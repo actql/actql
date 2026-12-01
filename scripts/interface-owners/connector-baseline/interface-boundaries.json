@@ -2211,7 +2211,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/connector-node-bundles.test.mjs",
+                "path": "scripts/connector-node-bundles.test.mts",
                 "anchor": "test("
               }
             ]

@@ -1,7 +1,7 @@
 // Prepared public CLI acceptance. This command never builds an executable or
 // falls back to the Node Host. Run only with an allocated verification window.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -15,19 +15,57 @@ import {platformKey} from '../packages/native-cli/bin/actql.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {inspectNativeLocalJournal, assertNativeLocalJournalUnchanged} from './native-local-journal-observation.mjs';
 
+import type {DuckDBInstance as DuckDbConstructor} from '@duckdb/node-api';
+import type {WireDeliveryAttempt, WireDeliveryRecord, WireHostReleaseReceipt} from '../packages/client-wire/publication.generated.js';
+import type {JsonValue} from './historical-json.mjs';
+
+type JsonObject = Record<string, JsonValue>;
+type PublishedContract = {kind: string; cid: string; body: JsonObject};
+type Environment = JsonObject & {evidence_bundle_cid: string; contract_registry: PublishedContract[];
+  connector_catalogs: {connector_id: string; contracts: PublishedContract[]}[];
+  schema_snapshots: {source_data_policy_cid: string}[]};
+type Expected = {rows: JsonObject[]; columns: string[]; schema: JsonObject; resultName: string;
+  fixtureRows: {id: number; amount: number | null}[]};
+type SourceFixture = {native: {source: {source_ref: string; duckdb_library?: string;
+  ledger: {retained_bytes: number; execution_bytes: number}}}};
+type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number}}};
+type ReadFixture = {native: {result_read: {data_policy_cids: string[]; result_names: string[];
+  formats: string[]; sink: string; max_bytes: number; max_uses: number}}};
+type ArtifactInputs = {artifactDirectory: string; sourceSha: string; duckdbPackage: string;
+  sqliteLibrary: string; cryptoLibrary: string; duckdbLibrary: string};
+type Journal = ReturnType<typeof inspectNativeLocalJournal>;
+type Snapshot = {host: Journal; store: Journal};
+type Result = SpawnSyncReturns<string>;
+type Invocation = {command: string[]; pid: number | null; status: number | null; signal: NodeJS.Signals | null;
+  error: string | null; stdout: string; stderr: string; exitObservedAbsent: boolean};
+type History = {history: string};
+type Run = History & {ref: JsonObject; submissionRef: JsonObject; controlRevision: number; runDefinitionCid: string};
+type Delivery = History & {ref: JsonObject; attempt: WireDeliveryAttempt; record: WireDeliveryRecord;
+  hostReleaseReceipt: WireHostReleaseReceipt | null};
+type Cancellation = {kind: string; history: string; ref: JsonObject; cancelRef: JsonObject; action: string;
+  recordedControlRevision: number};
+type ReadGrantUsage = {use_count: number; max_uses: number; delivery_attempt_cids: string[]};
+type RetainedBinding = {version: string; result_fields: string[]; row_count: number; result_schema_cid: string};
+type AcceptanceRecord = {sourceSha: string; artifact: Awaited<ReturnType<typeof admitNativeArtifact>>;
+  artifactManifestSha256: string; inputs: Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['inputs'];
+  commands: Invocation[]; checks: string[]; acceptance: boolean; scope: string;
+  setup?: Omit<ArtifactInputs, 'artifactDirectory' | 'sourceSha'> & {databaseSha256: string};
+  terminalCancellation?: Cancellation; afterCancellation?: Snapshot; beforeReads?: Snapshot;
+  afterReads?: Snapshot; delivered?: Delivery[]; interrupted?: Delivery};
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/native-local-cli/', import.meta.url));
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 // Independent expectation identity: values are retained, with sorted keys only.
-const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+const canonical = (value: JsonValue): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
   : value !== null && typeof value === 'object'
     ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
 
 // Check the authored original before any Native process. Do not silently repair
 // its bytes: the shared Check Environment Owner requires canonical input.
-export function verifyNativeLocalCheckEnvironmentOriginal(bytes) {
-  const environment = JSON.parse(bytes.toString('utf8'));
+export function verifyNativeLocalCheckEnvironmentOriginal(bytes: Buffer) {
+  const environment: Environment = JSON.parse(bytes.toString('utf8'));
   const {evidence_bundle_cid, ...preimage} = environment;
   verifyIdentity(preimage, evidence_bundle_cid);
   assert(Buffer.from(canonicalText(environment), 'utf8').equals(Buffer.from(bytes)),
@@ -40,7 +78,9 @@ export async function inspectNativeLocalSourceFixture() {
     'source-installation.json', 'run-installation.json', 'read-installation.json'];
   const bytes = await Promise.all(names.map(name => readFile(join(fixtures, name))));
   const [program, expected, environment, sourceOriginal, runOriginal, readOriginal] =
-    bytes.map(value => JSON.parse(value));
+    bytes.map(value => JSON.parse(value.toString('utf8'))) as [
+      {results: JsonObject}, Expected, Environment, SourceFixture, RunFixture, ReadFixture
+    ];
   verifyNativeLocalCheckEnvironmentOriginal(bytes[2]);
   const source = sourceOriginal.native.source, run = runOriginal.native.run;
   const read = readOriginal.native.result_read;
@@ -70,31 +110,31 @@ export async function inspectNativeLocalSourceFixture() {
     inputs: names.map((name, index) => ({name, bytes: bytes[index].length, sha256: hash(bytes[index])}))};
 }
 
-const permission = (entry_id, resource, operation) => ({entry_id, outcome: 'allow',
+const permission = (entry_id: string, resource: string, operation: string) => ({entry_id, outcome: 'allow',
   principal: {any_of: ['operator']}, connection: {any_of: ['cli']},
   resource: {any_of: [resource]}, operation: {any_of: [operation]}, exclusions: []});
 
 // Read-only diagnostics of the existing journal, after each Native process has
 // exited. These records do not replace public lookup or grant/Store admission.
-function inspectResultMetadata(path) {
+function inspectResultMetadata(path: string) {
   const database = new DatabaseSync(path, {readOnly: true});
   try {
     return {
       usage: database.prepare("SELECT body FROM actql_records WHERE namespace = 'result_read_grant_usage' ORDER BY record_key")
-        .all().map(row => JSON.parse(Buffer.from(row.body).toString('utf8'))),
+        .all().map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')) as ReadGrantUsage),
       contracts: database.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' ORDER BY record_key")
-        .all().map(row => JSON.parse(Buffer.from(row.body).toString('utf8'))),
+        .all().map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')) as RetainedBinding),
     };
   } finally { database.close(); }
 }
 
-function assertJournalSnapshotUnchanged(before, after, message) {
+function assertJournalSnapshotUnchanged(before: Snapshot, after: Snapshot, message: string) {
   assertNativeLocalJournalUnchanged(before.host, after.host, message);
   assertNativeLocalJournalUnchanged(before.store, after.store, message);
 }
 
 export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
-  duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary}) {
+  duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary}: ArtifactInputs) {
   assert.equal(process.env.ACTQL_TEST_PRESERVE_SCRATCH, '1',
     'Keep the original Host/Store custody and process receipts for review');
   for (const path of [artifactDirectory, duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary]) {
@@ -107,7 +147,9 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   const source = checkoutState(repository);
   assert(source.clean && source.revision === sourceSha, 'Use the fixed clean acceptance source');
   const artifact = await admitNativeArtifact(artifactDirectory, sourceSha);
-  const glibc = process.platform === 'linux' ? process.report.getReport().header.glibcVersionRuntime : undefined;
+  const glibc = process.platform === 'linux'
+    ? (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime
+    : undefined;
   assert.equal(artifact.platform, platformKey({platform: process.platform, arch: process.arch, glibc}));
   assert.equal(artifact.toolchainPinSha256, hash(await readFile(join(repository, 'toolchain.json'))));
   const executable = join(artifactDirectory, 'actql-native-client');
@@ -115,13 +157,13 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
   const scratch = await createOwnedScratch({parent: '/private/tmp', prefix: 'actql-native-local-source-result-',
     label: 'Native CLI original Source/Result processes', digests: () => ['acceptance.json']});
   const root = scratch.path, managed = join(root, 'managed');
-  const commands = [], checks = [];
-  const record = {sourceSha, artifact, artifactManifestSha256: hash(await readFile(join(artifactDirectory, 'artifact.json'))),
+  const commands: Invocation[] = [], checks: string[] = [];
+  const record: AcceptanceRecord = {sourceSha, artifact, artifactManifestSha256: hash(await readFile(join(artifactDirectory, 'artifact.json'))),
     inputs: selected.inputs, commands, checks, acceptance: false,
     scope: 'Native CLI artifact and original terminal cancellation lookup; no npm install, Effect, in-flight stop or full-holder release claim'};
   const snapshot = () => ({host: inspectNativeLocalJournal(join(root, 'host', 'client.sqlite3')),
     store: inspectNativeLocalJournal(join(managed, 'results', '.actql-publication.sqlite3'))});
-  const invoke = args => {
+  const invoke = (args: readonly string[]): Result => {
     const command = [executable, '--mode', 'local', '--config-root', root,
       '--config-file', 'actql.config.json', ...args];
     const result = spawnSync(command[0], command.slice(1), {cwd: root,
@@ -136,16 +178,16 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     observation.exitObservedAbsent = true;
     return result;
   };
-  const success = result => { assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout); };
-  const refused = (result, reason) => {
+  const success = <Value,>(result: Result): Value => { assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout); };
+  const refused = (result: Result, reason: RegExp) => {
     assert.equal(result.status, 1, result.stderr); assert.equal(result.stdout, ''); assert.match(result.stderr, reason);
   };
   const refs = ['--submission-ref-file', 'original-submission.json', '--ref-file', 'original-run.json'];
-  const readArgs = (attempt, maxBytes = '65536') => ['read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
+  const readArgs = (attempt: string, maxBytes = '65536') => ['read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
     '--format', 'jsonl', '--attempt-id', attempt, '--max-output-bytes', maxBytes];
-  const lookupArgs = attempt => ['delivery-attempt', ...refs, '--result-name', 'answer',
+  const lookupArgs = (attempt: string) => ['delivery-attempt', ...refs, '--result-name', 'answer',
     '--purpose', 'inspection', '--attempt-id', attempt];
-  const lookup = () => success(invoke(['lookup-submission', '--submission-ref-file', 'original-submission.json']));
+  const lookup = () => success<Run>(invoke(['lookup-submission', '--submission-ref-file', 'original-submission.json']));
   try {
     await mkdir(managed, {mode: 0o700});
     for (const name of ['source-program.json', 'source-environment.json', 'run-installation.json', 'read-installation.json']) {
@@ -167,7 +209,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
           source_file: 'source-installation.json', run_file: 'run-installation.json', read_file: 'read-installation.json'}}}));
     // Node creates only synthetic fixture data. All Program operations below
     // execute in the selected Native artifact with no command available in PATH.
-    const {DuckDBInstance} = createRequire(import.meta.url)(duckdbPackage);
+    const {DuckDBInstance}: {DuckDBInstance: typeof DuckDbConstructor} = createRequire(import.meta.url)(duckdbPackage);
     const database = await DuckDBInstance.create(join(managed, 'records.duckdb'));
     try {
       const connection = await database.connect();
@@ -181,10 +223,10 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     } finally { database.closeSync(); }
     record.setup = {duckdbPackage, sqliteLibrary, cryptoLibrary, duckdbLibrary,
       databaseSha256: hash(await readFile(join(managed, 'records.duckdb')))};
-    const adoption = success(invoke(['adopt', '--json']));
-    const connected = success(invoke(['connect', '--json']));
+    const adoption = success<{adoptionCid: string}>(invoke(['adopt', '--json']));
+    const connected = success<{adoptionCid: string}>(invoke(['connect', '--json']));
     assert.equal(connected.adoptionCid, adoption.adoptionCid);
-    const submission = success(invoke(['new-submission', '--request-id', 'original-source-result']));
+    const submission = success<JsonObject>(invoke(['new-submission', '--request-id', 'original-source-result']));
     await writeFile(join(root, 'original-submission.json'), JSON.stringify(submission));
     const first = invoke(['start', '--program-file', 'source-program.json', '--submission-ref-file',
       'original-submission.json', '--operation-attempt-id', 'first-start']);
@@ -203,10 +245,10 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     await writeFile(join(root, 'original-run.json'), JSON.stringify(original.ref));
     checks.push('Original Submission recovers the published Run after exited producer and discarded reply');
     const beforeReads = snapshot();
-    const neverOpened = success(invoke(lookupArgs('first-read')));
+    const neverOpened = success<History>(invoke(lookupArgs('first-read')));
     assert.equal(neverOpened.history, 'unresolved');
     assertJournalSnapshotUnchanged(beforeReads, snapshot(), 'Metadata lookup must not issue grants or reserve/open payloads');
-    const delivered = [];
+    const delivered: Delivery[] = [];
     for (const attempt of ['first-read', 'explicit-new-read']) {
       const payload = invoke(readArgs(attempt));
       assert.equal(payload.status, 0, payload.stderr);
@@ -214,7 +256,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       const rows = payload.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
       assert.deepEqual(rows, selected.expected.rows);
       for (const row of rows) assert.deepEqual(Object.keys(row), selected.expected.columns);
-      const observed = success(invoke(lookupArgs(attempt)));
+      const observed = success<Delivery>(invoke(lookupArgs(attempt)));
       assert.equal(observed.history, 'retained');
       assert.deepEqual(observed.ref, original.ref);
       assert.equal(observed.attempt.attempt_id, attempt);
@@ -222,7 +264,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       assert.equal(observed.record.state, 'succeeded');
       assert.equal(observed.record.confirmed_byte_count, Buffer.byteLength(payload.stdout));
       assert.equal(observed.record.delivered_sha256, hash(payload.stdout));
-      assert.equal(observed.hostReleaseReceipt.result_delivery_receipt_cid, observed.record.result_delivery_receipt_cid);
+      assert.equal(observed.hostReleaseReceipt!.result_delivery_receipt_cid, observed.record.result_delivery_receipt_cid);
       const stable = snapshot();
       assert.deepEqual(success(invoke(lookupArgs(attempt))), observed);
       refused(invoke(readArgs(attempt)), /LocalReadAttemptAlreadyStarted/u);
@@ -254,7 +296,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     assert.equal(short.status, 1, short.stderr);
     assert.match(short.stderr, /LocalReadInterrupted/u);
     assert.equal(short.stdout, '{', 'Only the one-byte prefix may reach stdout');
-    const interrupted = success(invoke(lookupArgs('bounded-interruption')));
+    const interrupted = success<Delivery>(invoke(lookupArgs('bounded-interruption')));
     assert.equal(interrupted.history, 'retained');
     assert.equal(interrupted.record.state, 'failed');
     assert.equal(interrupted.record.confirmed_byte_count, 1);
@@ -280,7 +322,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       cancelRef: {...original.ref, cancelId: 'original-terminal-cancel', expectedRevision: cancelRevision},
       action: 'already_terminal', recordedControlRevision: original.controlRevision};
     const beforeCancel = snapshot();
-    assert.equal(success(invoke(cancelLookupArgs)).history, 'unresolved');
+    assert.equal(success<History>(invoke(cancelLookupArgs)).history, 'unresolved');
     assertJournalSnapshotUnchanged(beforeCancel, snapshot(), 'Missing cancellation lookup does not issue an operation');
     const lostCancel = invoke(['cancel', ...cancelLookupArgs.slice(1), '--operation-attempt-id', 'terminal-cancel-invocation']);
     assert.equal(lostCancel.status, 0, lostCancel.stderr);
