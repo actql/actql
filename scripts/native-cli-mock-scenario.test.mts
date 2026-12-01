@@ -2,9 +2,10 @@
 // here does not establish that the Native mock workflow is implemented.
 import assert from 'node:assert/strict';
 import {parse} from 'acorn';
-import {test} from 'node:test';
+import {test, type TestContext} from 'node:test';
 import {mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
+import type {AddressInfo} from 'node:net';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -19,13 +20,35 @@ import {mixedDeleteUpdateMockProject, threeWriteMockProject} from '../adapters/h
 import {orderedFileMockProjects} from '../adapters/host-node/fixtures/mock-ordered-file.fixture.mjs';
 import * as nullable from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
 
+type CommandArgs = readonly string[];
+type MockTemplate = typeof mockTemplates[number];
+type ProcessRecord = {code: number; signal: NodeJS.Signals | null; stdout: string; stderr: string};
+type MutationContext = {args: CommandArgs; record: ProcessRecord; file: string; reads: number};
+type Mutation = (context: MutationContext) => void | Promise<void>;
+type ObservationEvent = {tag: number; ordinal: number; identity: string};
+type MockWorkEvent = Parameters<typeof requireNativeMockWork>[1][number]['events'][number];
+type CommandCall = {args: CommandArgs; cwd: string};
+type Failure = NodeJS.ErrnoException & {
+  readonly stdout: string; readonly stderr: string;
+  readonly exitCode?: number | null; readonly signal?: string | null; readonly killed?: boolean;
+};
+type SourceNode = {
+  readonly type: string; readonly name: string; readonly value: unknown;
+  readonly id: SourceNode; readonly init: SourceNode;
+  readonly callee: SourceNode; readonly arguments: readonly SourceNode[];
+  readonly params: readonly SourceNode[]; readonly body: SourceNode;
+  readonly object: SourceNode; readonly property: SourceNode;
+  readonly elements: readonly SourceNode[]; readonly argument: SourceNode;
+  readonly properties: readonly {key: SourceNode; value: SourceNode}[];
+};
+
 test('Native shared-file fixture requests three ordered rows with independent complete oracles', () => {
   const {files, programFile, before, after, changes, rows} = threeWriteMockProject();
   assert.equal(JSON.parse(files['actql.config.json']).mock.data, './mock/data.json');
   assert.equal(files['mock/data.json'], before);
   const stage = JSON.parse(files[programFile]).stages[0];
   assert.deepEqual(Object.keys(stage.effects), ['a_first', 'b_middle', 'c_last']);
-  assert.deepEqual(Object.values(stage.effects).map(({update}) => [update.target, update.id, update.set]), [
+  assert.deepEqual(Object.values(stage.effects as Record<string, {update: {target: string; id: string; set: object}}>).map(({update}) => [update.target, update.id, update.set]), [
     ['connector://salesforce/Account', 'account_id', {value: {field: 'account_next'}}],
     ['connector://salesforce/Contact', 'contact_id', {value: {field: 'contact_next'}}],
     ['connector://salesforce/Account', 'second_account_id', {value: {field: 'second_account_next'}}],
@@ -58,9 +81,9 @@ test('Native shared-file fixture requests three ordered rows with independent co
 });
 
 test('Native multi-member observations retain one distinct dispatch and receipt for each member-local row', () => {
-  const chain = (name, ordinal = 0) => [5, 6, 7, 8, 9, 10, 11].map(tag => ({
+  const chain = (name: string, ordinal = 0) => [5, 6, 7, 8, 9, 10, 11].map(tag => ({
     tag, ordinal, identity: name + ':' + (tag === 8 ? 5 : tag),
-  }));
+  } as MockWorkEvent));
   const events = [...chain('first'), ...chain('middle'), ...chain('last')];
   const options = {modelRows: 0, writeOrdinals: [0, 0, 0]};
   assert.deepEqual(requireNativeMockWork(['run'], [{events: []}], 3, options), {modelAttempts: [], writes: []});
@@ -115,7 +138,7 @@ test('installed Mock acceptance requires both complete same-cohort public templa
   }
 });
 
-function observation(pid, events = []) {
+function observation(pid: number, events: readonly ObservationEvent[] = []) {
   return 'ACTQL_NATIVE_TIMINGS ' + JSON.stringify({pid, origin:'first_hook',elapsed_ns:1,clock_current:true,nested_inclusive:true,
     child_process_counters:false,phase_slots:39,counter_slots:70,initializing_drops:0,invalid_tags:0,invalid_amounts:0,clock_failures:0,overflow:false,stack_overflows:0,parallel_observed:false}) + '\n' +
     Array.from({length:39},(_,tag)=>'ACTQL_NATIVE_PHASE '+JSON.stringify({tag,name:['startup','config_auth','preparation','execution','save','close','saved_result','journal'][tag] ?? {32:'approval_material_complete',33:'approval_reviewer_sign',34:'approval_host_sign',35:'approval_resolution_commit',36:'approval_apply',37:'approval_publish',38:'approval_checkpoint_restore'}[tag] ?? 'private_phase',begins:0,ends:0,inclusive_ns:0,exclusive_ns:0,active:0,overlap:0,unmatched_end:0,sql_prepares:0,current_calls:0})+'\n').join('') +
@@ -124,7 +147,7 @@ function observation(pid, events = []) {
     events.map((event, seq) => 'ACTQL_NATIVE_ACCEPTANCE_EVENT ' + JSON.stringify({pid, seq, ...event}) + '\n').join('') +
     'ACTQL_NATIVE_ACCEPTANCE_END ' + JSON.stringify({pid, count: events.length}) + '\n';
 }
-const observedCid = digit => 'sha256:' + digit.repeat(64);
+const observedCid = (digit: string) => 'sha256:' + digit.repeat(64);
 
 test('Native File Named Result requires first close and reads both original names without cold work', async t => {
   const runId = 'one-file-run';
@@ -137,7 +160,7 @@ test('Native File Named Result requires first close and reads both original name
     'saved-read-execution', 'missing-saved-execution-observation']) {
     const root = await mkdtemp(join(tmpdir(), 'actql-named-file-result-unit-'));
     t.after(() => rm(root, {recursive: true, force: true}));
-    const commands = [];
+    const commands: string[] = [];
     const started = runNativeFileNamedResults({root, async run(args, cwd) {
       const [operation, operand] = args;
       commands.push(operation === 'result' ? args[3] : operation);
@@ -157,7 +180,7 @@ test('Native File Named Result requires first close and reads both original name
       if (operation === 'result') {
         const name = args[3];
         assert.deepEqual(args.slice(2), ['--result', name, '--format', 'jsonl']);
-        const rows = fault === 'wrong-result' && name === 'selected' ? original : expected[name];
+        const rows = fault === 'wrong-result' && name === 'selected' ? original : expected[name as keyof typeof expected];
         stdout = rows.map(row => JSON.stringify(row)).join('\n') + '\n';
       }
       const stderr = observation(800 + number).replace(/^ACTQL_NATIVE_PHASE (.*)\n/gmu, (_line, wire) => {
@@ -205,7 +228,7 @@ test('Native nullable Mock harness checks exact Mapping refusal, original Previe
   for (const fault of [undefined, 'null-preview', 'eligible-field-cleared', 'generic-mapping-error', 'mismatch-writes']) {
     const root = await mkdtemp(join(tmpdir(), 'actql-nullable-mock-unit-'));
     t.after(() => rm(root, {recursive: true, force: true}));
-    const decisions = [], projects = new Set();
+    const decisions: string[] = [], projects = new Set();
     let count = 0;
     const execute = runNativeNullableMockScenarios({root, launcherTimings: 'optional', async run(args, cwd) {
       const [command, file] = args;
@@ -214,10 +237,10 @@ test('Native nullable Mock harness checks exact Mapping refusal, original Previe
       const checkpoint = key + '-checkpoint', runId = key + '-run';
       const cid = observedCid(approve ? 'a' : 'b');
       const target = join(cwd, 'mock/data.json');
-      const state = (status, selected = runId) => JSON.stringify({version: 'actql-run-state/0.1',
+      const state = (status: string, selected = runId) => JSON.stringify({version: 'actql-run-state/0.1',
         run_id: selected, status, ...(status === 'waiting_checkpoint'
           ? {checkpoint: {checkpoint_id: checkpoint, checkpoint_cid: cid}} : {})});
-      const events = [];
+      const events: ObservationEvent[] = [];
       let stdout = '';
       if (command === '--mode') {
         projects.add(cwd);
@@ -232,7 +255,7 @@ test('Native nullable Mock harness checks exact Mapping refusal, original Previe
         assert(!write.write_null_fields.includes('omitted_value'));
         assert(!Object.hasOwn(nullable.definition.review.changes, 'omitted_value'));
       } else if (command === 'run') {
-        assert.equal(await readFile(join(cwd, file), 'utf8'), nullable.files[file]);
+        assert.equal(await readFile(join(cwd, file), 'utf8'), nullable.files[file as keyof typeof nullable.files]);
         const kind = file === 'nullable-update.aql' ? 'effect' : 'read';
         assert.deepEqual(args.slice(2, 6), ['--parameter-declarations-file',
           kind + '-declarations.json', '--params', kind + '-parameters.json']);
@@ -251,7 +274,8 @@ test('Native nullable Mock harness checks exact Mapping refusal, original Previe
         } else stdout = state('succeeded', decisions.includes(key) ? 'after-read' : 'before-read');
       } else if (command === 'status' && !args.includes('--json')) {
         assert.equal(file, runId);
-        const value = {...nullable.definition.review.changes};
+        const value: Omit<typeof nullable.definition.review.changes, 'clear_value'> &
+          {clear_value: string | null} = {...nullable.definition.review.changes};
         if (fault === 'null-preview') value.clear_value = '';
         stdout = [`Run: "${runId}"`, 'State: "waiting_checkpoint"', `Checkpoint: "${checkpoint}"`,
           `  Original CID: "${cid}"`, 'Stored Effect Preview (read-only; not approval):',
@@ -312,7 +336,7 @@ test('Native nullable Mock harness checks exact Mapping refusal, original Previe
 
 test('installed Native shared-file selection preserves its own original Run and checks the returned writer lock first', async t => {
   assert.deepEqual(nativeMockInstallOptions(['--shared-file-mock'], 'darwin'), {sharedFileMock: true});
-  assert.equal(nativeMockInstallOptions([], 'darwin').sharedFileMock, undefined);
+  assert.equal((nativeMockInstallOptions([], 'darwin') as {sharedFileMock?: boolean}).sharedFileMock, undefined);
   assert.throws(() => nativeMockInstallOptions(['--shared-file-mock', '--release-project-sequences', '/unused'], 'darwin'),
     /separate acceptance invocation/u);
   const fixture = threeWriteMockProject(), checkpoint = 'unit-checkpoint', runId = 'unit-run';
@@ -321,12 +345,12 @@ test('installed Native shared-file selection preserves its own original Run and 
   for (const fault of ['none', 'orphan-lock', 'unfinished-close', 'missing-close', 'repeated-close', 'reused-pid']) {
     const root = await mkdtemp(join(tmpdir(), 'actql-shared-file-mock-unit-'));
     t.after(() => rm(root, {recursive: true, force: true}));
-    const calls = [];
+    const calls: CommandArgs[] = [];
     let approved = false;
     const exercise = runNativeSharedFileMockScenario({root, launcherTimings: 'required', async run(args, cwd) {
       calls.push([...args]);
       const file = join(cwd, 'mock/data.json');
-      const events = [];
+      const events: ObservationEvent[] = [];
       let stdout = '';
       if (args[0] === '--mode') {
         assert.deepEqual(args, ['--mode', 'local', '--config', join(cwd, 'actql.config.json'),
@@ -349,7 +373,7 @@ test('installed Native shared-file selection preserves its own original Run and 
             `  Effect: "update"  Target: "connector://salesforce/${change.resource}"`,
             '  Items: 1', '  Preview strength: "full_diff"', '  Changes:', `    Row: "${change.id}"`,
             '      Before: ' + JSON.stringify({state: 'present',
-              value: data.salesforce[change.resource].rows.find(row => row.id === change.id)}),
+              value: data.salesforce[change.resource].rows.find((row: {id: string}) => row.id === change.id)}),
             '      After: ' + JSON.stringify({state: 'present', value: {value: change.after}}),
           ])].join('\n') + '\n';
       }
@@ -396,7 +420,7 @@ test('installed Native shared-file selection preserves its own original Run and 
       const receipt = await exercise;
       assert.equal(receipt.runId, runId);
       assert.equal(receipt.checkpointId, checkpoint);
-      assert.equal(receipt.resultRows, 1);
+      assert.equal((receipt as {resultRows: number}).resultRows, 1);
       assert.equal(receipt.lockPathAbsent, true);
       assert.deepEqual(calls.map(args => args[0]),
         ['--mode', 'run', 'status', 'status', 'approve', 'status', 'result', 'status', 'result']);
@@ -410,7 +434,7 @@ test('Native mixed file harness checks the original DELETE diff and both decisio
   for (const fault of [undefined, 'wrong-after', 'wrong-result-refusal', 'rejected-result-rows']) {
     const root = await mkdtemp(join(tmpdir(), 'actql-native-mixed-file-unit-'));
     t.after(() => rm(root, {recursive: true, force: true}));
-    const calls = [], statuses = new Map();
+    const calls: [string, string][] = [], statuses = new Map<string, string>();
     const proof = runNativeMixedFileMockScenarios({root, async run(args, cwd) {
       const file = join(cwd, 'mock/data.json'), decision = cwd.endsWith('-approve') ? 'approve' : 'reject';
       const runId = 'run-' + decision, checkpoint = 'checkpoint-' + decision;
@@ -418,7 +442,7 @@ test('Native mixed file harness checks the original DELETE diff and both decisio
       const state = () => JSON.stringify({version: 'actql-run-state/0.1', run_id: runId,
         status: statuses.get(cwd) ?? 'waiting_checkpoint', checkpoint: {checkpoint_id: checkpoint, checkpoint_cid: cid}});
       calls.push([cwd, args[0]]);
-      let stdout = '', primary = '', code = 0, events = [];
+      let stdout = '', primary = '', code = 0, events: ObservationEvent[] = [];
       if (args[0] === '--mode') {
         assert.equal(await readFile(file, 'utf8'), fixture.before);
       } else if (args[0] === 'run') {
@@ -433,8 +457,8 @@ test('Native mixed file harness checks the original DELETE diff and both decisio
           assert.equal(args[1], runId);
           stdout = [`Run: "${runId}"`, `Checkpoint: "${checkpoint}"`, `  Original CID: "${cid}"`,
             'Stored Effect Preview (read-only; not approval):',
-            ...[['delete', 'Account', 'a1', fault === 'wrong-after' ? {state: 'present', value: null} : {state: 'absent'}],
-              ['update', 'Contact', 'c1', {state: 'present', value: {value: 'C-new'}}]]
+            ...([['delete', 'Account', 'a1', fault === 'wrong-after' ? {state: 'present', value: null} : {state: 'absent'}],
+              ['update', 'Contact', 'c1', {state: 'present', value: {value: 'C-new'}}]] as const)
               .flatMap(([kind, resource, id, after]) => [
                 `  Effect: "${kind}"  Target: "connector://salesforce/${resource}"`,
                 '  Items: 1', '  Preview strength: "full_diff"', '  Changes:', `    Row: "${id}"`,
@@ -477,10 +501,10 @@ test('Native mixed file harness checks the original DELETE diff and both decisio
         await assert.rejects(proof, /must not disclose Result rows/u);
       } else {
         const [approved, rejected] = await proof;
-        assert.equal(approved.resultRows, 1);
+        assert.equal((approved as {resultRows: number}).resultRows, 1);
         assert.notEqual(approved.beforeSha256, approved.afterSha256);
         assert.equal(rejected.beforeSha256, rejected.afterSha256);
-        assert.equal(rejected.resultRefusal, 'LocalResultPublicationUnavailable');
+        assert.equal((rejected as {resultRefusal: string}).resultRefusal, 'LocalResultPublicationUnavailable');
         assert(approved.lockPathAbsent && rejected.lockPathAbsent);
       }
       assert.deepEqual(calls.filter(([cwd]) => cwd.endsWith('-reject')).map(([, command]) => command),
@@ -494,7 +518,7 @@ function journalCapacityRefusal({unknown = false, cause = 5001, closed = true} =
     const index = line.indexOf(' '), prefix = line.slice(0, index);
     const value = JSON.parse(line.slice(index + 1));
     if (prefix === 'ACTQL_NATIVE_COUNTER') value.count =
-      ({8: 1, 10: 7, 11: cause, 14: unknown ? 1 : 0})[value.tag] ?? 0;
+      ({8: 1, 10: 7, 11: cause, 14: unknown ? 1 : 0} as Record<number, number>)[value.tag] ?? 0;
     if (prefix === 'ACTQL_NATIVE_PHASE' && value.tag === 5) {
       value.begins = 1; value.ends = closed ? 1 : 0; value.active = closed ? 0 : 1;
     }
@@ -567,11 +591,11 @@ test('Native Journal refuses transaction tags after overlapping Compute observat
   }
 });
 
-async function journalFixture(t, fault) {
+async function journalFixture(t: TestContext, fault?: string) {
   const project = await mkdtemp(join(tmpdir(), 'native-journal-exhaustion-oracle-'));
   t.after(() => rm(project, {recursive: true, force: true}));
-  const hosts = new Map(), calls = [], environment = {ACTQL_NATIVE_TIMINGS: 'prior'};
-  const cli = async (args, cwd, expectedCode = 0) => {
+  const hosts = new Map(), calls: CommandCall[] = [], environment: NodeJS.ProcessEnv = {ACTQL_NATIVE_TIMINGS: 'prior'};
+  const cli = async (args: CommandArgs, cwd: string, expectedCode = 0) => {
     const operation = args.slice(6);
     assert.deepEqual(args.slice(0, 6), ['--mode', 'local', '--config-root', cwd,
       '--config-file', 'operator.json']);
@@ -608,9 +632,9 @@ async function journalFixture(t, fault) {
     const original = host.originals.get(operation[1]); assert(original);
     await assert.rejects(readFile(join(cwd, original.file)), {code: 'ENOENT'});
     return {code: 0, signal: null, stdout: (fault === 'saved' ? [{id: 999}] : original.rows)
-      .map(row => JSON.stringify(row)).join('\n') + '\n'};
+      .map((row: unknown) => JSON.stringify(row)).join('\n') + '\n'};
   };
-  return {project: join(project, 'cases'), cli, environment, hosts, calls,
+  return {project: join(project, 'cases'), cli: cli as Parameters<typeof observeNativeJournalExhaustion>[0]['cli'], environment, hosts, calls,
     assets: {environment: JSON.stringify({host_policy_profile: {capacity: {}}}),
       'result-policy': '{"version":"explicit-test-policy"}',
       registry: '{}', values: '{}', fragment: '{}', ordered: '{}'},
@@ -651,8 +675,8 @@ test('Native Journal missing observations fail without retry and restore origina
   assert.deepEqual(fixture.environment, before);
 });
 
-function commandObservations(command, pid) {
-  const events = [];
+function commandObservations(command: string, pid: number) {
+  const events: ObservationEvent[] = [];
   for (let ordinal = 0; ordinal < 2; ordinal++) {
     if (command === 'run') for (const tag of [0, 1, 2]) events.push({tag, ordinal, identity: observedCid(String(ordinal + 1))});
     if (command === 'approve') for (const tag of [5, 6, 7, 8, 9, 10, 11]) events.push({tag,
@@ -662,7 +686,7 @@ function commandObservations(command, pid) {
   return observation(pid, events) + (command === 'init' ? observation(pid + 1) : '');
 }
 
-async function fixture(t, template, mutate = () => {}) {
+async function fixture(t: TestContext, template: MockTemplate, mutate: Mutation = () => {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-mock-scenario-unit-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const file = join(root, template, 'mock/data.json');
@@ -674,8 +698,8 @@ async function fixture(t, template, mutate = () => {}) {
     {id: '001Acme', Churn_Risk__c: 'high', Risk_Reason__c: 'falling usage and a competitor evaluation'},
     {id: '001Globex', Churn_Risk__c: 'high', Risk_Reason__c: 'support tickets about pricing'},
   ];
-  const calls = [];
-  const run = async (args, cwd) => {
+  const calls: CommandCall[] = [];
+  const run = async (args: CommandArgs, cwd: string) => {
     calls.push({args: [...args], cwd});
     let value;
     if (args[0] === 'init') scaffoldProject(args[3], args[2]);
@@ -712,7 +736,7 @@ async function fixture(t, template, mutate = () => {}) {
         `  Effect: "update"  Target: "connector://salesforce/${resource}"`, '  Items: 2',
         '  Preview strength: "full_diff"', '  Changes:', ...updates.flatMap(update => [
           '    Row: ' + JSON.stringify(update.id),
-          '      Before: ' + JSON.stringify({state: 'present', value: originals.find(row => row.id === update.id)}),
+          '      Before: ' + JSON.stringify({state: 'present', value: originals.find((row: {id: string}) => row.id === update.id)}),
           '      After: ' + JSON.stringify({state: 'present', value:
             Object.fromEntries(Object.entries(update).filter(([name]) => name !== 'id'))}),
         ])].join('\n') + '\n';
@@ -734,7 +758,7 @@ async function fixture(t, template, mutate = () => {}) {
     await mutate({args, record, file, reads});
     return record;
   };
-  return {root, template, run, calls};
+  return {root, template, run, calls} as {root: string; template: MockTemplate; run: typeof run; calls: CommandCall[]; launcherTimings?: 'required' | 'optional'};
 }
 
 for (const template of mockTemplates) test(`harness requires the public ${template} approval and retained reread sequence`, async t => {
@@ -792,19 +816,19 @@ for (const [name, mutate, pattern] of [
   ['same-byte Effect replay during reread', async ({args, file, reads}) => {
     if (args[0] === 'result' && reads === 2) await writeFile(file, await readFile(file));
   }, /rewrite the target/u],
-]) test(`harness refuses ${name} instead of counting a skip or acceptance`, async t => {
+] satisfies [string, Mutation, RegExp][]) test(`harness refuses ${name} instead of counting a skip or acceptance`, async t => {
   const options = await fixture(t, 'deal-review-mock', mutate);
   await assert.rejects(runNativeCliMockScenario(options), pattern);
 });
 
 
 test('harness refuses deferring the approved Effect until status', async t => {
-  let before, deferred;
+  let before: Buffer | undefined, deferred: Buffer | undefined;
   const options = await fixture(t, 'deal-review-mock', async ({args, file}) => {
     if (args[0] === 'run') before = await readFile(file);
     if (args[0] === 'approve') {
       deferred = await readFile(file);
-      await writeFile(file, before);
+      await writeFile(file, before!);
     } else if (args[0] === 'status' && deferred) {
       await writeFile(file, deferred);
     }
@@ -856,7 +880,7 @@ for (const [name, mutate, pattern] of [
   ['incorrect displayed intended changes', ({record}) => {
     record.stdout = record.stdout.replace('"StageName":"Negotiation"', '"StageName":"Other"');
   }, /intended after fields/u],
-]) test(`harness refuses ${name}`, async t => {
+] satisfies [string, Mutation, RegExp][]) test(`harness refuses ${name}`, async t => {
   const options = await fixture(t, 'deal-review-mock', context => {
     if (context.args[0] === 'status' && !context.args.includes('--json')) mutate(context);
   });
@@ -872,13 +896,13 @@ test('harness rejects restricted Preview contents added to canonical JSON state'
 });
 
 for (const [name, mutate, pattern] of [
-  ['missing diagnostics', record => { record.stderr = ''; }, /Missing complete Native observations/u],
-  ['truncated diagnostics', record => { record.stderr = record.stderr.replace(/ACTQL_NATIVE_ACCEPTANCE_END[^\n]*\n/gu, ''); }, /Missing complete Native observations/u],
-  ['overflow or failed recording', record => { record.stderr = record.stderr.replace('"complete":true', '"complete":false'); }, /Incomplete Native observations/u],
-  ['foreign process', record => { record.stderr = record.stderr.replace('"pid":104,"seq":0', '"pid":999,"seq":0'); }, /Foreign or extra Native event/u],
-  ['wrong attempt identity', record => { record.stderr = record.stderr.replace('"tag":1,"ordinal":0,"identity":"sha256:' + '1'.repeat(64), '"tag":1,"ordinal":0,"identity":"sha256:' + '2'.repeat(64)); }, /Changed original Model attempt/u],
-  ['same-byte Effect replay', record => { record.stderr = commandObservations('approve', 900); }, /replayed Model or Effect work/u],
-]) test(`Native acceptance refuses ${name} instead of claiming zero replay`, async t => {
+  ['missing diagnostics', (record: ProcessRecord) => { record.stderr = ''; }, /Missing complete Native observations/u],
+  ['truncated diagnostics', (record: ProcessRecord) => { record.stderr = record.stderr.replace(/ACTQL_NATIVE_ACCEPTANCE_END[^\n]*\n/gu, ''); }, /Missing complete Native observations/u],
+  ['overflow or failed recording', (record: ProcessRecord) => { record.stderr = record.stderr.replace('"complete":true', '"complete":false'); }, /Incomplete Native observations/u],
+  ['foreign process', (record: ProcessRecord) => { record.stderr = record.stderr.replace('"pid":104,"seq":0', '"pid":999,"seq":0'); }, /Foreign or extra Native event/u],
+  ['wrong attempt identity', (record: ProcessRecord) => { record.stderr = record.stderr.replace('"tag":1,"ordinal":0,"identity":"sha256:' + '1'.repeat(64), '"tag":1,"ordinal":0,"identity":"sha256:' + '2'.repeat(64)); }, /Changed original Model attempt/u],
+  ['same-byte Effect replay', (record: ProcessRecord) => { record.stderr = commandObservations('approve', 900); }, /replayed Model or Effect work/u],
+] satisfies [string, (record: ProcessRecord) => void, RegExp][]) test(`Native acceptance refuses ${name} instead of claiming zero replay`, async t => {
   const options = await fixture(t, 'deal-review-mock', ({args, record}) => {
     if (args[0] === (name === 'same-byte Effect replay' ? 'status' : 'run')) mutate(record);
   });
@@ -890,7 +914,7 @@ for (const [name, edit, pattern] of [
   ['rename attempt confused with success', text => text.replace('"seq":2,"tag":7', '"seq":2,"tag":6'), /retain attempt, rename, final ACK/u],
   ['repeated original operation', text => text.replaceAll('sha256:'+'4'.repeat(64), 'sha256:'+'3'.repeat(64)), /Repeated Effect operation/u],
   ['repeated file receipt', text => text.replaceAll('sha256:'+'8'.repeat(64), 'sha256:'+'7'.repeat(64)), /Repeated Effect operation/u],
-]) test(`Native acceptance refuses ${name}`, async t => {
+] satisfies [string, (text: string) => string, RegExp][]) test(`Native acceptance refuses ${name}`, async t => {
   const options = await fixture(t, 'deal-review-mock', ({args, record}) => {
     if (args[0] === 'approve') record.stderr = edit(record.stderr);
   });
@@ -923,10 +947,10 @@ test('different attempts cannot replace the original two Model slots', async t =
   await assert.rejects(runNativeCliMockScenario(options),/Changed original Model slots/u);
 });
 
-const launcherTimingTrailer = value => 'ACTQL_NATIVE_LAUNCHER_TIMINGS ' + JSON.stringify({units:'nanoseconds',preparation:12,child:30,total:42,...value}) + '\n';
+const launcherTimingTrailer = (value?: object) => 'ACTQL_NATIVE_LAUNCHER_TIMINGS ' + JSON.stringify({units:'nanoseconds',preparation:12,child:30,total:42,...value}) + '\n';
 
 test('Node launcher acceptance unwraps its canonical final trailer without changing Native observations or raw stderr', async t => {
-  const raw = [];
+  const raw: string[] = [];
   const options = await fixture(t, 'deal-review-mock', ({record}) => {
     record.stderr += launcherTimingTrailer(); raw.push(record.stderr);
   });
@@ -934,18 +958,19 @@ test('Node launcher acceptance unwraps its canonical final trailer without chang
   const receipt = await runNativeCliMockScenario(options);
   assert.equal(receipt.resultRows,2);
   assert.deepEqual(receipt.commands.map(command=>command.stderr),raw);
-  assert(receipt.commands.every(command=>command.launcherTiming.units==='nanoseconds' && command.launcherTiming.total===42));
-  assert.equal(receipt.commands.find(command=>command.args[0]==='run').acceptance.modelAttempts.length,2);
-  assert.equal(receipt.commands.find(command=>command.args[0]==='approve').acceptance.writes.length,2);
+  assert(receipt.commands.every(command=>command.launcherTiming!.units==='nanoseconds' && command.launcherTiming!.total===42));
+  assert.equal(receipt.commands.find(command=>command.args[0]==='run')!.acceptance!.modelAttempts.length,2);
+  assert.equal(receipt.commands.find(command=>command.args[0]==='approve')!.acceptance!.writes.length,2);
 });
 
 test('the required Node caller cannot silently become a direct Native caller', async t => {
   const options = await fixture(t,'deal-review-mock'); options.launcherTimings='required';
   await assert.rejects(runNativeCliMockScenario(options),/Required Node launcher timing trailer missing/u);
   const installed = await readFile(new URL('./test-native-cli-mock-install.mjs',import.meta.url),'utf8');
-  const declarations = [], invocations = new Map();
-  function collect(node) {
-    if (node === null || typeof node !== 'object') return;
+  const declarations: SourceNode[] = [], invocations = new Map<string, SourceNode>();
+  function collect(value: unknown) {
+    if (value === null || typeof value !== 'object') return;
+    const node = value as SourceNode;
     if (node.type === 'VariableDeclarator' && node.id.name === 'runScenarioCommand') declarations.push(node.init);
     if (node.type === 'CallExpression' && ['runNativeCliMockScenario', 'runNativeSharedFileMockScenario',
       'runNativeNullableMockScenarios', 'runNativeMixedFileMockScenarios', 'runNativeOrderedFileMockScenarios',
@@ -978,10 +1003,10 @@ test('the required Node caller cannot silently become a direct Native caller', a
   for (const [name, options] of invocations) {
     assert.equal(options.type, 'ObjectExpression');
     const byName = new Map(options.properties.map(property => [property.key.name, property.value]));
-    assert.equal(byName.get('root').name, 'root', name);
-    assert.equal(byName.get('run').name, 'runScenarioCommand', name);
-    assert.equal(byName.get('launcherTimings').value, 'required', name);
-    if (name === 'runNativeCliMockScenario') assert.equal(byName.get('template').name, 'template');
+    assert.equal(byName.get('root')!.name, 'root', name);
+    assert.equal(byName.get('run')!.name, 'runScenarioCommand', name);
+    assert.equal(byName.get('launcherTimings')!.value, 'required', name);
+    if (name === 'runNativeCliMockScenario') assert.equal(byName.get('template')!.name, 'template');
   }
 });
 
@@ -1005,7 +1030,7 @@ for (const [name, envelope] of [
   ['alternate field order', text=>text+'ACTQL_NATIVE_LAUNCHER_TIMINGS {"preparation":12,"units":"nanoseconds","child":30,"total":42}\n'],
   ['noncanonical whitespace', text=>text+launcherTimingTrailer().replace('{','{ ')],
   ['unknown launcher prefix', text=>text+launcherTimingTrailer().replace('LAUNCHER_TIMINGS','LAUNCHER_ERROR')],
-]) test(`launcher observations refuse ${name} without laundering Native errors`, async t => {
+] satisfies [string, (text: string) => string][]) test(`launcher observations refuse ${name} without laundering Native errors`, async t => {
   const options=await fixture(t,'deal-review-mock',({record})=>{record.stderr=envelope(record.stderr);});
   options.launcherTimings='required';
   await assert.rejects(runNativeCliMockScenario(options));
@@ -1015,8 +1040,8 @@ test('Native mock command capture preserves complete diagnostics on an owned reg
   const root = await mkdtemp(join(tmpdir(), 'native-mock-stderr-'));
   t.after(() => rm(root, {recursive:true, force:true}));
   const server = createServer((_request, response) => response.end('original registry is responsive'));
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise<Error | undefined>(resolve => server.close(resolve)); });
   const events = [0,1].flatMap(ordinal => [0,1,2].map(tag =>
     ({tag,ordinal,identity:observedCid(String(ordinal + 1))})));
   const native = observation(901, events) + observation(902), original = native + launcherTimingTrailer();
@@ -1033,7 +1058,7 @@ test('Native mock command capture preserves complete diagnostics on an owned reg
       assert.equal(writeSync(2,body.subarray(offset,offset+512)),Math.min(512,body.length-offset));
     writeSync(1,JSON.stringify({pid:process.pid,phase:'complete'})+'\\n');`;
   const result = await captureNativeMockCommand(process.execPath,
-    ['--input-type=module','-e',source,payload,`http://127.0.0.1:${server.address().port}`],
+    ['--input-type=module','-e',source,payload,`http://127.0.0.1:${(server.address() as AddressInfo).port}`],
     {cwd:root, env:process.env, stderrPath, timeout:5000});
   const completed = JSON.parse(result.stdout);
   assert.equal(completed.phase, 'complete');
@@ -1058,12 +1083,12 @@ test('Native mock command capture retains original failures and bounded reads', 
     ['timeout', 'setInterval(()=>{},1000)', {timeout:100}, {code:'ETIMEDOUT',signal:'SIGKILL',killed:true}],
     ['stdout', "require('node:fs').writeSync(1,Buffer.alloc(4096,120))", {maxBuffer:32}, {code:'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'}],
     ['stderr', "require('node:fs').writeSync(2,Buffer.alloc(4096,120));setInterval(()=>{},1000)", {maxBuffer:32}, {code:'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',exitCode:null,signal:'SIGKILL',killed:true}],
-  ]) {
+  ] satisfies [string, string, {timeout?: number; maxBuffer?: number}, object][]) {
     await assert.rejects(captureNativeMockCommand(process.execPath, ['-e',source],
       {cwd:root,env:process.env,stderrPath:join(root,name+'.stderr'),timeout:5000,...options}), error => {
-      for (const [key,value] of Object.entries(expected)) assert.equal(error[key],value,name+': '+key);
-      assert(Buffer.byteLength(error.stdout) <= (options.maxBuffer ?? 8 * 1024 * 1024));
-      assert(Buffer.byteLength(error.stderr) <= (options.maxBuffer ?? 8 * 1024 * 1024));
+      for (const [key,value] of Object.entries(expected)) assert.equal((error as Failure)[key as keyof Failure],value,name+': '+key);
+      assert(Buffer.byteLength((error as Failure).stdout) <= (options.maxBuffer ?? 8 * 1024 * 1024));
+      assert(Buffer.byteLength((error as Failure).stderr) <= (options.maxBuffer ?? 8 * 1024 * 1024));
       return true;
     });
   }
@@ -1095,10 +1120,10 @@ test('Native mock command capture stops continuous stderr growth before timeout'
   await assert.rejects(captureNativeMockCommand(process.execPath,
     ['-e',"setInterval(()=>require('node:fs').writeSync(2,Buffer.alloc(1024,120)),2)"],
     {cwd:root,env:process.env,stderrPath:join(root,'live.stderr'),timeout:3000,maxBuffer:4096}), error => {
-    assert.equal(error.code,'ERR_CHILD_PROCESS_STDIO_MAXBUFFER');
-    assert.equal(error.signal,'SIGKILL');
-    assert.equal(error.killed,true);
-    assert(Buffer.byteLength(error.stderr)<=4096);
+    assert.equal((error as Failure).code,'ERR_CHILD_PROCESS_STDIO_MAXBUFFER');
+    assert.equal((error as Failure).signal,'SIGKILL');
+    assert.equal((error as Failure).killed,true);
+    assert(Buffer.byteLength((error as Failure).stderr)<=4096);
     return true;
   });
 });
@@ -1111,18 +1136,18 @@ test('Native mock command capture stops its actual descendant writer with the or
     ['-e',process.argv[1]],{stdio:'inherit'});
     console.log(JSON.stringify({parent:process.pid,child:child.pid}));
     child.once('exit',()=>process.exitCode=0);`;
-  let originals;
+  let originals: {parent: number; child: number} | undefined;
   await assert.rejects(captureNativeMockCommand(process.execPath, ['-e',parent,writer],
     {cwd:root,env:process.env,stderrPath:join(root,'group.stderr'),timeout:5000,maxBuffer:4096}), error => {
-    assert.equal(error.code,'ERR_CHILD_PROCESS_STDIO_MAXBUFFER');
-    assert.equal(error.signal,'SIGKILL');
-    assert.equal(error.killed,true);
-    originals=JSON.parse(error.stdout.trim());
+    assert.equal((error as Failure).code,'ERR_CHILD_PROCESS_STDIO_MAXBUFFER');
+    assert.equal((error as Failure).signal,'SIGKILL');
+    assert.equal((error as Failure).killed,true);
+    originals=JSON.parse((error as Failure).stdout.trim()) as NonNullable<typeof originals>;
     assert(Number.isSafeInteger(originals.parent) && Number.isSafeInteger(originals.child));
     assert.notEqual(originals.parent,originals.child);
     return true;
   });
-  for (const pid of Object.values(originals)) {
+  for (const pid of Object.values(originals!)) {
     // As in the existing local supervisor, a zombie has exited and cannot
     // retain the inherited descriptors. This is no external resource ACK.
     const observed=spawnSync('/bin/ps',['-p',String(pid),'-o','stat='],{encoding:'utf8',timeout:5000});
