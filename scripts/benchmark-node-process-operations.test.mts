@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {arch, cpus, platform, release, tmpdir, totalmem} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {runNodeProcessBenchmark} from './benchmark-node-process-operations.mjs';
 import {nodeOperationProtocol, runNodeWarmBenchmark} from './benchmark-node-operations.mjs';
 import {assessPerformanceEvidence} from './operation-performance.mjs';
 
-const hash = b => createHash('sha256').update(b).digest('hex');
-async function fixture(t, {mode = 'diagnostic', operation = 'cold-existing', fail = '', closeFailure} = {}) {
+const hash = (b: BinaryLike) => createHash('sha256').update(b).digest('hex');
+type FixtureOptions = Pick<Parameters<typeof runNodeProcessBenchmark>[0], 'mode' | 'operation'> &
+  {fail?: string; closeFailure?: string};
+async function fixture(t: TestContext, {mode = 'diagnostic', operation = 'cold-existing', fail = '',
+  closeFailure}: Partial<FixtureOptions> = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-process-collector-test-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const base = join(root, 'consumer/node_modules/@actql/node'); await mkdir(base, {recursive: true});
@@ -54,25 +57,25 @@ export async function open({stateDir}) {
     historyProtocolSha256: hash(Buffer.from(JSON.stringify(nodeOperationProtocol(mode))))}));
   return {manifestPath, consumer: join(root, 'consumer'), controlsPath, output: join(root, 'new-benchmark'), operation, mode};
 }
-const events = async state => (await readFile(join(state, 'events'), 'utf8')).trim().split('\n').map(JSON.parse);
+const events = async (state: string) => (await readFile(join(state, 'events'), 'utf8')).trim().split('\n').map(JSON.parse as (line: string) => {kind: string; pid: number});
 
 test('cold-existing uses initialized same-candidate state then a distinct NEW Run per actual child', async t => {
   const options = await fixture(t);
   const report = await runNodeProcessBenchmark(options), series = report.latency[0];
   assert.equal(series.samples.length, 3);
-  const pids = [report.seed.pid, ...series.samples.map(row => row.pid)];
+  const pids = [report.seed!.pid, ...series.samples.map(row => row.pid)];
   assert.equal(new Set(pids).size, 4); assert(!pids.includes(process.pid));
   assert.equal(new Set(series.samples.map(row => row.stateId)).size, 1);
-  assert(series.samples.every(row => row.verified && row.childCpuAvailable && row.childObservation.pid === row.pid));
-  assert(series.samples.every(row => row.stateDirectory.entryCount > 0));
-  assert(series.samples.every(row => row.cpuUserUs >= row.childObservation.operationCpuUserUs &&
-    row.cpuSystemUs >= row.childObservation.operationCpuSystemUs));
+  assert(series.samples.every(row => row.verified && row.childCpuAvailable && row.childObservation!.pid === row.pid));
+  assert(series.samples.every(row => row.stateDirectory!.entryCount > 0));
+  assert(series.samples.every(row => row.cpuUserUs! >= row.childObservation!.operationCpuUserUs! &&
+    row.cpuSystemUs! >= row.childObservation!.operationCpuSystemUs!));
   assert(series.samples.every(row => row.cpuScope.includes('startup-through-close')));
-  assert(series.samples.every(row => row.wallNs >= row.childObservation.operationWallNs));
-  assert(series.samples.every(row=>row.firstResultNs>0&&row.firstResultNs<=row.wallNs&&row.parentClock.notificationCount===1));
-  assert(series.samples.every(row=>row.childObservation.phaseSpans.map(x=>x.name).join(',')===
+  assert(series.samples.every(row => row.wallNs >= row.childObservation!.operationWallNs!));
+  assert(series.samples.every(row=>row.firstResultNs!>0&&row.firstResultNs!<=row.wallNs&&row.parentClock.notificationCount===1));
+  assert(series.samples.every(row=>row.childObservation!.phaseSpans.map(x=>x.name).join(',')===
     'product-import,public-open,new-run-submission,wait-execution-publication,all-result-rows,first-close'));
-  assert(series.samples.every(row=>row.childObservation.phaseSpans.every(x=>x.completed&&x.endNs>=x.startNs)));
+  assert(series.samples.every(row=>row.childObservation!.phaseSpans.every(x=>x.completed&&x.endNs!>=x.startNs)));
   const trace = await events(series.samples[0].stateId);
   assert.equal(trace.filter(row => row.kind === 'submit').length, 4);
   assert.equal(trace.filter(row => row.kind === 'attach').length, 0);
@@ -80,7 +83,7 @@ test('cold-existing uses initialized same-candidate state then a distinct NEW Ru
   assert.equal(report.cleanup.allChildrenExited, true);
   assert.equal(report.cleanup.allOriginalClientsClosed, true);
   assert.equal(report.installedPayloadsUnchanged, true);
-  assert.equal(report.assessments[0].status, 'incomplete'); assert.equal(report.assessments[0].summary.p95Ms, null);
+  assert.equal(report.assessments![0].status, 'incomplete'); assert.equal(report.assessments![0].summary.p95Ms, null);
   assert.equal(report.fullAcceptance, false);
 });
 test('final initialization records thirty real child processes and thirty distinct empty states', async t => {
@@ -94,8 +97,8 @@ test('final initialization records thirty real child processes and thirty distin
     assert.deepEqual(trace.map(row => row.kind), ['open', 'submit', 'close']);
     assert(trace.every(event => event.pid === row.pid));
   }
-  assert.equal(report.assessments[0].summary.count, 30);
-  assert.notEqual(report.assessments[0].summary.p95Ms, null);
+  assert.equal(report.assessments![0].summary.count, 30);
+  assert.notEqual(report.assessments![0].summary.p95Ms, null);
   assert.equal(report.fullAcceptance, false); // Synthetic collector evidence only.
 });
 test('warm and process reports share one explicit experiment binding but cannot complete missing release gates', async t => {
@@ -115,7 +118,7 @@ test('Unknown stops after the first actual cold failure and still awaits origina
   const options = await fixture(t, {fail: 'unknown'}), report = await runNodeProcessBenchmark(options);
   assert.equal(report.latency[0].samples.length, 1);
   assert.equal(report.latency[0].samples[0].verified, false);
-  assert.match(report.firstFailure.message, /Unknown; no resend/u);
+  assert.match(report.firstFailure!.message!, /Unknown; no resend/u);
   assert.equal(report.cleanup.allOriginalClientsClosed, true);
   const trace = await events(report.latency[0].samples[0].stateId);
   assert.equal(trace.filter(row => row.kind === 'submit').length, 2);
@@ -135,11 +138,11 @@ test('failed awaited close cannot qualify a successful result as a process sampl
   const options = await fixture(t, {operation: 'first-init', fail: 'close'});
   const report = await runNodeProcessBenchmark(options), row = report.latency[0].samples[0];
   assert.equal(row.verified, false); assert.equal(report.latency[0].samples.length, 1);
-  assert.match(row.childObservation.cleanup.failure.message, /cleanup pending/u);
+  assert.match(row.childObservation!.cleanup.failure!.message, /cleanup pending/u);
   assert.equal(report.cleanup.allOriginalClientsClosed, false);
 });
 test('foreign environment/protocol and changed installed bytes refuse before any process sample', async t => {
-  const options = await fixture(t), controls = JSON.parse(await readFile(options.controlsPath));
+  const options = await fixture(t), controls = JSON.parse((await readFile(options.controlsPath)) as unknown as string);
   const actualEnvironment = {...controls.environment};
   controls.environment.node = 'foreign'; await writeFile(options.controlsPath, JSON.stringify(controls));
   await assert.rejects(runNodeProcessBenchmark(options));
@@ -152,14 +155,14 @@ test('foreign environment/protocol and changed installed bytes refuse before any
   await assert.rejects(runNodeProcessBenchmark(options));
 });
 
-for (const operation of ['cold-existing', 'first-init']) {
+for (const operation of ['cold-existing', 'first-init'] as const) {
   test(`record-only ${operation} retains three actual child observations`, async t => {
     const options = await fixture(t, {mode: 'record-only', operation});
     const report = await runNodeProcessBenchmark(options);
     assert.equal(report.latency[0].samples.length, 3);
     assert.deepEqual(report.assessments, []);
-    assert.equal(report.measurements[0].p95Ms, null);
-    assert.equal(report.measurements[0].resources.rss.available, true);
+    assert.equal(report.measurements![0].p95Ms, null);
+    assert.equal(report.measurements![0].resources.rss.available, true);
     assert.equal(report.cleanup.allOriginalClientsClosed, true);
   });
 }
@@ -180,8 +183,8 @@ for (const [label, literal] of [
     assert.equal(report.latency[0].samples.length, 1);
     const row = report.latency[0].samples[0];
     assert(row.childObservation, 'the failed original child still supplies its own diagnostic receipt');
-    assert.equal(row.childObservation.cleanup.closed, false);
-    assert.equal(typeof row.childObservation.cleanup.failure.message, 'string');
+    assert.equal(row.childObservation!.cleanup.closed, false);
+    assert.equal(typeof row.childObservation!.cleanup.failure!.message, 'string');
     assert.equal(row.completed, false); assert.equal(row.verified, false);
     assert.notEqual(row.code, 0);
     assert.equal(report.measurements, undefined);
@@ -199,10 +202,10 @@ test('record-only process CLI retains an undefined close failure and exits nonze
   {encoding: 'utf8', timeout: 20_000});
   assert.equal(child.error, undefined);
   assert.equal(child.status, 1, child.stderr);
-  const report = JSON.parse(await readFile(join(options.output, 'measurements.json')));
+  const report = JSON.parse((await readFile(join(options.output, 'measurements.json'))) as unknown as string);
   assert(report.firstFailure); assert.equal(report.measurements, undefined);
   const row = report.latency[0].samples[0];
-  assert.equal(row.childObservation.cleanup.closed, false);
-  assert.equal(typeof row.childObservation.cleanup.failure.message, 'string');
+  assert.equal(row.childObservation!.cleanup.closed, false);
+  assert.equal(typeof row.childObservation!.cleanup.failure!.message, 'string');
   assert.deepEqual((await events(row.stateId)).map(event => event.kind), ['open', 'submit', 'close']);
 });

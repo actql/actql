@@ -7911,3 +7911,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/runtime.d.mts
 /proofs/ci-evidence/runtime.test.mjs
 /proofs/ci-evidence/runtime.test.d.mts
+
+/scripts/benchmark-node-process-operations.mjs
+/scripts/benchmark-node-process-operations.d.mts
+/scripts/benchmark-node-process-operations.test.mjs
+/scripts/benchmark-node-process-operations.test.d.mts
