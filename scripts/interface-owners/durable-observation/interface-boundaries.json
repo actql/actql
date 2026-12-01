@@ -1865,7 +1865,7 @@
                 "anchor": "test('metadata actual publication sends"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mts",
                 "anchor": "test('kintone driver does not discard an observed write on late abort or retry a lost response'"
               },
               {

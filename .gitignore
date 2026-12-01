@@ -8623,6 +8623,16 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/gcs/test/gcs-object-rowrun.test.d.mts
 /adapters/connectors/gcs/test/gcs-source-declaration.test.mjs
 /adapters/connectors/gcs/test/gcs-source-declaration.test.d.mts
+/adapters/connectors/kintone/test/installed-kintone-effect.actual.test.mjs
+/adapters/connectors/kintone/test/installed-kintone-effect.actual.test.d.mts
+/adapters/connectors/kintone/test/kintone-effect-plan.test.mjs
+/adapters/connectors/kintone/test/kintone-effect-plan.test.d.mts
+/adapters/connectors/kintone/test/kintone-key-upsert-request.test.mjs
+/adapters/connectors/kintone/test/kintone-key-upsert-request.test.d.mts
+/adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs
+/adapters/connectors/kintone/test/kintone-public-client.integration.test.d.mts
+/adapters/connectors/kintone/test/kintone-update-driver.test.mjs
+/adapters/connectors/kintone/test/kintone-update-driver.test.d.mts
 /adapters/connectors/gmail/test/gmail-authentication.fixture.mjs
 /adapters/connectors/gmail/test/gmail-authentication.fixture.d.mts
 /adapters/connectors/gmail/test/gmail-authentication.test.mjs

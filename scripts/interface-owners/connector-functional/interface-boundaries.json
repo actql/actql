@@ -18004,7 +18004,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -19587,7 +19587,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               }
             ]
@@ -23537,7 +23537,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -25440,7 +25440,7 @@
               },
               {
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}",
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs"
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts"
               },
               {
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget",
@@ -29480,7 +29480,7 @@
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "test('kintone recipe constructs thirteen distinct original physical slots in the existing Common owner'"
               }
             ]
@@ -30723,7 +30723,7 @@
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "test('kintone recipe constructs thirteen distinct original physical slots in the existing Common owner'"
               }
             ]

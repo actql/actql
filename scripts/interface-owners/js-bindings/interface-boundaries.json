@@ -49458,7 +49458,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -52053,7 +52053,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -111792,7 +111792,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -113531,7 +113531,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               }
             ]
@@ -118967,7 +118967,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               }
             ]

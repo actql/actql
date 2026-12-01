@@ -8,15 +8,34 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {bindInstalledDeclaredUpdatePlan, installedDeclaredUpdatePlan, composeInstalledTargetMutationRecipe,
   selectInstalledEffectCredentialOperation} from '../../../host-node/installed-effect-plan.mjs';
 import {fixture as nativeFixture, policy} from './kintone-update.fixture.mjs';
+import type * as Common from '../../../../_build/js/debug/build/connectors_builtin_node/connectors_builtin_node.js';
+
+type ProfileOptions = Parameters<ReturnType<typeof captureKintoneEffectConstruction>>[0];
+type Plan = NonNullable<ReturnType<typeof installedDeclaredUpdatePlan>>;
+type CompletePlan = Plan & Required<Pick<Plan, 'credentialOperations' | 'requestConstruction' | 'requestFinalization' | 'recoveryConstruction'>>;
+type PhysicalExtent = (bytes: number, body: Buffer) => unknown;
+type RecoveryExtent = (preview: string, members: {memberIndex: number; wire: string}[], operation: number) => unknown;
+
+function originalPlan(plan: Plan | undefined): CompletePlan {
+  assert.ok(plan?.credentialOperations && plan.requestConstruction && plan.requestFinalization &&
+    plan.recoveryConstruction);
+  return plan as CompletePlan;
+}
+
+function originalOperation(plan: Plan, phase: string, slot?: string) {
+  const selected = selectInstalledEffectCredentialOperation(plan, phase, slot);
+  assert.ok(selected);
+  return selected;
+}
 
 function fixture() {
   const f = nativeFixture(), moon = f.moon;
   const profile = captureKintoneEffectConstruction({moon});
-  const prepare = options => {
+  const prepare = (options: ProfileOptions) => {
     const writer = Object.freeze({kind: 'update'});
     const site = Object.freeze({});
     bindInstalledDeclaredUpdatePlan(writer, site, profile(options));
-    return installedDeclaredUpdatePlan(writer, site, 64);
+    return originalPlan(installedDeclaredUpdatePlan(writer, site, 64));
   };
   const options = {mapping: f.options.mapping, fields: Object.freeze(['Computed', 'Subject', 'Tags']),
     formResource: 'inquiries-form', bindingUnits: 1000, maxTargetBytes: '/k/guest/12/v1/records.json'.length,
@@ -28,24 +47,29 @@ function fixture() {
 }
 
 test('kintone DELETE recipe binds all reads, finalization and the distinct DELETE child', () => {
-  const {f, options} = fixture(), {moon} = f;
+  const {f, options} = fixture(), moon = f.moon as typeof Common;
   const mapping = checked(moon.clientProgramKintonePrepareDeleteMapping(f.options.declaration,
     'inquiries', 'required', moon.clientProgramKintoneDeclarationLimits(65536, 8000, 32, 4, 16)));
-  const plan = composeInstalledTargetMutationRecipe(captureKintoneEffectConstruction({moon, kind: 'delete'})({...options, mapping}));
+  const plan = originalPlan(composeInstalledTargetMutationRecipe(
+    captureKintoneEffectConstruction({moon, kind: 'delete'})({...options, mapping})));
   assert.equal(plan.credentialOperations.length, 13);
-  const write = selectInstalledEffectCredentialOperation(plan, 'write');
-  assert.equal(plan.rowOperations[write.operationIndex].operation, 'kintone:records:delete');
-  assert.equal(plan.rowOperations[plan.requestFinalization.operationIndex].operation, 'kintone:records:delete.finalize');
+  const write = originalOperation(plan, 'write');
+  assert.equal(plan.rowOperations[write.operationIndex]?.operation, 'kintone:records:delete');
+  assert.equal(plan.rowOperations[plan.requestFinalization.operationIndex]?.operation, 'kintone:records:delete.finalize');
   for (const phase of ['capture', 'apply', 'resume']) {
-    const target = selectInstalledEffectCredentialOperation(plan, phase + '-target', 'target');
+    const target = originalOperation(plan, phase + '-target', 'target');
     assert.equal(target.maxTargetBytes, options.maxTargetBytes);
-    assert.equal(plan.rowOperations[target.operationIndex].operation, 'kintone:records:target-read');
-    assert(target.responseExtent(31, Buffer.alloc(31)));
-    assert.throws(() => target.responseExtent(31, Buffer.alloc(30)), {code: 'KintoneEffectRecipeUnavailable'});
+    assert.equal(plan.rowOperations[target.operationIndex]?.operation, 'kintone:records:target-read');
+    const extent = target.responseExtent as PhysicalExtent | undefined;
+    assert.ok(extent);
+    assert(Reflect.apply(extent, target, [31, Buffer.alloc(31)]));
+    assert.throws(() => Reflect.apply(extent, target, [31, Buffer.alloc(30)]), {code: 'KintoneEffectRecipeUnavailable'});
   }
-  assert(plan.recoveryConstruction.inputExtent('{}', [{memberIndex: 0, wire: '{"requests":[]}'}], 0));
+  const inputExtent = plan.recoveryConstruction.inputExtent as RecoveryExtent | undefined;
+  assert.ok(inputExtent);
+  assert(Reflect.apply(inputExtent, plan.recoveryConstruction, ['{}', [{memberIndex: 0, wire: '{"requests":[]}'}], 0]));
   for (const name of ['DeleteTargetRead', 'DeleteForm', 'DeleteTarget', 'DeleteResponse']) {
-    assert(f.calls[`clientProgramKintone${name}ConstructionCapacity`] > 0);
+    assert((f.calls[`clientProgramKintone${name}ConstructionCapacity`] ?? 0) > 0);
   }
   assert.equal(f.calls.clientProgramKintoneUpdateProposalConstructionCapacity ?? 0, 0);
 });
@@ -60,39 +84,44 @@ test('kintone recipe constructs thirteen distinct original physical slots in the
     assert(!positions.has(location)); positions.add(location);
   }
   for (const phase of ['capture', 'apply', 'resume']) {
-    const describe = selectInstalledEffectCredentialOperation(plan, phase + '-describe', 'schema');
+    const describe = originalOperation(plan, phase + '-describe', 'schema');
     assert.equal(describe.resource, 'inquiries-form'); assert.equal(describe.perRow, false);
-    assert.equal(plan.memberOperations[describe.operationIndex].operation, 'kintone:form:read');
+    assert.equal(plan.memberOperations[describe.operationIndex]?.operation, 'kintone:form:read');
     for (const slot of ['schema-before', 'target', 'schema-after']) {
-      const entry = selectInstalledEffectCredentialOperation(plan, phase + '-target', slot);
+      const entry = originalOperation(plan, phase + '-target', slot);
       assert.equal(entry.perRow, true);
       assert.equal(entry.resource, slot === 'target' ? undefined : 'inquiries-form');
-      assert.equal(plan.rowOperations[entry.operationIndex].operation,
+      assert.equal(plan.rowOperations[entry.operationIndex]?.operation,
         slot === 'target' ? 'kintone:records:target-read' : 'kintone:form:read');
     }
   }
-  const write = selectInstalledEffectCredentialOperation(plan, 'write', undefined);
-  assert.equal(plan.rowOperations[write.operationIndex].operation, 'kintone:records:update');
+  const write = originalOperation(plan, 'write', undefined);
+  assert.equal(plan.rowOperations[write.operationIndex]?.operation, 'kintone:records:update');
   assert.equal(write.maxTargetBytes, '/k/guest/12/v1/records.json'.length);
   assert.notEqual(plan.requestConstruction.operationIndex, plan.requestFinalization.operationIndex);
-  assert.equal(f.f.calls.clientProgramKintoneUpdateRecipeCapacities > 0, true);
+  assert.equal((f.f.calls.clientProgramKintoneUpdateRecipeCapacities ?? 0) > 0, true);
 });
 
 test('kintone physical response extents keep same-slot actual byte and original bounds correspondence', () => {
   const f = fixture(), plan = f.prepare(f.options);
   for (const slot of ['schema-before', 'target', 'schema-after']) {
-    const selected = selectInstalledEffectCredentialOperation(plan, 'apply-target', slot);
-    assert(selected.responseExtent(0, Buffer.alloc(0)));
-    assert(selected.responseExtent(97, Buffer.alloc(97)));
-    assert.throws(() => selected.responseExtent(97, Buffer.alloc(96)), {code: 'KintoneEffectRecipeUnavailable'});
-    assert.throws(() => selected.responseExtent(-1, Buffer.alloc(0)), {code: 'KintoneEffectRecipeUnavailable'});
-    assert.throws(() => selected.responseExtent(policy.maxResponseBytes + 1, Buffer.alloc(0)),
+    const selected = originalOperation(plan, 'apply-target', slot);
+    const extent = selected.responseExtent as PhysicalExtent | undefined;
+    assert.ok(extent);
+    const responseExtent = extent.bind(selected);
+    assert(responseExtent(0, Buffer.alloc(0)));
+    assert(responseExtent(97, Buffer.alloc(97)));
+    assert.throws(() => responseExtent(97, Buffer.alloc(96)), {code: 'KintoneEffectRecipeUnavailable'});
+    assert.throws(() => responseExtent(-1, Buffer.alloc(0)), {code: 'KintoneEffectRecipeUnavailable'});
+    assert.throws(() => responseExtent(policy.maxResponseBytes + 1, Buffer.alloc(0)),
       {code: 'KintoneEffectRecipeUnavailable'});
   }
 });
 
 test('kintone cold capture uses the original member wire without a new Target or a request submission', () => {
-  const f = fixture(), plan = f.prepare(f.options), extent = plan.recoveryConstruction.inputExtent;
+  const f = fixture(), plan = f.prepare(f.options);
+  const extent = plan.recoveryConstruction.inputExtent as RecoveryExtent | undefined;
+  assert.ok(extent);
   assert(extent('{"original":"preview"}', [{memberIndex: 0, wire: '{"requests":[]}'}], 0));
   assert(extent('{"original":"preview"}', [{memberIndex: 1, wire: 'x'.repeat(65536)}], 0));
   assert.throws(() => extent('x'.repeat(65537), [], 0), {code: 'KintoneEffectRecipeUnavailable'});

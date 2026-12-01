@@ -1626,7 +1626,7 @@
                 "anchor": "pub const ACCOUNT_CONFIG_INVALID_CODE : String = \"ACTQL_E_ACCOUNT_CONFIG_INVALID\""
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mts",
                 "anchor": "test('kintone driver delegates only the actual matching original Checkpoint physical binding'"
               }
             ]
@@ -140732,7 +140732,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -141151,7 +141151,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               }
             ]
@@ -143034,7 +143034,7 @@
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {

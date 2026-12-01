@@ -15,6 +15,14 @@ import {createKintoneKeyUpsertRequestAdapter} from '../host/kintone-key-upsert-r
 import {kintoneUpdateDriver} from '../host/kintone-update-driver.mjs';
 import {form, cid, encode, bytes, identity as nativeId, revision, policy} from './kintone-update.fixture.mjs';
 
+type Runtime = typeof common;
+type CapacityUnits = Parameters<Runtime['clientProgramKintoneKeyUpsertMappingConstructionCapacity']>[3];
+type Driver = ReturnType<typeof kintoneUpdateDriver>;
+type Member = Parameters<Driver['describe']>[0]['member'];
+type ReadChild = Parameters<Driver['observeTargets']>[0]['readChild'];
+type ResourceCall = {operations: ReadonlyMap<string, {method: string}>};
+type RecoveryExtent = (preview: string, members: {memberIndex: number; wire: string}[], operation: number) => unknown;
+
 const key = 'Key 東京';
 const app = '12';
 const input = {Subject: 'next 東京', Tags: ['red', 'red']};
@@ -32,7 +40,7 @@ const present = {records: [{
   Computed: {type: 'SINGLE_LINE_TEXT', value: 'server'},
 }], totalCount: '1'};
 const absent = {records: [], totalCount: '0'};
-const observation = value => ({statusCode: 200, body: bytes(value)});
+const observation = (value: unknown) => ({statusCode: 200, body: bytes(value)});
 
 function fixture() {
   const catalog = checked(common.clientProgramKintoneProjectForm(bytes(keyedForm), app,
@@ -47,20 +55,27 @@ function fixture() {
   const units = resource.length + sources.reduce((sum, fields) =>
     sum + fields.target.length + fields.field.length + fields.null_behavior.length, 0);
   const capacity = runtimeUnboxedReferenceOption(common.clientProgramKintoneKeyUpsertMappingConstructionCapacity(
-    declaration, keyField, sources.length, BigInt(units), limits));
+    declaration, keyField, sources.length, BigInt(units) as CapacityUnits, limits));
   assert(capacity);
   const quote = common.clientProgramSerializationCapacityBytes(capacity);
-  assert(runtimeField(quote, 0) > 0n && runtimeField(quote, 1) > runtimeField(quote, 0));
+  const bytesUsed = runtimeField(quote, 0), bytesQuoted = runtimeField(quote, 1);
+  assert(typeof bytesUsed === 'bigint' && typeof bytesQuoted === 'bigint');
+  assert(bytesUsed > 0n && bytesQuoted > bytesUsed);
   const mapping = checked(common.clientProgramKintonePrepareKeyUpsertMapping(declaration, resource,
     keyField, sources, limits));
-  const calls = Object.create(null);
-  const moon = {...common};
-  for (const name of ['clientProgramKintoneLookupResponse', 'clientProgramKintoneRestoreKeyUpsertExecution']) {
-    moon[name] = (...args) => {
+  const calls: Record<string, number | undefined> = Object.create(null);
+  const moon = {...common,
+    clientProgramKintoneLookupResponse(...args: Parameters<Runtime['clientProgramKintoneLookupResponse']>) {
+      const name = 'clientProgramKintoneLookupResponse';
       calls[name] = (calls[name] ?? 0) + 1;
       return common[name](...args);
-    };
-  }
+    },
+    clientProgramKintoneRestoreKeyUpsertExecution(...args: Parameters<Runtime['clientProgramKintoneRestoreKeyUpsertExecution']>) {
+      const name = 'clientProgramKintoneRestoreKeyUpsertExecution';
+      calls[name] = (calls[name] ?? 0) + 1;
+      return common[name](...args);
+    },
+  };
   const options = {moon, declaration, mapping, origin: 'https://tenant.example.test', appId: app,
     connectorId: 'kintone', resource, siteBindingCid: cid('a'), generationCid: cid('b'),
     guestSpaceId: '23', limits: policy};
@@ -77,33 +92,41 @@ test('keyed UPSERT quotes the original lookup and distinct approved write branch
     inputLimits: {body: {maxBytes: 2048, maxNodes: 8000, maxDepth: 32},
       preview: {maxWireBytes: 65536, maxNodes: 8000, maxDepth: 32}}, maxRecoveryBytes: 65536}));
   assert.equal(plan.memberOperations.length, 2);
+  assert.ok(plan.credentialOperations && plan.recoveryConstruction);
   assert.equal(plan.credentialOperations.length, 11);
   assert.equal(new Set(plan.credentialOperations.map(slot => slot.operationIndex)).size, 11);
   for (const phase of ['capture', 'apply', 'resume']) {
     assert.equal(selectInstalledEffectCredentialOperation(plan, phase + '-describe', 'schema'), undefined);
     for (const role of ['schema-before', 'target', 'schema-after']) {
       const slot = selectInstalledEffectCredentialOperation(plan, phase + '-target', role);
+      assert.ok(slot);
       const formRead = role !== 'target';
       assert.equal(slot.resource, formRead ? 'inquiries-form' : undefined);
-      assert.equal(plan.rowOperations[slot.operationIndex].operation,
+      assert.equal(plan.rowOperations[slot.operationIndex]?.operation,
         formRead ? 'kintone:form:read' : 'kintone:records:target-read');
       const body = bytes(formRead ? keyedForm : present);
-      assert(slot.responseExtent(body.byteLength, body));
-      assert.throws(() => slot.responseExtent(body.byteLength - 1, body), {code: 'KintoneEffectRecipeUnavailable'});
+      const extent = slot.responseExtent as ((bytes: number, body: Buffer) => unknown) | undefined;
+      assert.ok(extent);
+      assert(Reflect.apply(extent, slot, [body.byteLength, body]));
+      assert.throws(() => Reflect.apply(extent, slot, [body.byteLength - 1, body]), {code: 'KintoneEffectRecipeUnavailable'});
     }
   }
   for (const [presence, guard, operation] of [['absent', 'not_applicable', 'create'], ['present', 'version', 'update']]) {
     const selected = selectInstalledEffectWriteBranch(plan, 'upsert', {before: {state: presence}, target_guard: {state: guard}});
-    assert.equal(plan.rowOperations[selected.operationIndex].operation, 'kintone:records:' + operation);
+    assert.ok(selected);
+    assert.equal(plan.rowOperations[selected.operationIndex]?.operation, 'kintone:records:' + operation);
     assert.throws(() => selectInstalledEffectWriteBranch(plan, 'upsert', {before: {state: presence}, target_guard: {state: 'none'}}),
       {code: 'InvalidInstalledEffectWriteBranch'});
   }
-  assert(plan.recoveryConstruction.inputExtent('{}', [{memberIndex: 0, wire: '{"requests":[]}'}], 0));
-  assert.throws(() => plan.recoveryConstruction.inputExtent('{}', [{memberIndex: 0, wire: 'x'.repeat(65537)}], 0),
+  const inputExtent = plan.recoveryConstruction.inputExtent as RecoveryExtent | undefined;
+  assert.ok(inputExtent);
+  assert(Reflect.apply(inputExtent, plan.recoveryConstruction, ['{}', [{memberIndex: 0, wire: '{"requests":[]}'}], 0]));
+  assert.throws(() => Reflect.apply(inputExtent, plan.recoveryConstruction,
+    ['{}', [{memberIndex: 0, wire: 'x'.repeat(65537)}], 0]),
     {code: 'KintoneEffectRecipeUnavailable'});
 });
 
-for (const [name, row] of [['create', absent], ['update', present]]) {
+for (const [name, row] of [['create', absent], ['update', present]] as const) {
   test('keyed UPSERT retains the exact ' + name + ' branch across finalized request and cold restore', () => {
     const f = fixture(), adapter = f.adapter;
     const value = structuredClone(input), proposal = adapter.prepare({value, selector: key});
@@ -120,7 +143,9 @@ for (const [name, row] of [['create', absent], ['update', present]]) {
     if (name === 'create') assert.deepEqual(target, {identity: key, state: 'absent'});
     else {
       assert.equal(target.identity, key);
-      assert.equal(target.state, 'present');
+      assert.ok(target);
+    assert.equal(target.state, 'present');
+      assert.ok(target.versionCid);
       assert.match(target.versionCid, /^sha256:[0-9a-f]{64}$/u);
       assert.deepEqual(target.before, {$id: nativeId, Computed: 'server',
         CustomerKey: key, Subject: 'before', Tags: ['red']});
@@ -155,11 +180,13 @@ for (const [name, row] of [['create', absent], ['update', present]]) {
       : {records: [{id: recordId, revision: resultRevision}]});
     const projected = cold.projectResponse(restored.request, reply);
     assert.equal(projected.kind, 'typed-success-response');
+    assert.ok('outcome' in projected);
     assert.deepEqual(projected.outcome, {state: 'applied', action: name === 'create' ? 'created' : 'updated',
       result: {record_id: recordId, revision: resultRevision, ...(name === 'create' ? {created: true} : {})}});
     const wrongBranch = observation(name === 'create' ? {records: []} : {ids: [recordId], revisions: [resultRevision]});
     const rejected = cold.projectResponse(restored.request, wrongBranch);
     assert.equal(rejected.kind, 'unclassified-response');
+    assert.ok('observation' in rejected);
     assert.strictEqual(rejected.observation, wrongBranch);
   });
 }
@@ -190,11 +217,12 @@ test('keyed UPSERT refuses unstable Form, incomplete absence and a rehashed oppo
     {code: 'MoonBitHostFailure'});
 });
 
-for (const [kind, row, opposite] of [['create', absent, 'update'], ['update', present, 'create']]) {
+for (const [kind, row, opposite] of [['create', absent, 'update'], ['update', present, 'create']] as const) {
   test('keyed UPSERT driver uses only the original scoped ' + kind + ' operation', async () => {
-    const {adapter, options} = fixture(), reads = [], writes = [], forms = new WeakSet();
+    const {adapter, options} = fixture();
+    const reads: string[] = [], writes: ResourceCall['operations'][] = [], forms = new WeakSet();
     const site = {
-      issueReadGrant(facts) {
+      issueReadGrant(facts: {operation: string; resource: string}) {
         assert.equal(facts.operation, 'kintone:form:read');
         assert.equal(facts.resource, 'inquiries-form');
         const original = Object.freeze({grant: {}});
@@ -203,44 +231,47 @@ for (const [kind, row, opposite] of [['create', absent, 'update'], ['update', pr
       },
       admitCheckpointEffectTargetRead() {assert.fail('the component does not submit a Checkpoint');},
     };
-    const authorization = {async authorize(boundary, subject) {
+    const authorization = {async authorize(boundary: string, subject: unknown) {
       assert.equal(boundary, 'acquisition');
       assert.deepEqual(subject, {connection: 'kintone:kintone', resource: 'inquiries-form', operation: 'read'});
       return {action: 'dispatch'};
     }};
-    const config = {...options, site, authorization, connection: 'kintone:kintone', formResource: 'inquiries-form',
+    const config: Parameters<typeof kintoneUpdateDriver>[0] = {...options, site, authorization, connection: 'kintone:kintone', formResource: 'inquiries-form',
       fields: ['Computed', 'CustomerKey', 'Subject', 'Tags'], maxMembers: 1, maxRecoveryBytes: 65536, kind: 'upsert'};
     const driver = kintoneUpdateDriver(config);
     const member = {kind: 'upsert', effectId: 'upsert-inquiry', memberIndex: 0, resource: options.resource,
-      mapping: {mappingRef: adapter.mappingRef, mappingCid: adapter.mappingCid}};
+      mapping: {mappingRef: adapter.mappingRef, mappingCid: adapter.mappingCid}} as Member;
     const targetGrant = Object.freeze({grant: {}, useId: 'original-target'});
-    let currentRow = row;
-    const original = {member, maxRows: 1, runInvocationCid: cid('d'), dispatchRequestCid: cid('e'),
-      authorizationForRow: () => targetGrant,
-      async readChild(grant, invocation, rowIndex, slot, project) {
+    let currentRow: typeof absent | typeof present = row;
+    const readChild: ReadChild = async (grant, invocation, rowIndex, slot, project) => {
         await invocation.currentBeforeSend();
         assert.equal(rowIndex, 0);
         assert.strictEqual(invocation.grant, grant.grant);
         if (slot === 'target') assert.strictEqual(grant, targetGrant);
         else assert(forms.has(grant));
         reads.push(slot);
-        return project({...observation(slot === 'target' ? currentRow : keyedForm), accepted: true});
-      },
+        const response = {...observation(slot === 'target' ? currentRow : keyedForm), accepted: true};
+        return project(response as Parameters<typeof project>[0]);
     };
+    const description = {member, maxRows: 1, runInvocationCid: cid('d'), dispatchRequestCid: cid('e'),
+      authorizationForRow: () => targetGrant};
     assert.deepEqual(driver.kinds, ['upsert']);
     assert.throws(() => driver.writeOperation(member), {code: 'KintoneKeyUpsertWriteBranchUnavailable'});
-    const {readChild, ...description} = original;
-    await assert.rejects(driver.describe({...description, runInvocationCid: undefined}),
+    const missingInvocation = {...description, runInvocationCid: undefined};
+    await assert.rejects(driver.describe(missingInvocation as unknown as Parameters<Driver['describe']>[0]),
       {code: 'KintoneUpdateReadChildUnavailable'});
-    const current = await driver.describe(description);
+    // This branch describes the original without making a physical child read.
+    const originalDescription = description as unknown as Parameters<Driver['describe']>[0];
+    const current = await driver.describe(originalDescription);
     const planned = driver.prepareRequest({member, current, value: input, selector: key});
-    await assert.rejects(driver.observeTargets({...description, current, entries: [planned]}),
+    await assert.rejects(driver.observeTargets({...description, current, entries: [planned]} as unknown as Parameters<Driver['observeTargets']>[0]),
       {code: 'KintoneUpdateReadChildUnavailable'});
     assert.deepEqual(reads, []);
     const [target] = await driver.observeTargets({...description, readChild, current, entries: [planned]});
+    assert.ok(target);
     assert.equal(target.state, kind === 'create' ? 'absent' : 'present');
     assert.deepEqual(reads, ['schema-before', 'target', 'schema-after']);
-    assert.deepEqual(writes, []);
+    assert.equal(writes.length, 0);
     const requestTag = cid('c');
     const final = driver.finalizeRequest({request: planned.request, requestTag});
     const entry = driver.recoveryEntry({member, current, entries: [final]});
@@ -249,40 +280,49 @@ for (const [kind, row, opposite] of [['create', absent, 'update'], ['update', pr
       durable: {connectorRecovery: [{memberIndex: 0, ...entry}]},
       recorded: {members: [{claims: [{canonicalRequestCid: final.requestCid}]}]},
       body: {effects: [{changes: [{target_row_identity: key, after: {value: input}}]}]}, requestTags: [[requestTag]]});
-    assert.equal(cold.requestCid(restored.requests[0][0]), final.requestCid);
+    const originalRequest = restored.requests[0]?.[0];
+    assert.ok(originalRequest);
+    assert.equal(cold.requestCid(originalRequest), final.requestCid);
     assert.equal(reads.length, 3, 'restoration performs no physical reads');
     assert.equal(writes.length, 0, 'restoration performs no physical writes');
-    const loaded = await cold.describe(description);
-    const saved = {request: restored.requests[0][0], requestCid: final.requestCid};
+    const loaded = await cold.describe(originalDescription);
+    const saved = {request: originalRequest, requestCid: final.requestCid};
     const unread = Object.assign(new Error('Unobserved target'), {code: 'KintoneKeyUpsertTargetChanged'});
     await assert.rejects(cold.observeTargets({...description, current: loaded, entries: [saved],
       async readChild(...input) {
         if (input[3] === 'target') throw unread;
         return readChild(...input);
       },
-    }), error => error.cause === unread && !isEffectPreparationRefusal(error));
+    }), error => (error as Error).cause === unread && !isEffectPreparationRefusal(error));
     currentRow = kind === 'create' ? present : {...present, records: present.records.map(record =>
       ({...record, $revision: {...record.$revision, value: '9007199254740997'}}))};
     await assert.rejects(cold.observeTargets({...description, readChild, current: loaded, entries: [saved]}),
-      error => error.code === 'KintoneKeyUpsertTargetChanged' && isEffectPreparationRefusal(error));
-    assert.deepEqual(writes, []);
+      error => (error as {code?: unknown}).code === 'KintoneKeyUpsertTargetChanged' && isEffectPreparationRefusal(error));
+    assert.equal(writes.length, 0);
     const reply = {...observation(kind === 'create' ? {ids: [nativeId], revisions: [revision]}
       : {records: [{id: nativeId, revision}]}), useCid: cid('f')};
-    const invoke = (operation, resourceOrigin = options.origin) => driver.send({member, current,
-      request: final.request, authorization: {scope: {resourceOrigin, connectorRegistration: 'kintone',
-        operation: 'kintone:records:' + operation}, grant: {}, useId: 'original-write'}, credential: {binding: {}},
-      async callResource(value) {writes.push(value.operations); return reply;},
-    });
+    const invoke = (operation: string, resourceOrigin = options.origin) => {
+      const authorization = {scope: {resourceOrigin, connectorRegistration: 'kintone',
+        operation: 'kintone:records:' + operation}, grant: {}, useId: 'original-write'};
+      const credential: NonNullable<Parameters<NonNullable<Driver['send']>>[0]['credential']> & {binding: object} = {binding: {}};
+      return driver.send({member, current, request: final.request, authorization, credential,
+        async callResource(value: ResourceCall) {writes.push(value.operations); return reply;}});
+    };
     await assert.rejects(invoke(opposite), {code: 'ForeignKintoneKeyUpsertWriteScope'});
     await assert.rejects(invoke(kind, 'https://other.example.test'), {code: 'ForeignKintoneKeyUpsertWriteScope'});
-    assert.deepEqual(writes, []);
+    assert.equal(writes.length, 0);
     const result = await invoke(kind);
     assert.equal(writes.length, 1);
-    assert.deepEqual([...writes[0].keys()], ['kintone:records:' + kind]);
-    assert.equal([...writes[0].values()][0].method, kind === 'create' ? 'POST' : 'PUT');
+    const [sent] = writes;
+    assert.ok(sent);
+    assert.deepEqual([...sent.keys()], ['kintone:records:' + kind]);
+    assert.equal([...sent.values()][0]?.method, kind === 'create' ? 'POST' : 'PUT');
     assert.equal(result.observation.useCid, reply.useCid);
     assert.strictEqual(result.observation.body, reply.body);
-    assert.equal(driver.project({request: final.request, ...result}).outcome.action,
-      kind === 'create' ? 'created' : 'updated');
+    const project = driver.project as (original: {request: object; observation: typeof result.observation}) =>
+      ReturnType<typeof adapter.projectResponse>;
+    const projected = Reflect.apply(project, driver, [{request: final.request, ...result}]);
+    assert.ok('outcome' in projected);
+    assert.equal(projected.outcome.action, kind === 'create' ? 'created' : 'updated');
   });
 }

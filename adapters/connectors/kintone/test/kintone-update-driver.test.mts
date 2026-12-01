@@ -10,29 +10,58 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {kintoneDeleteDriver, kintoneUpdateDriver, KINTONE_UPDATE_TARGET_VERSION} from '../host/kintone-update-driver.mjs';
 import {cid, encode, bytes, identity, revision, form, value, policy, observation, fixture as requestFixture} from './kintone-update.fixture.mjs';
 
+import type * as Common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+type Driver = ReturnType<typeof kintoneUpdateDriver>;
+type Describe = Parameters<Driver['describe']>[0];
+type Observe = Parameters<Driver['observeTargets']>[0];
+type RecoveryEntry = ReturnType<Driver['recoveryEntry']>;
+type Member = Extract<Describe['member'], {mapping: object}>;
+type ReadChild = Describe['readChild'];
+type ReadResponse = {statusCode: number; body: Buffer; accepted?: boolean};
+type FormGrant = {operation: string; resource: string; maxUses: number};
+type Operation = {method: string; path: string; headers: readonly (readonly [string, string])[]; body: string};
+type ResourceCall = {operations: ReadonlyMap<string, Operation>};
+type Response = ReturnType<typeof response>;
+type State = {decisions: unknown[]; grants: FormGrant[]; originals: WeakSet<object>; reads: {
+  authorization: Parameters<ReadChild>[0]; input: Parameters<ReadChild>[1]; row: number; slot: Parameters<ReadChild>[3];
+}[]; writes: ResourceCall[]; admitted: {decision: unknown; binding: unknown; operation: string}[];
+  denied: boolean; response: Response; readHook?: (slot: string, body: ReadResponse) => void; writeError?: unknown};
+type Recovery = {maxRows: number; durable: {connectorRecovery: [{memberIndex: number} & RecoveryEntry, ...({memberIndex: number} & RecoveryEntry)[]]};
+  recorded: {members: [{claims: [{canonicalRequestCid: string}]}]}; members: Member[];
+  body: {effects: [{changes: [{after: {state?: string; value?: Partial<typeof value>}; target_row_identity: string}]}]};
+  requestTags: [[string]]; memberIndexes?: number[]};
+type InvocationChanges = {authorization?: {scope: unknown; grant?: unknown; useId?: string}; signal?: AbortSignal;
+  callResource?: (value: ResourceCall) => Promise<Response>};
+type FixtureChanges = {maxRows?: number; maxRecoveryBytes?: number};
+type Projection = {request: object; observation: {statusCode?: number; body?: unknown}};
+type Projected = ReturnType<ReturnType<typeof requestFixture>['adapter']['projectResponse']>;
+
 const response = () => ({useCid: cid('1'), statusCode: 200,
   body: bytes({records: [{id: identity, revision: '9007199254740995'}]})});
-function fixture(changes = {}, kind = 'update') {
+function fixture(changes: FixtureChanges = {}, kind: 'update' | 'delete' = 'update') {
   const updating = kind === 'update', operation = 'kintone:records:' + kind;
-  const native = requestFixture(), state = {decisions: [], grants: [], originals: new WeakSet(),
+  const native = requestFixture();
+  const state: State = {decisions: [], grants: [], originals: new WeakSet(),
     reads: [], writes: [], admitted: [], denied: false,
     response: updating ? response() : {useCid: cid('1'), statusCode: 200, body: bytes({})}};
   const site = {
-    issueReadGrant(facts) {
+    issueReadGrant(facts: FormGrant) {
       assert.strictEqual(this, site); state.grants.push(facts);
       const original = Object.freeze({grant: Object.freeze({ordinal: state.grants.length})});
       state.originals.add(original); return original;
     },
-    admitCheckpointEffectTargetRead(decision, binding, operation) {
+    admitCheckpointEffectTargetRead(decision: unknown, binding: unknown, operation: string) {
       assert.strictEqual(this, site); state.admitted.push({decision, binding, operation}); return decision;
     },
   };
-  const authorization = {async authorize(boundary, tuple, options) {
+  const authorization = {async authorize(boundary: string, tuple: unknown, options: {subjectCid: string}) {
     assert.strictEqual(this, authorization); assert.equal(boundary, 'acquisition');
     assert.match(options.subjectCid, /^sha256:/u); state.decisions.push(tuple);
     return Object.freeze({action: state.denied ? 'deny' : 'dispatch'});
   }};
-  const config = {...native.options, site, authorization, connection: 'kintone:kintone',
+  const config = {...native.options, moon: native.moon as typeof Common & Readonly<{
+    clientProgramKintoneDeleteMappingBody(mapping: unknown): string;
+  }>, limits: native.options.limits as Omit<typeof policy, 'maxInputBytes'> & {maxInputBytes?: number}, site, authorization, connection: 'kintone:kintone',
     formResource: 'inquiries-form', fields: ['Computed', 'Subject', 'Tags'],
     maxRows: 2, maxMembers: 4, maxRecoveryBytes: 200000, ...changes};
   let mappingRef = native.adapter.mappingRef, mappingCid = native.adapter.mappingCid;
@@ -46,8 +75,8 @@ function fixture(changes = {}, kind = 'update') {
   }
   const driver = updating ? kintoneUpdateDriver(config) : kintoneDeleteDriver(config);
   const member = Object.freeze({kind, resource: 'inquiries', memberIndex: 0, effectId: `${kind}-inquiry`,
-    mapping: Object.freeze({mappingRef, mappingCid})});
-  const describeOptions = {member, maxRows: config.maxRows, runInvocationCid: cid('d'), dispatchRequestCid: cid('e'),
+    mapping: Object.freeze({mappingRef, mappingCid})}) as Member;
+  const describeOptions: Describe = {member, maxRows: config.maxRows, runInvocationCid: cid('d'), dispatchRequestCid: cid('e'),
     controlConstruction(receiver, method, args) {return Reflect.apply(method, receiver, args);},
     async readChild(authorization, input, row, slot, project, prepareOperations) {
       assert.strictEqual(input.grant, authorization.grant);
@@ -60,43 +89,62 @@ function fixture(changes = {}, kind = 'update') {
         assert.equal(input.operations, undefined);
         assert.equal(typeof prepareOperations, 'function');
       }
-      const operation = [...(prepareOperations?.() ?? input.operations).values()][0];
-      assert.equal(operation.method, 'POST'); assert(operation.headers.some(([k,v]) => k === 'x-http-method-override' && v === 'GET'));
-      const target = slot === 'target' ? observation({id: JSON.parse(operation.body).query.match(/\(([0-9]+)\)/u)[1]})
-        : {statusCode: 200, body: bytes(form)};
+      const operations = prepareOperations?.() ?? input.operations;
+      assert.ok(operations);
+      const operation = operations.values().next().value as Operation | undefined;
+      assert.ok(operation);
+      assert.equal(operation.method, 'POST');
+      assert(operation.headers.some(([name, value]) => name === 'x-http-method-override' && value === 'GET'));
+      const id = slot === 'target'
+        ? (JSON.parse(operation.body) as {query: string}).query.match(/\(([0-9]+)\)/u)?.[1]
+        : undefined;
+      if (slot === 'target') assert.ok(id);
+      const target: ReadResponse = slot === 'target'
+        ? observation({id}) : {statusCode: 200, body: bytes(form)};
       target.accepted = true; state.readHook?.(slot, target);
-      return project(target);
+      return project(target as Parameters<typeof project>[0]);
     }};
   const describe = () => driver.describe(describeOptions);
-  const prepare = (current, selector = identity) => driver.prepareRequest({member, current, selector,
-    ...(updating ? {value} : {})});
-  const target = Object.freeze({grant: Object.freeze({target: true}), useId: 'original-target'});
-  const observe = (current, entries, options = {}) => driver.observeTargets({...describeOptions, current, entries,
-    authorizationForRow: () => target, ...options});
-  const finalize = logical => driver.finalizeRequest({request: logical.request, requestTag: cid('c')});
-  const send = (current, request, changes = {}) => {
-    const invocation = {member, current, request,
-      credential: {binding: {}}, authorization: {grant: {}, useId: 'one-write',
-        scope: {resourceOrigin: config.origin, connectorRegistration: 'kintone', operation}},
-      async callResource(input) {state.writes.push(input); if (state.writeError) throw state.writeError; return state.response;},
-      ...changes};
-    return updating ? invokeDeclaredRowUpdate(driver, invocation, operation, {phase: 'write',
-      maxRequestBytes: config.limits.maxRequestBytes, maxResponseBytes: config.limits.maxResponseBytes,
-      maxTargetBytes: '/k/v1/records.json'.length}) : driver.send(invocation);
+  const prepare = (current: object, selector = identity) => {
+    const input = {member, current, selector, ...(updating ? {value} : {})};
+    return driver.prepareRequest(input as Parameters<Driver['prepareRequest']>[0]);
   };
-  const recover = (entry, requestCid) => ({maxRows: config.maxRows, durable: {connectorRecovery: [{memberIndex: 0, ...entry}]},
+  const target = Object.freeze({grant: Object.freeze({target: true}), useId: 'original-target'});
+  const observe = (current: object, entries: Observe['entries'], options: Partial<Observe> = {}) => driver.observeTargets({...describeOptions, current, entries,
+    authorizationForRow: () => target, ...options});
+  const finalize = (logical: ReturnType<typeof prepare>) => driver.finalizeRequest({request: logical.request, requestTag: cid('c')});
+  const send = (current: object, request: object, changes: InvocationChanges = {}) => {
+    const invocation = {member, current, request,
+      credential: {binding: {}} as {binding: object; control?: unknown}, authorization: {grant: {}, useId: 'one-write',
+        scope: {resourceOrigin: config.origin, connectorRegistration: 'kintone', operation}},
+      async callResource(input: ResourceCall) {state.writes.push(input); if (state.writeError) throw state.writeError; return state.response;},
+      ...changes};
+    if (updating) {
+      assert.ok(driver.prepareUpdateWrite);
+      return invokeDeclaredRowUpdate(driver as Parameters<typeof invokeDeclaredRowUpdate>[0], invocation, operation, {phase: 'write',
+        maxRequestBytes: config.limits.maxRequestBytes, maxResponseBytes: config.limits.maxResponseBytes,
+        maxTargetBytes: '/k/v1/records.json'.length});
+    }
+    assert.ok(driver.send);
+    return driver.send(invocation);
+  };
+  const recover = (entry: RecoveryEntry, requestCid: string): Recovery => ({maxRows: config.maxRows, durable: {connectorRecovery: [{memberIndex: 0, ...entry}]},
     recorded: {members: [{claims: [{canonicalRequestCid: requestCid}]}]}, members: [member],
     body: {effects: [{changes: [{after: updating ? {value: structuredClone(value)} : {state: 'absent'},
       target_row_identity: identity}]}]}, requestTags: [[cid('c')]]});
-  return {native, state, config, driver, member, target, describeOptions, describe, prepare, observe, finalize, send, recover};
+  const project = (input: Projection) => {
+    const original = driver.project as (input: Projection) => Projected;
+    return Reflect.apply(original, driver, [input]);
+  };
+  return {native, state, config, driver, member, target, describeOptions, describe, prepare, observe, finalize, send, recover, project};
 }
 
 test('kintone DELETE driver keeps the original reads and issues one conditional write under its exact grant', async () => {
   const f = fixture({}, 'delete'), current = await f.describe();
   const request = f.prepare(current);
-  assert.equal(f.driver.writeOperation(f.member), 'kintone:records:delete');
+  assert.equal(f.driver.writeOperation?.(f.member), 'kintone:records:delete');
   const [observed] = await f.observe(current, [request]);
-  assert.equal(observed.before.$id, identity);
+  assert.equal((observed?.before as {$id: string} | undefined)?.$id, identity);
   assert.deepEqual(f.state.reads.map(read => read.slot), ['schema', 'schema-before', 'target', 'schema-after']);
   assert.equal(f.state.writes.length, 0);
   const physical = f.finalize(request);
@@ -109,14 +157,16 @@ test('kintone DELETE driver keeps the original reads and issues one conditional 
   f.state.writeError = lost;
   await assert.rejects(f.send(current, physical.request), error => error === lost);
   assert.equal(f.state.writes.length, 1);
-  const operation = f.state.writes[0].operations.get('kintone:records:delete');
+  const operation = f.state.writes[0]?.operations.get('kintone:records:delete');
+  assert.ok(operation);
   assert.equal(operation.method, 'POST');
   assert.equal(operation.path, '/k/v1/records.json');
   assert(operation.headers.some(([key, value]) => key === 'x-http-method-override' && value === 'DELETE'));
   assert.deepEqual(JSON.parse(operation.body), {app: '12', ids: [identity], revisions: [revision]});
   const recovery = f.driver.recoveryEntry({member: f.member, current, entries: [physical]});
   const cold = kintoneDeleteDriver(f.config), context = f.recover(recovery, physical.requestCid);
-  const restored = cold.recoverRequests(context).requests[0][0];
+  const restored = cold.recoverRequests(context).requests[0]?.[0];
+  assert.ok(restored);
   assert.equal(cold.requestCid(restored), physical.requestCid);
   context.body.effects[0].changes[0].after = {state: 'present', value: {Subject: 'foreign'}};
   assert.throws(() => cold.recoverRequests(context), {code: 'ForeignKintoneDeleteRecovery'});
@@ -126,16 +176,16 @@ test('kintone DELETE driver keeps the original reads and issues one conditional 
 test('kintone driver preserves same-issued metadata and distinct serial original target reads before final PUT', async () => {
   const f = fixture(), current = await f.describe();
   const logical = [identity, '9007199254740996'].map(id => f.prepare(current, id));
-  assert.throws(() => f.finalize(logical[0]), {code: 'KintoneUpdateFinalizationUnavailable'});
-  const grants = logical.map((_, row) => Object.freeze({grant: {row}, useId: 'target-' + row})), uses = [];
+  assert.throws(() => f.finalize(logical[0]!), {code: 'KintoneUpdateFinalizationUnavailable'});
+  const grants = logical.map((_, row) => Object.freeze({grant: {row}, useId: 'target-' + row})), uses: number[] = [];
   const rows = await withDeclaredUpdateTargetReads({
     readChild: f.describeOptions.readChild, rowCount: logical.length,
     operation: 'kintone:records:target-read', slot: {slot: 'target',
       maxRequestBytes: f.config.limits.maxRequestBytes, maxResponseBytes: f.config.limits.maxResponseBytes},
     authorizationForRow(row) {uses.push(row); return grants[row];},
-  }, readTarget => f.driver.observeTargets({...f.describeOptions, current, entries: logical, readTarget}));
+  }, readTarget => f.driver.observeTargets({...f.describeOptions, current, entries: logical, readTarget} as unknown as Observe));
   assert.deepEqual(rows.map(row => row.identity), [identity, '9007199254740996']);
-  assert.deepEqual(rows.map(row => row.before.$id), [identity, '9007199254740996']);
+  assert.deepEqual(rows.map(row => (row.before as {$id: string} | undefined)?.$id), [identity, '9007199254740996']);
   assert.deepEqual(uses, [0,1]);
   assert.deepEqual(f.state.reads.map(read => read.slot), ['schema',
     'schema-before', 'target', 'schema-after', 'schema-before', 'target', 'schema-after']);
@@ -147,7 +197,7 @@ test('kintone driver preserves same-issued metadata and distinct serial original
     assert.equal(f.driver.capabilityRequestCid(final.request), prepared.requestCid);
   }
   const count = f.state.reads.length;
-  await assert.rejects(f.observe(current, [...logical, logical[0]]), {code: 'InvalidKintoneUpdateRequests'});
+  await assert.rejects(f.observe(current, [...logical, logical[0]!]), {code: 'InvalidKintoneUpdateRequests'});
   assert.equal(f.state.reads.length, count); assert.equal(f.state.writes.length, 0);
 });
 
@@ -164,13 +214,13 @@ test('kintone driver keeps fresh Form denial, complete schema drift, target revi
         changedForm.properties.Computed.expression = 'changed'; target.body = bytes(changedForm);}
       else target.body = observation({rev: '9007199254740999'}).body;
     };
-    await assert.rejects(f.observe(current, [final]), error => error.observations.length >= 2);
+    await assert.rejects(f.observe(current, [final]), error => (error as {observations: object[]}).observations.length >= 2);
     assert.equal(f.state.writes.length, 0);
   }
   const f = fixture(), current = await f.describe();
   assert.throws(() => f.prepare({...current}), {code: 'ForeignKintoneUpdateCurrent'});
   const logical = f.prepare(current), abort = new AbortController(); abort.abort();
-  await assert.rejects(f.observe(current, [logical], {signal: abort.signal}), error => error.cause === abort.signal.reason);
+  await assert.rejects(f.observe(current, [logical], {signal: abort.signal}), error => (error as Error).cause === abort.signal.reason);
   assert.deepEqual(f.state.reads.map(read => read.slot), ['schema']);
 });
 
@@ -180,8 +230,11 @@ test('kintone driver captures original ports before reentry and retains rejected
   f.config.authorization.authorize = () => assert.fail('replacement authorization');
   const current = await f.describe(), logical = f.prepare(current);
   f.state.readHook = (slot, target) => {if (slot === 'target') target.accepted = false;};
-  await assert.rejects(f.observe(current, [logical]), error => error.code === 'KintoneUpdateReadRejected' &&
-    error.observations.length === 2 && error.observations[1].accepted === false);
+  await assert.rejects(f.observe(current, [logical]), value => {
+    const error = value as {code: string; observations: ReadResponse[]};
+    return error.code === 'KintoneUpdateReadRejected' &&
+      error.observations.length === 2 && error.observations[1]?.accepted === false;
+  });
   assert.equal(f.state.writes.length, 0);
 });
 
@@ -189,17 +242,19 @@ test('kintone driver sends one exact guarded PUT and projects only actual native
   const f = fixture(), current = await f.describe(), logical = f.prepare(current);
   await f.observe(current, [logical]); const final = f.finalize(logical);
   f.driver.recheckRequests({member: f.member, entries: [final], current});
-  const sent = await f.send(current, final.request), projected = f.driver.project({request: final.request, observation: sent.observation});
+  const sent = await f.send(current, final.request), projected = f.project({request: final.request, observation: sent.observation as Projection['observation']});
   assert.equal(projected.kind, 'typed-success-response');
+  assert.ok('outcome' in projected);
   assert.deepEqual(projected.outcome, {state: 'applied', result: {record_id: identity, revision: '9007199254740995'}});
   assert.equal(f.state.writes.length, 1);
-  const operation = f.state.writes[0].operations.get('kintone:records:update');
+  const operation = f.state.writes[0]?.operations.get('kintone:records:update');
+  assert.ok(operation);
   assert.equal(operation.method, 'PUT'); assert.equal(operation.path, '/k/v1/records.json');
   assert.deepEqual(JSON.parse(operation.body), {app: '12', records: [{id: identity, revision,
     record: {Subject: {value: 'next 東京'}, Tags: {value: ['red', 'red']}}}], upsert: false});
   for (const bad of [{statusCode: 503, body: bytes({})}, {statusCode: 200, body: bytes({records: []})},
     {statusCode: 200, body: bytes({records: [{id: '9007199254740992', revision: '8'}]})}]) {
-    assert.equal(f.driver.project({request: final.request, observation: bad}).kind, 'unclassified-response');
+    assert.equal(f.project({request: final.request, observation: bad}).kind, 'unclassified-response');
   }
   await assert.rejects(f.send(current, final.request, {authorization: {scope: {
     resourceOrigin: 'https://other.invalid', operation: 'kintone:records:update', connectorRegistration: 'kintone'}}}),
@@ -224,18 +279,20 @@ test('kintone driver cold restoration binds original claims, values, member inde
   await warm.observe(current, [logical]); const final = warm.finalize(logical);
   const entry = warm.driver.recoveryEntry({member: warm.member, current, entries: [final]});
   const cold = fixture(), input = cold.recover(entry, final.requestCid), restored = cold.driver.recoverRequests(input);
-  const request = restored.requests[0][0];
+  const request = restored.requests[0]?.[0];
+  assert.ok(request);
   assert.equal(cold.driver.requestCid(request), final.requestCid);
   cold.driver.assertRequestFinalized(request, cid('c'));
   assert.deepEqual(cold.driver.requestFacts(request), {value, target: identity});
   for (const mutate of [x => {x.recorded.members[0].claims[0].canonicalRequestCid = cid('8');},
     x => {x.requestTags[0][0] = cid('9');}, x => {x.memberIndexes = [0,0];},
-    x => {x.body.effects[0].changes[0].after.value.Subject = 'different';},
+    x => {x.body.effects[0].changes[0].after.value!.Subject = 'different';},
     x => {x.durable.connectorRecovery.push({...x.durable.connectorRecovery[0]});},
     x => {const saved = JSON.parse(x.durable.connectorRecovery[0].wire); saved.binding.appId = '13';
-      const wire = encode(saved); x.durable.connectorRecovery[0] = {...entry, wire,
-        observationCid: 'sha256:' + createHash('sha256').update(wire).digest('hex')};},
-  ]) {const changed = cold.recover(entry, final.requestCid); mutate(changed);
+      const wire = encode(saved);
+      const foreign = {...entry, wire, observationCid: 'sha256:' + createHash('sha256').update(wire).digest('hex')};
+      x.durable.connectorRecovery[0] = foreign as typeof x.durable.connectorRecovery[0];},
+  ] satisfies ((input: Recovery) => void)[]) {const changed = cold.recover(entry, final.requestCid); mutate(changed);
     assert.throws(() => cold.driver.recoverRequests(changed));}
   assert.equal(cold.state.decisions.length, 0); assert.equal(cold.state.reads.length, 0); assert.equal(cold.state.writes.length, 0);
 });
@@ -247,8 +304,10 @@ test('kintone driver delegates only the actual matching original Checkpoint phys
     effect_kind: 'update', key: '$id', fields: ['Computed', 'Subject', 'Tags']};
   const decision = recordCheckpointApproval(Object.freeze({componentDecision: true}), {physicalBindings: [physical]});
   assert.strictEqual(f.driver.admitTargetReadApproval({member: f.member, decision}), decision);
-  assert.strictEqual(f.state.admitted[0].binding, physical);
-  assert.equal(f.state.admitted[0].operation, 'kintone:records:target-read');
+  const [admission] = f.state.admitted;
+  assert.ok(admission);
+  assert.strictEqual(admission.binding, physical);
+  assert.equal(admission.operation, 'kintone:records:target-read');
   assert.throws(() => f.driver.admitTargetReadApproval({member: f.member, decision: {...decision}}),
     {code: 'KintoneTargetReadApprovalNotAdmitted'});
   const changed = recordCheckpointApproval(Object.freeze({}), {physicalBindings: [{...physical, key: 'record_number'}]});
@@ -261,7 +320,7 @@ test('kintone cold member refuses nested foreign binding before canonical recurs
   const warm = fixture(), current = await warm.describe(), logical = warm.prepare(current);
   await warm.observe(current, [logical]); const final = warm.finalize(logical);
   const entry = warm.driver.recoveryEntry({member: warm.member, current, entries: [final]});
-  const changed = JSON.parse(entry.wire); let nested = 'foreign';
+  const changed = JSON.parse(entry.wire); let nested: string | {nested: unknown} = 'foreign';
   for (let index = 0; index < 200; index++) nested = {nested};
   changed.binding.appId = nested;
   const wire = JSON.stringify(changed), cold = fixture(), input = cold.recover({...entry, wire,
@@ -284,9 +343,11 @@ test('kintone total targets follow the admitted caller bound while each native P
   for (const [index, entry] of finals.entries()) {
     f.state.response = {useCid: cid('1'), statusCode: 200, body: bytes({records: [{id: ids[index], revision: '9007199254740995'}]})};
     const sent = await f.send(current, entry.request);
-    const result = f.driver.project({request: entry.request, observation: sent.observation});
+    const result = f.project({request: entry.request, observation: sent.observation as Projection['observation']});
+    assert.ok('outcome' in result);
     assert.deepEqual(result.outcome, {state: 'applied', result: {record_id: ids[index], revision: '9007199254740995'}});
-    const request = f.state.writes[index].operations.get('kintone:records:update');
+    const request = f.state.writes[index]?.operations.get('kintone:records:update');
+    assert.ok(request);
     const body = JSON.parse(request.body);
     assert.equal(body.records.length, 1);
     assert.equal(body.records[0].id, ids[index]);
@@ -301,12 +362,12 @@ test('kintone total targets follow the admitted caller bound while each native P
     recorded: {members: [{claims: finals.map(entry => ({canonicalRequestCid: entry.requestCid}))}]},
     body: {effects: [{changes: ids.map(id => ({after: {value}, target_row_identity: id}))}]}};
   const recovered = cold.driver.recoverRequests(input);
-  assert.deepEqual(recovered.requests[0].map(request => cold.driver.requestFacts(request).target), ids);
+  assert.deepEqual(recovered.requests[0]?.map(request => cold.driver.requestFacts(request).target), ids);
   assert.equal(cold.state.reads.length + cold.state.writes.length, 0);
   assert.throws(() => cold.driver.recoverRequests({...input, maxRows: 100}), {code: 'InvalidKintoneUpdateRecovery'});
-  assert.throws(() => f.driver.recheckRequests({member: f.member, entries: [...logical, logical[0]], current}),
+  assert.throws(() => f.driver.recheckRequests({member: f.member, entries: [...logical, logical[0]!], current}),
     {code: 'InvalidKintoneUpdateRequests'});
-  const missing = fixture(); delete missing.describeOptions.maxRows;
+  const missing = fixture(); delete (missing.describeOptions as {maxRows?: number}).maxRows;
   await assert.rejects(missing.describe(), {code: 'InvalidKintoneUpdateRequests'});
   assert.equal(missing.state.reads.length, 0);
 });
