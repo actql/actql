@@ -6313,3 +6313,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-common/connector-manifest.fixture.d.mts
 /adapters/host-node/fixtures/table-test-modules.mjs
 /adapters/host-node/fixtures/table-test-modules.d.mts
+
+/scripts/fixtures/packed-two-source-public-query.mjs
+/scripts/fixtures/packed-two-source-public-query.d.mts
+/scripts/fixtures/two-source-public-query.mjs
+/scripts/fixtures/two-source-public-query.d.mts
+/scripts/fixtures/two-source-restart.mjs
+/scripts/fixtures/two-source-restart.d.mts

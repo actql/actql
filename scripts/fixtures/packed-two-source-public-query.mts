@@ -13,9 +13,24 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {canonical, loadTwoSourceFixtures, installTwoSourceFixtures}
   from './two-source-public-query.mjs';
 
+type Provider = ReturnType<ReturnType<typeof import('./two-source-public-query.mjs').observeTwoSourceProvider>['snapshot']>;
+type Journal = ReturnType<typeof import('./two-source-public-query.mjs').readTwoSourceJournal>;
+type ReaderClosures = Awaited<ReturnType<typeof import('./two-source-public-query.mjs').verifyTwoSourceRetained>>;
+type ChildReport = {cases?: number; provider: Provider; readerClosures?: ReaderClosures;
+  journal?: Journal; refusalCode?: string};
+type ChildCommand = {action: string; caseName: string; status: number | null; signal: NodeJS.Signals | null;
+  expectedSignal: NodeJS.Signals | null; elapsedMs: number; error: string | null};
+type Summary = {
+  status: 'running' | 'passed' | 'failed';
+  runtime: {client: string; httpHost: string; localProvider: string; toolchainAvailable: boolean};
+  commands: ChildCommand[];
+  observations: Record<string, ChildReport>;
+  publicSuccessCases?: number; freshRetainedCases?: number; recoveryAndFailureScenarios?: number;
+};
+
 assert.equal(typeof connect, 'function');
 assert.equal(typeof openInstalledRemoteHttpHost, 'function');
-assert.equal(spawnSync('moon', ['version']).error?.code, 'ENOENT');
+assert.equal((spawnSync('moon', ['version']).error as NodeJS.ErrnoException | undefined)?.code, 'ENOENT');
 const root = resolve('two-source-acceptance');
 const fixtureDirectory = resolve('two-source-fixtures');
 const driver = fileURLToPath(new URL('./two-source-restart.mjs', import.meta.url));
@@ -23,7 +38,7 @@ const duckdbPackage = fileURLToPath(new URL(
   './node_modules/@actql/local-node/package.json', import.meta.url));
 const duckdb = createRequire(duckdbPackage)('@duckdb/node-api');
 const reportPath = resolve('two-source-packed-report.json');
-const summary = {status: 'running', runtime: {
+const summary: Summary = {status: 'running', runtime: {
   client: '@actql/node', httpHost: '@actql/local-node/http-host',
   localProvider: '@actql/local-node', toolchainAvailable: false,
 }, commands: [], observations: {}};
@@ -55,20 +70,20 @@ try {
   await writeFile(configuration, JSON.stringify({root, fixtureDirectory, installation,
     authorization, runtime: {sdk: '@actql/node', local: '@actql/local-node/http-host',
       embeddedLocal: false, duckdbPackage}}, null, 2) + '\n');
-  async function runChild(action, caseName = action, expectedSignal) {
+  async function runChild(action: string, caseName = action, expectedSignal?: NodeJS.Signals) {
     const started = performance.now();
     const result = spawnSync(process.execPath, [driver, configuration, action, caseName],
       {encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024});
     summary.commands.push({action, caseName, status: result.status,
       signal: result.signal, expectedSignal: expectedSignal ?? null,
-      elapsedMs: performance.now() - started, error: result.error?.code ?? null});
+      elapsedMs: performance.now() - started, error: (result.error as NodeJS.ErrnoException | undefined)?.code ?? null});
     await persist();
     if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
     assert.equal(result.error, undefined, `${caseName}/${action}`);
     assert.equal(result.signal, expectedSignal ?? null, `${caseName}/${action}`);
     assert.equal(result.status, expectedSignal ? null : 0, `${caseName}/${action}`);
-    const observation = JSON.parse(await readFile(resolve(root,
+    const observation: ChildReport = JSON.parse(await readFile(resolve(root,
       `${caseName}.${action}.json`), 'utf8'));
     summary.observations[`${caseName}/${action}`] = observation;
     await persist();
@@ -81,9 +96,9 @@ try {
   assert.equal(retained.cases, 12);
   assert.deepEqual(retained.provider.sourceProviderOpens, []);
   assert.equal(retained.provider.sourceIo, 0);
-  assert.deepEqual(retained.readerClosures.map(item => `${item.mode}/${item.variant}`).sort(),
+  assert.deepEqual(retained.readerClosures!.map(item => `${item.mode}/${item.variant}`).sort(),
     ['https/broad-text', 'https/distinct', 'local/broad-text', 'local/distinct']);
-  for (const item of retained.readerClosures) {
+  for (const item of retained.readerClosures!) {
     assert.equal(item.closedReader.state, 'prefix');
     assert.equal(item.closedReader.rowsYielded, 1);
     assert.equal(item.continuingReader.state, 'complete');
@@ -96,8 +111,8 @@ try {
     ['local-changed-second-binding', 'recover-changed-binding'],
     ['local-changed-second-generation', 'recover-changed-generation']]) {
     const crashed = await runChild('crash-before', name, 'SIGKILL');
-    assert.equal(crashed.journal[0].dispatch_reserved, 1);
-    assert.equal(crashed.journal[0].physical_start_reserved, 0);
+    assert.equal(crashed.journal![0].dispatch_reserved, 1);
+    assert.equal(crashed.journal![0].physical_start_reserved, 0);
     assert.deepEqual(crashed.provider.sourceProviderOpens, []);
     await runChild(action, name);
   }
@@ -108,8 +123,8 @@ try {
       'packed Local and HTTPS expose the same definitive refusal');
   }
   const crashed = await runChild('crash-first', 'first-acquisition-crash', 'SIGKILL');
-  assert.equal(crashed.journal[0].physical_start_reserved, 1);
-  assert.equal(crashed.journal[0].physical_close_confirmed, 0);
+  assert.equal(crashed.journal![0].physical_start_reserved, 1);
+  assert.equal(crashed.journal![0].physical_close_confirmed, 0);
   assert.equal(crashed.provider.sourceReadSessions, 1);
   for (const action of ['recover-started', 'recover-started-drift']) {
     const resumed = await runChild(action, 'first-acquisition-crash');
