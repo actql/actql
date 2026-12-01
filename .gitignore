@@ -8681,3 +8681,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/operation-performance.test.mjs
 /scripts/operation-performance.test.d.mts
+/proofs/relation-pipeline/ci-parts.mjs
+/proofs/relation-pipeline/ci-parts.d.mts
+/proofs/relation-pipeline/ci-parts.test.mjs
+/proofs/relation-pipeline/ci-parts.test.d.mts
+/proofs/relation-pipeline/ci-artifacts.test.mjs
+/proofs/relation-pipeline/ci-artifacts.test.d.mts
+/proofs/relation-pipeline/capacity/parts.mjs
+/proofs/relation-pipeline/capacity/parts.d.mts
+/proofs/relation-pipeline/capacity/parts.test.mjs
+/proofs/relation-pipeline/capacity/parts.test.d.mts

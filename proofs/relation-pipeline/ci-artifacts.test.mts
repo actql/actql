@@ -3,34 +3,43 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSyn
   symlinkSync, linkSync, statSync, realpathSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, type BinaryLike } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import { parse } from 'yaml';
 import {partJobs} from './proof-parts.mjs';
 import { selectTargets } from '../../scripts/ci-targets.mjs';
 import { safePath, inventory, validateEnvelope, requiredStages, contextFromEnvironment,
   packArchive, unpackArchive, verifyArchive, joinEvidence, inspectProducerEvidence } from './ci-artifacts.mjs';
-import { body, boundFixture, executionCommand } from './fixture.mjs';
+import { body, boundFixture, executionCommand, type ExecutionTarget } from './fixture.mjs';
 import * as artifactTransport from './ci-artifacts.mjs';
 
 // Only synthetic evidence is used here. Real compiler execution and source,
 // semantic and capacity acceptance remain in the existing gates.
-const digest = value => createHash('sha256').update(value).digest('hex');
-function scratch(t) {
+type Envelope = Parameters<typeof validateEnvelope>[0];
+type Expected = Parameters<typeof joinEvidence>[0]['expected'];
+type Producer = Envelope['producer'];
+type WorkflowStep = {id?: string; run?: string; uses?: string; if?: string;
+  'continue-on-error'?: boolean; env?: Record<string, string>;
+  with?: {name?: string; path?: string} & Record<string, unknown>};
+type WorkflowJob = {if?: string; needs: string[]; strategy?: unknown; 'runs-on'?: string;
+  env?: Record<string, string>; permissions?: unknown; outputs?: Record<string,string>; steps: WorkflowStep[]};
+type JobOutcome = {result?: string; outputs: Record<string, string | undefined>};
+const digest = (value: BinaryLike) => createHash('sha256').update(value).digest('hex');
+function scratch(t: TestContext) {
   // Resolve only the directory this fixture just created. macOS /var and an
   // aliased TMPDIR can have linked ancestors; production paths remain strict.
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-pipeline-ci-artifacts-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
-function put(root, path, bytes = path) {
+function put(root: string, path: string, bytes: string | Uint8Array = path) {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), bytes);
   return join(root, path);
 }
-function git(root, ...args) {
+function git(root: string, ...args: string[]) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8',
     env: { ...process.env, GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
       GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' } });
@@ -56,7 +65,7 @@ for (const path of ['', '.', '..', '../outside', 'a/../outside', './report.json'
 
 test('inventory binds exact file bytes and sizes in deterministic path order', t => {
   const root = scratch(t);
-  const files = { 'z.log': Buffer.from('line\n'), 'sources/a.json': Buffer.from('{}\n'),
+  const files: Record<string, Buffer> = { 'z.log': Buffer.from('line\n'), 'sources/a.json': Buffer.from('{}\n'),
     'capacity/binaries/native/a': Buffer.from([0, 255, 0, 128]) };
   for (const [path, bytes] of Object.entries(files)) put(root, path, bytes);
   const expected = Object.keys(files).sort().map(path => ({ path, kind: 'file',
@@ -116,8 +125,8 @@ test('context records the tested checkout and keeps PR head separate from the ev
     /Checkout is not the actual CI tested SHA/);
 });
 
-function envelope(producer = 'mutations') {
-  const boundary = { version: 'actql-pipeline-execution-boundary/0.1',
+function envelope(producer: Producer = 'mutations'): {expected: Expected & {producer: Producer}; manifest: Envelope} {
+  const boundary: Envelope['receipts'][number]['boundary'] = { version: 'actql-pipeline-execution-boundary/0.1',
     workspace: 'original-workspace', root: '/home/runner/work/actql/actql', role: 'normal',
     sourceDigest: digest('source'), toolchainDigest: digest('toolchain'), environmentDigest: digest('environment'),
     fixtureDigest: digest('fixture'), target: 'js',
@@ -129,7 +138,7 @@ function envelope(producer = 'mutations') {
       revision: 'a'.repeat(40), base: 'c'.repeat(40), classifierDigest: digest('classifier') },
     toolchain: { moonbit: { version: 'fixture-pin', moonc: 'fixture-compiler' }, lean: 'fixture-lean',
       setupDigest: digest('setup'), leanSetupDigest: digest('lean-setup'), node: '22.22.0' } };
-  const manifest = { ...structuredClone(expected), schema: 'actql-pipeline-ci-artifact/0.1',
+  const manifest: Envelope = { ...structuredClone(expected), schema: 'actql-pipeline-ci-artifact/0.1',
     completedStages: [...requiredStages[producer]],
     restoration: { sourceRestored: true, fixtureClosed: true, workspacesClosed: true },
     files: [{ path: '1790000000000-123-0000-base-js.json', kind: 'file', size: 123, sha256: digest('receipt') }],
@@ -137,7 +146,7 @@ function envelope(producer = 'mutations') {
   return { expected, manifest };
 }
 
-for (const producer of ['mutations', 'capacity']) {
+for (const producer of ['mutations', 'capacity'] as const) {
   test(`complete ${producer} envelope preserves the original workspace boundary`, () => {
     const { expected, manifest } = envelope(producer), before = structuredClone(manifest);
     assert.deepEqual(validateEnvelope(manifest, expected), manifest);
@@ -146,51 +155,51 @@ for (const producer of ['mutations', 'capacity']) {
 }
 
 for (const [name, change] of [
-  ['unknown schema', m => { m.schema += '-unreviewed'; }],
-  ['unreviewed envelope field', m => { m.unreviewed = true; }],
-  ['wrong producer', m => { m.producer = 'capacity'; }],
-  ['unknown producer', m => { m.producer = 'other'; }],
-  ['different repository', m => { m.context.repository = 'other/actql'; }],
-  ['different run', m => { m.context.runId = '12346'; }],
-  ['different attempt', m => { m.context.runAttempt = '3'; }],
-  ['different tested checkout', m => { m.context.testedSha = 'c'.repeat(40); }],
-  ['different PR head', m => { m.context.prHeadSha = 'c'.repeat(40); }],
-  ['missing context field', m => { delete m.context.prHeadSha; }],
-  ['unexpected context field', m => { m.context.branch = 'main'; }],
-  ['different source', m => { m.source.digest = digest('other'); }],
-  ['different exploration decision', m => { m.exploration.required = false; }],
-  ['different toolchain', m => { m.toolchain.node = 'different'; }],
-  ['missing stage', m => { m.completedStages.pop(); }],
-  ['duplicate stage', m => { m.completedStages.push(m.completedStages.at(-1)); }],
-  ['reordered stages', m => { m.completedStages.reverse(); }],
-  ['unrestored source', m => { m.restoration.sourceRestored = false; }],
-  ['open fixture', m => { m.restoration.fixtureClosed = false; }],
-  ['open mutation workspaces', m => { m.restoration.workspacesClosed = false; }],
-  ['missing restoration claim', m => { delete m.restoration; }],
-  ['empty inventory', m => { m.files = []; }],
-  ['duplicate inventory path', m => { m.files.push(structuredClone(m.files[0])); }],
-  ['unreviewed inventory field', m => { m.files[0].link = '/tmp/other'; }],
-  ['link inventory kind', m => { m.files[0].kind = 'symlink'; }],
-  ['unsafe inventory path', m => { m.files[0].path = '../outside'; }],
-  ['manifest includes itself', m => { m.files[0].path = 'ci-seal.json'; }],
-  ['invalid file digest', m => { m.files[0].sha256 = 'a'.repeat(63); }],
-  ['negative file size', m => { m.files[0].size = -1; }],
-  ['fractional file size', m => { m.files[0].size = 1.5; }],
-  ['oversized file', m => { m.files[0].size = 4 * 1024 ** 3 + 1; }],
-  ['oversized inventory', m => { m.files = Array.from({ length: 5 }, (_, i) => ({ ...m.files[0], path: `1790000000000-123-000${i}-base-js.json`, size: 4 * 1024 ** 3 })); }],
-  ['noncanonical inventory order', m => { m.files.push({ ...m.files[0], path: '100-1-0000-other-js.json' }); }],
-  ['empty receipts', m => { m.receipts = []; }],
-  ['duplicate receipt', m => { m.receipts.push(structuredClone(m.receipts[0])); }],
-  ['receipt absent from inventory', m => { m.receipts[0].path = 'missing.json'; }],
-  ['unknown receipt target', m => { m.receipts[0].target = 'other'; }],
-  ['unreviewed receipt field', m => { m.receipts[0].unreviewed = true; }],
-  ['substituted receipt target', m => { m.receipts[0].target = 'native'; }],
-  ['substituted boundary target', m => { m.receipts[0].boundary.target = 'native'; }],
-  ['changed workspace identity', m => { m.receipts[0].boundary.workspace = 'another-workspace'; }],
-  ['relocated workspace root', m => { m.receipts[0].boundary.root = '/another-runner'; }],
-  ['unknown workspace role', m => { m.receipts[0].boundary.role = 'other'; }],
-  ['changed build identity', m => { m.receipts[0].buildIdentity = digest('different'); }],
-]) {
+  ['unknown schema', (m: Envelope) => { m.schema += '-unreviewed'; }],
+  ['unreviewed envelope field', (m: Envelope) => { (m as Envelope & {unreviewed?: boolean}).unreviewed = true; }],
+  ['wrong producer', (m: Envelope) => { m.producer = 'capacity'; }],
+  ['unknown producer', (m: Envelope) => { (m as {producer: string}).producer = 'other'; }],
+  ['different repository', (m: Envelope) => { m.context.repository = 'other/actql'; }],
+  ['different run', (m: Envelope) => { m.context.runId = '12346'; }],
+  ['different attempt', (m: Envelope) => { m.context.runAttempt = '3'; }],
+  ['different tested checkout', (m: Envelope) => { m.context.testedSha = 'c'.repeat(40); }],
+  ['different PR head', (m: Envelope) => { m.context.prHeadSha = 'c'.repeat(40); }],
+  ['missing context field', (m: Envelope) => { delete (m.context as Partial<Envelope['context']>).prHeadSha; }],
+  ['unexpected context field', (m: Envelope) => { (m.context as typeof m.context & {branch?: string}).branch = 'main'; }],
+  ['different source', (m: Envelope) => { m.source.digest = digest('other'); }],
+  ['different exploration decision', (m: Envelope) => { m.exploration.required = false; }],
+  ['different toolchain', (m: Envelope) => { m.toolchain.node = 'different'; }],
+  ['missing stage', (m: Envelope) => { m.completedStages.pop(); }],
+  ['duplicate stage', (m: Envelope) => { m.completedStages.push(m.completedStages.at(-1)!); }],
+  ['reordered stages', (m: Envelope) => { m.completedStages.reverse(); }],
+  ['unrestored source', (m: Envelope) => { m.restoration.sourceRestored = false; }],
+  ['open fixture', (m: Envelope) => { m.restoration.fixtureClosed = false; }],
+  ['open mutation workspaces', (m: Envelope) => { m.restoration.workspacesClosed = false; }],
+  ['missing restoration claim', (m: Envelope) => { delete (m as Partial<Envelope>).restoration; }],
+  ['empty inventory', (m: Envelope) => { m.files = []; }],
+  ['duplicate inventory path', (m: Envelope) => { m.files.push(structuredClone(m.files[0])); }],
+  ['unreviewed inventory field', (m: Envelope) => { (m.files[0] as Envelope['files'][number] & {link?: string}).link = '/tmp/other'; }],
+  ['link inventory kind', (m: Envelope) => { (m.files[0] as {kind: string}).kind = 'symlink'; }],
+  ['unsafe inventory path', (m: Envelope) => { m.files[0].path = '../outside'; }],
+  ['manifest includes itself', (m: Envelope) => { m.files[0].path = 'ci-seal.json'; }],
+  ['invalid file digest', (m: Envelope) => { m.files[0].sha256 = 'a'.repeat(63); }],
+  ['negative file size', (m: Envelope) => { m.files[0].size = -1; }],
+  ['fractional file size', (m: Envelope) => { m.files[0].size = 1.5; }],
+  ['oversized file', (m: Envelope) => { m.files[0].size = 4 * 1024 ** 3 + 1; }],
+  ['oversized inventory', (m: Envelope) => { m.files = Array.from({ length: 5 }, (_, i) => ({ ...m.files[0], path: `1790000000000-123-000${i}-base-js.json`, size: 4 * 1024 ** 3 })); }],
+  ['noncanonical inventory order', (m: Envelope) => { m.files.push({ ...m.files[0], path: '100-1-0000-other-js.json' }); }],
+  ['empty receipts', (m: Envelope) => { m.receipts = []; }],
+  ['duplicate receipt', (m: Envelope) => { m.receipts.push(structuredClone(m.receipts[0])); }],
+  ['receipt absent from inventory', (m: Envelope) => { m.receipts[0].path = 'missing.json'; }],
+  ['unknown receipt target', (m: Envelope) => { (m.receipts[0] as {target: string}).target = 'other'; }],
+  ['unreviewed receipt field', (m: Envelope) => { (m.receipts[0] as Envelope['receipts'][number] & {unreviewed?: boolean}).unreviewed = true; }],
+  ['substituted receipt target', (m: Envelope) => { m.receipts[0].target = 'native'; }],
+  ['substituted boundary target', (m: Envelope) => { m.receipts[0].boundary.target = 'native'; }],
+  ['changed workspace identity', (m: Envelope) => { m.receipts[0].boundary.workspace = 'another-workspace'; }],
+  ['relocated workspace root', (m: Envelope) => { m.receipts[0].boundary.root = '/another-runner'; }],
+  ['unknown workspace role', (m: Envelope) => { (m.receipts[0].boundary as {role: string}).role = 'other'; }],
+  ['changed build identity', (m: Envelope) => { m.receipts[0].buildIdentity = digest('different'); }],
+] as const) {
   test(`producer envelope rejects ${name}`, () => {
     const { manifest, expected } = envelope();
     change(manifest);
@@ -204,7 +213,7 @@ for (const [producer, path] of [
   ['capacity', 'fixed-mutations.json'], ['capacity', 'exploration-decision.json'],
   ['mutations', 'unlisted.json'], ['capacity', 'unlisted.json'],
   ['mutations', 'sources/not-a-digest.json'], ['capacity', 'sources/not-a-digest.json'],
-]) {
+] as const) {
   test(`${producer} envelope rejects unowned payload ${path}`, () => {
     const { manifest, expected } = envelope(producer);
     manifest.files[0].path = path; manifest.receipts[0].path = path;
@@ -214,11 +223,11 @@ for (const [producer, path] of [
 
 // Independent ustar bytes make hostile-path/entry tests exercise the reader,
 // rather than relying on the writer to create inputs it is meant to reject.
-function tarMember(path, body = Buffer.alloc(0), { type = '0', link = '', size = body.length } = {}) {
+function tarMember(path: string, body: Buffer = Buffer.alloc(0), { type = '0', link = '', size = body.length } = {}) {
   body = Buffer.from(body);
   const header = Buffer.alloc(512);
-  const text = (value, start, length) => header.write(value, start, length, 'utf8');
-  const octal = (value, start, length) => text(value.toString(8).padStart(length - 1, '0') + '\0', start, length);
+  const text = (value: string, start: number, length: number) => header.write(value, start, length, 'utf8');
+  const octal = (value: number, start: number, length: number) => text(value.toString(8).padStart(length - 1, '0') + '\0', start, length);
   text(path, 0, 100); octal(0o644, 100, 8); octal(0, 108, 8); octal(0, 116, 8);
   octal(size, 124, 12); octal(0, 136, 12); header.fill(32, 148, 156);
   text(type, 156, 1); text(link, 157, 100); text('ustar\0', 257, 6); text('00', 263, 2);
@@ -226,7 +235,7 @@ function tarMember(path, body = Buffer.alloc(0), { type = '0', link = '', size =
   text(checksum.toString(8).padStart(6, '0') + '\0 ', 148, 8);
   return Buffer.concat([header, body, Buffer.alloc((512 - body.length % 512) % 512)]);
 }
-const tarBytes = (...members) => Buffer.concat([...members, Buffer.alloc(1024)]);
+const tarBytes = (...members: readonly Buffer[]) => Buffer.concat([...members, Buffer.alloc(1024)]);
 
 test('archive extraction preserves arbitrary binary bytes at their relative paths', async t => {
   const root = scratch(t), destination = join(root, 'unpacked');
@@ -246,7 +255,7 @@ for (const [name, members] of [
   ['hard link', [tarMember('original', Buffer.from('bytes')), tarMember('linked', Buffer.alloc(0), { type: '1', link: 'original' })]],
   ['FIFO', [tarMember('fifo', Buffer.alloc(0), { type: '6' })]],
   ['device', [tarMember('device', Buffer.alloc(0), { type: '3' })]],
-]) {
+] as const) {
   test(`archive rejects ${name}`, async t => {
     const root = scratch(t), archive = put(root, 'hostile.tar', tarBytes(...members));
     const outside = put(root, 'outside', 'unchanged');
@@ -306,7 +315,7 @@ test('transport verifies the exact inner digest and sole expected filename befor
   const actual = packArchive(evidence, join(staging, 'evidence.tar'));
   assert.equal(actual, digest(readFileSync(join(staging, 'evidence.tar'))));
   assert.throws(() => verifyArchive(staging, join(root, 'wrong-digest'), '0'.repeat(64)), /Inner archive digest differs/);
-  assert.throws(() => verifyArchive(staging, join(root, 'missing-digest'), undefined), /Missing inner archive digest/);
+  assert.throws(() => verifyArchive(staging, join(root, 'missing-digest'), undefined as unknown as string), /Missing inner archive digest/);
   put(staging, 'unrequested.json', '{}');
   assert.throws(() => verifyArchive(staging, join(root, 'extra'), actual), /Unexpected transport payload/);
   rmSync(join(staging, 'unrequested.json'));
@@ -317,20 +326,25 @@ test('transport verifies the exact inner digest and sole expected filename befor
 
 // These minimal reports satisfy only the custody boundary. The existing
 // acceptance auditors deliberately remain responsible for semantic coverage.
-const canonical = value => JSON.stringify(value, null, 2) + '\n';
-function producerFixture(root, producer, expected, mutate = () => {}) {
-  const directory = join(root, producer), refs = [];
-  const source = { sources: { 'fixture/source.mbt': digest('source bytes') } };
+const canonical = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+type SyntheticRef = {path: string; digest: string;
+  receipt: Omit<Envelope['receipts'][number], 'path'> & {cases: {id: string}[]; compiler: string; command: string[];
+    sourceDigest: string; exit: number; fixtureDigest: string; fixturePath: string; logPath: string}};
+type ProducerChange = (input: {directory: string; refs: SyntheticRef[]; json(path: string, value: unknown): void}) => void;
+type JoinOptions = ReturnType<typeof joinFixture>;
+function producerFixture(root: string, producer: Producer, expected: Expected, mutate: ProducerChange = () => {}) {
+  const directory = join(root, producer), refs: SyntheticRef[] = [];
+  const source = { sources: { 'fixture/source.mbt': digest('source bytes') } } as {sources: {'fixture/source.mbt': string}; digest: string};
   source.digest = digest(JSON.stringify(source.sources));
   expected.source = { digest: source.digest };
-  function json(path, value) { put(directory, path, canonical(value)); }
+  function json(path: string, value: unknown) { put(directory, path, canonical(value)); }
   json(`sources/${source.digest}.json`, source);
   put(directory, 'session-model.log', 'shared session model\n');
   put(directory, 'chain-model.log', 'shared chain model\n');
-  function execution(label, target, role = 'normal') {
+  function execution(label: string, target: ExecutionTarget, role: SyntheticRef['receipt']['boundary']['role'] = 'normal') {
     const stem = `${producer === 'mutations' ? '1790000000000-123' : '1790000000001-456'}-${String(refs.length).padStart(4, '0')}-${label}-${target}`;
     const path = stem + '.json', prefix = '.artifacts/relation-pipeline/';
-    const boundary = { version: 'actql-pipeline-execution-boundary/0.1',
+    const boundary: SyntheticRef['receipt']['boundary'] = { version: 'actql-pipeline-execution-boundary/0.1',
       workspace: `${producer}-${role}-workspace`, root: '/home/runner/work/actql/actql', role,
       sourceDigest: source.digest, toolchainDigest: digest(`${producer}-tools`),
       environmentDigest: digest(`${producer}-environment`), fixtureDigest: digest(body), target,
@@ -358,7 +372,7 @@ function producerFixture(root, producer, expected, mutate = () => {}) {
         healthyExecutions: [execution('restored', 'js', 'pristine')] }] });
   } else {
     json('capacity/all.json', { ...report, executions: [execution('capacity', 'js')] });
-    for (const target of ['js', 'wasm', 'native']) {
+    for (const target of ['js', 'wasm', 'native'] as const) {
       json(`${target}.json`, { ...report, target, executions: [execution('normal', target)] });
       put(directory, `final-artifacts/${target}/fixture.${target === 'native' ? 'exe' : target}`, Buffer.from([0, 255, 1]));
     }
@@ -369,7 +383,7 @@ function producerFixture(root, producer, expected, mutate = () => {}) {
     artifactDigest: digest(`${producer}-outer`), archiveDigest: digest(`${producer}-inner`),
     manifestDigest: digest(canonical(manifest)) };
 }
-function syntheticSeal(directory, producer, expected, refs) {
+function syntheticSeal(directory: string, producer: Producer, expected: Expected, refs: readonly SyntheticRef[]): Envelope {
   const manifest = { ...structuredClone(expected), producer, schema: 'actql-pipeline-ci-artifact/0.1',
     completedStages: [...requiredStages[producer]],
     restoration: { sourceRestored: true, fixtureClosed: true, workspacesClosed: true },
@@ -380,10 +394,10 @@ function syntheticSeal(directory, producer, expected, refs) {
   put(directory, 'ci-seal.json', canonical(manifest));
   return manifest;
 }
-function joinFixture(t, mutate = {}) {
-  const root = scratch(t), expected = envelope().expected;
+function joinFixture(t: TestContext, mutate: Partial<Record<Producer, ProducerChange>> = {}) {
+  const root = scratch(t), expected = envelope().expected as Expected & {producer?: Producer};
   delete expected.producer;
-  const inputs = ['mutations', 'capacity'].map(producer => producerFixture(root, producer, expected, mutate[producer]));
+  const inputs = (['mutations', 'capacity'] as const).map(producer => producerFixture(root, producer, expected, mutate[producer]));
   return { root, expected, inputs, destination: join(root, 'joined') };
 }
 
@@ -435,7 +449,7 @@ test('compact receipt codec refuses alternate encodings and preserves strict rep
 
 test('the existing large capacity aggregate has a separate bounded read allowance', t => {
   const options = joinFixture(t, { capacity: ({ directory, json }) => {
-    const report = JSON.parse(readFileSync(join(directory, 'capacity/all.json')));
+    const report = JSON.parse(readFileSync(join(directory, 'capacity/all.json'), 'utf8'));
     report.largeAggregateFixture = 'x'.repeat(33 * 1024 ** 2);
     json('capacity/all.json', report);
   } });
@@ -472,30 +486,30 @@ test('join accepts only the three exact shared paths and preserves relocated rea
     assert.equal(statSync(join(options.destination, file.path)).mode & 0o222, 0, file.path);
   }
   const fixed = '1790000000000-123-0001-fixed-js.json';
-  assert.deepEqual(JSON.parse(readFileSync(join(options.destination, fixed))).boundary,
-    JSON.parse(readFileSync(join(options.inputs[0].directory, fixed))).boundary);
+  assert.deepEqual(JSON.parse(readFileSync(join(options.destination, fixed), 'utf8')).boundary,
+    JSON.parse(readFileSync(join(options.inputs[0].directory, fixed), 'utf8')).boundary);
 });
 
 for (const result of ['failure', 'cancelled', 'skipped', 'in_progress', undefined]) {
   test(`join cannot succeed when a producer is ${result}`, t => {
-    const options = joinFixture(t); options.inputs[0].result = result;
+    const options = joinFixture(t); options.inputs[0].result = result!;
     assert.throws(() => joinEvidence(options), /Producer failed, cancelled or skipped/);
   });
 }
 
 for (const [name, change] of [
-  ['absent producer', o => { o.inputs.pop(); }],
-  ['duplicate producer', o => { o.inputs[1].producer = 'mutations'; }],
-  ['repeated artifact ID', o => { o.inputs[1].artifactId = o.inputs[0].artifactId; }],
-  ['missing artifact ID', o => { delete o.inputs[0].artifactId; }],
-  ['multiple artifact IDs', o => { o.inputs[0].artifactId = '123,456'; }],
-  ['changed manifest digest', o => { o.inputs[0].manifestDigest = digest('other'); }],
-  ['wrong expected attempt', o => { o.expected.context.runAttempt = '3'; }],
-  ['wrong expected checkout', o => { o.expected.context.testedSha = 'e'.repeat(40); }],
-  ['tampered archived binary', o => { put(o.inputs[1].directory, 'final-artifacts/native/fixture.exe', 'different'); }],
-  ['missing input file', o => { rmSync(join(o.inputs[0].directory, '1790000000000-123-0000-base-js.log')); }],
-  ['unmanifested input file', o => { put(o.inputs[0].directory, 'extra.json', '{}'); }],
-]) {
+  ['absent producer', (o: JoinOptions) => { o.inputs.pop(); }],
+  ['duplicate producer', (o: JoinOptions) => { o.inputs[1].producer = 'mutations'; }],
+  ['repeated artifact ID', (o: JoinOptions) => { o.inputs[1].artifactId = o.inputs[0].artifactId; }],
+  ['missing artifact ID', (o: JoinOptions) => { delete (o.inputs[0] as Partial<JoinOptions['inputs'][number]>).artifactId; }],
+  ['multiple artifact IDs', (o: JoinOptions) => { o.inputs[0].artifactId = '123,456'; }],
+  ['changed manifest digest', (o: JoinOptions) => { o.inputs[0].manifestDigest = digest('other'); }],
+  ['wrong expected attempt', (o: JoinOptions) => { o.expected.context.runAttempt = '3'; }],
+  ['wrong expected checkout', (o: JoinOptions) => { o.expected.context.testedSha = 'e'.repeat(40); }],
+  ['tampered archived binary', (o: JoinOptions) => { put(o.inputs[1].directory, 'final-artifacts/native/fixture.exe', 'different'); }],
+  ['missing input file', (o: JoinOptions) => { rmSync(join(o.inputs[0].directory, '1790000000000-123-0000-base-js.log')); }],
+  ['unmanifested input file', (o: JoinOptions) => { put(o.inputs[0].directory, 'extra.json', '{}'); }],
+] as const) {
   test(`join rejects ${name}`, t => {
     const options = joinFixture(t); change(options);
     const reasons = {
@@ -521,7 +535,7 @@ test('join rejects different bytes even at an allowed shared model-log path', t 
 });
 
 test('join rejects equal bytes at an unapproved overlapping path', t => {
-  const extra = ({ directory }) => put(directory, '1790000000999-999-0000-extra-js.log', '{}');
+  const extra: ProducerChange = ({ directory }) => put(directory, '1790000000999-999-0000-extra-js.log', '{}');
   const options = joinFixture(t, { mutations: extra, capacity: extra });
   assert.throws(() => joinEvidence(options), /Evidence path collision/);
 });
@@ -529,16 +543,16 @@ test('join rejects equal bytes at an unapproved overlapping path', t => {
 test('join rejects duplicate receipt paths even when their archived bytes match', t => {
   const options = joinFixture(t);
   const path = '1790000000000-123-0000-base-js.json';
-  const first = JSON.parse(readFileSync(join(options.inputs[0].directory, path)));
+  const first = JSON.parse(readFileSync(join(options.inputs[0].directory, path), 'utf8'));
   const capacity = options.inputs[1].directory;
   const ref = { path: '.artifacts/relation-pipeline/' + path, receipt: first, digest: digest(JSON.stringify(first)) };
   for (const path of ['1790000000000-123-0000-base-js.json', '1790000000000-123-0000-base-js.fixture.mbt', '1790000000000-123-0000-base-js.log']) {
     put(capacity, path, readFileSync(join(options.inputs[0].directory, path)));
   }
   const reportPath = join(capacity, 'capacity/all.json');
-  const report = JSON.parse(readFileSync(reportPath)); report.executions = [ref];
+  const report = JSON.parse(readFileSync(reportPath, 'utf8')); report.executions = [ref];
   writeFileSync(reportPath, canonical(report));
-  const refs = [ref, ...['js', 'wasm', 'native'].flatMap(target => JSON.parse(readFileSync(join(capacity, `${target}.json`))).executions)];
+  const refs = [ref, ...['js', 'wasm', 'native'].flatMap(target => JSON.parse(readFileSync(join(capacity, `${target}.json`), 'utf8')).executions)];
   const manifest = syntheticSeal(capacity, 'capacity', options.expected, refs);
   options.inputs[1].manifestDigest = digest(canonical(manifest));
   assert.throws(() => joinEvidence(options), /Receipt path collides across producers/);
@@ -547,12 +561,12 @@ test('join rejects duplicate receipt paths even when their archived bytes match'
 test('join rejects a reused observation under a different producer receipt path', t => {
   const options = joinFixture(t);
   const directory = options.inputs[1].directory;
-  const report = JSON.parse(readFileSync(join(directory, 'capacity/all.json')));
+  const report = JSON.parse(readFileSync(join(directory, 'capacity/all.json'), 'utf8'));
   const ref = report.executions[0]; ref.receipt.cases[0].id = 'mutations:base:js';
   ref.digest = digest(JSON.stringify(ref.receipt));
   put(directory, ref.path.slice('.artifacts/relation-pipeline/'.length), JSON.stringify(ref.receipt) + '\n');
   put(directory, 'capacity/all.json', canonical(report));
-  const refs = [ref, ...['js', 'wasm', 'native'].flatMap(target => JSON.parse(readFileSync(join(directory, `${target}.json`))).executions)];
+  const refs = [ref, ...['js', 'wasm', 'native'].flatMap(target => JSON.parse(readFileSync(join(directory, `${target}.json`), 'utf8')).executions)];
   const manifest = syntheticSeal(directory, 'capacity', options.expected, refs);
   options.inputs[1].manifestDigest = digest(canonical(manifest));
   assert.throws(() => joinEvidence(options), /Observation identity collides across producers/);
@@ -560,23 +574,24 @@ test('join rejects a reused observation under a different producer receipt path'
 
 test('join independently rejects a capacity report claiming another tested revision', t => {
   const options = joinFixture(t, { capacity: ({ directory, json }) => {
-    const report = JSON.parse(readFileSync(join(directory, 'capacity/all.json')));
+    const report = JSON.parse(readFileSync(join(directory, 'capacity/all.json'), 'utf8'));
     report.revision = 'f'.repeat(40); json('capacity/all.json', report);
   } });
   assert.throws(() => joinEvidence(options), /Report is not from the tested checkout/);
 });
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
-const workflow = parse(readFileSync(join(repositoryRoot, '.github/workflows/ci.yml'), 'utf8'));
+const workflow: {jobs: Record<string,WorkflowJob>; env?: Record<string,string>; permissions?: unknown} =
+  parse(readFileSync(join(repositoryRoot, '.github/workflows/ci.yml'), 'utf8'));
 const { jobs } = workflow;
 const producerJobs = Object.values(partJobs);
 const partNames = Object.fromEntries(Object.entries(partJobs).map(([part,job])=>[job,part]));
 const normalSchedule = "${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}";
-const runLines = job => jobs[job].steps.filter(step => step.run).flatMap(step => step.run.trim().split('\n'));
-const shell = (script, env) => spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+const runLines = (job: string) => jobs[job].steps.filter(step => step.run).flatMap(step => step.run!.trim().split('\n'));
+const shell = (script: string, env: NodeJS.ProcessEnv) => spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
   cwd: repositoryRoot, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 10_000,
 });
-function successfulNeeds() {
+function successfulNeeds(): Record<string,JobOutcome> {
   return {...Object.fromEntries(producerJobs.map((name, i) => [name, { result: 'success', outputs: {
     'artifact-id': String(100 + i), 'artifact-digest': digest(name + '-outer'),
     'archive-digest': digest(name + '-inner'), 'manifest-digest': digest(name + '-manifest'),
@@ -586,8 +601,8 @@ function successfulNeeds() {
 test('workflow partitions complete campaigns into exactly eight owners with mandatory tests once', () => {
   const artifactCommand = 'node --test proofs/relation-pipeline/ci-artifacts.test.mjs';
   assert.equal(runLines('preflight').filter(line => line === artifactCommand).length, 1);
-  assert.equal(jobs.preflight.steps.find(step => step.run === artifactCommand).if, undefined);
-  const focused = jobs['pipeline-validation'].steps.find(step => step.run?.includes('tests=()')).run;
+  assert.equal(jobs.preflight.steps.find(step => step.run === artifactCommand)!.if, undefined);
+  const focused = jobs['pipeline-validation'].steps.find(step => step.run?.includes('tests=()'))!.run!;
   const listed = shell(focused.split('node --test')[0] + 'printf "%s\\n" "${tests[@]}"', {});
   assert.equal(listed.status,0,listed.stderr);
   const expected = readdirSync(join(repositoryRoot,'proofs/relation-pipeline'))
@@ -635,18 +650,18 @@ test('workflow partitions complete campaigns into exactly eight owners with mand
 test('workflow downloads exact producer IDs only after its success and identity guard', () => {
   const final = jobs['pipeline-evidence'];
   assert.deepEqual(final.needs, [...producerJobs,'pipeline-validation']);
-  assert.match(final.if, /always\(\)/u);
-  for(const name of producerJobs) assert(final.if.includes(`needs.${name}.result == 'skipped'`));
+  assert.match(final.if!, /always\(\)/u);
+  for(const name of producerJobs) assert(final.if!.includes(`needs.${name}.result == 'skipped'`));
   assert.deepEqual(final.steps[0].env, { PIPELINE_NEEDS: '${{ toJSON(needs) }}' });
   assert(final.steps[0].run, 'Guard must run before all downloads');
   for (const name of producerJobs) {
     const producer = name.slice('pipeline-'.length), part = partNames[name];
     const job = jobs[name];
     const upload = job.steps.find(step => step.id === 'evidence');
-    assert.equal(upload.uses, 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02');
-    assert.equal(upload.with.path, `.artifacts/pipeline-ci/${part}/evidence.tar`);
-    assert.equal(upload.with.name, `relation-pipeline-${part}-` + '${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
-    assert.equal(upload.with['if-no-files-found'], 'error');
+    assert.equal(upload!.uses, 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02');
+    assert.equal(upload!.with!.path, `.artifacts/pipeline-ci/${part}/evidence.tar`);
+    assert.equal(upload!.with!.name, `relation-pipeline-${part}-` + '${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
+    assert.equal(upload!.with!['if-no-files-found'], 'error');
     assert.deepEqual(job.outputs, {
       'artifact-id': '${{ steps.evidence.outputs.artifact-id }}',
       'artifact-digest': '${{ steps.evidence.outputs.artifact-digest }}',
@@ -665,8 +680,8 @@ test('workflow downloads exact producer IDs only after its success and identity 
     assert.equal(jobs[name].permissions, undefined);
     assert(!jobs[name].steps.some(step => /cache@/u.test(step.uses ?? '')), 'Producer evidence cannot be restored from a cache');
     const checkout = jobs[name].steps.find(step => step.uses?.startsWith('actions/checkout@'));
-    assert.equal(checkout.with['persist-credentials'], false);
-    assert.equal(checkout.with['fetch-depth'], 0);
+    assert.equal(checkout!.with!['persist-credentials'], false);
+    assert.equal(checkout!.with!['fetch-depth'], 0);
   }
   assert.deepEqual(workflow.permissions, { contents: 'read' });
 });
@@ -685,56 +700,56 @@ test('workflow compacts only a successful audited union and preserves complete f
     '.artifacts/relation-pipeline-target-regression/run-*/*.log',
   ];
   const failure = final.steps.find(step => step.with?.name?.startsWith('relation-pipeline-evidence-incomplete-'));
-  const paths = step => step.with.path.trim().split('\n');
+  const paths = (step: WorkflowStep) => step.with!.path!.trim().split('\n');
   // Status functions belong in step conditions, not upload input expressions.
-  assert.equal(upload.if, '${{ success() }}');
-  assert.equal(failure.if, '${{ always() && !success() }}');
-  const enabled = (step, successful) => Function('success', 'always',
-    `return (${step.if.slice(4, -3)});`)(() => successful, () => true);
-  assert.deepEqual(paths(upload), expected);
-  assert.deepEqual(paths(failure), [
+  assert.equal(upload!.if, '${{ success() }}');
+  assert.equal(failure!.if, '${{ always() && !success() }}');
+  const enabled = (step: WorkflowStep, successful: boolean) => Function('success', 'always',
+    `return (${step.if!.slice(4, -3)});`)(() => successful, () => true);
+  assert.deepEqual(paths(upload!), expected);
+  assert.deepEqual(paths(failure!), [
     '.artifacts/relation-pipeline/', ...expected.slice(4),
   ]);
-  assert(final.steps.indexOf(upload) < final.steps.indexOf(failure));
-  assert(final.steps.indexOf(failure) < final.steps.findIndex(step => step.id === 'pipeline-actions'));
-  assert.equal(upload.with['include-hidden-files'], true);
-  assert.equal(upload.with['if-no-files-found'], 'error');
+  assert(final.steps.indexOf(upload!) < final.steps.indexOf(failure!));
+  assert(final.steps.indexOf(failure!) < final.steps.findIndex(step => step.id === 'pipeline-actions'));
+  assert.equal(upload!.with!['include-hidden-files'], true);
+  assert.equal(upload!.with!['if-no-files-found'], 'error');
   const commands = [
     'ci-parts.mjs join', 'mutation-action-archive.mjs seal', 'audit-target-regression.mjs',
     'capacity/audit-target-regression.mjs',
   ];
   for (const command of commands) {
     const step = final.steps.find(step => step.run === `node proofs/relation-pipeline/${command}`);
-    assert(step && final.steps.indexOf(step) < final.steps.indexOf(upload), command);
+    assert(step && final.steps.indexOf(step) < final.steps.indexOf(upload!), command);
     assert.equal(step.if, undefined, command);
     assert.equal(step['continue-on-error'], undefined, command);
     for (const outcome of ['failure', 'cancelled', 'skipped']) {
       const outcomes = commands.map(value => value === command ? outcome : 'success');
       const successful = outcomes.every(value => value === 'success');
-      assert.equal(enabled(upload, successful), false, `${command}: ${outcome}`);
-      assert.equal(enabled(failure, successful), true, `${command}: ${outcome}`);
+      assert.equal(enabled(upload!, successful), false, `${command}: ${outcome}`);
+      assert.equal(enabled(failure!, successful), true, `${command}: ${outcome}`);
     }
   }
   // Cancellation or any other earlier failure must also retain the full root.
-  assert.equal(enabled(upload, true), true);
-  assert.equal(enabled(failure, true), false);
-  assert.equal(enabled(upload, false), false);
-  assert.equal(enabled(failure, false), true);
-  assert.equal(failure.with['include-hidden-files'], true);
-  assert.equal(failure.with['if-no-files-found'], 'error');
+  assert.equal(enabled(upload!, true), true);
+  assert.equal(enabled(failure!, true), false);
+  assert.equal(enabled(upload!, false), false);
+  assert.equal(enabled(failure!, false), true);
+  assert.equal(failure!.with!['include-hidden-files'], true);
+  assert.equal(failure!.with!['if-no-files-found'], 'error');
   for (const name of producerJobs) {
     const original = jobs[name].steps.find(step => step.id === 'evidence');
-    assert.equal(original.with['retention-days'], upload.with['retention-days'], name);
-    assert.equal(original.with.path, `.artifacts/pipeline-ci/${partNames[name]}/evidence.tar`);
+    assert.equal(original!.with!['retention-days'], upload!.with!['retention-days'], name);
+    assert.equal(original!.with!.path, `.artifacts/pipeline-ci/${partNames[name]}/evidence.tar`);
   }
-  assert(!paths(upload).some(path => /\/binaries\/|\/sources\/|L-[CM][0-9]/u.test(path)));
-  assert.equal(final.outputs['artifact-id'], '${{ steps.pipeline-actions.outputs.artifact-id }}');
-  assert.equal(final.outputs['artifact-digest'], '${{ steps.pipeline-actions.outputs.artifact-digest }}');
+  assert(!paths(upload!).some(path => /\/binaries\/|\/sources\/|L-[CM][0-9]/u.test(path)));
+  assert.equal(final.outputs!['artifact-id'], '${{ steps.pipeline-actions.outputs.artifact-id }}');
+  assert.equal(final.outputs!['artifact-digest'], '${{ steps.pipeline-actions.outputs.artifact-digest }}');
 });
 
 test('workflow producer guard rejects unsuccessful, missing or ambiguous producer identities', () => {
-  const script = jobs['pipeline-evidence'].steps[0].run;
-  const invoke = needs => shell(script, { PIPELINE_NEEDS: JSON.stringify(needs) });
+  const script = jobs['pipeline-evidence'].steps[0].run!;
+  const invoke = (needs: unknown) => shell(script, { PIPELINE_NEEDS: JSON.stringify(needs) });
   const healthy = invoke(successfulNeeds()); assert.equal(healthy.status, 0, healthy.stderr);
   for (const name of producerJobs) {
     for (const result of ['failure', 'cancelled', 'skipped', 'in_progress', undefined]) {
@@ -766,8 +781,8 @@ test('global check continues to require the final pipeline-evidence verdict', t 
   const eventPath = put(root, 'event.json', JSON.stringify({action: 'synchronize', pull_request: {draft: false}}));
   assert(jobs.check.needs.includes('pipeline-evidence'));
   assert(!producerJobs.some(name => jobs.check.needs.includes(name)), 'Final audited join remains the required check boundary');
-  const script = jobs.check.steps.find(step => step.run?.includes('node scripts/ci-targets.mjs gate')).run;
-  const needs = Object.fromEntries(jobs.check.needs.map(name => [name, { result: ['focused-tests', 'health-quick'].includes(name) ? 'skipped' : 'success' }]));
+  const script = jobs.check.steps.find(step => step.run?.includes('node scripts/ci-targets.mjs gate'))!.run!;
+  const needs: Record<string, {result: string; outputs?: Record<string,string>}> = Object.fromEntries(jobs.check.needs.map(name => [name, { result: ['focused-tests', 'health-quick'].includes(name) ? 'skipped' : 'success' }]));
   const revision = 'b'.repeat(40);
   const selection = selectTargets(['.github/workflows/ci.yml']);
   assert.equal(selection.profile, 'full');
@@ -776,7 +791,7 @@ test('global check continues to require the final pipeline-evidence verdict', t 
   needs['python-wheels'].outputs = {'linux-x64': revision, 'darwin-arm64': revision};
   const gateEnv = { GITHUB_EVENT_PATH: eventPath, GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'pull_request', GITHUB_STEP_SUMMARY: '',
     CI_PLAN: '', RESULTS: '', CI_PLAN_PATH: join(root, 'plan.json'), RESULTS_PATH: join(root, 'results.json') };
-  const invoke = outcomes => shell(script
+  const invoke = (outcomes: unknown) => shell(script
     .replaceAll('${{ needs.select-targets.outputs.plan }}', JSON.stringify({ sourceRevision: revision, selection }))
     .replaceAll('${{ toJSON(needs) }}', JSON.stringify(outcomes)), gateEnv);
   for (const result of ['failure', 'cancelled', 'skipped']) {
