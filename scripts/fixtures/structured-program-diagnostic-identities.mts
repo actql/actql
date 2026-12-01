@@ -5,17 +5,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash, createHmac} from 'node:crypto';
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const sorted = value => value && typeof value === 'object'
+type CheckVector = {preimage: unknown; reference: string};
+const sorted = (value: unknown): string => value && typeof value === 'object'
   ? Array.isArray(value) ? '[' + value.map(sorted).join(',') + ']'
-    : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + sorted(value[key])).join(',') + '}'
+    : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + sorted((value as Record<string, unknown>)[key])).join(',') + '}'
   : JSON.stringify(value);
-const cid = value => 'sha256:' + createHash('sha256').update(sorted(value)).digest('hex');
-const catalog = JSON.parse(readFileSync(root + 'spec/contracts/actql-check-reason-catalog.json'));
-const registry = JSON.parse(readFileSync(root + 'spec/contracts/actql-protocol-schemas.json'));
-const fixed = JSON.parse(readFileSync(root + 'portability/corpus/text-enumeration-identities.json'));
-const consumerCondition = JSON.parse(readFileSync(root + 'scripts/fixtures/check-consumer-condition-historical.json'));
-const current = JSON.parse(readFileSync(root + 'scripts/fixtures/check-domain-carrier-identities.json'));
-const preceding = JSON.parse(readFileSync(root + 'portability/corpus/signed64-identities.json'));
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(sorted(value)).digest('hex');
+const catalog = JSON.parse(readFileSync(root + 'spec/contracts/actql-check-reason-catalog.json', 'utf8'));
+const registry = JSON.parse(readFileSync(root + 'spec/contracts/actql-protocol-schemas.json', 'utf8'));
+const fixed = JSON.parse(readFileSync(root + 'portability/corpus/text-enumeration-identities.json', 'utf8'));
+const consumerCondition = JSON.parse(readFileSync(root + 'scripts/fixtures/check-consumer-condition-historical.json', 'utf8'));
+const current = JSON.parse(readFileSync(root + 'scripts/fixtures/check-domain-carrier-identities.json', 'utf8'));
+const preceding = JSON.parse(readFileSync(root + 'portability/corpus/signed64-identities.json', 'utf8'));
 const reason = structuredClone(catalog.reason_schema);
 for (const variant of reason.properties.facts.oneOf) {
   if (variant.properties.admission) variant.properties.admission.properties.contract_schema_cid.const = cid(registry.schemas.canonical_value_contract);
@@ -27,7 +28,7 @@ const base = {version: 'actql-check-context/0.1', audience: 'owner',
   disclosure_policy: 'actql-check-disclosure/0.1', projection: 'actql-check-outcome/0.1', scope: 'bound_input',
   compiler: {compiler: 'fixture'}, reason_schema_cid: reasonCid, outcome_schema_cid: outcomeCid,
   checking_context: {host_policy_profile: {}, model_task_contract_cids: [], profiles: {}}, visible_aliases: []};
-const vectors = [];
+const vectors: {preimage: Record<string, unknown>; reference: string}[] = [];
 for (const declarations of [undefined, {'é': {type: 'string'}, 'e\u0301': {type: 'string'}}]) {
   for (const text of ["SELECT 'café' AS label", "SELECT 'cafe\u0301' AS label"]) {
     const input = {text, format: 'sql', ...(declarations === undefined ? {} : {parameterDeclarations: declarations})};
@@ -39,8 +40,8 @@ for (const declarations of [undefined, {'é': {type: 'string'}, 'e\u0301': {type
 test('independent structured Program schema and preserved Unicode context identities', () => {
   assert.equal(reasonCid, current.checkSchemas.reason.cid);
   assert.equal(outcomeCid, current.checkSchemas.outcome.cid);
-  assert.deepEqual(vectors.map(value => value.preimage), current.currentStructuredCheckContexts.map(value => value.preimage));
-  assert.deepEqual(vectors.map(value => value.reference), current.currentStructuredCheckContexts.map(value => value.reference));
+  assert.deepEqual(vectors.map(value => value.preimage), current.currentStructuredCheckContexts.map((value: CheckVector) => value.preimage));
+  assert.deepEqual(vectors.map(value => value.reference), current.currentStructuredCheckContexts.map((value: CheckVector) => value.reference));
 });
 
 // Preserve earlier fixed Unicode contexts under their original schema identity.
@@ -55,7 +56,7 @@ test('prior check contexts retain their original outcome schema binding', () => 
   "ctx:d4ee8e62ba79da9fe692a90b3c65550511ac663c169cc263ad7beee77675d18b",
   "ctx:94b3109c0130863296f30c82d0f9ac03f00990973df6b4b36b6c5e1511c1a082"
 ]);
-  assert.ok(before.every((value, index) => value !== vectors[index].reference));
+  assert.ok(before.every((value, index) => value !== vectors[index]!.reference));
 });
 
 // A new checked-grammar dependency changes current contexts, never the
@@ -64,10 +65,10 @@ test('pre-enum structured contexts keep both original checked schema bindings', 
   const original = fixed.checkSchemas.previousOriginal;
   const retained = vectors.map(({preimage}) => ({...preimage,
     reason_schema_cid: original.reasonCid, outcome_schema_cid: original.outcomeCid}));
-  assert.deepEqual(retained, fixed.previousStructuredCheckContexts.map(value => value.preimage));
+  assert.deepEqual(retained, fixed.previousStructuredCheckContexts.map((value: CheckVector) => value.preimage));
   assert.deepEqual(retained.map(preimage => 'ctx:' + createHmac('sha256',
     new Uint8Array(32).fill(7)).update(sorted(preimage)).digest('hex')),
-    fixed.previousStructuredCheckContexts.map(value => value.reference));
+    fixed.previousStructuredCheckContexts.map((value: CheckVector) => value.reference));
 });
 
 // New binding-condition contexts do not rewrite the complete Signed64 originals.
@@ -77,10 +78,10 @@ test('preceding Signed64 structured contexts retain their original schema pair a
   const retained = vectors.map(({preimage}) => ({...preimage,
     reason_schema_cid: preceding.checkSchemas.reason.cid,
     outcome_schema_cid: preceding.checkSchemas.outcome.cid}));
-  assert.deepEqual(retained, preceding.currentStructuredCheckContexts.map(value => value.preimage));
+  assert.deepEqual(retained, preceding.currentStructuredCheckContexts.map((value: CheckVector) => value.preimage));
   assert.deepEqual(retained.map(preimage => 'ctx:' + createHmac('sha256',
     new Uint8Array(32).fill(7)).update(sorted(preimage)).digest('hex')),
-  preceding.currentStructuredCheckContexts.map(value => value.reference));
+  preceding.currentStructuredCheckContexts.map((value: CheckVector) => value.reference));
 });
 
 // Closed domain/carrier facts change the current identity, not retained input bytes.
@@ -88,8 +89,8 @@ test('preceding consumer-condition contexts retain their original schema pair', 
   const retained = vectors.map(({preimage}) => ({...preimage,
     reason_schema_cid: consumerCondition.checkSchemas.reason.cid,
     outcome_schema_cid: consumerCondition.checkSchemas.outcome.cid}));
-  assert.deepEqual(retained, consumerCondition.currentStructuredCheckContexts.map(value => value.preimage));
+  assert.deepEqual(retained, consumerCondition.currentStructuredCheckContexts.map((value: CheckVector) => value.preimage));
   assert.deepEqual(retained.map(preimage => 'ctx:' + createHmac('sha256',
     new Uint8Array(32).fill(7)).update(sorted(preimage)).digest('hex')),
-  consumerCondition.currentStructuredCheckContexts.map(value => value.reference));
+  consumerCondition.currentStructuredCheckContexts.map((value: CheckVector) => value.reference));
 });

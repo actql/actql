@@ -7918,3 +7918,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/benchmark-node-process-operations.test.d.mts
 /scripts/resident-effect-source-environment.test.mjs
 /scripts/resident-effect-source-environment.test.d.mts
+/scripts/fixtures/structured-program-diagnostic-identities.mjs
+/scripts/fixtures/structured-program-diagnostic-identities.d.mts
