@@ -3,12 +3,12 @@ import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import './installed-salesforce-site-cleanup.test.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import * as commonMoon from
+import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {accountEntry} from '../../../host-node/authorization-fixture.mjs';
@@ -33,22 +33,51 @@ import {closeFailingJournal, openSalesforceEffectSiteFixture} from
 import {declarationEnvironment, declaredReadProgram} from
   './salesforce-declaration-environment.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const configuration = entries => canonicalJson({
+type Site = Awaited<ReturnType<typeof loadInstalledSalesforceSite>>;
+type SiteOptions = NonNullable<Parameters<typeof loadInstalledSalesforceSite>[1]>;
+type InstallAuthorization = NonNullable<Parameters<typeof installSalesforceAuthorization>[0]>;
+type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type Entries = readonly ReturnType<typeof accountEntry>[];
+type Secret = NonNullable<SiteOptions['resolveSecret']>;
+type SetupOptions = Pick<FixtureOptions, 'extraObjects' | 'idSortable' | 'storedOrder' | 'storedRecords'> & {
+  entries?: Entries; profile?: Record<string, unknown>; secret?: Secret;
+};
+type LoadOptions = Partial<SiteOptions> & {entries?: Entries; path?: string;
+  gateOptions?: InstallAuthorization['gateOptions']};
+
+type SourceProvider = Parameters<typeof publishInstalledSalesforceSource>[1]['providerMoon'];
+type GrantDecision = Parameters<Site['issueGrant']>[0]['decision'];
+type CheckpointDecision = Parameters<Site['admitCheckpointReadApproval']>[0];
+type ObservedError = {code?: string; runtimeCode?: string; primaryFailure?: unknown};
+type ShutdownError = ObservedError & {cleanupErrors: readonly {error: unknown}[];
+  cleanupHandle: ReturnType<typeof createInstalledHostShutdown> & {retry(): Promise<unknown>}};
+type SiteCleanup = Required<Pick<ReturnType<typeof retainSalesforceSiteCleanup>,
+  'cleanupHandle' | 'cleanupPending'>> & ObservedError & {cleanupErrors: readonly ObservedError[]};
+type StaticDeclaration = Awaited<ReturnType<Site['declareCatalog']>> & Readonly<{
+  views: readonly {resource: string; source_ref: string; fields: readonly string[]}[];
+  writables: readonly {target_ref: string; create_fields: readonly string[];
+    upsert_keys: readonly string[]; required_fields: readonly string[]}[];
+}>;
+
+const commonMoon = generatedCommon as typeof generatedCommon & SiteOptions['commonMoon'];
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SourceProvider &
+  {salesforceCatalogObservationIsComplete(observation: unknown): boolean};
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+const configuration = (entries: Entries) => canonicalJson({
   version: 'actql-execution-account-config/0.1',
   account_id: 'salesforce-account', entries});
 
 // A Host profile against the local HTTPS org. Only the provider secret is
 // supplied by the test; the account gate comes from the Host installation and
 // the credential authority and org binding from the installed profile.
-async function installed(t, {entries, profile = {}, secret,
-  extraObjects, idSortable, storedOrder, storedRecords} = {}) {
+async function installed(t: TestContext, {entries, profile = {}, secret,
+  extraObjects, idSortable, storedOrder, storedRecords}: SetupOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     extraObjects, idSortable, storedOrder, storedRecords});
   const root = await mkdtemp(join(tmpdir(), 'actql-installed-salesforce-'));
   // Close every loaded Site before its journal directory is removed.
-  const sites = [];
+  const sites: Site[] = [];
   t.after(async () => {
     for (const site of sites) site.close();
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
@@ -60,7 +89,7 @@ async function installed(t, {entries, profile = {}, secret,
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca);
+  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as Buffer);
   const document = {
     version: INSTALLED_SALESFORCE_SITE_VERSION,
     apiVersion: 'v62.0', cliAlias: 'actql-test', cliUsername: 'user@example.test',
@@ -75,7 +104,7 @@ async function installed(t, {entries, profile = {}, secret,
   };
   const path = join(root, 'salesforce-site.json');
   await writeFile(path, JSON.stringify(document));
-  const scopes = [];
+  const scopes: Parameters<Secret>[0][] = [];
   const defaultEntries = entries ?? [
     accountEntry('records-read', 'allow', {
       connection: `salesforce:${org.orgId}`, resource: 'Test_Record__c',
@@ -84,7 +113,7 @@ async function installed(t, {entries, profile = {}, secret,
   // `entries` replaces the account configuration for this load only, as a
   // Host restarted with changed permissions would.
   const load = async ({entries: loadEntries, path: loadPath = path,
-    gateOptions, ...options} = {}) => {
+    gateOptions, ...options}: LoadOptions = {}) => {
     const authorization = await installSalesforceAuthorization({
       accountConfiguration: configuration(loadEntries ?? defaultEntries),
       principalId: 'principal-a', root, gateOptions});
@@ -154,7 +183,7 @@ test('a Host commit grant checks its actual file-backed issuer rather than the S
 });
 
 test('metadata grants retain each original decision across the preceding Provider await', async t => {
-  let site;
+  let site: Site;
   let secrets = 0, grants = 0;
   const setup = await installed(t, {extraObjects: ['Account'],
     entries: [accountEntry('read', 'allow', {
@@ -178,7 +207,7 @@ test('metadata grants retain each original decision across the preceding Provide
 });
 
 test('peek cannot sign a query grant after its original issuer closes during plan metadata', async t => {
-  let site;
+  let site: Site;
   let grants = 0;
   const setup = await installed(t, {async secret() {
     await new Promise(resolve => setImmediate(resolve));
@@ -249,23 +278,24 @@ test('Host retries a real Site journal close without restarting its owners',
       return originalClose.call(this);
     };
     t.after(() => { DatabaseSync.prototype.close = originalClose; });
-    const calls = [];
+    const calls: string[] = [];
     const shutdown = createInstalledHostShutdown({
       stop: () => calls.push('stop'),
       drain: () => calls.push('drain'),
       retire: () => calls.push('retire'),
-      checkpoint: () => calls.push('checkpoint'),
+      checkpoint: () => { calls.push('checkpoint'); return undefined; },
       journal: () => calls.push('journal'),
       source: () => { calls.push('source'); site.close(); },
       effect: () => calls.push('effect'),
       store: () => calls.push('store'),
     });
-    let pending;
+    let pending: ShutdownError | undefined;
     await assert.rejects(shutdown.close(), error => {
-      pending = error;
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.equal(error.cleanupErrors[0].error, injectedFailure);
-      assert.deepEqual(error.cleanupHandle.status().pending, ['source']);
+      const failure = error as ShutdownError;
+      pending = failure;
+      assert.equal(failure.code, 'InstalledHostCleanupPending');
+      assert.equal(failure.cleanupErrors[0]!.error, injectedFailure);
+      assert.deepEqual(failure.cleanupHandle.status().pending, ['source']);
       return true;
     });
     assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
@@ -273,7 +303,7 @@ test('Host retries a real Site journal close without restarting its owners',
     await assert.rejects(site.refreshCatalog({occurrence: 'after-close'}),
       {code: 'SalesforceSiteClosed'});
     assert.equal(setup.org.seen.length, providerRequests);
-    await pending.cleanupHandle.retry();
+    await pending!.cleanupHandle.retry();
     assert.deepEqual(shutdown.status().pending, []);
     assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
       'journal', 'source', 'effect', 'store', 'source']);
@@ -293,8 +323,8 @@ test('installed Salesforce grants follow only this Site\'s own dispatch',
         resource: 'Test_Record__c', operation: 'effect'}),
     ]});
     const site = await setup.load();
-    const grant = decision => site.issueGrant({
-      operation: 'salesforce:record:observe', decision,
+    const grant = (decision: unknown) => site.issueGrant({
+      operation: 'salesforce:record:observe', decision: decision as GrantDecision,
       resource: 'Test_Record__c', runInvocationCid: cid('3'),
       dispatchRequestCid: cid('4')});
     const read = {connection: site.connection, resource: 'Test_Record__c',
@@ -351,7 +381,7 @@ test('a record write is granted only for the commit decision of its Set',
     const decision = await site.authorization.authorize('effect_commit',
       tuple, {subjectCid: cid('6')});
     assert.equal(decision.action, 'dispatch');
-    const grant = subjectCid => site.issueGrant({
+    const grant = (subjectCid?: string) => site.issueGrant({
       operation: 'salesforce:record:update', decision,
       resource: 'Test_Record__c', runInvocationCid: cid('3'),
       dispatchRequestCid: cid('4'), subjectCid});
@@ -382,9 +412,9 @@ test('a Host commit dispatch is admitted only for this principal and configurati
       t.after(() => gate.close());
       return gate;
     };
-    const decide = async (gate, subjectCid = cid('6'), scope = tuple) =>
+    const decide = async (gate: Awaited<ReturnType<typeof hostGate>>, subjectCid = cid('6'), scope = tuple) =>
       gate.authorize('effect_commit', scope, {subjectCid});
-    const grant = (decision, resource = 'Test_Record__c') => site.issueGrant({
+    const grant = (decision: GrantDecision, resource = 'Test_Record__c') => site.issueGrant({
       operation: 'salesforce:record:update', decision, resource,
       runInvocationCid: cid('3'), dispatchRequestCid: cid('4'),
       subjectCid: cid('6')});
@@ -428,7 +458,7 @@ test('an Effect capability attestation signs no grant and uses no credential',
     const seen = setup.org.seen.length;
     const authority = site.attestEffectCapability({
       operation: 'salesforce:record:update', runInvocationCid: cid('3'),
-      dispatchRequestCid: cid('4')});
+      dispatchRequestCid: cid('4')}) as {scope: Parameters<Site['credential']['control']['prepare']>[0]};
     assert.equal(authority.scope.runtimeBundleCid, cid('b'));
     assert.equal(authority.scope.siteGeneration, 1);
     assert.equal(authority.scope.operation, 'salesforce:record:update');
@@ -446,7 +476,7 @@ test('an Effect capability attestation signs no grant and uses no credential',
 test('installed Salesforce profile refuses incomplete or foreign settings',
   async t => {
     const setup = await installed(t);
-    await assert.rejects(loadInstalledSalesforceSite('relative.json', {}),
+    await assert.rejects(loadInstalledSalesforceSite('relative.json', {} as SiteOptions),
       {code: 'InvalidInstalledSalesforceSiteProfilePath'});
     for (const change of [
       {instanceOrigin: 'http://127.0.0.1:1'},
@@ -469,19 +499,19 @@ test('installed Salesforce profile refuses incomplete or foreign settings',
     await assert.rejects(installSalesforceAuthorization({
       accountConfiguration: '{"account_id":"a","entries":[]}',
       principalId: 'principal-a', root: setup.root}), error =>
-      error.runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' ||
-      error.code === 'ACTQL_E_ACCOUNT_CONFIG_INVALID');
+      (error as ObservedError).runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' ||
+      (error as ObservedError).code === 'ACTQL_E_ACCOUNT_CONFIG_INVALID');
     // A Site accepts only an installed authorization, never a bare gate.
     await writeFile(setup.path, JSON.stringify(setup.document));
     await assert.rejects(loadInstalledSalesforceSite(setup.path, {commonMoon,
       salesforceMoon, runtimeBundleCid: cid('b'),
       authorization: {context: {principal: 'principal-a'},
-        authorize: async () => ({action: 'dispatch'})}}),
+        authorize: async () => ({action: 'dispatch'})} as unknown as SiteOptions['authorization']}),
     {code: 'InvalidInstalledSalesforceSiteOptions'});
     // Without a supplied secret source the profile's sf CLI connection is
     // the only resolver, bound to the installed org.
     const site = await setup.load({resolveSecret: undefined});
-    assert.equal(site.credential.resolveSecret.connectionOrgId,
+    assert.equal((site.credential.resolveSecret as Secret & {connectionOrgId: string}).connectionOrgId,
       setup.org.orgId);
   });
 
@@ -494,7 +524,7 @@ test('installed Salesforce peek reads a bounded prefix under its own grant',
     const decision = await site.authorization.authorize('acquisition', read,
       {subjectCid: cid('8')});
     const queries = () => setup.org.seen.filter(item =>
-      item.path.startsWith('/services/data/v62.0/query'));
+      item.path!.startsWith('/services/data/v62.0/query'));
     const preview = await site.peek({decision, resource: 'Test_Record__c',
       fields: ['Id', 'Name'], maxRows: 2});
     assert.deepEqual(preview.rows, [
@@ -505,7 +535,7 @@ test('installed Salesforce peek reads a bounded prefix under its own grant',
     // Id is not described as sortable here, so no order is imposed.
     assert.equal(preview.order, 'provider');
     assert.match(preview.observationCid, /^sha256:[0-9a-f]{64}$/u);
-    assert.deepEqual(queries().map(item => decodeURIComponent(item.path)), [
+    assert.deepEqual(queries().map(item => decodeURIComponent(item.path!)), [
       '/services/data/v62.0/query?q=SELECT Id,Name FROM Test_Record__c LIMIT 2',
     ]);
     const all = await site.peek({decision, resource: 'Test_Record__c',
@@ -515,7 +545,7 @@ test('installed Salesforce peek reads a bounded prefix under its own grant',
     // Only the installed gate's read dispatch for this Resource reads rows.
     const sent = queries().length;
     for (const forged of [undefined, {...decision}]) {
-      await assert.rejects(site.peek({decision: forged,
+      await assert.rejects(site.peek({decision: forged as NonNullable<Parameters<Site['peek']>[0]>['decision'],
         resource: 'Test_Record__c', fields: ['Id'], maxRows: 1}),
       {code: 'SalesforcePeekNotAuthorized'});
     }
@@ -531,7 +561,7 @@ test('installed Salesforce peek reads a bounded prefix under its own grant',
 test('installed Salesforce peek states a typed value violation', async t => {
   // A text field answered with a number.
   const setup = await installed(t, {storedRecords: [
-    {Id: 'a00000000000001', Name: 12345}]});
+    {Id: 'a00000000000001', Name: 12345} as unknown as NonNullable<FixtureOptions['storedRecords']>[number]]});
   const site = await setup.load();
   const decision = await site.authorization.authorize('acquisition',
     {connection: site.connection, resource: 'Test_Record__c',
@@ -560,7 +590,7 @@ test('installed Salesforce peek describes only its Resource in a larger org',
     // The plan and the recheck each describe only the previewed Resource,
     // then one query; the sObject listing is never read.
     assert.deepEqual(setup.org.seen.slice(before).map(item =>
-      decodeURIComponent(item.path)), [
+      decodeURIComponent(item.path!)), [
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/query?q=SELECT Id FROM Test_Record__c LIMIT 2',
@@ -570,7 +600,7 @@ test('installed Salesforce peek describes only its Resource in a larger org',
     const full = await site.refreshCatalog({occurrence: 'full-sync'});
     assert.equal(full.status, 'complete');
     assert.equal(setup.org.seen.slice(fullStart).filter(item =>
-      item.path.endsWith('/describe')).length, extraObjects.length + 1);
+      item.path!.endsWith('/describe')).length, extraObjects.length + 1);
   });
 
 test('installed Salesforce peek orders by Id only where Id is sortable',
@@ -588,8 +618,8 @@ test('installed Salesforce peek orders by Id only where Id is sortable',
       {Id: 'a00000000000002'}]);
     assert.equal(preview.limited, true);
     assert.deepEqual(setup.org.seen.filter(item =>
-      item.path.startsWith('/services/data/v62.0/query'))
-      .map(item => decodeURIComponent(item.path)), [
+      item.path!.startsWith('/services/data/v62.0/query'))
+      .map(item => decodeURIComponent(item.path!)), [
       '/services/data/v62.0/query?q=SELECT Id FROM Test_Record__c ORDER BY Id LIMIT 2',
     ]);
   });
@@ -613,7 +643,7 @@ test('a targeted Catalog sync is never a complete Catalog', async t => {
 test('default Catalog limits admit a full listing of provider-shaped entries',
   () => {
     // A listing entry as Salesforce returns it: flags plus URLs.
-    const entry = index => {
+    const entry = (index: number) => {
       const name = `Generated_Object_${String(index).padStart(4, '0')}__c`;
       const base = `/services/data/v62.0/sobjects/${name}`;
       return {activateable: false, associateEntityType: null,
@@ -652,10 +682,10 @@ test('installed Salesforce Site declares only its selected, typed Resources',
     const site = await setup.load();
     const before = setup.org.seen.length;
     const declared = await site.declareCatalog({connectorId: 'crm-main',
-      resources: ['Test_Record__c']});
+      resources: ['Test_Record__c']}) as StaticDeclaration;
     // One describe of the selected Resource: no listing, no query.
     assert.deepEqual(setup.org.seen.slice(before).map(item =>
-      decodeURIComponent(item.path)), [
+      decodeURIComponent(item.path!)), [
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
     ]);
     assert.equal(site.ownsDeclaration(declared.declaration), true);
@@ -664,7 +694,7 @@ test('installed Salesforce Site declares only its selected, typed Resources',
       view.source_ref, view.fields]), [['Test_Record__c',
       'connector://crm-main/Test_Record__c#records',
       ['Id', 'Name', 'External_Key__c']]]);
-    const [writable] = declared.writables;
+    const [writable] = declared.writables as [StaticDeclaration['writables'][number]];
     assert.equal(writable.target_ref, 'connector://crm-main/Test_Record__c');
     assert.deepEqual(writable.create_fields, ['External_Key__c', 'Name']);
     assert.deepEqual(writable.upsert_keys, ['External_Key__c']);
@@ -705,7 +735,7 @@ test('a Program is checked against the Site\'s generated declaration',
     const environment = commonMoon.clientProgramCheckEnvironment(text,
       evidenceCid, false, false, true, false, false, false, false);
     assert.ok(environment);
-    const prepare = (resource, fields) =>
+    const prepare = (resource: string, fields: readonly string[]) =>
       commonMoon.clientProgramPrepareEffectFreeWithParameters(
         declaredReadProgram('crm-main', resource, fields), 'json',
         environment, undefined);
@@ -714,7 +744,7 @@ test('a Program is checked against the Site\'s generated declaration',
       String(commonMoon.clientProgramPreparationIssueCode(outcome)));
     // A field outside the declaration, and a Resource outside it, fail Check.
     for (const [resource, fields] of [['Test_Record__c', ['Id', 'Missing__c']],
-      ['Account', ['Id']]]) {
+      ['Account', ['Id']]] as const) {
       assert.equal(commonMoon.clientProgramPreparationReady(
         prepare(resource, fields)), undefined);
     }
@@ -839,10 +869,10 @@ test('a Checkpoint read approval is admitted only for this installation',
       tuple, checkpointCid: cid('d')}), {checkpointCid: cid('d'),
       readTuple: tuple, physicalBinding: binding, principalId: 'principal-a',
       ...facts});
-    const admitted = site.admitCheckpointReadApproval(approval());
+    const admitted = site.admitCheckpointReadApproval(approval() as unknown as CheckpointDecision);
     assert.equal(admitted.resource, 'Test_Record__c');
     // It grants exactly the query read of its Resource.
-    const grant = operation => site.issueGrant({operation,
+    const grant = (operation: string) => site.issueGrant({operation,
       decision: admitted, resource: 'Test_Record__c',
       runInvocationCid: cid('3'), dispatchRequestCid: cid('4'),
       subjectCid: cid('5')});
@@ -868,12 +898,12 @@ test('a Checkpoint read approval is admitted only for this installation',
         connection_revision: 'connection-revision-b'}}),
       approval({physicalBinding: {...binding, org_id: '00D000000000009EAA'}}),
       approval({physicalBinding: {...binding, resource: 'Account'}})]) {
-      assert.throws(() => site.admitCheckpointReadApproval(decision),
+      assert.throws(() => site.admitCheckpointReadApproval(decision as unknown as CheckpointDecision),
         {code: 'SalesforceReadApprovalNotAdmitted'});
     }
     // A Site's own grant check never accepts a raw Checkpoint decision.
     assert.throws(() => site.issueGrant({operation: 'salesforce:query:read',
-      decision: approval(), resource: 'Test_Record__c',
+      decision: approval() as unknown as GrantDecision, resource: 'Test_Record__c',
       runInvocationCid: cid('3'), dispatchRequestCid: cid('4')}),
     {code: 'SalesforceCredentialGrantNotAuthorized'});
   });
@@ -892,12 +922,12 @@ test('a scoped Source approval preserves its original currency and entry fences'
     site_key: site.siteKey, site_generation: site.siteGeneration,
     connection_revision: site.connectionRevision, catalog_cid: cid('c'),
     resource: 'Test_Record__c', fields: ['Id', 'Name']};
-  const approval = fences => recordCheckpointApproval(Object.freeze({boundary: 'acquisition',
+  const approval = (fences: {assertCurrent?: unknown; enter?: unknown}) => recordCheckpointApproval(Object.freeze({boundary: 'acquisition',
     action: 'dispatch', basis: 'resumed_approval', tuple, checkpointCid: cid('d')}),
   {checkpointCid: cid('d'), readTuple: tuple, physicalBinding: binding,
-    principalId: 'principal-a', ...fences});
+    principalId: 'principal-a', ...fences}) as unknown as CheckpointDecision;
   let live = true;
-  const calls = [];
+  const calls: string[] = [];
   const assertCurrent = () => { calls.push('current'); if (!live) throw new Error('OriginalSourceClosed'); };
   const enter = () => { calls.push('enter'); assertCurrent(); };
   for (const fences of [{assertCurrent}, {enter}, {assertCurrent: true, enter},
@@ -997,7 +1027,7 @@ test('a failed Site owner keeps its primary failure and hands over the release',
     const site = await setup.load({openCredentialJournal: journal.open});
     const primary = Object.assign(new Error('OwnerFailed'),
       {code: 'OwnerFailed'});
-    const failure = retainSalesforceSiteCleanup(site, primary);
+    const failure = retainSalesforceSiteCleanup(site, primary) as SiteCleanup;
     // The owner's own failure stays the error; the release is pending.
     assert.equal(failure, primary);
     assert.equal(failure.cleanupPending, true);
@@ -1018,7 +1048,7 @@ test('a failed Site owner keeps its primary failure and hands over the release',
       openCredentialJournal: closeFailingJournal(1).open});
     const frozen = Object.freeze(Object.assign(new Error('Frozen'),
       {code: 'FrozenFailure'}));
-    const wrapped = retainSalesforceSiteCleanup(other, frozen);
+    const wrapped = retainSalesforceSiteCleanup(other, frozen) as SiteCleanup;
     assert.equal(wrapped.primaryFailure, frozen);
     assert.equal(wrapped.code, 'FrozenFailure');
     assert.equal(wrapped.cleanupPending, true);
@@ -1041,7 +1071,7 @@ for (const closeFailures of [0, 1]) {
       const close = DatabaseSync.prototype.close;
       let closes = 0;
       let secrets = 0;
-      let failure;
+      let failure: SiteCleanup | undefined;
       const seen = setup.org.seen.length;
       DatabaseSync.prototype.close = function() {
         if (++closes <= closeFailures) throw new Error('InjectedSqliteCloseFailure');
@@ -1061,22 +1091,23 @@ for (const closeFailures of [0, 1]) {
           providerMoon: salesforceMoon, runtimeBundleCid: cid('b'),
           resolveSecret: async () => { secrets++; throw new Error('UnexpectedSecretRead'); },
           signal: AbortSignal.abort(primary)}), error => {
-          failure = error;
-          assert.equal(error.primaryFailure, primary);
-          assert.equal(error.cleanupPending, true);
+          const observed = error as SiteCleanup;
+          failure = observed;
+          assert.equal(observed.primaryFailure, primary);
+          assert.equal(observed.cleanupPending, true);
           return true;
         });
         assert.equal(closes, 1);
         assert.equal(secrets, 0);
         assert.equal(setup.org.seen.length, seen);
-        assert.equal((await failure.cleanupHandle.retry()).pending, false);
+        assert.equal((await failure!.cleanupHandle.retry()).pending, false);
         assert.equal(pending, false);
         assert.equal(retries, 1);
         assert.equal(closes, closeFailures + 1);
       } finally {
         DatabaseSync.prototype.close = close;
         // Release the real journal even when a regression assertion fails.
-        await failure?.cleanupHandle?.retry().catch(() => {});
+        await (failure as SiteCleanup | undefined)?.cleanupHandle?.retry().catch(() => {});
       }
     });
 }
@@ -1113,7 +1144,7 @@ test('shared credential custody preserves every original Salesforce scope member
     expiresUnixMilliseconds: 1_700_000_123_456n, maxUses: 3,
   });
   assert.equal(Object.isFrozen(result.scope), true);
-  assert.equal(site.credential.orgId, setup.org.orgId);
+  assert.equal((site.credential as Site['credential'] & {orgId: string}).orgId, setup.org.orgId);
   assert.equal(accepted, 1);
   for (const taskAttempt of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => site.issueGrant({...request, taskAttempt}),
@@ -1134,13 +1165,13 @@ test('shared Site loading preserves Salesforce key and CA refusal before resolve
     .privateKey.export({type: 'pkcs8', format: 'pem'}));
   let opens = 0, resolutions = 0;
   const resolveSecret = async () => { resolutions++; return 'test-only-secret'; };
-  const openCredentialJournal = (root, options) => {
+  const openCredentialJournal: NonNullable<SiteOptions['openCredentialJournal']> = (root, options) => {
     opens++;
     assert.equal(root, setup.document.journalRoot);
-    assert.deepEqual([...options.credentialAuthorities.keys()],
+    assert.deepEqual([...options!.credentialAuthorities!.keys()],
       [setup.document.credentialAuthorityId]);
-    assert.deepEqual([...options.credentialAuthorities.get(
-      setup.document.credentialAuthorityId).keys()], [setup.document.credentialKeyId]);
+    assert.deepEqual([...options!.credentialAuthorities!.get(
+      setup.document.credentialAuthorityId)!.keys()], [setup.document.credentialKeyId]);
     return openSqliteCredentialJournal(root, options);
   };
   for (const patch of [
@@ -1163,7 +1194,7 @@ test('shared Site loading preserves Salesforce key and CA refusal before resolve
   const site = await setup.load({resolveSecret, openCredentialJournal});
   assert.equal(opens, 1);
   assert.equal(site.credential.resolveSecret, resolveSecret);
-  assert.deepEqual(site.credential.ca, setup.org.credential.ca);
+  assert.deepEqual(site.credential.ca, setup.org.credential.ca as Buffer);
   assert.equal(resolutions, 0);
   assert.equal(setup.org.seen.length, seen);
 });

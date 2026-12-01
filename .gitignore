@@ -8094,6 +8094,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/duckdb/node/test/two-source-selection.test.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mjs
 /adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.d.mts
+/adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs
+/adapters/connectors/salesforce/test/installed-salesforce-site.test.d.mts
 /adapters/connectors/snowflake/test/installed-snowflake.fixture.mjs
 /adapters/connectors/snowflake/test/installed-snowflake.fixture.d.mts
 /adapters/connectors/snowflake/test/public-snowflake.fixture.mjs

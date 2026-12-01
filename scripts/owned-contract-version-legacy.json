@@ -29,7 +29,7 @@
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs",
+      "path": "adapters/connectors/salesforce/test/installed-salesforce-site.test.mts",
       "token": "actql-installed-salesforce-site/9",
       "contextSha256": "3ad16c33e51c7a76d0aa087de6d235d890cd1e24c89a93039d363d85c4ca2ffd",
       "line": 165,
