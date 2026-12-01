@@ -3,13 +3,20 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parse as yaml} from 'yaml';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {readCatalog} from './actions.mjs';
-import {hash, actionInputs, compareInputs, sharedFiles, mutationSnapshotExtras, pipelineInventoryBoundary, typescriptPreparationInputs} from './inputs.mjs';
+import {readCatalog, type Action} from './actions.mjs';
+import {hash, actionInputs, compareInputs, sharedFiles, mutationSnapshotExtras, pipelineInventoryBoundary, typescriptPreparationInputs, type SourceTree} from './inputs.mjs';
 import {canonicalReceipt, sealReceipt, mutationIds} from './receipts.mjs';
 import {checkApplications} from './applications.mjs';
 import {checkPlan} from './check.mjs';
 import {checkCertificate} from './final.mjs';
 import {acquisitionPlan, verifyAcquisition} from './acquisition.mjs';
+
+type ApplicationInput = Parameters<typeof checkApplications>[0];
+type ApplicationResult = Awaited<ReturnType<typeof checkApplications>>;
+type Prover = NonNullable<ApplicationInput['prove']>;
+type CheckedProof = {required: Parameters<Prover>[0]; applications: Parameters<Prover>[1]; output: Buffer};
+type WorkflowStep = {run?: string; id?: string; if?: string; env?: Record<string,string>; with?: Record<string,string>};
+type Workflow = {jobs: Record<string,{permissions: object; steps: WorkflowStep[]}>};
 
 test('final certificate binds the actual Lean input, output, catalog and original receipt digests', () => {
   const context = {candidateRevision: 'a'.repeat(40), runId: 1, runAttempt: 2};
@@ -19,11 +26,11 @@ test('final certificate binds the actual Lean input, output, catalog and origina
     scope: 'b'.repeat(64), premises: 'c'.repeat(64), inputs: 'd'.repeat(64), units: 7,
     authenticated: true, successful: true, reused: false, closed: false, mainOrigin: false}];
   const catalog = readCatalog(), receiptDigests = [{actionId: 'session-js', digest: 'e'.repeat(64)}];
-  let output;
+  let output: Buffer;
   const lean = checkPlan(required, applications, {onOutput: bytes => { output = Buffer.from(bytes); }});
   const certificate = {version: 'actql-verification-family-certificate/0.1', mode: 'scoped-execution', context,
     catalogDigest: hash(encode(catalog)), receiptDigests, lean};
-  const request = {certificate, output, context, catalog, required, applications, receiptDigests};
+  const request = {certificate, output: output!, context, catalog, required, applications, receiptDigests};
   assert.equal(checkCertificate(request).accepted, true);
   for (const patch of [
     {context: {...context, runAttempt: 3}}, {catalogDigest: 'f'.repeat(64)},
@@ -62,14 +69,14 @@ function familyFixture({mixed = false, changed = false, originEvent = 'workflow_
   const candidateSource = new Map(source);
   candidateSource.set('docs/controlled-unrelated-change.md', 'outside the action input boundary');
   if (changed) candidateSource.set('src/bounded_execution/session.mbt', 'controlled changed Session');
-  const tree = files => ({entries: new Map([...files].map(([path]) => [path, {mode: '100644', kind: 'blob'}])),
-    read: path => Buffer.from(files.get(path))});
+  const tree = (files: Map<string,string>): SourceTree => ({entries: new Map([...files].map(([path]) => [path, {mode: '100644', kind: 'blob'}])),
+    read: path => Buffer.from(files.get(path)!)});
   const originTree = tree(source), candidateTree = tree(candidateSource);
   const runtime = {profile: 'controlled-test-runtime', unresolved: []};
   const origin = {repository: context.repository, repositoryId: 1, workflowId: 2,
     workflowPath: '.github/workflows/ci.yml', runId: 3, runAttempt: 1, jobId: 4,
     testedRevision: 'b'.repeat(40), runHeadRevision: 'b'.repeat(40), branch: originBranch, event: originEvent};
-  function original(action, fresh) {
+  function original(action: Action, fresh: boolean) {
     let output = action.kind === 'formal-model'
       ? `Checked ${action.minimumUnits} theorems, expected claim types and axiom dependencies\n`
       : action.id === 'mutations-js' ? mutationIds.map(id => `${id}: detected by replacement tests`).join('\n')
@@ -85,24 +92,24 @@ function familyFixture({mixed = false, changed = false, originEvent = 'workflow_
       archiveDigest: (fresh ? 'f' : 'e').repeat(64)};
   }
   const receipts = new Map(catalog.actions.map(action => [action.id, original(action, !mixed || action.id !== 'mutations-js')]));
-  const checked = {};
-  const request = {context, runtime, protectedRevision: origin.testedRevision,
+  const checked = {} as CheckedProof;
+  const request: ApplicationInput = {context, runtime, protectedRevision: origin.testedRevision,
     treeAt: revision => revision === origin.testedRevision ? originTree : candidateTree,
     entries: catalog.actions.map(action => ({actionId: action.id,
       acquisition: mixed && action.id === 'mutations-js' ? 'reused' : 'fresh', archive: '/controlled.zip',
-      artifactId: receipts.get(action.id).artifactId})),
-    read: async ({action}) => receipts.get(action.id), prove: (required, applications) => {
+      artifactId: receipts.get(action.id)!.artifactId})),
+    read: async ({action}) => receipts.get(action.id)!, prove: (required, applications) => {
       Object.assign(checked, {required, applications});
       return checkPlan(required, applications, {onOutput: bytes => {checked.output = Buffer.from(bytes);}});
     }};
   return {catalog, context, runtime, request, receipts, checked, original, originTree, candidateTree};
 }
 
-function finalCertificate(fixture, result) {
+function finalCertificate(fixture: ReturnType<typeof familyFixture>, result: ApplicationResult) {
   const {context, catalog, checked: {output, required, applications}} = fixture;
   const receiptDigests = result.applications.map(value => ({actionId: value.actionId, digest: value.originReceiptDigest}));
   const certificate = {version: 'actql-verification-family-certificate/0.1', mode: 'scoped-execution',
-    context, catalogDigest: result.catalogDigest, receiptDigests, lean: result.lean};
+    context, catalogDigest: result.catalogDigest, receiptDigests, lean: result.lean as ReturnType<typeof checkPlan>};
   const request = {certificate, output, context, catalog, required, applications, receiptDigests};
   assert.equal(checkCertificate(request).accepted, true);
   return request;
@@ -121,13 +128,13 @@ test('all 30 fresh obligations, including the Bridge, reach the real Lean checke
     assert.throws(() => checkPlan(required, applications.filter(entry => entry.action !== id)), /Lean rejected/u);
   }
   const swapped = structuredClone(applications);
-  swapped.find(value => value.action === 'events-connection-js').target = 'native';
+  swapped.find(value => value.action === 'events-connection-js')!.target = 'native';
   assert.throws(() => checkPlan(required, swapped), /Lean rejected/u);
 });
 
-async function selectFixture(fixture) {
+async function selectFixture(fixture: ReturnType<typeof familyFixture>) {
   const {catalog, context, runtime, receipts, originTree, candidateTree} = fixture;
-  const original = receipts.get('mutations-js');
+  const original = receipts.get('mutations-js')!;
   const origin = {revision: original.receipt.origin.testedRevision, runId: original.receipt.origin.runId,
     runAttempt: original.receipt.origin.runAttempt, actionKey: original.receipt.inputs.key,
     receiptDigest: original.receiptDigest, scientificDigest: original.receipt.execution.observationDigest};
@@ -154,17 +161,17 @@ async function selectFixture(fixture) {
   fixture.request.entries = plan.actions.map(entry => {
     if (entry.acquisition === 'fresh') {
       const action = catalog.actions.find(value => value.id === entry.actionId);
-      receipts.set(entry.actionId, fixture.original(action, true));
+      receipts.set(entry.actionId, fixture.original(action!, true));
     }
     return {actionId: entry.actionId, acquisition: entry.acquisition, archive: '/controlled.zip',
-      artifactId: receipts.get(entry.actionId).artifactId};
+      artifactId: receipts.get(entry.actionId)!.artifactId};
   });
   return {plan, readyReads};
 }
 
 test('manual main reuse passes the full mixed plan and actual Lean into the bound final certificate', async () => {
   const fixture = familyFixture({mixed: true});
-  const original = canonicalReceipt(fixture.receipts.get('mutations-js').receipt);
+  const original = canonicalReceipt(fixture.receipts.get('mutations-js')!.receipt);
   const {plan, readyReads} = await selectFixture(fixture);
   assert.equal(readyReads, 2, 'Producer and final selector independently consult ready evidence');
   assert.deepEqual(plan.actions.filter(entry => entry.acquisition === 'reused').map(entry => entry.actionId), ['mutations-js']);
@@ -174,7 +181,7 @@ test('manual main reuse passes the full mixed plan and actual Lean into the boun
   assert.equal(reused[0].origin, 'b'.repeat(40));
   assert.equal(fixture.checked.applications.filter(entry => !entry.reused).length, fixture.catalog.actions.length - 1);
   const certificate = finalCertificate(fixture, result);
-  assert(canonicalReceipt(fixture.receipts.get('mutations-js').receipt).equals(original));
+  assert(canonicalReceipt(fixture.receipts.get('mutations-js')!.receipt).equals(original));
   assert.throws(() => checkCertificate({...certificate, receiptDigests: certificate.receiptDigests.filter(entry => entry.actionId !== 'mutations-js')}));
   assert.throws(() => checkCertificate({...certificate, applications: fixture.checked.applications.map(entry =>
     entry.reused ? {...entry, reused: false, origin: fixture.context.candidateRevision} : entry)}));
@@ -186,7 +193,7 @@ test('non-main manual and PR origins fail the actual mixed-plan Lean check', asy
     const fixture = familyFixture({mixed: true, ...origin});
     await selectFixture(fixture);
     await assert.rejects(checkApplications(fixture.request), /Lean rejected action plan/u);
-    assert.equal(fixture.checked.applications.find(entry => entry.reused).mainOrigin, false);
+    assert.equal(fixture.checked.applications.find(entry => entry.reused)!.mainOrigin, false);
   }
 });
 
@@ -202,25 +209,25 @@ test('a related source change returns to full fresh acquisition and actual final
 });
 
 test('workflow retains campaigns, collects actual existing executions, and requires the archive consumer', () => {
-  const workflow = yaml(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const workflow = yaml(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
   const family = workflow.jobs['session-evidence'], gate = workflow.jobs.check;
   assert.deepEqual(family.permissions, {contents: 'read', actions: 'read'});
   assert.deepEqual(gate.permissions, {contents: 'read', actions: 'read'});
   const steps = family.steps;
-  const position = command => steps.findIndex(step => step.run === command);
+  const position = (command: string) => steps.findIndex(step => step.run === command);
   assert(position('node proofs/ci-evidence/collect.mjs init') < position('node proofs/ci-evidence/collect.mjs mutations'));
   const finalRun = steps.findLastIndex(step => step.run === 'node proofs/bounded-session/run.mjs all');
   assert(finalRun < position('node proofs/ci-evidence/collect.mjs finish'));
-  assert.equal(steps[finalRun].env.ACTQL_SESSION_COLLECT, 'true');
+  assert.equal(steps[finalRun].env!.ACTQL_SESSION_COLLECT, 'true');
   for (const path of ['relation-chain/mutations.mjs', 'relation-capacity/mutations.mjs', 'relation-chain/run.mjs all', 'relation-capacity/run.mjs all'])
     assert(steps.some(step => step.run === `node proofs/${path}`));
-  assert(steps.some(step => step.id === 'session-actions' && step.with.name.includes('github.run_attempt')));
+  assert(steps.some(step => step.id === 'session-actions' && step.with!.name.includes('github.run_attempt')));
   const consumer = gate.steps.find(step => step.run === 'node proofs/ci-evidence/final.mjs');
   assert(consumer && consumer.if === "${{ needs.session-evidence.result == 'success' }}");
-  assert.equal(consumer.env.SESSION_ARTIFACT_ID, '${{ needs.session-evidence.outputs.artifact-id }}');
+  assert.equal(consumer.env!.SESSION_ARTIFACT_ID, '${{ needs.session-evidence.outputs.artifact-id }}');
   const retained = gate.steps.find(step => step.with?.name?.startsWith('session-applicability-'));
-  assert(retained && retained.if.includes('steps.session-acceptance-check.outcome'));
-  assert.equal(retained.with.path, '.artifacts/session-applicability/verified-family.json');
-  assert.equal(retained.with['if-no-files-found'], 'error');
+  assert(retained && retained.if!.includes('steps.session-acceptance-check.outcome'));
+  assert.equal(retained.with!.path, '.artifacts/session-applicability/verified-family.json');
+  assert.equal(retained.with!['if-no-files-found'], 'error');
   assert.equal(consumer.id, 'session-acceptance-check');
 });

@@ -10,8 +10,17 @@ import {join} from 'node:path';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {gitTree, hash} from './inputs.mjs';
 import {checkLocalImageDefinition, localIsolatedRunArguments} from './isolation.mjs';
-import {checkIsolatedInputs} from './isolated-runtime.mjs';
+import {checkIsolatedInputs, type checkIsolatedResult} from './isolated-runtime.mjs';
 import {historicalIsolatedFixture} from './historical-isolated-fixture.mjs';
+
+type Inputs = Parameters<typeof checkIsolatedInputs>[0];
+type LocalImage = Parameters<typeof checkLocalImageDefinition>[0];
+type HistoricalObservation = {
+  authority: string; reuseAuthorized: boolean; revision: string; manifestDigest: string;
+  prepared: Pick<Inputs, 'runtime' | 'manifest'> & {owner: string; context: string};
+  answer: {imageDefinition: LocalImage['image']; imageId: string; owner: string;
+    arguments: string[]; payload: Parameters<typeof checkIsolatedResult>[0]['payload']};
+};
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const currentTree = gitTree(root, execFileSync('git',
@@ -29,7 +38,7 @@ for (const [name, revision, digest] of originals) {
   const compressed = readFileSync(join(root, `docs/reviews/evidence/${date}-local-isolated-session-${name}.json.gz`));
   const bytes = gunzipSync(compressed, {maxOutputLength: 8 * 1024 * 1024});
   assert.equal(hash(bytes), digest);
-  const original = JSON.parse(bytes);
+  const original = JSON.parse(bytes as unknown as string) as HistoricalObservation;
   // Every original keeps the checker bytes from its actual execution revision.
   // A changed shared source closure must not silently accept old images.
   const consumer = await historicalIsolatedFixture(root, revision);
@@ -45,7 +54,7 @@ for (const [name, revision, digest] of originals) {
         'docs/reviews/2026-09-23-local-resource-accounting-audit.json'].includes(entry.path))).map(entry => entry.path));
   const before = consumer.snapshotFromGit(tree);
 
-  const consume = record => {
+  const consume = (record: HistoricalObservation) => {
     assert.equal(record.authority, 'local-physical-acceptance'); assert.equal(record.reuseAuthorized, false);
     assert.equal(record.revision, revision);
     const {prepared, answer} = record;
@@ -67,9 +76,9 @@ for (const [name, revision, digest] of originals) {
 
   test(`${name}: the historical real image cannot be applied after a product input changes`, () => {
     const path = 'src/bounded_execution/session.mbt';
-    const changed = {entries: tree.entries, read: input => input === path ? Buffer.concat([tree.read(input), Buffer.from('\n// changed candidate input\n')]) : tree.read(input)};
+    const changed = {entries: tree.entries, read: (input: string) => input === path ? Buffer.concat([tree.read(input), Buffer.from('\n// changed candidate input\n')]) : tree.read(input)};
     assert.throws(() => consumer.checkIsolatedInputs({runtime: original.prepared.runtime,
-      manifest: original.prepared.manifest, tree: changed, local: true}), /Wrong reviewed source cohort/u);
+      manifest: original.prepared.manifest, tree: changed as typeof tree, local: true}), /Wrong reviewed source cohort/u);
     assert(consume(original)); // The original remains valid for its actual source.
   });
 
@@ -81,7 +90,7 @@ for (const [name, revision, digest] of originals) {
       r => r.answer.payload.logs['stale-token-reuse'] = 'Error: [123] Compilation failed\n',
       r => r.answer.payload.report.results[0].failureCount = 0,
       r => r.prepared.runtime.unresolved = [],
-    ]) {
+    ] satisfies ((record: HistoricalObservation) => unknown)[]) {
       const changed = structuredClone(original); alter(changed); assert.throws(() => consume(changed));
     }
   });

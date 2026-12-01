@@ -3,11 +3,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {policyPaths} from '../../scripts/ci-main-base.mjs';
-import {readCatalog, catalogPath} from './actions.mjs';
-import {actionInputs, sharedFiles, hash, pipelineInventoryBoundary, typescriptPreparationInputs} from './inputs.mjs';
+import {readCatalog, catalogPath, type Action} from './actions.mjs';
+import {actionInputs, sharedFiles, hash, pipelineInventoryBoundary, typescriptPreparationInputs, type SourceTree} from './inputs.mjs';
 import {sealReceipt, canonicalReceipt} from './receipts.mjs';
 import {comparisonPlan, selectOriginArtifact, compareFreshObservations, verifyComparison} from './plan.mjs';
 import {ArtifactUnavailable} from './transport.mjs';
+
+type PlanInput = Parameters<typeof comparisonPlan>[0];
+type Plan = Awaited<ReturnType<typeof comparisonPlan>>;
+type Reader = NonNullable<PlanInput['read']>;
+type Original = NonNullable<Awaited<ReturnType<Reader>>>;
+type Receipt = ReturnType<typeof sealReceipt>;
+type Baseline = Awaited<ReturnType<NonNullable<PlanInput['resolveBaseline']>>>;
+type FixtureOptions = PlanInput & {read: Reader | null};
 
 const base = 'a'.repeat(40), current = 'b'.repeat(40);
 const catalog = readCatalog(); catalog.actions = catalog.actions.filter(action => ['model', 'session-js'].includes(action.id));
@@ -15,17 +23,17 @@ const context = {candidateRevision: current, repository: 'actql/actql', reposito
   runId: 30, runAttempt: 1, runHeadRevision: 'c'.repeat(40), headRepositoryId: 1, ancestors: []};
 // This hypothetical closed input exercises the decision model only. Production
 // runtime observations keep their residuals and cannot adopt this test seam.
-const runtime = {profile: 'controlled-unit-test-runtime', unresolved: []};
-const files = new Map([...sharedFiles.map(path => [path, path]), [catalogPath, encode(catalog)],
+const runtime: PlanInput['runtime'] = {profile: 'controlled-unit-test-runtime', unresolved: []};
+const files = new Map<string,string>([...sharedFiles.map(path => [path, path] as const), [catalogPath, encode(catalog)],
   ['scripts/ci-core-partitions.mjs', 'legacy CI partitions'],
   ['src/bounded_execution/moon.pkg', ''], ['src/bounded_execution/session.mbt', 'production'],
-  ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'].map(path => [`proofs/bounded-session/${path}`, path])]);
+  ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'].map(path => [`proofs/bounded-session/${path}`, path] as const)]);
 for (const {path} of [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies]) files.delete(path);
 for (const path of [pipelineInventoryBoundary.authoredPath, ...typescriptPreparationInputs,
   ...pipelineInventoryBoundary.dependencies.map(entry => entry.authoredPath)])
   files.set(path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
-const tree = (source = files) => ({entries: new Map([...source].map(([path]) => [path, {mode: '100644', kind: 'blob'}])),
-  read: path => Buffer.from(source.get(path))});
+const tree = (source = files): SourceTree => ({entries: new Map([...source].map(([path]) => [path, {mode: '100644', kind: 'blob'}])),
+  read: path => Buffer.from(source.get(path)!)});
 const baseline = {baseSha: base, testedSha: current, runId: 3, runAttempt: 1, workflowId: 2,
   policy: policyPaths.map(path => ({path, object: 'd'.repeat(40)})), reason: 'Cumulative changes since fully verified main ancestor'};
 const artifact = {id: 6, name: `session-actions-3-1-${base}`, expired: false, expires_at: '2099-01-01T00:00:00Z',
@@ -33,7 +41,7 @@ const artifact = {id: 6, name: `session-actions-3-1-${base}`, expired: false, ex
   workflow_run: {id: 3, head_sha: base, repository_id: 1, head_repository_id: 1}};
 const mainRun = {id: 3, run_attempt: 1, head_sha: base, workflow_id: 2, path: '.github/workflows/ci.yml',
   repository: {id: 1}, head_repository: {id: 1}, event: 'push', head_branch: 'main', status: 'completed', conclusion: 'success'};
-function receipt(action, revision = base, executionRuntime = runtime, source = files) {
+function receipt(action: Action, revision = base, executionRuntime = runtime, source = files) {
   const inputs = actionInputs({tree: tree(source), revision, action, runtime: executionRuntime});
   return sealReceipt({origin: {repository: 'actql/actql', repositoryId: 1, workflowId: 2,
     workflowPath: '.github/workflows/ci.yml', runId: revision === base ? 3 : 30, runAttempt: 1, jobId: 4,
@@ -42,9 +50,11 @@ function receipt(action, revision = base, executionRuntime = runtime, source = f
   output: action.id === 'model' ? 'Checked 14 theorems, expected claim types and axiom dependencies\n' : 'Total tests: 7, passed: 7, failed: 0.\n'});
 }
 function fixture() {
-  const state = {source: new Map(files), artifact: structuredClone(artifact), runtime, checkpoint: baseline,
+  const state: {source: Map<string,string>; artifact: typeof artifact; runtime: PlanInput['runtime'];
+    checkpoint: Baseline; originRuntime: PlanInput['runtime']; readCount: number; downloadCount: number;
+    transform: (value: Receipt) => Receipt} = {source: new Map(files), artifact: structuredClone(artifact), runtime, checkpoint: baseline,
     originRuntime: runtime, readCount: 0, downloadCount: 0, transform: value => value};
-  const options = {context, runtime: state.runtime, root: '/unit-fixture', directory: '/unit-fixture', token: 'fixture-only',
+  const options: FixtureOptions = {context, runtime: state.runtime, root: '/unit-fixture', directory: '/unit-fixture', token: 'fixture-only',
     treeAt: revision => tree(revision === base ? files : state.source),
     resolveBaseline: async request => {
       assert.equal(request.testedSha, current);
@@ -67,7 +77,7 @@ function fixture() {
       assert.equal(acquisition, 'reused'); assert.deepEqual(expected.ancestors, [base]);
       state.readCount++;
       const value = state.transform(receipt(action, base, state.originRuntime));
-      return {receipt: value, receiptDigest: hash(canonicalReceipt(value)), artifactId: 6, archiveDigest: 'e'.repeat(64)};
+      return {receipt: value, receiptDigest: hash(canonicalReceipt(value)), artifactId: 6, archiveDigest: 'e'.repeat(64)} as Original;
     }};
   return {state, options};
 }
@@ -107,7 +117,7 @@ for (const [name, change] of [
   ['new fixture', source => source.set('src/bounded_execution/new_wbtest.mbt', 'different oracle')],
   ['deleted fixture', source => source.delete('src/bounded_execution/session.mbt')],
   ['renamed fixture', source => { source.delete('src/bounded_execution/session.mbt'); source.set('src/bounded_execution/renamed.mbt', 'production'); }],
-]) test(`relevant ${name} affects Session while independent model retains its own comparison`, async () => {
+] satisfies [name: string, change: (source: Map<string,string>) => unknown][]) test(`relevant ${name} affects Session while independent model retains its own comparison`, async () => {
   const {state, options} = fixture(); change(state.source);
   const plan = await comparisonPlan(options);
   assert.equal(plan.actions[0].status, 'closed-inputs-match');
@@ -144,7 +154,7 @@ test('whole wrong-target origin, carried input tampering and wrong attempt remai
     value => ({...value, origin: {...value.origin, runAttempt: 2}}),
     value => ({...value, inputs: actionInputs({tree: tree(), revision: base, action: value.action,
       runtime: {...runtime, target: 'native'}})}),
-  ]) {
+  ] satisfies ((value: Receipt) => Receipt)[]) {
     const {state, options} = fixture(); state.transform = mutate;
     assert((await comparisonPlan(options)).actions.every(entry => entry.status === 'origin-rejected' && !entry.closed));
   }
@@ -159,7 +169,7 @@ test('artifact selection binds main SHA, repository, exact attempt, expiry and c
     value => value.workflow_run.head_sha = current,
     value => value.workflow_run.head_repository_id = 99,
     value => value.digest = 'untrusted',
-  ]) {
+  ] satisfies ((value: typeof artifact) => unknown)[]) {
     const changed = structuredClone(artifact); change(changed);
     assert.throws(() => selectOriginArtifact({total_count: 1, artifacts: [changed]}, baseline, context));
   }
@@ -168,7 +178,7 @@ test('artifact selection binds main SHA, repository, exact attempt, expiry and c
 });
 
 test('missing/expired/unavailable transfer schedules fresh execution without a successful origin', async () => {
-  for (const change of [state => state.artifact.expired = true]) {
+  for (const change of [(state: ReturnType<typeof fixture>['state']) => state.artifact.expired = true]) {
     const {state, options} = fixture(); change(state);
     const plan = await comparisonPlan(options);
     assert.equal(plan.artifact, null); assert(plan.actions.every(entry => entry.status === 'origin-archive-unavailable' && entry.origin === null));
@@ -190,7 +200,7 @@ test('start succeeds, all fresh actions pass, final origin transfer is unavailab
 
 for (const index of [0, 1]) for (const failure of ['503', 'timeout']) {
   test(`archive succeeds but receipt ${index + 1} authentication ${failure} preserves all fresh obligations`, async () => {
-    const {state, options} = fixture(), read = options.read;
+    const {state, options} = fixture(), read = options.read!;
     options.read = async args => {
       if (args.action.id === catalog.actions[index].id) {
         if (failure === '503') assert.fail('Actions history unavailable (HTTP 503)');
@@ -229,9 +239,9 @@ test('initial receipt digest, run, attempt and input inconsistencies are rejecte
     value => ({...value, receipt: {...value.receipt, origin: {...value.receipt.origin, runId: 99}}}),
     value => ({...value, receipt: {...value.receipt, origin: {...value.receipt.origin, runAttempt: 2}}}),
     value => ({...value, receipt: {...value.receipt, inputs: {...value.receipt.inputs, key: 'f'.repeat(64)}}}),
-  ]) {
-    const {options} = fixture(), read = options.read;
-    options.read = async args => mutate(await read(args));
+  ] satisfies ((value: Original) => Original)[]) {
+    const {options} = fixture(), read = options.read!;
+    options.read = async args => mutate((await read(args))!);
     const plan = await comparisonPlan(options);
     assert(plan.actions.every(entry => entry.status === 'origin-rejected' && entry.origin === null && !entry.equal && !entry.closed));
   }
@@ -243,9 +253,9 @@ test('rejected initial receipts never confirm or become unavailable when final t
     value => ({...value, receipt: {...value.receipt, origin: {...value.receipt.origin, runId: 99}}}),
     value => ({...value, receipt: {...value.receipt, origin: {...value.receipt.origin, runAttempt: 2}}}),
     value => ({...value, receipt: {...value.receipt, inputs: {...value.receipt.inputs, key: 'f'.repeat(64)}}}),
-  ]) {
-    const {options} = fixture(), read = options.read;
-    options.read = async args => mutate(await read(args));
+  ] satisfies ((value: Original) => Original)[]) {
+    const {options} = fixture(), read = options.read!;
+    options.read = async args => mutate((await read(args))!);
     const plan = await comparisonPlan(options), original = encode(plan);
     assert(plan.actions.every(entry => entry.status === 'origin-rejected'));
     await assert.rejects(verifyComparison({plan, ...options}), /Rejected origin receipt/u);
@@ -259,11 +269,11 @@ test('rejected initial receipts never confirm or become unavailable when final t
 });
 
 test('the production group path authenticates once and treats a mid-group outage as wholly unconfirmed', async () => {
-  const f = fixture(), individual = f.options.read; let groups = 0;
+  const f = fixture(), individual = f.options.read!; let groups = 0;
   f.options.read = null;
   f.options.readGroup = async ({actions, ...options}) => {
     groups++;
-    return new Map(await Promise.all(actions.map(async action => [action.id, await individual({...options, action})])));
+    return new Map(await Promise.all(actions.map(async action => [action.id, (await individual({...options, action}))!] as const)));
   };
   const plan = await comparisonPlan(f.options);
   assert.equal(groups, 1); assert(plan.actions.every(entry => entry.equal && entry.closed));
@@ -280,7 +290,7 @@ test('late receipt authentication unavailability does not invalidate complete fr
   const {options} = fixture(), plan = await comparisonPlan(options), original = encode(plan);
   const fresh = catalog.actions.map(action => receipt(action, current));
   assert(compareFreshObservations({plan, context, runtime, tree: tree(), receipts: fresh}).every(entry => entry.status === 'counts-match'));
-  const read = options.read;
+  const read = options.read!;
   options.read = async args => {
     if (args.action.id === catalog.actions[1].id) throw new ArtifactUnavailable();
     return read(args);
@@ -337,11 +347,12 @@ test('cache/history absence remains a fresh result even if a checkpoint becomes 
 test('final check rejects changed target/owner, origin identity, omission, carried keys and retroactive skip', async () => {
   const {options} = fixture(), plan = await comparisonPlan(options);
   for (const change of [
-    value => value.actions.pop(), value => value.actions[0].origin.receiptDigest = 'f'.repeat(64),
+    value => value.actions.pop(), value => value.actions[0].origin!.receiptDigest = 'f'.repeat(64),
     value => value.actions[1].candidateActionKey = 'f'.repeat(64),
+    // @ts-expect-error A carried plan can forge a value the producer cannot issue.
     value => value.actions[0].acquisition = 'reuse', value => value.reuseAuthorized = true,
     value => value.context.runAttempt = 2,
-  ]) {
+  ] satisfies ((value: Plan) => unknown)[]) {
     const changed = structuredClone(plan); change(changed);
     await assert.rejects(verifyComparison({plan: changed, ...options}));
   }
@@ -352,7 +363,7 @@ test('final check rejects changed target/owner, origin identity, omission, carri
 });
 
 test('final replay restricts checkpoint selection to the recorded live-API main run', async () => {
-  const {options} = fixture(); const calls = [];
+  const {options} = fixture(); const calls: string[] = [];
   options.request = async path => {
     calls.push(path);
     if (path === '/actions/runs/3') return {...mainRun, from: 'live-api'};
@@ -361,7 +372,7 @@ test('final replay restricts checkpoint selection to the recorded live-API main 
   };
   options.resolveBaseline = async ({request}) => {
     const selected = await request('/actions/workflows/2/runs?branch=main');
-    assert.deepEqual(selected.workflow_runs, [{...mainRun, from: 'live-api'}]); return baseline;
+    assert.deepEqual((selected as {workflow_runs: unknown[]}).workflow_runs, [{...mainRun, from: 'live-api'}]); return baseline;
   };
   const plan = await comparisonPlan({...options, recordedRunId: 3});
   await verifyComparison({plan, ...options}); assert(calls.includes('/actions/runs/3'));
