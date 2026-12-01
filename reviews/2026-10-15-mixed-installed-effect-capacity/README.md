@@ -1,5 +1,7 @@
 # Mixed installed Source capacities for an ordinary Effect
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-mixed-installed-effect-capacity/prepared-checks.mjs) refer to the linked historical revision.
+
 A two-Source Effect previously rejected an installed row Source alongside an
 installed DuckDB Source before any acquisition. The ordinary two-Source selector
 accepted only DuckDB realizations, and its capacity connection required nominal

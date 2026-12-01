@@ -88,7 +88,8 @@ function pipelineSourcePaths(tree, profile) {
   const paths = [...new Set([...tree.entries.keys()].filter(path =>
     pipelineDirectories.some(directory => path.startsWith(`${directory}/`)) && path !== generated)
     .concat(snapshotFilePaths(path => tree.entries.has(path)), selectedIsolatedSourceFiles(tree), isolatedChild(profile)))].sort();
-  assert(paths.includes('proofs/relation-pipeline/pristine-replay.mjs'), 'Missing registered pristine executor');
+  assert(paths.includes('proofs/relation-pipeline/pristine-replay.mts'), 'Missing registered pristine executor');
+  assert(!paths.includes('proofs/relation-pipeline/pristine-replay.mjs'), 'Ambiguous authored pristine executor');
   for (const directory of pipelineDirectories)
     assert(paths.some(path => path.startsWith(`${directory}/`)), 'Missing pipeline snapshot root');
   for (const path of paths) {

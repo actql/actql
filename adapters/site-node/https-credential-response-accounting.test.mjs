@@ -61,6 +61,15 @@ test('original binary response lengths and body remain exact through successful 
   const result=await f.call({observeResponseBytes:n=>{assert.equal(f.outcomes.length,0);lengths.push(n);}});
   assert.equal(lengths.reduce((a,b)=>a+b,0),body.byteLength);
   assert.deepEqual(result.body,body);assert.deepEqual(f.outcomes,['succeeded']);
+  const next = await f.call();
+  assert.deepEqual(next.body, body);
+  assert.equal(f.claims(), 2);
+  assert.deepEqual(f.outcomes, ['succeeded','succeeded']);
+  assert.equal(result.body.byteOffset, 0);
+  assert.equal(result.body.buffer.byteLength, result.body.byteLength);
+  assert.equal(next.body.byteOffset, 0);
+  assert.equal(next.body.buffer.byteLength, next.body.byteLength);
+  assert.notEqual(result.body.buffer, next.body.buffer);
   assert.equal(resource.httpsCredentialResponseWindowBytes(64),65n);
   for(const invalid of [0,-1,NaN,1.5])assert.throws(()=>resource.httpsCredentialResponseWindowBytes(invalid),{code:'InvalidRemoteCredentialResponseWindow'});
 });
@@ -297,7 +306,7 @@ function startOriginalReceive(response, options) {
   return pending;
 }
 
-function originalReceiveComponent({observed = true, concatFailure, readFailure, nodeResponse = false} = {}) {
+function originalReceiveComponent({observed = true, allocationFailure, readFailure, nodeResponse = false} = {}) {
   const response = nodeResponse ? new Readable({read() {}}) : new EventEmitter();
   const originalNodeRead = nodeResponse ? response.read : undefined;
   response.statusCode = 200; response.headers = {}; response.rawHeaders = [];
@@ -305,7 +314,7 @@ function originalReceiveComponent({observed = true, concatFailure, readFailure, 
     response.destroyed = false;
     response.destroy = error => {response.destroyed = true; response.emit('error', error);};
   }
-  let copied, copiedAtConcat;
+  const copied = [], assembled = [];
   const originalBytes = [Buffer.from('one'), Buffer.from('two')];
   const charges = [];
   if (observed) {
@@ -324,23 +333,38 @@ function originalReceiveComponent({observed = true, concatFailure, readFailure, 
   }
   const pending = startOriginalReceive(response, {maxResponseBytes: 64,
     ...(observed ? {observeResponseBytes: count => {charges.push(count);}} : {})});
-  if (observed) response.emit('readable');
-  else for (const chunk of originalBytes) response.emit('data', chunk);
+  const from = Buffer.from;
+  try {
+    Buffer.from = function(chunk, ...args) {
+      const copy = Reflect.apply(from, this, [chunk, ...args]);
+      if (originalBytes.includes(chunk)) copied.push(copy);
+      return copy;
+    };
+    if (observed) response.emit('readable');
+    else for (const chunk of originalBytes) response.emit('data', chunk);
+  } finally {
+    Buffer.from = from;
+  }
   const end = () => {
-    const concat = Buffer.concat;
+    const allocate = Buffer.allocUnsafeSlow;
     try {
-      Buffer.concat = function(chunks, received) {
-        copied = chunks; copiedAtConcat = chunks.map(chunk => Buffer.from(chunk));
-        if (concatFailure !== undefined) throw concatFailure.original;
-        return Reflect.apply(concat, this, [chunks, received]);
+      Buffer.allocUnsafeSlow = function(received) {
+        assert.equal(received, 6);
+        if (allocationFailure !== undefined) throw allocationFailure.original;
+        const exactBody = Reflect.apply(allocate, this, [received]);
+        const set = exactBody.set;
+        exactBody.set = function(chunk, offset) {
+          assembled.push(chunk);
+          return Reflect.apply(set, this, [chunk, offset]);
+        };
+        return exactBody;
       };
       response.emit('end');
     } finally {
-      Buffer.concat = concat;
+      Buffer.allocUnsafeSlow = allocate;
     }
   };
-  return {response, pending, charges, originalBytes, end,
-    copied: () => copied, copiedAtConcat: () => copiedAtConcat};
+  return {response, pending, charges, originalBytes, end, copied, assembled};
 }
 
 for (const observed of [false, true]) {
@@ -350,21 +374,23 @@ for (const observed of [false, true]) {
     f.end();
     const result = await f.pending;
     assert.equal(result.body.toString(), 'onetwo');
-    assert.deepEqual(f.copiedAtConcat(), f.originalBytes);
-    assert.equal(f.copied().length, 0, 'No copied chunk remains in the original listener closure');
+    assert.deepEqual(f.copied, f.originalBytes);
+    assert.equal(f.assembled.length, f.copied.length);
+    for (let index = 0; index < f.copied.length; index++) assert.equal(f.assembled[index], f.copied[index]);
     assert.equal(f.response.listenerCount('readable'), 0);
     assert.equal(f.response.listenerCount('data'), 0);
     assert.deepEqual(f.charges, observed ? [3, 3] : []);
   });
 }
 
-test('failed original response concatenation retains its prefix and rejects with the same primary', async () => {
+test('failed original response allocation retains its prefix and rejects with the same primary', async () => {
   const primary = {original: undefined};
-  const f = originalReceiveComponent({concatFailure: primary});
+  const f = originalReceiveComponent({allocationFailure: primary});
   const rejected = assert.rejects(f.pending, error => error === primary.original);
   assert.doesNotThrow(f.end);
   await rejected;
-  assert.deepEqual(f.copied(), f.originalBytes);
+  assert.deepEqual(f.copied, f.originalBytes);
+  assert.deepEqual(f.assembled, []);
   assert.equal(f.response.listenerCount('readable'), 1);
 });
 

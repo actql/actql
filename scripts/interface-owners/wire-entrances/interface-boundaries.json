@@ -842,7 +842,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -5749,7 +5749,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -5827,7 +5827,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -6011,7 +6011,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -12155,7 +12155,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -12231,7 +12231,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -12414,7 +12414,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {

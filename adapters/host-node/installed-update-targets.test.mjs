@@ -18,7 +18,6 @@ import {composeInstalledCheckEnvironment} from './installed-check-environment.mj
 import {createInstalledRowEffect, retainInstalledRowEffectAdapter,
   installedRowEffectOwnerBinding, installedRowEffectUpdateObservation,
   validateInstalledUpdateOwnerSelections} from './installed-row-effect.mjs';
-import {installNodePublicSourcePreparation} from './public-source-preparation.mjs';
 import {fundedClientPreparation, fundedModelMaterialFixture} from './funded-client-preparation.fixture.mjs';
 import {installNodeClientEffectRun} from './client-effect-run.mjs';
 import {readInstalledModelExecution} from './installed-model.mjs';
@@ -203,16 +202,14 @@ const admitted = wire => {
   return environment;
 };
 
-function originalOwnerFixture(installed) {
+async function originalOwnerFixture(t, installed) {
   const environment = admitted(installed.environmentWire);
-  const publication = sourceAliasPublication(moon, environment, [], [],
-    {updateTargets: installed.queryUpdateTargets});
-  const preparation = installNodePublicSourcePreparation({moon, environment, publication, allowEffects: true});
-  const outcome = preparation.prepare({format: 'aql-text', document:
-    "SELECT 'id' AS id, 'Ada' AS name |> RESULT updates |> EFFECT UPDATE crm.Account FROM RESULT updates ID id SET (Name = name)"});
-  assert.equal(outcome.kind, 'effectful');
-  const prepared = moon.clientProgramEffectPreparationReady(outcome.outcome);
-  assert.ok(prepared, moon.clientProgramEffectPreparationIssueCode(outcome.outcome));
+  const sourcePublication = {environmentCid: moon.clientProgramCheckingEnvironmentCid(environment),
+    aliases: [], updateTargets: installed.queryUpdateTargets};
+  const prepare = await fundedClientPreparation(t, {moon, environment, sourcePublication, allowEffects: true});
+  const prepared = await prepare({kind: 'aql', input: {format: 'aql-text', text:
+    "SELECT 'id' AS id, 'Ada' AS name |> RESULT updates |> EFFECT UPDATE crm.Account FROM RESULT updates ID id SET (Name = name)"}});
+  assert.equal(prepare.kindOf(prepared), 'effectful');
   const compilation = checked(moon.clientProgramCompileLocalEffects(prepared));
   const control = runtimeCore(moon).publicationControl;
   const limits = {maxWireBytes: 1_000_000, maxNodes: 100_000, maxDepth: 100};
@@ -499,7 +496,7 @@ test('original submitted intent binds UPDATE evidence after one shape admission'
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   let journal;
   try {
-    const owner = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed);
     const originalShape = createUpdateTargetOriginalShapeControl(moon);
     let shapes = 0;
     journal = openClientRequestJournal(join(f.root, 'intent-evidence'), {
@@ -547,7 +544,7 @@ async function intentEvidenceCounter(t) {
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   let journal;
   try {
-    const owner = originalOwnerFixture(installed), originalShape = createUpdateTargetOriginalShapeControl(moon);
+    const owner = await originalOwnerFixture(t, installed), originalShape = createUpdateTargetOriginalShapeControl(moon);
     let shapes = 0;
     const directory = join(f.root, 'capture-controls');
     const journalOptions = {updateOriginalControl: Object.freeze({run(...args) {
@@ -791,7 +788,7 @@ test('same physical current uses real typed installation DATA without transporti
   const f = await fixture(t);
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   try {
-    const owner = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed);
     let fullCurrent = 0, typedCurrent = 0, validatedTransportBytes = 0;
     const observedMoon = {...moon,
       clientProgramEffectTargetSelectionCurrent(...args) {
@@ -830,7 +827,7 @@ test('typed current refusal or missing bridge cannot fall back and physical copi
   const f = await fixture(t);
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   try {
-    const owner = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed);
     const original = owner.originals.capturePrepared(owner.prepared, owner.compilation);
     for (const port of [undefined, () => false, () => Promise.resolve(true)]) {
       const originals = installUpdateTargetOriginals({moon: {...moon,
@@ -853,7 +850,7 @@ test('actual bound installation repeats complete current checks without generic 
   const f = await fixture(t);
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   try {
-    const owner = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed);
     let completedCurrentChecks = 0, completedEqualities = 0, genericConversions = 0;
     const observedMoon = {...moon,
       clientProgramEffectTargetSelectionCurrent(...args) {
@@ -915,7 +912,7 @@ test('actual UPDATE Owner saves and restores the original prepared and Run data 
   const f = await fixture(t);
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   try {
-    const owner = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed);
     const saved = owner.originals.capturePrepared(owner.prepared, owner.compilation);
     assert.equal(saved.installations[0].cid, ownerCid);
     const restored = owner.originals.restorePrepared(JSON.parse(JSON.stringify(saved)));
@@ -967,7 +964,7 @@ test('actual UPDATE original refuses copied selection foreign prepared installat
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   const stale = await loadInstalledEffect(await f.path([alias()], 'stale'), f.options);
   try {
-    const owner = originalOwnerFixture(installed), foreign = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed), foreign = await originalOwnerFixture(t, installed);
     const selections = owner.originals.selectionsOf(owner.prepared);
     const members = selections.map(({stage_index, effect_id, target_ref, mapping_ref, mapping_cid}) =>
       ({stage_index, effect_id, target_ref, mapping_ref, mapping_cid}));
@@ -980,7 +977,8 @@ test('actual UPDATE original refuses copied selection foreign prepared installat
     assert.throws(() => originalUpdateTargetSelectionsCid(copiedDescriptors, moon));
     assert.throws(() => assertUpdateTargetSelectionCurrent(selections, [], owner.prepared));
     const saved = owner.originals.capturePrepared(owner.prepared, owner.compilation);
-    assert.throws(() => originalOwnerFixture(stale).originals.restorePrepared(saved));
+    const staleOwner = await originalOwnerFixture(t, stale);
+    assert.throws(() => staleOwner.originals.restorePrepared(saved));
     assert.throws(() => owner.originals.restorePrepared({...saved,
       installations: [installedRowEffectOwnerBinding(stale)]}));
     assert.throws(() => owner.originals.restorePrepared({...saved, compiledPlanCid: cid('f')}));
@@ -996,7 +994,7 @@ test('actual validated Run selection stays with the original caller preparation 
   const installed = await loadInstalledEffect(await f.path([alias()]), f.options);
   const stale = await loadInstalledEffect(await f.path([alias()], 'stale'), f.options);
   try {
-    const owner = originalOwnerFixture(installed);
+    const owner = await originalOwnerFixture(t, installed);
     const allowed = checked(moon.clientProgramIssueAllowedEffectRun(owner.compilation,
       cid('1'), cid('2'), '2099-01-01T00:00:00.000Z'));
     const definition = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
@@ -1021,7 +1019,7 @@ test('actual validated Run selection stays with the original caller preparation 
       target_ref, mapping_ref, mapping_cid}) =>
       ({stage_index, effect_id, target_ref, mapping_ref, mapping_cid}));
     assertUpdateTargetSelectionMembersCurrent(validated.updateTargetSelections, members, owner.prepared);
-    const foreign = originalOwnerFixture(installed);
+    const foreign = await originalOwnerFixture(t, installed);
     const changed = {code: 'InstalledRowEffectInstallationChanged'};
     assert.throws(() => validateInstalledUpdateOwnerSelections(installed,
       validated.updateTargetSelections, foreign.prepared), changed);
@@ -1031,7 +1029,7 @@ test('actual validated Run selection stays with the original caller preparation 
     assert.throws(() => validateInstalledUpdateOwnerSelections(installed, copied, owner.prepared), changed);
     assert.throws(() => validateInstalledUpdateOwnerSelections(stale,
       validated.updateTargetSelections, owner.prepared), changed);
-    const staleOwner = originalOwnerFixture(stale);
+    const staleOwner = await originalOwnerFixture(t, stale);
     assert.throws(() => staleOwner.originals.validateRun({...owner, evidence, runDefinition, identity}));
     const foreignDefinition = checked(moon.clientProgramIssueEffectRunDefinition(allowed,
       'caller-pair', 'foreign-run', '2026-10-16T00:00:00.000Z', '2099-01-01T00:00:00.000Z'));
@@ -1242,63 +1240,56 @@ test('publication owns update metadata and omits the empty root section', () => 
   assert.ok(Object.isFrozen(selected.updateTargets[0]));
 });
 
-test('closed preparation decoder validates update metadata through the real common owner', () => {
+test('closed preparation decoder validates update metadata through the real common owner', async t => {
   const environment = admitted(adapter().environmentWire);
-  const publication = sourceAliasPublication(moon, environment, [], [],
-    {updateTargets: [{...alias(), installationBindingCid: cid('c'), installationOwnerCid: ownerCid}]});
-  const preparation = installNodePublicSourcePreparation({moon, environment, publication});
-  const prepared = preparation.prepare({document: 'SELECT 1 AS value', format: 'sql'});
-  assert.equal(prepared.kind, 'effect_free');
-  assert.notEqual(moon.clientProgramPreparationReady(prepared.outcome), undefined);
+  const publication = {environmentCid: moon.clientProgramCheckingEnvironmentCid(environment), aliases: [],
+    updateTargets: [{...alias(), installationBindingCid: cid('c'), installationOwnerCid: ownerCid}]};
+  const prepare = await fundedClientPreparation(t, {moon, environment, sourcePublication: publication});
+  const prepared = await prepare({kind: 'aql', input: {text: 'SELECT 1 AS value', format: 'sql'}});
+  assert.equal(prepare.kindOf(prepared), 'effect_free');
   for (const updateTargets of [null, {}, [{...alias()}],
     [{...publication.updateTargets[0], mappingRef: 'mapping:crm.account.0.v1'}],
     [{...publication.updateTargets[0], installationBindingCid: 'not-a-cid'}],
     [{...publication.updateTargets[0], installationOwnerCid: 'not-a-cid'}],
     [{...publication.updateTargets[0], name: 'bad..path'}]]) {
-    assert.throws(() => installNodePublicSourcePreparation({moon, environment,
-      publication: {...publication, updateTargets}}), {message: 'InvalidPublicSourcePublication'});
+    assert.equal(moon.clientProgramPreparePublicSourceEnvironment(environment,
+      JSON.stringify({...publication, updateTargets})), undefined);
   }
-  assert.throws(() => installNodePublicSourcePreparation({moon, environment,
-    publication: {...publication, extra: true}}), {message: 'InvalidPublicSourcePublication'});
+  assert.equal(moon.clientProgramPreparePublicSourceEnvironment(environment,
+    JSON.stringify({...publication, extra: true})), undefined);
 });
 
 test('update metadata cannot bypass a missing or refusing common validator', () => {
   const environment = admitted(adapter().environmentWire);
-  const publication = sourceAliasPublication(moon, environment, [], [],
-    {updateTargets: [{...alias(), installationBindingCid: cid('c'), installationOwnerCid: ownerCid}]});
-  for (const validator of [undefined, () => false]) {
-    assert.throws(() => installNodePublicSourcePreparation({
-      moon: {...moon, clientProgramPublicSourceEnvironmentMatches: validator}, environment, publication}),
-    {message: 'InvalidPublicSourcePublication'});
+  const updateTargets = [{...alias(), installationBindingCid: cid('c'), installationOwnerCid: ownerCid}];
+  for (const validator of [undefined, () => undefined]) {
+    assert.throws(() => sourceAliasPublication({...moon, clientProgramPreparePublicSourceEnvironment: validator},
+      environment, [], [], {updateTargets}), {message: 'InvalidPublicSourcePublication'});
   }
 });
 
-test('public full and logical UPDATE preparation retain the same concrete selection', () => {
+test('public full and logical UPDATE preparation retain the same concrete selection', async t => {
   const environment = admitted(adapter().environmentWire);
-  const publication = sourceAliasPublication(moon, environment, [], [],
-    {updateTargets: [{...alias(), installationBindingCid: cid('c'), installationOwnerCid: ownerCid}]});
-  const preparation = installNodePublicSourcePreparation({moon, environment, publication, allowEffects: true});
+  const sourcePublication = {environmentCid: moon.clientProgramCheckingEnvironmentCid(environment), aliases: [],
+    updateTargets: [{...alias(), installationBindingCid: cid('c'), installationOwnerCid: ownerCid}]};
+  const prepare = await fundedClientPreparation(t, {moon, environment, sourcePublication, allowEffects: true});
   const prefix = "SELECT 'id' AS id, 'Ada' AS name |> RESULT updates |> EFFECT UPDATE ";
   const suffix = ' FROM RESULT updates ID id SET (Name = name)';
-  const prepare = target => {
-    const outcome = preparation.prepare({document: prefix + target + suffix, format: 'aql-text'});
-    assert.equal(outcome.kind, 'effectful');
-    const prepared = moon.clientProgramEffectPreparationReady(outcome.outcome);
-    assert.notEqual(prepared, undefined);
+  const request = target => ({kind: 'aql', input: {text: prefix + target + suffix, format: 'aql-text'}});
+  const select = async target => {
+    const prepared = await prepare(request(target));
+    assert.equal(prepare.kindOf(prepared), 'effectful');
     const selection = moon.clientProgramEffectTargetSelections(prepared);
     assert.equal(typeof selection, 'string');
     assert.equal(JSON.parse(selection)[0].installation_owner_cid, ownerCid);
     return selection;
   };
-  const explicit = prepare("TARGET 'connector://crm/account' MAPPING `mapping:crm.account.0.v1`");
+  const explicit = await select("TARGET 'connector://crm/account' MAPPING `mapping:crm.account.0.v1`");
   for (const target of ['crm.Account', 'crm.Account MAPPING `mapping:crm.account.0.v1`']) {
-    assert.equal(prepare(target), explicit);
+    assert.equal(await select(target), explicit);
   }
-  const withoutPublication = installNodePublicSourcePreparation({moon, environment, allowEffects: true});
-  const unbound = withoutPublication.prepare({document: prefix + 'crm.Account' + suffix, format: 'aql-text'});
-  assert.equal(unbound.kind, 'effect_free');
-  assert.equal(moon.clientProgramPreparationReady(unbound.outcome), undefined);
-  assert.equal(moon.clientProgramPreparationIssueCode(unbound.outcome), 'source_rejected');
+  const withoutPublication = await fundedClientPreparation(t, {moon, environment, allowEffects: true});
+  await assert.rejects(withoutPublication(request('crm.Account')), {code: 'ClientProgramRejected'});
 });
 
 test('owner identity is independent of alias names and changes with runtime, revision and generation', async t => {

@@ -1,5 +1,7 @@
 # Captured Result order: shared strict and check-only preparation
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-checked-result-order-repair/prepared-checks.mjs) refer to the linked historical revision.
+
 ## Problem and repair
 
 The independently authored [Program](../2026-10-12-frontend-imported-order-diagnostic/independent-program.json)
@@ -76,7 +78,7 @@ main. Their author branches were not changed.
   Final Owner PIDs 91244, 91467, 91898, 92671, 93664 and 95337 were explicitly
   observed absent; all corresponding terminal receipts retain lock release.
 
-Reproduction uses [prepared-checks.mjs](prepared-checks.mjs), with the repository's
+Reproduction uses [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-checked-result-order-repair/prepared-checks.mjs), with the repository's
 pinned Node/MoonBit PATH and MOON_HOME. The exact file selection and commands are
 in retained command receipts:
 

@@ -1,5 +1,7 @@
 # Restore the original compile/Result boundary controls
 
+The reproduction commands for [compile-result-prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/compile-result-prepared-checks.mjs), [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/prepared-checks.mjs) refer to the linked historical revision.
+
 The exact original source17301 diagnostic `run-QJm5rR` executed only the existing
 compile_test indices24-43: **14/19**, exit2, complete=false. Its next step was
 unexecuted. After that handle terminated, `run-9xFGYi` selected only the unexecuted

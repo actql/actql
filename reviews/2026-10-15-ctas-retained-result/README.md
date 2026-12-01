@@ -1,5 +1,7 @@
 # CTAS: retained Result before the filtered Table write
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-ctas-retained-result/prepared-checks.mjs), [prepared-release-public.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-ctas-retained-result/prepared-release-public.mjs) refer to the linked historical revision.
+
 F07 already requires `CTAS RESULT -> WHERE -> write` through normally installed
 Local/HTTPS Clients. The whole outer CTAS wrapper is Compute
 (`docs/spec/query-text.md`, `src/query_syntax/query_context_test.mbt`). A public

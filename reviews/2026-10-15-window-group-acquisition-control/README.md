@@ -1,5 +1,7 @@
 # Window-group JSON acquisition control correction
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-window-group-release-matrix/prepared-checks.mjs) refer to the linked historical revision.
+
 The first JSON control in the original installed `window_group` cohort was
 rejected before Source I/O. This was an acquisition-profile mismatch, not an
 observed window or aggregate result failure. The shared contract

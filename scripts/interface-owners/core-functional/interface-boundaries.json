@@ -5912,7 +5912,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test(fence === undefined\n    ? `restarted ${rowState} Effect preserves its row partition on ${refusal} refusal`\n    : 'restarted applied Effect releases its original recovered stage after resume fencing', async t => {"
               },
               {
@@ -6024,7 +6024,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test(fence === undefined\n    ? `restarted ${rowState} Effect preserves its row partition on ${refusal} refusal`\n    : 'restarted applied Effect releases its original recovered stage after resume fencing', async t => {"
               },
               {
@@ -38594,7 +38594,7 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
@@ -38602,11 +38602,11 @@
                 "anchor": "pub fn coordinator_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[Array[String]?, @remote_site_protocol.DispatchIssue]"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -38750,7 +38750,7 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
@@ -38758,11 +38758,11 @@
                 "anchor": "pub fn coordinator_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[Array[String]?, @remote_site_protocol.DispatchIssue]"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -43205,7 +43205,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('copies foreign bindings and changed original roots cannot borrow retained facts'"
               },
               {
@@ -43373,7 +43373,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('same-original binding retains one nominal Checkpoint across pure reads and await'"
               },
               {
@@ -43381,11 +43381,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               },
               {
@@ -43393,7 +43393,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -43401,7 +43401,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -43425,7 +43425,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -43676,7 +43676,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('source Effect materials require the same source preparation and independently retained request'"
               },
               {
@@ -43920,7 +43920,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('copies foreign bindings and changed original roots cannot borrow retained facts'"
               },
               {
@@ -44088,7 +44088,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('same-original binding retains one nominal Checkpoint across pure reads and await'"
               },
               {
@@ -44096,11 +44096,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               },
               {
@@ -44108,7 +44108,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -44116,7 +44116,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -44140,7 +44140,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -66240,7 +66240,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -89859,7 +89859,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -89998,7 +89998,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -90152,7 +90152,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -91044,7 +91044,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]

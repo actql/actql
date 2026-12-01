@@ -17,6 +17,8 @@ import { workspaceIdentity } from './workspaces.mjs';
 import type { WorkspaceIdentity } from './workspaces.mjs';
 import { invocationIdentity, receiptBasename } from './execution-names.mjs';
 
+import type {expectedContracts} from './evidence.mjs';
+
 type ToolchainPin = { version: string; moonc: string };
 type ArtifactDigests = Record<string, string>;
 export type RawPipelineObservation = {
@@ -25,9 +27,25 @@ export type RawPipelineObservation = {
   registered: boolean;
   source: string;
   steps: string;
+  stepCount: number;
+  contracts: ReturnType<typeof expectedContracts>;
+  orderOrigin: string;
+  kind: 'complete' | 'failed';
   columns: string[];
   rows: unknown[][];
+  schemaColumns: string[];
   wireRows: Record<string, unknown>[];
+  work: number;
+  correspondence: boolean;
+  referenceWork?: number;
+  cancelConfirmedChildren?: number;
+  alreadyTerminalChildren?: number;
+  stageValues?: {
+    columns: string[];
+    schemaColumns: string[];
+    tableRows: unknown[][];
+    wireRows: Record<string, unknown>[];
+  }[];
 };
 type PipelineObservation = RawPipelineObservation & { tableRows: unknown[][]; faults: unknown[] };
 export type ExecutionBoundary = {

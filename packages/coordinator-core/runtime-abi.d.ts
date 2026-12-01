@@ -428,3 +428,8 @@ declare module '*/dist/remote_coordinator_abi.js' {
   export function coordinatorTransitionExpectedRevision(transition: Transition): number;
   export function coordinatorTransitionIsReplay(transition: Transition): boolean;
 }
+
+// Repository checks load the compiler output directly, before package staging.
+declare module '*/build/remote_coordinator_abi/remote_coordinator_abi.js' {
+  export * from '@actql/coordinator-core/dist/remote_coordinator_abi.js';
+}

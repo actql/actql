@@ -2417,8 +2417,9 @@ bounded by B+1, including the byte which causes refusal. The complete peak also
 includes chunk Buffer headers and the original Array growth inventory.
 
 Successful original concatenation severs the same copied prefix and reader
-listener before returning the exact body. Only that returned Buffer remains in
-body retention. Initial/raw/trailer dictionaries, normalization and parser
+listener before returning the exact body. The returned Buffer owns backing
+bytes of exactly the admitted body length. Only that Buffer remains in body
+retention. Initial/raw/trailer dictionaries, normalization and parser
 vectors remain covered by the complete header construction peak. A successful
 Credential call returns only its declared, unique header-name/value pairs;
 the shared constructor retains those pairs and their outer Array, while

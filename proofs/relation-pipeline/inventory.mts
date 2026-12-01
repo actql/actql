@@ -42,6 +42,8 @@ const sessionTypeScriptStems = [
   'proofs/bounded-session/native-command.test',
 ];
 const pipelineTypeScriptStems = [
+  'pristine-replay', 'pristine-replay.test',
+  'fixtures/mutation-driver', 'mutation-parts', 'mutation-parts.test', 'mutations', 'mutations.test',
   'proof-parts', 'execution-names', 'execution-names.test',
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',

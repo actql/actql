@@ -213,16 +213,25 @@ test('the actual image definition rejects changed environment, hooks, volumes, i
   }
 });
 
+const pristineStem = 'proofs/relation-pipeline/pristine-replay';
+const pristineOriginal = `${pristineStem}.mts`;
+const pristineRuntime = `${pristineStem}.mjs`;
+
 function pipelineSources() {
   const {tree, bodies} = sources();
   for (const path of [...snapshotFilePaths(() => false), 'src/query_integration/extra.mbt', 'vendor/native/input.h',
     'proofs/relation-chain/input.mjs', 'proofs/relation-capacity/input.mjs',
-    'proofs/relation-pipeline/pristine-replay.mjs',
+    pristineOriginal,
     'scripts/native-cxx-link-driver.sh', 'scripts/ar', 'docs/spec/execution.md',
     'package.json', 'package-lock.json', 'moon.mod', pipelineChild,
     'src/query_integration/relation_pipeline_batch_wbtest.mbt', '_build/dirty.js']) {
     bodies.set(path, path); tree.entries.set(path, {kind: 'blob', mode: '100644'});
   }
+  for (const path of [...scratchCompilerConfigs, 'package-lock.json']) {
+    tree.entries.set(path, {kind: 'blob', mode: '100644'});
+    bodies.set(path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
+  }
+  bodies.set(pristineOriginal, 'const selected: number = 17; console.log(selected);\n');
   return {tree, bodies};
 }
 
@@ -253,7 +262,10 @@ test('pipeline staging keeps the wide snapshot, supporting runner inputs, exact 
   assert(!paths.includes('src/query_integration/relation_pipeline_batch_wbtest.mbt'));
   assert(!paths.includes('unrelated/private.txt'));
   const staged = stagePipelinePristineSource({tree, destination});
-  assert.equal(staged.files.length, paths.length);
+  assert.equal(staged.files.length, paths.length + 2);
+  const derived = join(destination, 'source', pristineRuntime);
+  assert.equal(execFileSync(process.execPath, [derived], {encoding: 'utf8'}), '17\n');
+  assert(staged.files.some(file => file.path === `source/${pristineStem}.d.mts`));
   for (const path of paths) assert.equal(readFileSync(join(destination, 'source', path), 'utf8'), bodies.get(path));
   assert.equal(lstatSync(join(destination, 'source/scripts/ar')).mode & 0o777, 0o755);
   assert.throws(() => stagePipelinePristineSource({tree, destination}), /EEXIST/u);
@@ -261,7 +273,8 @@ test('pipeline staging keeps the wide snapshot, supporting runner inputs, exact 
 
 test('pipeline staging refuses incomplete roots, linked sources, unsafe paths and bounded overflow', t => {
   for (const change of [
-    tree => tree.entries.delete('proofs/relation-pipeline/pristine-replay.mjs'),
+    tree => tree.entries.delete(pristineOriginal),
+    tree => tree.entries.set(pristineRuntime, {kind: 'blob', mode: '100644'}),
     tree => tree.entries.delete('vendor/native/input.h'),
     tree => tree.entries.get('src/unused_kernel/fixture.mbt').mode = '120000',
     tree => tree.entries.set('src/../outside', {kind: 'blob', mode: '100644'}),
@@ -288,7 +301,7 @@ test('typed pristine staging derives just its scratch runtime from the exact sel
   const staged = stagePipelinePristineSource({tree, destination});
   const bytes = readFileSync(join(destination, 'source', scratchRuntime), 'utf8');
   assert.equal(bytes, 'export const selected = 17;\n');
-  assert.equal(staged.files.length, paths.length + 1);
+  assert.equal(staged.files.length, paths.length + 3);
   assert.equal(readFileSync(join(destination, 'source', scratchOriginal), 'utf8'), bodies.get(scratchOriginal));
   tree.entries.set(scratchRuntime, {kind: 'blob', mode: '100644'});
   assert.throws(() => pipelinePristineSourcePaths(tree), /Ambiguous authored pipeline scratch input/u);

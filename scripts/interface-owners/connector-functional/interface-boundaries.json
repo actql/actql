@@ -14160,7 +14160,7 @@
                 "anchor": "test('owned async file request retains its same child before preparation and joins before completion'"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mts",
                 "anchor": "test('HubSpot Row constructor retains complete per-kind"
               },
               {
@@ -19579,11 +19579,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -23529,11 +23529,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -23597,7 +23597,7 @@
                 "anchor": "installed identity response retains original RowRun credit through failed raw commit until byte-holder release"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mts",
                 "anchor": "managed metadata children retain the same parent target and their independent current decisions"
               }
             ]
@@ -25432,11 +25432,11 @@
               },
               {
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement",
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs"
+                "path": "adapters/host-node/installed-source-resource-child.test.mts"
               },
               {
                 "anchor": "original Form current failure and callback replacement cannot send another request",
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs"
+                "path": "adapters/host-node/installed-source-resource-child.test.mts"
               },
               {
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}",
@@ -29476,7 +29476,7 @@
                 "anchor": "test('installed author UPDATE funds the outgoing request and codec on the original physical slots'"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mts",
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {
@@ -30719,7 +30719,7 @@
                 "anchor": "test('installed author UPDATE funds the outgoing request and codec on the original physical slots'"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mts",
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {

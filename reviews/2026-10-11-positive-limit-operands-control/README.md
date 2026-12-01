@@ -1,5 +1,7 @@
 # Positive LIMIT/OFFSET operand connection
 
+The reproduction commands for [identity-preimage-preparation.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-positive-limit-operands-control/identity-preimage-preparation.mjs) refer to the linked historical revision.
+
 Status: implementation and independent fixtures prepared; compiler, runtime,
 packed Local/HTTPS and CI acceptance are not executed by B for this unit.
 The base is `63ec78414dabaed697a05adeff910aff922982c3` (ordinary fetched main).
@@ -64,7 +66,7 @@ existing public boundary. Those public assertions are **not yet executed**.
 The complete predecessor grammar and Values preimages are retained in
 [the predecessor fixture](../../scripts/fixtures/pre-positive-limit-operands-values-identities.json)
 and [baseline grammar](baseline-grammar.json).
-[identity-preimage-preparation.mjs](identity-preimage-preparation.mjs) extracts
+[identity-preimage-preparation.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-positive-limit-operands-control/identity-preimage-preparation.mjs) extracts
 only independent oracle declarations; it does not register tests or import an
 installed product. [Current complete preimages](current-values-preimages.json)
 determine the grammar-bound template, executable, compiled and Run expectations.

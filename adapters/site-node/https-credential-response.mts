@@ -227,9 +227,17 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
       }
       response.once('error', error => finish(reject, error));
       response.once('end', () => {
-        let body;
-        try { body = Buffer.concat(chunks!, received); }
-        catch (error) { finish(reject, error); return; }
+        let body: Buffer;
+        try {
+          // The returned byte view owns exactly its extent, independently of
+          // Node's receive chunks and pooled allocations for other responses.
+          body = Buffer.allocUnsafeSlow(received);
+          let offset = 0;
+          for (const chunk of chunks!) {
+            body.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+        } catch (error) { finish(reject, error); return; }
         // Only successful concatenation retires the copied receive prefix.
         // Sever the listener and its original Array, not the response/headers
         // or the request/socket/invalid-observer cleanup responsibilities.

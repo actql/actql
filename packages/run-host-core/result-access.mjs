@@ -84,47 +84,6 @@ export function installResultAccessAuthority(configuration) {
 }
 export async function describeAuthorizedResult(service, input, signal) {
     const installed = services.get(service) ?? fail('ForeignResultAccessService');
-    const { store, control } = installed;
-    const consumeManifestReadGrant = store.consumeManifestReadGrant;
-    const readCommittedResultDescriptionEvidence = store.readCommittedResultDescriptionEvidence;
-    let observed;
-    const description = typeof consumeManifestReadGrant !== 'function' ||
-        typeof readCommittedResultDescriptionEvidence !== 'function' ? undefined : {
-        async read(request) {
-            const selected = await readSelectedPublication(installed, request.indexKey);
-            if (selected === undefined)
-                return undefined;
-            const { entry, index } = selected;
-            const manifest = await store.readPublicationContract(entry.result_manifest_cid, 'result_manifest');
-            const definitionCid = control.resultReadDefinitionCid(manifest, request.resultName);
-            const retention = await store.readPublicationContract(control.resultReadRetentionPolicyCid(manifest, request.resultName), 'result_retention_policy');
-            const evidence = installed.readCommittedPublication === undefined
-                ? await readCommittedResultDescriptionEvidence.call(store, request.indexKey, definitionCid)
-                : await readCommittedResultDescriptionEvidence.call(store, request.indexKey, definitionCid, selected);
-            const original = Object.freeze({ index, manifest, retention, evidence });
-            observed = { original, entry };
-            return original;
-        },
-        consume(_original, grant, request) {
-            return consumeManifestReadGrant.call(store, grant.wire, request.attemptId);
-        },
-        async current(original, request) {
-            if (observed?.original !== original)
-                return false;
-            return (await store.confirmCommittedIndex(request.indexKey))?.public_index_entry_cid ===
-                observed.entry.public_index_entry_cid;
-        },
-    };
-    return describeResultWithOriginal(description === undefined ? undefined : {
-        ...installed, store: description, sampleClock: clockContractCid => sampleTrustedClock(installed, clockContractCid),
-    }, input, signal);
-}
-export function installResultDescription({ authority, ...installation }) {
-    const original = authorities.get(authority) ?? fail('InvalidResultAccessAuthority');
-    const selected = Object.freeze({ ...installation, authority: original });
-    return (request, signal) => describeResultWithOriginal(selected, request, signal);
-}
-async function describeResultWithOriginal(installed, input, signal) {
     const { maxWireBytes, maxNodes, maxDepth, ...readInput } = input ?? {};
     const request = ownedResultRequest(readInput, true);
     validateRequest(request);
@@ -132,11 +91,11 @@ async function describeResultWithOriginal(installed, input, signal) {
     if (!Object.keys(resultDescriptionLimits).every(key => positive(limits[key]) && limits[key] <= resultDescriptionLimits[key])) {
         fail('InvalidResultAccessRequest');
     }
-    if (installed === undefined)
-        fail('ClientOperationUnavailable');
     const { store, control, authority } = installed;
     if (typeof authority.authorizeResultDescription !== 'function' ||
         typeof authority.admitResultDescription !== 'function' ||
+        typeof store.readCommittedResultDescriptionEvidence !== 'function' ||
+        typeof store.consumeManifestReadGrant !== 'function' ||
         ['describeCommittedResult', 'resultMetadataRetentionState',
             'issueManifestReadGrant', 'manifestReadGrantAllowsBytes',
             'manifestReadGrantValidAt'].some(name => typeof control[name] !== 'function')) {
@@ -156,11 +115,18 @@ async function describeResultWithOriginal(installed, input, signal) {
         signal?.throwIfAborted();
     };
     await authorize(Object.freeze({ ...request, stage: 'request' }));
-    let original;
+    let entry, index, manifest, retention, evidence;
     try {
-        original = await store.read(request);
-        if (original === undefined)
+        const selected = await readSelectedPublication(installed, request.indexKey);
+        if (selected === undefined)
             fail('ResultAccessDenied');
+        ({ entry, index } = selected);
+        manifest = await store.readPublicationContract(entry.result_manifest_cid, 'result_manifest');
+        const definitionCid = control.resultReadDefinitionCid(manifest, request.resultName);
+        retention = await store.readPublicationContract(control.resultReadRetentionPolicyCid(manifest, request.resultName), 'result_retention_policy');
+        evidence = installed.readCommittedPublication === undefined
+            ? await store.readCommittedResultDescriptionEvidence(request.indexKey, definitionCid)
+            : await store.readCommittedResultDescriptionEvidence(request.indexKey, definitionCid, selected);
     }
     catch (error) {
         if (error?.code === 'PublicationLookupDenied')
@@ -171,10 +137,9 @@ async function describeResultWithOriginal(installed, input, signal) {
         }
         throw error;
     }
-    const { index, manifest, retention, evidence } = original;
     const effectiveRetention = evidence.retained?.extension ?? retention;
     const clockCid = control.resultRetentionClockContractCid(retention);
-    let checkedAt = await installed.sampleClock(clockCid);
+    let checkedAt = await sampleTrustedClock(installed, clockCid);
     const checkRetained = async () => {
         // Trusted internal reads/awaits consume this operation's one accepted
         // durable floor. Expiry and rollback remain cheap local time checks.
@@ -198,12 +163,11 @@ async function describeResultWithOriginal(installed, input, signal) {
         retention: effectiveRetention, observedAt: at });
     const admission = await authority.admitResultDescription(facts, request);
     validateAdmission(admission);
-    const maximumUses = admission.maxUses;
     // Metadata consumes the existing Manifest grant, not a payload delivery.
     const grant = control.issueManifestReadGrant(index, manifest, {
         principalId: request.principalId, purpose: request.purpose,
         dataCeilingCid: admission.dataCeilingCid,
-        maxBytes: admission.maxBytes, maxUses: maximumUses,
+        maxBytes: admission.maxBytes, maxUses: admission.maxUses,
         expiresAt: admission.expiresAt,
         authorizationContextCid: admission.authorizationContextCid,
     }, installed.limits);
@@ -225,12 +189,13 @@ async function describeResultWithOriginal(installed, input, signal) {
         !control.manifestReadGrantValidAt(grant, await checkRetained())) {
         fail('ResultAccessDenied');
     }
-    await store.consume(original, grant, request, maximumUses);
+    await store.consumeManifestReadGrant(grant.wire, request.attemptId);
     await authorize(Object.freeze({ ...authorizedFacts, stage: 'response' }));
     if (!control.manifestReadGrantValidAt(grant, await checkRetained())) {
         fail('ResultAccessDenied');
     }
-    if (await store.current(original, request) !== true) {
+    if ((await store.confirmCommittedIndex(request.indexKey))
+        ?.public_index_entry_cid !== entry.public_index_entry_cid) {
         fail('ResultDescriptionUnavailable');
     }
     signal?.throwIfAborted();

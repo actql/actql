@@ -19,3 +19,10 @@ export declare function createInstalledFamilyScenario<Scenario extends AccountSc
   options: Readonly<{scratchParent: string; scenario: Scenario; accountConfigurationWire: string;
     maxRequestBytes: number; provider: Readonly<{handle(request: ProviderRequest): ProviderResponse | Promise<ProviderResponse>}>}>,
 ): Promise<Family<Scenario>>;
+
+export declare function installedFamilyProviderRoute(
+  provider: Readonly<{handle(request: ProviderRequest & {body: string; headers?: Record<string, string>}):
+    (ProviderResponse & {dropAfterApply?: boolean}) | Promise<ProviderResponse & {dropAfterApply?: boolean}>}>,
+  options?: Readonly<{secretPresentation?: 'bearer' | 'kintone-api-token'}>,
+): Readonly<{handle(exchange: Readonly<{method: string; path: string; body: string; headers?: Record<string, string>}>):
+  Promise<{status: number; body: string; dropAfterApply: boolean}>}>;

@@ -4899,11 +4899,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mts",
                 "anchor": "the public name and media type borrow original metadata across the asynchronous capture"
               }
             ]
@@ -5094,15 +5094,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mts",
                 "anchor": "exact stored bytes use generation and metageneration without normalization"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mts",
                 "anchor": "handoff failure preserves both existing-owner charge tickets"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-gzip-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-gzip-content.test.mts",
                 "anchor": "stored gzip bytes retain exact version CRC byte CID"
               }
             ]

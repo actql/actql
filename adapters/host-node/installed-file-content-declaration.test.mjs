@@ -44,7 +44,7 @@ import {connect as connectRemote} from '../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
-import {installNodePublicSourcePreparation} from './public-source-preparation.mjs';
+import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {runGeneratedContentPrefix, writeGeneratedContent, stopGeneratedContentPrefix,
   identifyGeneratedContentInput} from './generated-content-write.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
@@ -265,26 +265,38 @@ function listingContentProgram({maximum = 3, emptySelector = false,
         input: {document: {field: 'content'}}}, as: 'inferred'});
     program.stages[0].results.r = {from: 'inferred', fields: ['name', 'outcome', 'value']};
   }
-  const queryAliases = declared.views.map(view => ({
-    name: view.resource === 'files' ? 'docs.listing' : 'docs.contents',
-    sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
-    schemaContractCid: view.carrier_schema_cid,
-  }));
-  const preparation = publicUnknownSource ? undefined : sourceFormat === 'json'
-    ? moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program), 'json', environment, undefined)
-    : installNodePublicSourcePreparation({moon, environment,
-      publication: sourceAliasPublication(moon, environment, queryAliases)}).prepare({
-      document: authoredDocument ?? authoredListingJoin(sourceFormat, {allFiles}), format: sourceFormat,
-    }).outcome;
-  if (expectReady && !publicUnknownSource) assert.ok(moon.clientProgramPreparationReady(preparation) !== undefined,
-    inspect(moon.clientProgramPreparationIssue(preparation),
-      {depth: 9, maxArrayLength: 6, maxStringLength: 400}));
+  const source = publicUnknownSource || sourceFormat === 'json' ? undefined : {
+    environment,
+    publication: {environmentCid: env.evidenceCid, aliases: declared.views.map(view => ({
+      name: view.resource === 'files' ? 'docs.listing' : 'docs.contents',
+      sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
+      schemaContractCid: view.carrier_schema_cid,
+    }))},
+    input: {format: sourceFormat, text: authoredDocument ?? authoredListingJoin(sourceFormat, {allFiles})},
+  };
+  const preparation = publicUnknownSource || source !== undefined ? undefined :
+    moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program), 'json', environment, undefined);
+  if (expectReady && !publicUnknownSource && source === undefined) {
+    assert.ok(moon.clientProgramPreparationReady(preparation) !== undefined,
+      inspect(moon.clientProgramPreparationIssue(preparation),
+        {depth: 9, maxArrayLength: 6, maxStringLength: 400}));
+  }
   return {ready: preparation === undefined ? undefined : moon.clientProgramPreparationReady(preparation) !== undefined,
     issue: preparation === undefined ? undefined : moon.clientProgramPreparationIssueCode(preparation),
     preparation,
     preparedProgram: preparation === undefined ? undefined : moon.clientProgramPreparationReady(preparation),
-    declaration, declared, program, environmentWire: env.wire,
+    declaration, declared, program, environmentWire: env.wire, source,
     viewsWire: JSON.stringify({views: [listing, content]})};
+}
+
+async function prepareListingContentProgram(t, options) {
+  const value = listingContentProgram(options);
+  if (value.source === undefined) return value;
+  const {environment, publication, input} = value.source;
+  const prepare = await fundedClientPreparation(t, {moon, environment, sourcePublication: publication});
+  const preparedProgram = await prepare({kind: 'aql', input});
+  assert.equal(prepare.kindOf(preparedProgram), 'effect_free');
+  return {...value, ready: true, preparedProgram};
 }
 
 function assertOriginalSerializationInput({control, plan, program, acquisition,
@@ -352,15 +364,18 @@ test('keyed capture SERIALIZE checks and compiles both original Source obligatio
     {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 100}), /RunHostInvocationRejected/u);
 });
 
-for (const syntax of ['aql', 'json']) test(`unfiltered ${syntax} file Content JOIN retains its acquired serialization graph`, () => {
+for (const syntax of ['aql', 'aql-text', 'sql', 'json']) test(`unfiltered ${syntax} file Content JOIN retains its acquired serialization graph`, async t => {
   const options = {allFiles: true, serialize: true,
     sourceFormat: syntax,
-    authoredDocument: 'FROM LIST_FILES(docs.listing) AS f ' +
-      '|> JOIN docs.contents AS c ON f.resource = c.resource AND f.version = c.version ' +
-      '|> SELECT f.name AS name, c.content AS document ' +
+    authoredDocument: (syntax === 'sql'
+      ? 'SELECT f.name AS name, c.content AS document FROM LIST_FILES(docs.listing) AS f ' +
+        'JOIN docs.contents AS c ON f.resource = c.resource AND f.version = c.version '
+      : 'FROM LIST_FILES(docs.listing) AS f ' +
+        '|> JOIN docs.contents AS c ON f.resource = c.resource AND f.version = c.version ' +
+        '|> SELECT f.name AS name, c.content AS document ') +
       '|> ASSERT UNIQUE BY (name) ' +
       "|> SERIALIZE FORMAT JSONL ORDER BY name OPTIONS (name = 'native-files.jsonl')"};
-  const value = listingContentProgram(options);
+  const value = await prepareListingContentProgram(t, options);
   const program = value.preparedProgram;
   const acquisition = checked(moon.clientProgramSelectSingleKeyedAcquisition(program));
   assert.ok(acquisition, 'The exact original keyed acquisition must be retained');
@@ -384,7 +399,7 @@ for (const syntax of ['aql', 'json']) test(`unfiltered ${syntax} file Content JO
     JSON.parse(value.environmentWire).schema_snapshots.map(view => view.source_data_policy_cid)));
   assert.equal(control.compiledSourceFreeResultPolicy(plan.compiled), undefined);
   assertOriginalSerializationInput({control, plan, program, acquisition,
-    foreignProgram: listingContentProgram(options).preparedProgram,
+    foreignProgram: (await prepareListingContentProgram(t, options)).preparedProgram,
     joinedInput: syntax === 'json'});
   assert.throws(() => control.issueCheckedClientCompiledInvocation(plan.compiled,
     plan.runDefinition, {dataPolicyCid: control.compiledSerializationPolicy(plan.compiled).cid},
@@ -396,12 +411,12 @@ async function capturedListingForOriginalKeyedProgram({empty = false,
   listedVersion = 'v1', listingItems, allFiles = false, captureFilter, postJoinFilter,
   lookupPolicy = {}, observeSend = true, ledgerFor, reverseSourceInputs = false, deferCapture = false,
   authorizeRead = async () => ({action: 'dispatch'}), sourceAuthorization,
-  sourceFormat = 'json', captureContent, runCaptureContent = false, contentValidator, serialize = false,
+  sourceFormat = 'json', testContext, captureContent, runCaptureContent = false, contentValidator, serialize = false,
   readOperation = 'read', issueReadGrant = () => ({}), modelTask, hostCapacityPolicy, classification,
   publicUnknownSource = false, sourceAccountConfiguration} = {}) {
   // The user Program itself contains the capture filter/projection and JOIN.
   // It is prepared once; no alternate Direct Program or fake completion exists.
-  const value = listingContentProgram({capturePrefix: true, emptySelector: empty,
+  const value = await prepareListingContentProgram(testContext, {capturePrefix: true, emptySelector: empty,
     allFiles, captureFilter, postJoinFilter, lookupPolicy, reverseSourceInputs, sourceFormat, serialize, modelTask,
     hostCapacityPolicy, classification, publicUnknownSource});
   const items = listingItems ?? [item('d', 'invoice.pdf', listedVersion)];
@@ -1515,7 +1530,7 @@ test('actual keyed Host executes and commits ordinary Named Result publication',
     {empty: false, reverseSourceInputs: false, sourceFormat: 'sql'},
   ]) {
     const requests = [];
-    const value = await capturedListingForOriginalKeyedProgram({empty, reverseSourceInputs, sourceFormat,
+    const value = await capturedListingForOriginalKeyedProgram({empty, reverseSourceInputs, sourceFormat, testContext: t,
       ledgerFor: declaredKeyedRunLedger,
       readKeyed: async ({requestWire, consumePage}) => {
         const request = JSON.parse(requestWire);
@@ -1620,7 +1635,7 @@ test('installed dispatch owns original keyed acquisition through committed Store
     {empty: false, reverseSourceInputs: false, sourceFormat: 'sql'},
   ].entries()) {
     let gets = 0, claims = 0;
-    const value = await capturedListingForOriginalKeyedProgram({empty, reverseSourceInputs, sourceFormat,
+    const value = await capturedListingForOriginalKeyedProgram({empty, reverseSourceInputs, sourceFormat, testContext: t,
       deferCapture: true, readKeyed: async ({requestWire, consumePage}) => {
         gets++;
         await consumePage([{...JSON.parse(requestWire), content: admittedContent}]);

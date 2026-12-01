@@ -49925,7 +49925,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               }
             ]
@@ -52264,7 +52264,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-host-custody.test.mjs",
+                "path": "adapters/host-node/preparation-host-custody.test.mts",
                 "anchor": "Host holder uses exact original and returns once after clearing local aliases"
               },
               {
@@ -55885,7 +55885,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mjs",
+                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mts",
                 "anchor": "captured Effect schema projection refuses missing foreign or malformed inventory"
               }
             ]
@@ -61055,7 +61055,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -61067,7 +61067,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -61435,7 +61435,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               }
             ]
@@ -62204,7 +62204,7 @@
                 "anchor": "if (runtimeIsError(result) && moon.clientProgramInstalledManagedRunIssueIsUnsupported("
               },
               {
-                "path": "adapters/host-node/managed-output-mode.test.mjs",
+                "path": "adapters/host-node/managed-output-mode.test.mts",
                 "anchor": "test('source-free quote refuses a missing or non-Boolean original mode before construction'"
               },
               {
@@ -62312,7 +62312,7 @@
                 "anchor": "test('only the original pure preparation Unsupported is a typed refusal', () => {"
               },
               {
-                "path": "adapters/host-node/client-pre-admission-refusal.test.mjs",
+                "path": "adapters/host-node/client-pre-admission-refusal.test.mts",
                 "anchor": "capacity refusal retains its original submission through reopen"
               },
               {
@@ -62320,7 +62320,7 @@
                 "anchor": "Unsupported after Resource or a retained failure never issues a new pure refusal"
               },
               {
-                "path": "adapters/host-node/managed-output-mode.test.mjs",
+                "path": "adapters/host-node/managed-output-mode.test.mts",
                 "anchor": "test('normal installed output mode is explicit before the same source-free preparation quote'"
               },
               {
@@ -63819,7 +63819,7 @@
               },
               {
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'",
-                "path": "adapters/host-node/client-run-wait-since.test.mjs"
+                "path": "adapters/host-node/client-run-wait-since.test.mts"
               },
               {
                 "anchor": "test \"original submitted read-only restriction rejects the same complete Effect preparation\"",
@@ -63839,7 +63839,7 @@
               },
               {
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])",
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs"
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts"
               },
               {
                 "anchor": "test \"project profile refuses copied selection foreign equal project and changed choice\"",
@@ -63851,7 +63851,7 @@
               },
               {
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])",
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs"
+                "path": "adapters/host-node/project-profile-host.actual.test.mts"
               },
               {
                 "anchor": "const selected={mode:",
@@ -64231,7 +64231,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               }
             ]
@@ -64345,7 +64345,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -67527,7 +67527,7 @@
               },
               {
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'",
-                "path": "adapters/host-node/client-run-wait-since.test.mjs"
+                "path": "adapters/host-node/client-run-wait-since.test.mts"
               },
               {
                 "anchor": "test \"original submitted read-only restriction rejects the same complete Effect preparation\"",
@@ -67547,7 +67547,7 @@
               },
               {
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])",
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs"
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts"
               },
               {
                 "anchor": "test \"project profile refuses copied selection foreign equal project and changed choice\"",
@@ -67559,7 +67559,7 @@
               },
               {
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])",
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs"
+                "path": "adapters/host-node/project-profile-host.actual.test.mts"
               },
               {
                 "anchor": "const selected={mode:",
@@ -68242,7 +68242,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -71615,7 +71615,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -71635,7 +71635,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -71647,7 +71647,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -74125,7 +74125,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -74960,7 +74960,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -74972,7 +74972,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -113622,11 +113622,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -119058,11 +119058,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -128114,7 +128114,7 @@
                 "anchor": "saved Infer admission restores query time from its original definition without a clock sample"
               },
               {
-                "path": "adapters/host-node/serialization-plan.test.mjs",
+                "path": "adapters/host-node/serialization-plan.test.mts",
                 "anchor": "installed Host admission retains the Content component and original Definition without pure fallback"
               },
               {
@@ -140571,7 +140571,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -149849,7 +149849,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               }
             ]
@@ -149965,7 +149965,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -163535,7 +163535,7 @@
                 "anchor": "## Failure"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('copies foreign bindings and changed original roots cannot borrow retained facts'"
               },
               {
@@ -163611,7 +163611,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('same-original binding retains one nominal Checkpoint across pure reads and await'"
               },
               {
@@ -163619,11 +163619,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               }
             ]
@@ -179349,7 +179349,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('source Effect materials require the same source preparation and independently retained request'"
               }
             ]
@@ -179467,11 +179467,11 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/run-host-core/original-effect-materials.test.mjs",
+                "path": "packages/run-host-core/original-effect-materials.test.mts",
                 "anchor": "live package materials preserve the exact original handles and normalization"
               },
               {
-                "path": "packages/run-host-core/original-effect-materials.test.mjs",
+                "path": "packages/run-host-core/original-effect-materials.test.mts",
                 "anchor": "live package material binding refuses copied and foreign original tuples"
               }
             ]
@@ -179629,7 +179629,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -179783,7 +179783,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -179941,7 +179941,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -180100,7 +180100,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -180258,7 +180258,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -180733,7 +180733,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment preserves new source queries and saved primary recipes'"
               }
             ]
@@ -180891,7 +180891,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment preserves new source queries and saved primary recipes'"
               }
             ]
@@ -181045,7 +181045,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment preserves new source queries and saved primary recipes'"
               }
             ]
