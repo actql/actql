@@ -1,27 +1,13 @@
 // Runs unchanged inside the existing normal packed Node installation. No
 // repository implementation import, generated expected identity or new owner.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {access, mkdtemp, readFile, rm} from 'node:fs/promises';
-import {tmpdir, userInfo} from 'node:os';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {installedScope} from './host-capacity-policy-scope.mjs';
 import test from 'node:test';
 import {connect} from '@actql/node';
 
-const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-
-async function installedScope(directory) {
-  const [account, adoption, selection] = await Promise.all([
-    readFile(join(directory, 'state', 'account.json')),
-    readFile(join(directory, 'state', 'journal-custody.json')),
-    readFile(join(directory, 'source', 'sdk-read.json'), 'utf8'),
-  ]);
-  assert.equal(JSON.parse(adoption).version, 'actql-native-local-journal-custody/0.1');
-  const {principal, connection} = JSON.parse(selection);
-  assert.equal(principal, userInfo().username);
-  return hash(JSON.stringify({account_configuration_cid: hash(account), adoption_cid: hash(adoption),
-    connection, principal, version: 'actql-native-local-authority-scope/0.1'}));
-}
 
 test('installed Node package snapshots Host policy before loading Local and binds its effective identity', async t => {
   const base = JSON.parse(await readFile(new URL('./spec/local-check-environment.json',

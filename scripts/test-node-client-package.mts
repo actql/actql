@@ -125,8 +125,9 @@ for (const name of ['host-port.mjs', 'host-port.d.mts']) {
 }
 // Exercise the explicit Host policy through actual installed package exports,
 // including the lazy Node entrypoint and the declarations shipped with them.
-await writeFile(join(root, 'host-capacity-policy-public.test.mjs'), await readFile(
-  join(repository, 'scripts/fixtures/host-capacity-policy-public.test.mjs')));
+for (const name of ['host-capacity-policy-public.test.mjs', 'host-capacity-policy-scope.mjs']) {
+  await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
+}
 run('node', ['--test', 'host-capacity-policy-public.test.mjs'], root);
 await writeFile(join(root, 'host-policy.typecheck.mts'), await readFile(
   join(repository, 'packages/node/host-policy.typecheck.mts')));
