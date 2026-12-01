@@ -6325,3 +6325,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/bounded-session/proof-command.d.mts
 /proofs/bounded-session/proof-command.test.mjs
 /proofs/bounded-session/proof-command.test.d.mts
+
+# TypeScript output for matched DuckDB benchmark cases.
+/adapters/connectors/duckdb/node/bench/matched-equivalent-pair.mjs
+/adapters/connectors/duckdb/node/bench/matched-equivalent-pair.d.mts
+/adapters/connectors/duckdb/node/bench/matched-equivalent-pair.test.mjs
+/adapters/connectors/duckdb/node/bench/matched-equivalent-pair.test.d.mts

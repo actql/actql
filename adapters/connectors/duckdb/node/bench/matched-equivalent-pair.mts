@@ -6,24 +6,62 @@ import {execFile} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual, promisify} from 'node:util';
-import {admitEquivalentObligationPair} from
+import {admitEquivalentObligationPair, type RetainedCase,
+  type RetainedAdmissionReport, type EquivalentAdmissionReport} from
   './equivalent-admission.mjs';
 import {releaseArtifactDigest} from
   '../../../../../benchmarks/retained-results/release-artifacts.mjs';
 
 const exec = promisify(execFile);
 
-const sha256 = value =>
+type Leg = 'retained-actql' | 'direct-duckdb-with-identical-obligations-and-independent-holding';
+type LedgerUsage = Readonly<Record<string, string | number>>;
+type Domain = typeof accountingDomains[number];
+type AccountingComparison = Record<Domain, Readonly<{retained: number; equivalent: number; difference: number}>>;
+type ChildReport = RetainedAdmissionReport & EquivalentAdmissionReport & {
+  status?: string; executionMs?: number; warmMs?: number; cleanupMs?: number;
+  accounting?: Partial<Record<Domain, number>>;
+  usage?: LedgerUsage;
+  retentionLedger?: LedgerUsage;
+  executionLedger?: LedgerUsage;
+  releasedRetentionLedger?: LedgerUsage;
+  releasedExecutionLedger?: LedgerUsage;
+  acquisitionEvidenceMetadata?: unknown;
+  missing?: readonly string[];
+};
+type ChildOutput = ChildReport & {
+  report?: ChildReport; revision?: string; acceptanceEligible?: boolean; nodeCompileCacheDirectory?: string;
+};
+type Sample = {
+  status: string; report?: ChildReport; executionMs?: number; warmMs?: number; coldMs?: number; cleanupMs?: number;
+  processCycleMs?: number; childRevision?: string; acceptanceEligible?: boolean; nodeCompileCacheDirectory?: string;
+};
+type ChildEnvironment = NodeJS.ProcessEnv & {NODE_COMPILE_CACHE: string};
+type ChildRunner = (label: Leg, args: string[], timeoutMs: number, script: string,
+  environment: ChildEnvironment) => Promise<Sample>;
+type PairFixture = {
+  id: string; workload: string; layout: string; rows: number; createSourceSql: string;
+  limits: {timeoutMs: number; cleanupTimeoutMs: number}; program: () => unknown;
+} & Partial<Pick<RetainedCase, 'cardinalities' | 'identity'>>;
+export type MatchedEquivalentPairOptions = {
+  fixture: PairFixture; checkout: string; database: string; directory: string; index: number;
+  estimateProfileDirectory?: string; runChild?: ChildRunner;
+  inspectCheckout?: typeof defaultInspectCheckout;
+  inspectReleaseArtifacts?: typeof releaseArtifactDigest;
+};
+
+const sha256 = (value: string | Uint8Array) =>
   createHash('sha256').update(value).digest('hex');
 
-async function fileHash(path) {
+async function fileHash(path: string) {
   return sha256(await readFile(path));
 }
 
-function childFailure(error, cycleMs) {
-  let report;
+function childFailure(cause: unknown, cycleMs: number) {
+  const error = cause as Error & {stdout?: string; stderr?: string; code?: string | number; signal?: string; killed?: boolean};
+  let report: ChildReport | undefined;
   try {
-    report = JSON.parse(error.stdout);
+    report = JSON.parse(error.stdout!);
   } catch {}
   return Object.freeze({
     status: 'failed',
@@ -40,25 +78,25 @@ function childFailure(error, cycleMs) {
   });
 }
 
-function normalize(label, value, cycleMs) {
+function normalize(label: Leg, value: ChildOutput, cycleMs: number): Sample {
   const report = label === 'retained-actql' ? value.report : value;
   const completed = label === 'retained-actql'
     ? report?.status === 'completed'
     : report?.status === 'diagnostic-completed';
   const cleanupMs = report?.cleanupMs;
-  assert(!completed || Number.isFinite(cleanupMs) && cleanupMs >= 0,
+  assert(!completed || Number.isFinite(cleanupMs) && cleanupMs! >= 0,
     'CompletedChildWithoutCleanupTiming');
-  assert(!completed || Number.isFinite(report.executionMs) &&
-    report.executionMs >= 0, 'CompletedChildWithoutExecutionTiming');
-  assert(!completed || Number.isFinite(report.warmMs) &&
-    report.warmMs >= 0, 'CompletedChildWithoutWarmTiming');
+  assert(!completed || Number.isFinite(report!.executionMs) &&
+    report!.executionMs! >= 0, 'CompletedChildWithoutExecutionTiming');
+  assert(!completed || Number.isFinite(report!.warmMs) &&
+    report!.warmMs! >= 0, 'CompletedChildWithoutWarmTiming');
   // The parent cycle covers the same fresh-child boundary for both legs.
   // Subtract only the separately measured cleanup interval; never add the
   // overlapping child execution interval to it.
-  const coldMs = completed ? cycleMs - cleanupMs : undefined;
-  assert(!completed || coldMs >= 0, 'InvalidColdTimingBoundary');
+  const coldMs = completed ? cycleMs - cleanupMs! : undefined;
+  assert(!completed || coldMs! >= 0, 'InvalidColdTimingBoundary');
   return Object.freeze({
-    status: completed ? report.status : value.status ?? 'failed',
+    status: completed ? report!.status! : value.status ?? 'failed',
     executionMs: report?.executionMs,
     warmMs: report?.warmMs,
     coldMs,
@@ -91,7 +129,7 @@ const accountingDomains = Object.freeze([
   'comparisonWork',
   'comparisonBytes',
   'comparisonNodes',
-]);
+] as const);
 
 const exactLogicalDomains = Object.freeze([
   'logicalGuardWork',
@@ -100,33 +138,33 @@ const exactLogicalDomains = Object.freeze([
   'comparisonWork',
   'comparisonBytes',
   'comparisonNodes',
-]);
+] as const);
 
-function compareAccounting(retained, equivalent) {
+function compareAccounting(retained: Sample, equivalent: Sample): Readonly<AccountingComparison> {
   const product = retained.report?.accounting;
   const direct = equivalent.report?.accounting;
   assert(product && direct, 'CompletedPairWithoutAccounting');
   return Object.freeze(Object.fromEntries(accountingDomains.map(key => {
-    assert(Number.isSafeInteger(product[key]) && product[key] >= 0 &&
-      Number.isSafeInteger(direct[key]) && direct[key] >= 0,
+    assert(Number.isSafeInteger(product[key]) && product[key]! >= 0 &&
+      Number.isSafeInteger(direct[key]) && direct[key]! >= 0,
     `InvalidAccountingDomain:${key}`);
     return [key, Object.freeze({
       retained: product[key],
       equivalent: direct[key],
-      difference: product[key] - direct[key],
+      difference: product[key]! - direct[key]!,
     })];
-  })));
+  })) as AccountingComparison);
 }
 
-const usageInteger = (value, label) => {
+const usageInteger = (value: unknown, label: string) => {
   const number = typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value)
     ? BigInt(value) : typeof value === 'number' && Number.isSafeInteger(value) &&
       value >= 0 ? BigInt(value) : undefined;
   assert.notEqual(number, undefined, `InvalidResourceUsage:${label}`);
-  return number;
+  return number!;
 };
 
-const terminalUsage = (usage, label) => {
+const terminalUsage = (usage: LedgerUsage, label: string) => {
   const unresolved = [
     'uncertain_transfer_bytes',
     'reserved_transfer_bytes',
@@ -140,7 +178,7 @@ const terminalUsage = (usage, label) => {
   }
 };
 
-function compareTransferWork(retained, equivalent, accounting) {
+function compareTransferWork(retained: Sample, equivalent: Sample, accounting: Readonly<AccountingComparison>) {
   const product = retained.report?.usage;
   const directRetention = equivalent.report?.retentionLedger;
   const directExecution = equivalent.report?.executionLedger;
@@ -154,7 +192,7 @@ function compareTransferWork(retained, equivalent, accounting) {
   for (const [label, usage] of [
     ['equivalent.retention', directRetention],
     ['equivalent.execution', directExecution],
-  ]) {
+  ] as const) {
     for (const key of ['planning_work', 'attempts', 'transferred_bytes']) {
       usageInteger(usage[key], `${label}.${key}`);
     }
@@ -224,7 +262,8 @@ function compareTransferWork(retained, equivalent, accounting) {
   });
 }
 
-async function defaultRunChild(label, arguments_, timeoutMs, script, environment) {
+async function defaultRunChild(label: Leg, arguments_: string[], timeoutMs: number, script: string,
+  environment: NodeJS.ProcessEnv): Promise<Sample> {
   const started = performance.now();
   try {
     const result = await exec(process.execPath, [script, ...arguments_], {
@@ -239,8 +278,8 @@ async function defaultRunChild(label, arguments_, timeoutMs, script, environment
   }
 }
 
-async function defaultInspectCheckout(checkout) {
-  const git = async arguments_ => (await exec('git', arguments_, {
+async function defaultInspectCheckout(checkout: string) {
+  const git = async (arguments_: string[]) => (await exec('git', arguments_, {
     cwd: checkout,
   })).stdout.trim();
   return Object.freeze({
@@ -259,7 +298,7 @@ export async function runMatchedEquivalentPair({
   runChild = defaultRunChild,
   inspectCheckout = defaultInspectCheckout,
   inspectReleaseArtifacts = releaseArtifactDigest,
-}) {
+}: MatchedEquivalentPairOptions) {
   if (!fixture || typeof checkout !== 'string' || !checkout.length ||
       typeof database !== 'string' || !database.length ||
       typeof directory !== 'string' || !directory.length ||
@@ -295,8 +334,8 @@ export async function runMatchedEquivalentPair({
   const second = first === 'retained-actql'
     ? 'direct-duckdb-with-identical-obligations-and-independent-holding'
     : 'retained-actql';
-  const order = Object.freeze([first, second]);
-  const samples = {};
+  const order = Object.freeze([first, second] as const);
+  const samples: Partial<Record<Leg, Sample>> = {};
   const timeoutMs = fixture.limits.timeoutMs +
     fixture.limits.cleanupTimeoutMs;
   // A fresh process can still read V8 code compiled by an earlier process.
@@ -309,7 +348,7 @@ export async function runMatchedEquivalentPair({
       await mkdir(cacheDirectory);
       assert.equal((await readdir(cacheDirectory)).length, 0,
         'MatchedPairCompileCacheNotFresh');
-      const environment = {...process.env,
+      const environment: ChildEnvironment = {...process.env,
         NODE_COMPILE_CACHE: cacheDirectory};
       delete environment.NODE_DISABLE_COMPILE_CACHE;
       const script = join(
@@ -327,8 +366,8 @@ export async function runMatchedEquivalentPair({
           String(fixture.rows)];
       samples[label] = await runChild(label, arguments_, timeoutMs, script,
         environment);
-      if (runChild === defaultRunChild && samples[label].status !== 'failed' &&
-          !samples[label].nodeCompileCacheDirectory?.startsWith(
+      if (runChild === defaultRunChild && samples[label]!.status !== 'failed' &&
+          !samples[label]!.nodeCompileCacheDirectory?.startsWith(
             cacheDirectory + '/',
           )) {
         throw new Error('MatchedPairCompileCacheUnverified');
@@ -349,15 +388,15 @@ export async function runMatchedEquivalentPair({
   }
   const equivalent = samples[
     'direct-duckdb-with-identical-obligations-and-independent-holding'
-  ];
-  const retained = samples['retained-actql'];
+  ]!;
+  const retained = samples['retained-actql']!;
   const completed = equivalent.status === 'diagnostic-completed' &&
     retained.status === 'completed';
   const accountingComparison = completed
     ? compareAccounting(retained, equivalent)
     : undefined;
   const logicalAccountingEquivalent = completed && exactLogicalDomains.every(
-    key => accountingComparison[key].difference === 0,
+    key => accountingComparison![key].difference === 0,
   );
   const acquisitionMetadataEquivalent = completed && isDeepStrictEqual(
     retained.report?.acquisitionEvidenceMetadata,
@@ -365,7 +404,7 @@ export async function runMatchedEquivalentPair({
   );
   const transferWorkComparison = completed && logicalAccountingEquivalent &&
     acquisitionMetadataEquivalent
-    ? compareTransferWork(retained, equivalent, accountingComparison)
+    ? compareTransferWork(retained, equivalent, accountingComparison!)
     : undefined;
   const transferWorkAccountingEquivalent = Boolean(transferWorkComparison);
   const closed = Object.freeze([
@@ -391,7 +430,7 @@ export async function runMatchedEquivalentPair({
   let equivalentObligationAdmission;
   if (completed && unresolved.length === 0) {
     equivalentObligationAdmission = admitEquivalentObligationPair({
-      fixture,
+      fixture: fixture as Parameters<typeof admitEquivalentObligationPair>[0]['fixture'],
       retained,
       equivalent,
       logicalAccountingEquivalent,

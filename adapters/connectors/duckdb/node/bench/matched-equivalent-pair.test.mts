@@ -13,7 +13,7 @@ test('matched legs receive separate empty compile caches', async () => {
   try {
     const database = join(directory, 'source.duckdb');
     await writeFile(database, 'fixed source');
-    const roots = [];
+    const roots: string[] = [];
     const fixture = {
       id: 'cache-control',
       workload: 'fixture',
