@@ -66,7 +66,7 @@ complete JSON Program and check both through the common owner.
   succeeded. No Wasm/Native runtime is claimed. Prior JS info at `e8924ba954`
   generated no interface changes.
 
-Commands use pinned toolchain and `prepared-checks.mjs`, 60 seconds/grace 5,
+Commands use pinned toolchain and [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-lag-source/prepared-checks.mjs), 60 seconds/grace 5,
 nonHeavy. Evidence hashes and exact commands are retained in `evidence-hashes.json`;
 raw logs remain outside Git in the workspace evidence path recorded there.
 Compilation is not runtime acceptance. A formatter invocation initially touched
