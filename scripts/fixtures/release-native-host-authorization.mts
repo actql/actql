@@ -9,7 +9,20 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
-function fixtureAuthorization(omitted) {
+import type {Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
+import type {Client, ClientError, DynamicRow, Execution, RunReference} from '@actql/node';
+
+type Permission = 'run-read' | 'result-main-read';
+type ReadError = ClientError & {rowsYielded?: number};
+type Receipt = {
+  omitted: Permission; computes: number; denials: {operation: string; code: string; rowsYielded?: number}[];
+  clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean;
+  pendingResultReads?: {attempt: number; code: string; rowsYielded?: number}[];
+  resultReadAttempts?: number; ref?: RunReference; rows?: DynamicRow[];
+};
+
+function fixtureAuthorization(omitted: Permission) {
   // Independently match the positive fixture's exact finite Account; never
   // replace a missing Run read with a Result read or broaden either scope.
   const permissions = [
@@ -27,7 +40,7 @@ function fixtureAuthorization(omitted) {
   })};
 }
 
-async function readReadyResult(execution, receipt) {
+async function readReadyResult(execution: Execution, receipt: Receipt) {
   const signal = AbortSignal.timeout(30_000);
   const result = execution.result('main');
   receipt.pendingResultReads = [];
@@ -40,27 +53,28 @@ async function readReadyResult(execution, receipt) {
       // A not-yet-committed Result also returns this zero-row refusal. Poll
       // only that original Result; no Run observation or new submission is
       // authorized here. Eventual rows prove the separate permission works.
-      if (error?.code !== 'ResultAccessDenied' || error.rowsYielded !== 0 ||
+      if ((error as ReadError | null)?.code !== 'ResultAccessDenied' || (error as ReadError).rowsYielded !== 0 ||
           signal.aborted || attempt === 300) throw error;
-      receipt.pendingResultReads.push({attempt, code: error.code, rowsYielded: error.rowsYielded});
+      receipt.pendingResultReads.push({attempt, code: (error as ReadError).code, rowsYielded: (error as ReadError).rowsYielded});
       await sleep(100, undefined, {signal});
     }
   }
 }
 
-const root = process.cwd(), receipts = [];
+const root = process.cwd(), receipts: Receipt[] = [];
 const tls = {key: await readFile('remote.key'), cert: await readFile('remote.crt')};
-async function exercise(omitted) {
-  const receipt = {omitted, computes: 0, denials: [],
+async function exercise(omitted: Permission) {
+  const receipt: Receipt = {omitted, computes: 0, denials: [],
     clientCloseReturned: false, serverCloseReturned: false, hostCloseReturned: false};
   receipts.push(receipt);
-  let host, server, client, primary, rejected = false;
-  const denied = async (operation, action, code, rowsYielded) => {
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined, server: Server | undefined,
+    client: Client | undefined, primary: unknown, rejected = false;
+  const denied = async (operation: string, action: () => Promise<unknown>, code: string, rowsYielded?: number) => {
     await assert.rejects(action, error => {
-      assert.equal(error.code, code);
-      if (rowsYielded !== undefined) assert.equal(error.rowsYielded, rowsYielded);
-      receipt.denials.push({operation, code: error.code,
-        ...(rowsYielded === undefined ? {} : {rowsYielded: error.rowsYielded})});
+      assert.equal((error as ReadError).code, code);
+      if (rowsYielded !== undefined) assert.equal((error as ReadError).rowsYielded, rowsYielded);
+      receipt.denials.push({operation, code: (error as ReadError).code,
+        ...(rowsYielded === undefined ? {} : {rowsYielded: (error as ReadError).rowsYielded})});
       return true;
     });
   };
@@ -72,8 +86,8 @@ async function exercise(omitted) {
       authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined,
     });
     server = createServer(tls, host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
+    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
+    client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'fixture-token', durability: 'durable'});
     const submissionRef = client.newSubmission({nonce: `native-release-without-${omitted}`});
     const execution = await client.startSource('SELECT 1 AS id UNION ALL SELECT 2 AS id ORDER BY id',
@@ -83,18 +97,18 @@ async function exercise(omitted) {
       for (const [operation, action] of [
         ['wait', () => execution.wait({signal: AbortSignal.timeout(30_000)})],
         ['status', () => execution.status()],
-        ['attach', () => client.attach(execution.ref)],
-        ['lookup-submission', () => client.lookupSubmission(submissionRef)],
-      ]) await denied(operation, action, 'ClientConnectionDenied');
+        ['attach', () => client!.attach(execution.ref)],
+        ['lookup-submission', () => client!.lookupSubmission(submissionRef)],
+       ] as const) await denied(operation, action, 'ClientConnectionDenied');
       // The separate Result permission remains usable on that same Run.
       receipt.rows = await readReadyResult(execution, receipt);
       assert.deepEqual(receipt.rows, [{id: 1}, {id: 2}]);
     } else {
       assert.equal(omitted, 'result-main-read');
       assert.equal((await execution.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
-      assert.deepEqual((await client.attach(execution.ref)).ref, execution.ref);
-      const lookup = await client.lookupSubmission(submissionRef);
-      assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, execution.ref);
+      assert.deepEqual((await client!.attach(execution.ref)).ref, execution.ref);
+      const lookup = await client!.lookupSubmission(submissionRef);
+      assert.equal(lookup.kind, 'ready'); assert.deepEqual((lookup as Extract<typeof lookup, {kind: 'ready'}>).admission.ref, execution.ref);
       await denied('read', () => execution.result('main').all({signal: AbortSignal.timeout(30_000)}),
         'ResultAccessDenied', 0);
       await denied('result-describe', () => execution.result('main').describe(), 'ResultAccessDenied');
@@ -105,11 +119,11 @@ async function exercise(omitted) {
   finally {
     const cleanupErrors = [];
     for (const [resource, close, key] of [
-      [client, () => client.close(), 'clientCloseReturned'],
-      [server, async () => {server.closeAllConnections(); await new Promise((resolve, reject) =>
-        server.close(error => error ? reject(error) : resolve()));}, 'serverCloseReturned'],
-      [host, () => host.close(), 'hostCloseReturned'],
-    ]) if (resource !== undefined) {
+      [client, () => client!.close(), 'clientCloseReturned'],
+      [server, async () => {server!.closeAllConnections(); await new Promise<void>((resolve, reject) =>
+        server!.close(error => error ? reject(error) : resolve()));}, 'serverCloseReturned'],
+      [host, () => host!.close(), 'hostCloseReturned'],
+    ] as const) if (resource !== undefined) {
       try {await close(); receipt[key] = true;}
       catch (error) {cleanupErrors.push(error);}
     }
@@ -123,7 +137,7 @@ async function exercise(omitted) {
 }
 
 try {
-  for (const omitted of ['run-read', 'result-main-read']) await exercise(omitted);
+  for (const omitted of ['run-read', 'result-main-read'] as const) await exercise(omitted);
 } finally {
   await writeFile('native-host-authorization.json', JSON.stringify({
     version: 'actql-native-release-host-authorization/0.1', receipts,

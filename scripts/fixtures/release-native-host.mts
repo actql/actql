@@ -9,12 +9,30 @@ import {userInfo} from 'node:os';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import type {Client, RunReference} from '@actql/node';
+
+type Command = {args: readonly string[]; pid: number | null; startedAt: string; endedAt: string;
+  code: number | null; signal: NodeJS.Signals | null; terminationReason: string | null;
+  stdout: string; stderr: string};
+type Submission = ReturnType<Client['newSubmission']>;
+type Ready = Extract<Awaited<ReturnType<Client['lookupSubmission']>>, {kind: 'ready'}>;
+type NamedAnswer = {kind: string; requestName: string; attemptRef: unknown; intentCid: string;
+  outcome: Ready; reason?: string};
+type NamedInput = {programFile: string; requestName: string; submissionFile: string;
+  requestId: string; attemptId: string};
+type NamedAttempt = {answer?: NamedAnswer; unknownPid?: number | null};
+type Actor = NamedInput & {name: string; sql: string; rows: {id: number}[]; refFile: string;
+  submission?: Submission; outcome?: Ready; admission?: Ready['admission']; unknownPid?: number | null};
+type OriginalHostReceipt = {ownerPid: number; actors: Actor[]};
+
 const executable = process.argv[2]; assert(executable);
 const sharedClients = process.argv[3] === '--shared-clients';
 const sharedSavedRestart = process.argv[3] === '--shared-saved-restart';
 assert(process.argv.length === 3 || (process.argv.length === 4 && (sharedClients || sharedSavedRestart)),
   'Unknown Remote Host fixture selection');
-const root = process.cwd(), records = [];
+const root = process.cwd(), records: Command[] = [];
 // Only the standalone acceptance harness selects this environment. The Host
 // driver is separate; its Native children have no Node/npm/tool search path.
 const standaloneHome = process.env.ACTQL_TEST_NATIVE_STANDALONE_HOME;
@@ -42,9 +60,9 @@ const authorization = {accountConfiguration: JSON.stringify({
     operation: {any_of: ['read']}, exclusions: []}],
 })};
 let computes = 0;
-const sharedDispatches = [];
-const sharedDispatch = sharedClients ? Promise.withResolvers() : undefined;
-async function beforeDispatch(ref) {
+const sharedDispatches: RunReference[] = [];
+const sharedDispatch = sharedClients ? Promise.withResolvers<void>() : undefined;
+async function beforeDispatch(ref: RunReference) {
   computes++;
   if (sharedDispatch === undefined) return;
   sharedDispatches.push(ref);
@@ -59,8 +77,8 @@ async function beforeDispatch(ref) {
 const host = await openInstalledRemoteHttpHost({directory: join(root, 'host-state'), authorization,
   beforeDispatch, authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
 const certificate = await readFile('remote.crt');
-let loseNamedReply = false, lostNamedStatus, lostNamedReplies = 0, namedSubmissions = 0;
-function observeNamedReply(request, response) {
+let loseNamedReply = false, lostNamedStatus: number | undefined, lostNamedReplies = 0, namedSubmissions = 0;
+function observeNamedReply(request: IncomingMessage, response: ServerResponse) {
   if (request.url === '/actql/client/0.1/submit-named-intent') {
     namedSubmissions++;
     if (loseNamedReply) {
@@ -79,13 +97,13 @@ function observeNamedReply(request, response) {
 }
 const server = createServer({key: await readFile('remote.key'), cert: certificate,
   ca: certificate, requestCert: true, rejectUnauthorized: true}, sharedClients ? observeNamedReply : host.handler);
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const endpoint = `https://127.0.0.1:${server.address().port}/`;
+await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 // The independent SDK client uses its standard server-authenticated HTTPS
 // transport against the same Host owner.
 const schemaServer = createServer({key: await readFile('remote.key'), cert: certificate},
   host.handler);
-await new Promise(resolve => schemaServer.listen(0, '127.0.0.1', resolve));
+await new Promise<void>(resolve => schemaServer.listen(0, '127.0.0.1', resolve));
 await writeFile('connection.json', JSON.stringify({mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []}));
 await writeFile('token.txt', 'fixture-token\n', {mode: 0o600});
 await writeFile('query.sql', 'SELECT 1 AS id UNION ALL SELECT 2 AS id ORDER BY id');
@@ -96,13 +114,13 @@ const common = ['--endpoint', endpoint, '--connection-root', root, '--connection
   '--token-root', root, '--token-file', 'token.txt', '--http-library', selectedHttpLibrary ?? compatibilityHttpLibrary,
   '--ca', join(root, 'remote.crt'), '--cert', join(root, 'remote.crt'), '--key', join(root, 'remote.key')];
 let commandWrites = Promise.resolve();
-async function capture(command, argv, args) {
+async function capture(command: string, argv: readonly string[], args: readonly string[]) {
   const startedAt = new Date().toISOString();
-  const record = await new Promise((resolve, reject) => {
+  const record = await new Promise<Command>((resolve, reject) => {
     const child = spawn(command, argv, {cwd: root, env: childEnvironment, stdio: ['ignore', 'pipe', 'pipe']});
-    let stdout = '', stderr = '', bytes = 0, terminationReason = null;
+    let stdout = '', stderr = '', bytes = 0, terminationReason: string | null = null;
     const timer = setTimeout(() => {terminationReason = 'original-child-timeout'; child.kill('SIGTERM');}, 30_000);
-    const append = (chunk, error) => {
+    const append = (chunk: Buffer, error: boolean) => {
       bytes += chunk.length;
       if (bytes > 8 * 1024 * 1024) {terminationReason = 'output-limit'; child.kill('SIGTERM');}
       else if (error) stderr += chunk; else stdout += chunk;
@@ -120,33 +138,33 @@ async function capture(command, argv, args) {
   assert.equal(record.terminationReason, null);
   return record;
 }
-async function runCaptured(command, argv, args = argv) {
+async function runCaptured(command: string, argv: readonly string[], args = argv) {
   const record = await capture(command, argv, args);
   assert.equal(record.code, 0, `${args[0]}: ${record.stderr}`);
   return record.stdout;
 }
-function run(...args) {return runCaptured(executable, [...common, ...args], args);}
+function run(...args: string[]) {return runCaptured(executable!, [...common, ...args], args);}
 // Concurrent actors finish under their original child bounds even when a peer
 // fails. Preserve the first actual failure instead of closing their shared Host
 // while another original command is still running.
-async function parallel(commands) {
+async function parallel<Value>(commands: (() => Promise<Value>)[]) {
   let firstFailure;
   const results = await Promise.allSettled(commands.map(command => command().catch(error => {
     firstFailure ??= error; throw error;
   })));
   if (firstFailure !== undefined) throw firstFailure;
-  return results.map(result => result.value);
+  return results.map(result => (result as PromiseFulfilledResult<Value>).value);
 }
 const sharedQueries = [
   {name: 'first', sql: 'SELECT 7 AS id', rows: [{id: 7}]},
   {name: 'second', sql: 'SELECT 19 AS id UNION ALL SELECT 23 AS id ORDER BY id', rows: [{id: 19}, {id: 23}]},
 ];
 
-async function submitSharedNamed({programFile, requestName, submissionFile, requestId, attemptId}, mayLoseReply = false) {
+async function submitSharedNamed({programFile, requestName, submissionFile, requestId, attemptId}: NamedInput, mayLoseReply = false): Promise<NamedAttempt> {
   const args = ['aql', '--program-file', programFile, '--format', 'sql',
     '--request-name', requestName, '--submission-ref-file', submissionFile, '--request-id', requestId,
     '--operation-attempt-id', attemptId];
-  const record = await capture(executable, [...common, ...args], args);
+  const record = await capture(executable!, [...common, ...args], args);
   if (mayLoseReply && record.code === 1) {
     assert.equal(record.stdout, '');
     assert(record.stderr.includes(`SubmissionUnknown submission-ref-file=${submissionFile}`), record.stderr);
@@ -154,14 +172,14 @@ async function submitSharedNamed({programFile, requestName, submissionFile, requ
     return {unknownPid: record.pid};
   }
   assert.equal(record.code, 0, `${args[0]}: ${record.stderr}`);
-  const answer = JSON.parse(record.stdout);
+  const answer: NamedAnswer = JSON.parse(record.stdout);
   assert.equal(answer.requestName, requestName);
   assert.deepEqual(answer.attemptRef, {operation: 'submit', attemptId});
   return {answer};
 }
 
 async function sharedClientCase() {
-  const actors = sharedQueries.map(query => ({...query,
+  const actors: Actor[] = sharedQueries.map(query => ({...query,
     programFile: `query-${query.name}.sql`, requestId: `native-shared-${query.name}`,
     requestName: `native-shared-name-${query.name}`, attemptId: `native-shared-submit-${query.name}`,
     submissionFile: `submission-${query.name}.json`, refFile: `run-${query.name}.json`}));
@@ -182,33 +200,33 @@ async function sharedClientCase() {
       assert.equal(answer.kind, 'observed');
       actor.outcome = answer.outcome;
     }
-    assert.equal(actor.outcome.kind, 'ready');
-    assert.deepEqual(actor.outcome.submissionRef, actor.submission);
-    actor.admission = actor.outcome.admission;
-    assert(actor.admission.ref);
+    assert.equal(actor.outcome!.kind, 'ready');
+    assert.deepEqual(actor.outcome!.submissionRef, actor.submission);
+    actor.admission = actor.outcome!.admission;
+    assert(actor.admission!.ref);
     // Preserve each actual original reference before its first wait.
-    await writeFile(actor.refFile, JSON.stringify(actor.admission.ref), {mode: 0o600});
+    await writeFile(actor.refFile, JSON.stringify(actor.admission!.ref), {mode: 0o600});
   }));
   const lost = actors.filter(actor => actor.unknownPid !== undefined);
   assert.equal(lost.length, 1);
   const originalLookup = records.find(({args}) =>
     args[0] === 'lookup-submission' && args[2] === lost[0].submissionFile);
-  assert(originalLookup?.pid > 0);
-  assert.notEqual(originalLookup.pid, lost[0].unknownPid);
+  assert(originalLookup?.pid! > 0);
+  assert.notEqual(originalLookup!.pid, lost[0].unknownPid);
   assert.equal(lostNamedReplies, 1);
   assert.equal(lostNamedStatus, 200);
   assert.equal(namedSubmissions, 2, 'Original lookup must not resend the uncertain submission');
-  assert.notDeepEqual(actors[0].admission.ref, actors[1].admission.ref);
+  assert.notDeepEqual(actors[0].admission!.ref, actors[1].admission!.ref);
   await parallel(actors.map(actor => async () => {
     assert.equal(JSON.parse(await run('wait', '--ref-file', actor.refFile)).status, 'succeeded');
     const rows = (await run('read', '--ref-file', actor.refFile, '--result-name', 'main',
-      '--attempt-id', `native-shared-first-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse);
+      '--attempt-id', `native-shared-first-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
     assert.deepEqual(rows, actor.rows);
   }));
-  const detached = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${schemaServer.address().port}/`,
+  const detached = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
     token: 'fixture-token', durability: 'durable'});
   try {
-    const attached = await detached.attach(actors[0].admission.ref);
+    const attached = await detached.attach(actors[0].admission!.ref);
     assert.deepEqual((await attached.result('main').describe()).columns,
       [{name: 'id', contract: {type: 'number', nullable: false}}]);
   } finally {await detached.close();}
@@ -216,11 +234,11 @@ async function sharedClientCase() {
   // These are separate NEW Native processes reading SAME original references.
   await parallel(actors.map(actor => async () => {
     const attached = JSON.parse(await run('attach', '--ref-file', actor.refFile));
-    assert.deepEqual(attached.ref, actor.admission.ref);
+    assert.deepEqual(attached.ref, actor.admission!.ref);
     const lookup = JSON.parse(await run('lookup-submission', '--submission-ref-file', actor.submissionFile));
-    assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, actor.admission.ref);
+    assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission!.ref, actor.admission!.ref);
     const rows = (await run('read', '--ref-file', actor.refFile, '--result-name', 'main',
-      '--attempt-id', `native-shared-saved-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse);
+      '--attempt-id', `native-shared-saved-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
     assert.deepEqual(rows, actor.rows);
   }));
   const [original, other] = actors;
@@ -234,15 +252,15 @@ async function sharedClientCase() {
       requestName: original.requestName, attemptId: `native-shared-attempt-${kind}`});
     return answer;
   }));
-  assert.equal(duplicate.kind, 'observed');
-  assert.equal(duplicate.intentCid, original.outcome.intentCid);
-  assert.equal(duplicate.outcome.kind, 'ready');
-  assert.deepEqual(duplicate.outcome.submissionRef, original.submission);
-  assert.deepEqual(duplicate.outcome.admission.ref, original.admission.ref);
-  assert.equal(conflict.kind, 'conflict');
-  assert.equal(conflict.reason, 'intent');
-  assert.equal(conflict.intentCid, other.outcome.intentCid);
-  assert.notEqual(conflict.intentCid, original.outcome.intentCid);
+  assert.equal(duplicate!.kind, 'observed');
+  assert.equal(duplicate!.intentCid, original.outcome!.intentCid);
+  assert.equal(duplicate!.outcome.kind, 'ready');
+  assert.deepEqual(duplicate!.outcome.submissionRef, original.submission);
+  assert.deepEqual(duplicate!.outcome.admission!.ref, original.admission!.ref);
+  assert.equal(conflict!.kind, 'conflict');
+  assert.equal(conflict!.reason, 'intent');
+  assert.equal(conflict!.intentCid, other.outcome!.intentCid);
+  assert.notEqual(conflict!.intentCid, original.outcome!.intentCid);
   assert.equal(namedSubmissions, 4);
 
   const lostAlias = {programFile: original.programFile, requestName: original.requestName,
@@ -254,33 +272,33 @@ async function sharedClientCase() {
   loseNamedReply = true;
   const {answer: aliasAnswer, unknownPid: aliasPid} = await submitSharedNamed(lostAlias, true);
   assert.equal(aliasAnswer, undefined);
-  assert(aliasPid > 0);
+  assert(aliasPid! > 0);
   assert.equal(lostNamedReplies, 2);
   assert.equal(lostNamedStatus, 200);
   const unresolvedAlias = JSON.parse(await run('lookup-submission', '--submission-ref-file', lostAlias.submissionFile));
   assert.deepEqual(unresolvedAlias, {kind: 'unresolvable', submissionRef: candidate,
     problem: {code: 'submission_history_unresolvable'}});
   const aliasLookup = records.at(-1);
-  assert(aliasLookup.pid > 0);
-  assert.notEqual(aliasLookup.pid, aliasPid);
+  assert(aliasLookup!.pid! > 0);
+  assert.notEqual(aliasLookup!.pid!, aliasPid);
   const retainedOriginal = JSON.parse(await run('lookup-submission', '--submission-ref-file', original.submissionFile));
   assert.equal(retainedOriginal.kind, 'ready');
   assert.deepEqual(retainedOriginal.submissionRef, original.submission);
-  assert.equal(retainedOriginal.intentCid, original.outcome.intentCid);
-  assert.deepEqual(retainedOriginal.admission.ref, original.admission.ref);
+  assert.equal(retainedOriginal.intentCid, original.outcome!.intentCid);
+  assert.deepEqual(retainedOriginal.admission!.ref, original.admission!.ref);
   assert.equal(namedSubmissions, 5, 'Lookups must never resend either lost reply');
   assert.equal(computes, 2, 'Named duplicate, conflict and Saved reads must not dispatch again');
   assert.equal(sharedDispatches.length, actors.length);
   for (const actor of actors) {
-    assert(sharedDispatches.some(ref => isDeepStrictEqual(ref, actor.admission.ref)),
+    assert(sharedDispatches.some(ref => isDeepStrictEqual(ref, actor.admission!.ref)),
       'The held dispatch must belong to the original Run');
   }
   await writeFile('native-shared-host-acceptance.json', JSON.stringify({
     version: 'actql-native-shared-host-acceptance/0.1',
     scope: 'parallel-named-lost-reply-recovery-and-saved-client-detach', ownerPid: process.pid, actors, computes,
     named: {duplicate, conflict, namedSubmissions, lostNamedReplies, lostNamedStatus,
-      lostAcceptedCandidate: {unknownPid: lost[0].unknownPid, lookupPid: originalLookup.pid},
-      lostAlias: {unknownPid: aliasPid, lookupPid: aliasLookup.pid, unresolvedAlias, retainedOriginal}},
+      lostAcceptedCandidate: {unknownPid: lost[0].unknownPid, lookupPid: originalLookup!.pid},
+      lostAlias: {unknownPid: aliasPid, lookupPid: aliasLookup!.pid!, unresolvedAlias, retainedOriginal}},
     sharedDispatches, sdkClientCloseReturned: true, operations: records,
     unexecuted: ['active-cancel-isolation', 'client-crash', 'owner-restart'],
   }, null, 2));
@@ -288,20 +306,20 @@ async function sharedClientCase() {
 // A new explicit owner opens the original successful state only after the
 // first owner has actually exited. No submission or execution is reconstructed.
 async function sharedSavedRestartCase() {
-  const original = JSON.parse(await readFile('native-shared-host-acceptance.json', 'utf8'));
+  const original: OriginalHostReceipt = JSON.parse(await readFile('native-shared-host-acceptance.json', 'utf8'));
   assert.equal(original.actors.length, sharedQueries.length);
   for (const {name, rows: expected} of sharedQueries) {
     const actor = original.actors.find(actor => actor.name === name);
     assert(actor);
     const ref = JSON.parse(await readFile(actor.refFile, 'utf8'));
-    assert.deepEqual(ref, actor.admission.ref);
+    assert.deepEqual(ref, actor.admission!.ref);
     const attached = JSON.parse(await run('attach', '--ref-file', actor.refFile));
     assert.deepEqual(attached.ref, ref);
     const lookup = JSON.parse(await run('lookup-submission', '--submission-ref-file', actor.submissionFile));
-    assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, ref);
+    assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission!.ref, ref);
     assert.equal(JSON.parse(await run('status', '--ref-file', actor.refFile)).status, 'succeeded');
     const rows = (await run('read', '--ref-file', actor.refFile, '--result-name', 'main',
-      '--attempt-id', `native-shared-restarted-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse);
+      '--attempt-id', `native-shared-restarted-read-${actor.name}`)).trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
     assert.deepEqual(rows, expected);
   }
   assert.equal(computes, 0, 'Owner restart and Saved reads must not dispatch another Compute');
@@ -312,7 +330,7 @@ async function sharedSavedRestartCase() {
     unexecuted: ['owner-crash-recovery', 'active-cancel-isolation', 'client-crash'],
   }, null, 2), {flag: 'wx'});
 }
-let client;
+let client: Client | undefined;
 async function singleClientCase() {
   assert.equal(JSON.parse(await run('connect')).mode, 'remote');
   const original = JSON.parse(await run('new-submission', '--request-id', 'native-release-query'));
@@ -326,9 +344,9 @@ async function singleClientCase() {
   assert.equal(JSON.parse(await run('status', '--ref-file', 'run.json')).status, 'succeeded');
   const attached = JSON.parse(await run('attach', '--ref-file', 'run.json')); assert.deepEqual(attached.ref, accepted.ref);
   const lookup = JSON.parse(await run('lookup-submission', '--submission-ref-file', 'submission.json'));
-  assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, accepted.ref);
+  assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission!.ref, accepted.ref);
   const rows = (await run('read', '--ref-file', 'run.json', '--result-name', 'main', '--attempt-id', 'native-release-read'))
-    .trimEnd().split('\n').map(JSON.parse);
+    .trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
   assert.deepEqual(rows, [{id: 1}, {id: 2}]);
   const delivery = JSON.parse(await run('delivery-attempt', '--ref-file', 'run.json',
     '--result-name', 'main', '--attempt-id', 'native-release-read'));
@@ -336,7 +354,7 @@ async function singleClientCase() {
   assert.equal(delivery.attempt.attempt_id, 'native-release-read');
   assert.equal(delivery.record.state, 'succeeded');
   assert(delivery.hostReleaseReceipt, 'The real Host must retain its Result release evidence');
-  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${schemaServer.address().port}/`,
+  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
     token: 'fixture-token', durability: 'durable'});
   const execution = await client.attach(accepted.ref);
   assert.deepEqual((await execution.result('main').describe()).columns,
@@ -367,8 +385,8 @@ try {
   }
 } finally {
   await client?.close();
-  await new Promise(resolve => schemaServer.close(resolve));
-  await new Promise(resolve => server.close(resolve));
+  await new Promise<Error | undefined>(resolve => schemaServer.close(resolve));
+  await new Promise<Error | undefined>(resolve => server.close(resolve));
   await host.close();
 }
 if (standaloneHome !== undefined || sharedClients || sharedSavedRestart) {

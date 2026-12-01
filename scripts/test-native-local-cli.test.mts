@@ -1,7 +1,7 @@
 // Installed Native ingress and bounded Pure row-demand controls. Source
 // execution, approval and full recovery remain separate acceptance subjects.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cp, lstat, mkdir, readFile, readdir, truncate, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -14,6 +14,15 @@ import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/proje
 import {verifyNativeLocalCheckEnvironmentOriginal} from './test-native-local-source-result.mjs';
 import {nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
 import {assertNativeLocalJournalUnchanged, inspectNativeLocalJournal} from './native-local-journal-observation.mjs';
+
+type CheckInput = {document_id: string; kind: string; byte_length: number; revision: string};
+type CheckOutcome = {version: string; outcome: string; report: {
+  verdict: string; runnable: {verdict: string}; scope: {kind: string};
+  inputs: CheckInput[]; reasons: {code: string}[];
+}};
+type NativePhase = {tag: number; begins: number; ends: number; active: number; unmatched_end: number};
+type NativeCounter = {tag: number; name: string; count: number};
+type ClosedStoreEntry = {dev: bigint; ino: bigint; mode: bigint; bytes: Buffer | null};
 
 const executable=process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY;
 assert(executable && process.env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER,
@@ -42,15 +51,15 @@ after(async()=>{
   scratch.passed();
 });
 
-function check(file, format = 'json', options = [], global = []) {
+function check(file: string, format = 'json', options: readonly string[] = [], global: readonly string[] = []) {
   const selection=global.length===0?[]:['--mode','local',...global];
   const args=[...selection,'check','--program-file',file,'--format',format,'--json',...options];
   return runNative(args);
 }
 
-function runNative(args,cwd=project,observations={}) {
+function runNative(args: readonly string[],cwd=project,observations: NodeJS.ProcessEnv={}) {
   const launcher = process.env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER;
-  const result = spawnSync(process.execPath,[launcher,...args],
+  const result = spawnSync(process.execPath,[launcher!,...args],
     {cwd,env:{PATH:emptyPath,LANG:'C',...observations},maxBuffer:65536,
       encoding: 'utf8', timeout: 15_000});
   assert.ifError(result.error);
@@ -62,15 +71,15 @@ for (const [file, format] of [['values.json', 'json'], ['literal.sql', 'sql']]) 
   test(`Native Local checks ${format} in its actual adopted Host without admitting a Run`, async () => {
     const result = check(file, format);
     assert.equal(result.status, 0, result.stderr);
-    const report = JSON.parse(result.stdout);
+    const report: CheckOutcome = JSON.parse(result.stdout);
     assert.equal(report.version,'actql-check-outcome/0.1');
     assert.equal(report.outcome,'completed');
     assert.equal(report.report.verdict,'verified');
     assert.equal(report.report.runnable.verdict,'yes');
     assert.equal(report.report.scope.kind,'bound_input');
     const input=report.report.inputs.find(value=>value.document_id===(format==='json'?'program':'source'));
-    assert.equal(input.byte_length,(await readFile(join(project,file))).length);
-    assert.match(input.revision,/^rev:[0-9a-f]{64}$/u);
+    assert.equal(input!.byte_length,(await readFile(join(project,file))).length);
+    assert.match(input!.revision,/^rev:[0-9a-f]{64}$/u);
     for(const key of ['run','verified','programDefinitionCid','parameterValuesCid'])
       assert.equal(Object.hasOwn(report,key),false,key);
   });
@@ -79,14 +88,14 @@ for (const [file, format] of [['values.json', 'json'], ['literal.sql', 'sql']]) 
 test('Native Local rejects wrong text form without a JSON fallback', async () => {
   const result = check('values.json', 'aql-text');
   assert.equal(result.status, 1);
-  const outcome=JSON.parse(result.stdout);
+  const outcome: CheckOutcome=JSON.parse(result.stdout);
   assert.equal(outcome.version,'actql-check-outcome/0.1');
   assert.equal(outcome.outcome,'completed');
   assert.equal(outcome.report.verdict,'invalid');
   const source=outcome.report.inputs.find(input=>input.document_id==='source');
-  assert.equal(source.kind,'text');
-  assert.equal(source.byte_length,(await readFile(join(project,'values.json'))).length);
-  assert.match(source.revision,/^rev:[0-9a-f]{64}$/u);
+  assert.equal(source!.kind,'text');
+  assert.equal(source!.byte_length,(await readFile(join(project,'values.json'))).length);
+  assert.match(source!.revision,/^rev:[0-9a-f]{64}$/u);
   assert.equal(outcome.report.inputs.some(input=>input.document_id==='program'),false);
   assert(outcome.report.reasons.some(reason=>reason.code==='query_syntax_invalid'));
 });
@@ -115,7 +124,7 @@ test('Native Remote refuses Local original-delivery bindings before transport se
   for (const [options, reason] of [
     [['--submission-ref-file', 'absent-submission.json'], /Original Local submission binding is unavailable in Remote mode/u],
     [['--purpose', 'cli-read'], /Explicit Local delivery purpose is unavailable in Remote mode/u],
-  ]) {
+  ] as const) {
     const result = runNative([...common, ...options]);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
@@ -134,11 +143,11 @@ test('Native Local retains parameter values and distinguishes wrong type', async
     const result = check('parameter.sql', 'sql', ['--parameter-declarations-file', 'declarations.json',
       '--parameters-file', name]);
     assert.equal(result.status, 0, result.stderr);
-    const outcome=JSON.parse(result.stdout);
+    const outcome: CheckOutcome=JSON.parse(result.stdout);
     assert.equal(outcome.outcome,'completed');assert.equal(outcome.report.verdict,'verified');
     const input=outcome.report.inputs.find(value=>value.document_id==='parameters');
-    assert.equal(input.byte_length,original.length);assert.match(input.revision,/^rev:[0-9a-f]{64}$/u);
-    revisions.push(input.revision);
+    assert.equal(input!.byte_length,original.length);assert.match(input!.revision,/^rev:[0-9a-f]{64}$/u);
+    revisions.push(input!.revision);
     assert.deepEqual(await readFile(join(project,name)),original);
     assert.equal(result.stdout.includes('message'), false);
   }
@@ -147,7 +156,7 @@ test('Native Local retains parameter values and distinguishes wrong type', async
   const wrong = check('parameter.sql', 'sql', ['--parameter-declarations-file', 'declarations.json',
     '--parameters-file', 'wrong-type.json']);
   assert.equal(wrong.status, 1);
-  const invalid=JSON.parse(wrong.stdout);
+  const invalid: CheckOutcome=JSON.parse(wrong.stdout);
   assert.equal(invalid.outcome,'completed');assert.equal(invalid.report.verdict,'invalid');
   assert(invalid.report.reasons.some(reason=>reason.code==='supplied_value_type_mismatch'));
 });
@@ -190,7 +199,7 @@ test('Native Local human preparation output does not claim Run acceptance', () =
   assert.doesNotMatch(result.stdout,/sha256:|ctx:|rev:|"outcome"|"id"/u);
 });
 
-function observedResultCommand(args) {
+function observedResultCommand(args: readonly string[]) {
   const original = runNative(args, project, {
     ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1',
   });
@@ -200,19 +209,19 @@ function observedResultCommand(args) {
   assert.equal(others.length, 0);
   assert.equal(observation.events.length, 0);
   const rows = child.trimEnd().split('\n');
-  const phases = new Map(rows.filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
+  const phases = new Map<number, NativePhase>(rows.filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
     .map(line => JSON.parse(line.slice('ACTQL_NATIVE_PHASE '.length)))
-    .map(phase => [phase.tag, phase]));
-  const close = phases.get(5);
+    .map((phase: NativePhase) => [phase.tag, phase]));
+  const close = phases.get(5)!;
   assert.deepEqual([close.begins, close.ends, close.active, close.unmatched_end], [1, 1, 0, 0]);
   const compiled = rows.filter(line => line.startsWith('ACTQL_NATIVE_COUNTER '))
     .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)))
-    .find(counter => counter.name === 'request_program_compile_calls');
+    .find((counter: NativeCounter) => counter.name === 'request_program_compile_calls');
   return {stdout: original.stdout, pid: observation.pid,
-    submissions: phases.get(22).begins, compilation: compiled.count};
+    submissions: phases.get(22)!.begins, compilation: compiled.count};
 }
 
-const originalRunIds = new Set();
+const originalRunIds = new Set<string>();
 for (const [suffix, description] of [
   ['fresh', 'first fresh'],
   ['another-fresh', 'second fresh'],
@@ -223,7 +232,7 @@ for (const [suffix, description] of [
     const file = `saved-values-${suffix}.json`;
     await cp(join(project, 'values.json'), join(project, file));
     const args = ['run', file, '--format', 'json', '--json'];
-    let reference;
+    let reference: {nonce: string} | undefined;
     const referenceFile = 'saved-values-reference.json';
     if (explicit) {
       const issued = runNative(['new-submission', '--request-id', 'saved-values-explicit']);
@@ -241,7 +250,7 @@ for (const [suffix, description] of [
       assert.equal(unaccepted.history, 'unresolved');
       assert.deepEqual(unaccepted.submissionRef, reference);
       assert.equal(Object.hasOwn(unaccepted, 'runDefinitionCid'), false);
-      args.push('--request-id', reference.nonce);
+      args.push('--request-id', reference!.nonce);
       const foreignRoot = join(scratch.path, 'foreign-reference');
       const foreignArgs = ['--mode', 'local', '--state-dir', foreignRoot, '--input-root', project];
       const adopted = runNative([...foreignArgs, 'adopt', '--json'], scratch.path);
@@ -311,7 +320,7 @@ for (const [suffix, description] of [
 for (const [operation, query, id] of [
   ['sql', 'SELECT 19 AS id', 19],
   ['aql', 'SELECT 23 AS id |> SELECT id', 23],
-]) {
+] as const) {
   test(`Native Local delivers the original ${operation} quick Result through the installed command`, () => {
     const result = observedResultCommand([operation, query, '--format', 'jsonl']);
     assert.equal(result.compilation, 1);
@@ -332,7 +341,7 @@ for (const count of [101,1000]) {
       results:{answer:{from:{stage:'main',result:'rows'}}}};
     const file=`authored-${count}.json`;
     await writeFile(join(project,file),JSON.stringify(document));
-    const success=result=>{assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout);};
+    const success=(result: SpawnSyncReturns<string>)=>{assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout);};
     const explanation=success(runNative(['explain','--program-file',file,'--format','json','--json']));
     assert.equal(explanation.version,'actql-plan-view/0.1');
     assert.equal(explanation.provider_io,0);
@@ -367,7 +376,7 @@ test('Native Local initial Read refuses an oversized Project and completes its f
   const rows=child.trimEnd().split('\n').filter(line=>line.startsWith('ACTQL_NATIVE_'));
   const groups=nativeMockAcceptanceObservations(rows.join('\n')+'\n');
   assert.equal(groups.length,1);
-  const values=prefix=>rows.filter(line=>line.startsWith(prefix)).map(line=>JSON.parse(line.slice(prefix.length)));
+  const values=(prefix: string): (NativePhase & NativeCounter)[]=>rows.filter(line=>line.startsWith(prefix)).map(line=>JSON.parse(line.slice(prefix.length)));
   const close=values('ACTQL_NATIVE_PHASE ').find(value=>value.tag===5);
   assert(close);assert.equal(close.begins,1);assert.equal(close.ends,1);
   assert.equal(close.active,0);assert.equal(close.unmatched_end,0);
@@ -388,15 +397,15 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
   const publication = join(publicationStore.resultsDirectory, publicationStore.databaseFile);
   const initializing = join(storeLocation.stateDirectory, 'journal-initializing.json');
   const custody = join(storeLocation.stateDirectory, 'journal-custody.json');
-  const stateArgs = path => ['--mode', 'local', '--state-dir', path];
-  const adopt = path => {
+  const stateArgs = (path: string) => ['--mode', 'local', '--state-dir', path];
+  const adopt = (path: string) => {
     const result = runNative([...stateArgs(path), 'adopt', '--json'], scratch.path);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout).kind, 'local_host_adopted');
   };
-  async function inventory(root) {
+  async function inventory(root: string) {
     const entries = await readdir(root, {recursive: true, withFileTypes: true});
-    const files = new Map();
+    const files = new Map<string, ClosedStoreEntry>();
     for (const entry of entries) {
       const path = join(entry.parentPath, entry.name);
       const {dev, ino, mode} = await lstat(path, {bigint: true});
@@ -408,9 +417,9 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
   }
   adopt(interrupted);
   const committed = await inventory(interrupted);
-  assert.equal(committed.get(journal).bytes.readUInt32BE(68), localSqliteFormat.applicationId);
-  assert.equal(committed.get(publication).bytes.readUInt32BE(68), publicationStore.applicationId);
-  assert.deepEqual(committed.get(initializing).bytes, committed.get(custody).bytes);
+  assert.equal(committed.get(journal)!.bytes!.readUInt32BE(68), localSqliteFormat.applicationId);
+  assert.equal(committed.get(publication)!.bytes!.readUInt32BE(68), publicationStore.applicationId);
+  assert.deepEqual(committed.get(initializing)!.bytes, committed.get(custody)!.bytes);
   assert(![...committed.keys()].some(name => /-(?:wal|shm|journal)$/u.test(name)));
 
   // Reproduce the durable state seen after Publication COMMIT and close, at
@@ -418,7 +427,7 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
   await truncate(join(interrupted, journal), 0);
   const before = await inventory(interrupted);
   const expected = new Map(committed);
-  expected.set(journal, {...committed.get(journal), bytes: Buffer.alloc(0)});
+  expected.set(journal, {...committed.get(journal)!, bytes: Buffer.alloc(0)});
   assert.deepEqual(before, expected);
 
   for (const args of [['sql', 'SELECT 1 AS n', '--format', 'jsonl'], ['adopt', '--json']]) {
@@ -441,10 +450,10 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
   adopt(separate);
   const recovered = await inventory(separate);
   for (const [path, applicationId] of [[journal, localSqliteFormat.applicationId],
-    [publication, publicationStore.applicationId]]) {
-    assert.equal(recovered.get(path).bytes.readUInt32BE(68), applicationId);
-    assert.notDeepEqual([recovered.get(path).dev, recovered.get(path).ino],
-      [before.get(path).dev, before.get(path).ino]);
+    [publication, publicationStore.applicationId]] as const) {
+    assert.equal(recovered.get(path)!.bytes!.readUInt32BE(68), applicationId);
+    assert.notDeepEqual([recovered.get(path)!.dev, recovered.get(path)!.ino],
+      [before.get(path)!.dev, before.get(path)!.ino]);
   }
   assert.deepEqual(await inventory(interrupted), before);
 });

@@ -10,9 +10,84 @@ import {resolve} from 'node:path';
 import {canonical, observeTwoSourceProvider,
   readTwoSourceJournal} from './two-source-public-query.mjs';
 
+import type {AddressInfo} from 'node:net';
+import type {Server, ServerOptions} from 'node:https';
+import type {ClientError, DynamicRow, EmbeddedLocalOptions, Execution, HostCapacityPolicy, NodeConnectionOptions, RunReference} from '@actql/node';
+import type {connect as connectClient} from '@actql/node';
+import type {openInstalledRemoteHttpHost as openRemote} from '@actql/local-node/http-host';
+
+type Mode = 'local' | 'https';
+type CandidateName = 'nativeQuery' | 'broadQuery';
+type EstimateQuantities = {transferBytes: number; retainedBytes: number; moneyUnits: null};
+type Source = {database: string; schema: string; table: string; sourceRef: string};
+type PlannerCase = {
+  name: string; nativeMilliseconds?: number | null; broadMilliseconds?: number | null;
+  expectedCandidate?: CandidateName; expectedIndex?: number; expectedReason?: 'HostPreferred';
+  deferred?: boolean; withoutNativeCapability?: boolean; filter?: string; priority?: boolean;
+  noEstimates?: boolean; foreignNativeEstimate?: boolean; denyRead?: boolean;
+};
+type PlanningInput = {source: Source; requirementCid: string};
+type Estimate = {
+  inputConditions: PlanningInput; unit: 'milliseconds'; basis: string;
+  estimates: {workSlots: number[]; milliseconds: number | null | undefined}[];
+  quantities: EstimateQuantities;
+};
+type LatencyEstimates = Partial<Record<CandidateName, Estimate>>;
+type Planning =
+  | {policy: 'estimatedLatency'; candidates: LatencyEstimates}
+  | {policy: 'priority'; priority: CandidateName[]};
+type SourceEnvironment = {
+  connector_capabilities: {capability_contract_cids: string[]}[];
+  evidence_bundle_cid?: string;
+  host_policy_profile: {capacity: HostCapacityPolicy};
+};
+type DuckDB = Parameters<typeof observeTwoSourceProvider>[0];
+type ProviderSnapshot = ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>;
+type DiagnosticQuantity = string | null;
+type DiagnosticCandidate = Record<keyof EstimateQuantities, DiagnosticQuantity> & {
+  candidate: CandidateName; index: number; registration: unknown; milliseconds: DiagnosticQuantity;
+};
+type Selection = {
+  requirementCid: string; status: string; reason: string; selectedCandidate: CandidateName | null;
+  selectedIndex: number | null; nativeSupported: boolean; broadSupported: boolean;
+  policy: string; selectionBasis: string; priority?: CandidateName[];
+  candidates: DiagnosticCandidate[]; estimates: unknown; evidence: unknown; missing: string[];
+};
+type ReadObservation = {
+  version: string; requirement_cid: string; source_ref: string; retention: string;
+  owner: {stage: string; input: string; program_source_cid: string};
+  coverage: {complete: boolean; scope_cid: string};
+  output: {row_count: number; rows_cid: string; contract_cid: string};
+  execution: Readonly<Record<string, unknown>>; evidence_contract_cid?: string;
+  accesses: Readonly<Record<string, string>>; actual_access?: unknown;
+};
+type HostEventDetail = {
+  selection?: Selection; acquisition?: {selection: Selection; observation: ReadObservation};
+  outputRepresentations?: {representation: string}[]; code?: string;
+};
+type HostEvent = {name: string; detail: HostEventDetail};
+type Observe = (name: string, detail: HostEventDetail) => void;
+type Installation = Awaited<ReturnType<typeof installPlannerSelectionFixture>>;
+type HostPorts = {connect: typeof connectClient; openInstalledRemoteHttpHost?: typeof openRemote};
+type OpenInput = HostPorts & {
+  mode: Mode; directory: string; sourceProfilePath: string; tls?: ServerOptions;
+  authorization: ReturnType<typeof hostAuthorization>; hostCapacityPolicy: HostCapacityPolicy;
+  retainedRelationOutput?: boolean;
+};
+type FixtureLocalOptions = EmbeddedLocalOptions & {
+  installation: NonNullable<EmbeddedLocalOptions['installation']> & {retainedRelationOutput: boolean};
+};
+type PreparationRefusal = {kind: 'preparation_failed'; submissionRef: unknown; problem: {code: string}};
+type ResultColumns = Awaited<ReturnType<ReturnType<Execution['result']>['describe']>>['columns'];
+type PlannerObservation = {mode: Mode; name: string; selection: Selection | undefined} & (
+  | {refusalCode: string | undefined; provider: {sourceIo: number; sourceReads: number; sourceProviderOpens: string[]}}
+  | {ref: RunReference; acquisition: ReadObservation;
+    sourceReadCommands: ProviderSnapshot['sourceReadCommands']; rows: DynamicRow[]; columns: ResultColumns}
+);
+
 const nativeEvidence = 'sha256:359725157c8d5d9b883eaf58bdf1772c6864b5c6a1845470d6e183bc8aaf2807';
 const broadEvidence = 'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf';
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 
 // Authored independently of the source provider, selected owner and Result.
@@ -29,14 +104,14 @@ export const plannerSelectionRequirementCids = Object.freeze({
   normal: 'sha256:63c079c5bdcb3558112af46aa818897a2a47684ab7457ecc7b54f4cff18acabb',
   unsupportedPredicate: 'sha256:784f57a8ae59a49dff63899fa25cde0c583cfb6dfbdc313b95fe17a6faf453f4',
 });
-const requirementCidFor = item => item.filter === undefined
+const requirementCidFor = (item: PlannerCase) => item.filter === undefined
   ? plannerSelectionRequirementCids.normal : plannerSelectionRequirementCids.unsupportedPredicate;
-const quantitiesFor = name => name === 'nativeQuery'
+const quantitiesFor = (name: CandidateName): EstimateQuantities => name === 'nativeQuery'
   ? {transferBytes: 137, retainedBytes: 103, moneyUnits: null}
   : {transferBytes: 421, retainedBytes: 303, moneyUnits: null};
-const workSlotsFor = name => Array.from({length: name === 'nativeQuery' ? 11 : 8}, (_, index) => index);
-const durationFor = (item, name) => name === 'nativeQuery' ? item.nativeMilliseconds : item.broadMilliseconds;
-const basisFor = name => `Independent finite ${name} fixture estimate, not a measurement`;
+const workSlotsFor = (name: CandidateName) => Array.from({length: name === 'nativeQuery' ? 11 : 8}, (_, index) => index);
+const durationFor = (item: PlannerCase, name: CandidateName) => name === 'nativeQuery' ? item.nativeMilliseconds : item.broadMilliseconds;
+const basisFor = (name: CandidateName) => `Independent finite ${name} fixture estimate, not a measurement`;
 
 
 export function plannerSelectionProgram(filter = 'amount >= 20') {
@@ -50,7 +125,7 @@ export function plannerSelectionProgram(filter = 'amount >= 20') {
   ], results: {selected: {from: {stage: 'ordered_result', result: 'rows'}}}});
 }
 
-export const plannerSelectionCases = [
+export const plannerSelectionCases: PlannerCase[] = [
   {name: 'native-cheaper', nativeMilliseconds: 10, broadMilliseconds: 20,
     expectedCandidate: 'nativeQuery', expectedIndex: 0},
   {name: 'broad-cheaper', nativeMilliseconds: 30, broadMilliseconds: 20,
@@ -76,12 +151,12 @@ export const plannerSelectionCases = [
 
 // Only explicit, independently authored fixture evidence enters these profiles.
 // This factory asserts no production default or measured latency claim.
-export function plannerSelectionPlanningFor(item, {source, requirementCid}) {
+export function plannerSelectionPlanningFor(item: PlannerCase, {source, requirementCid}: PlanningInput): Planning {
   assert.equal(requirementCid, requirementCidFor(item));
   if (item.priority) return {policy: 'priority', priority: ['nativeQuery', 'broadQuery']};
   if (item.noEstimates) return {policy: 'estimatedLatency', candidates: {}};
-  const candidates = {};
-  for (const name of ['nativeQuery', 'broadQuery']) {
+  const candidates: LatencyEstimates = {};
+  for (const name of ['nativeQuery', 'broadQuery'] as const) {
     candidates[name] = {
       inputConditions: {requirementCid, source: {...source}},
       unit: 'milliseconds', basis: basisFor(name),
@@ -90,20 +165,20 @@ export function plannerSelectionPlanningFor(item, {source, requirementCid}) {
     };
   }
   if (item.foreignNativeEstimate) {
-    candidates.nativeQuery.inputConditions.requirementCid = plannerSelectionRequirementCids.unsupportedPredicate;
-    candidates.nativeQuery.inputConditions.source.database = source.database + '.unrelated';
+    candidates.nativeQuery!.inputConditions.requirementCid = plannerSelectionRequirementCids.unsupportedPredicate;
+    candidates.nativeQuery!.inputConditions.source.database = source.database + '.unrelated';
   }
   return {policy: 'estimatedLatency', candidates};
 }
 
-const accountConfiguration = (outcome, operation, accountId) => canonical({
+const accountConfiguration = (outcome: 'allow' | 'deny', operation: string, accountId: string) => canonical({
   version: 'actql-execution-account-config/0.1', account_id: accountId,
   entries: [{entry_id: 'fixture-entry', outcome, principal: {all: true},
     connection: {all: true}, resource: {all: true},
     operation: {any_of: [operation]}, exclusions: []}],
 });
 
-function hostAuthorization(observe) {
+function hostAuthorization(observe: Observe) {
   const keys = generateKeyPairSync('ed25519');
   const account = JSON.parse(accountConfiguration('allow', 'write', 'planner-selection-host'));
   account.entries.push({entry_id: 'read-original', outcome: 'allow',
@@ -121,7 +196,8 @@ function hostAuthorization(observe) {
 // The caller supplies the agreed installed-profile estimate representation.
 // This boundary avoids baking a production default into acceptance fixtures.
 export async function installPlannerSelectionFixture({root, duckdb, environment,
-  acquisitionPlanningFor}) {
+  acquisitionPlanningFor}: {root: string; duckdb: DuckDB; environment: SourceEnvironment;
+    acquisitionPlanningFor: (item: PlannerCase, input: PlanningInput) => Planning}) {
   assert.equal(typeof acquisitionPlanningFor, 'function');
   await mkdir(root, {recursive: true});
   const database = resolve(root, 'records.duckdb');
@@ -133,7 +209,7 @@ export async function installPlannerSelectionFixture({root, duckdb, environment,
       await connection.run('INSERT INTO records VALUES (?, ?)', [id, amount]);
     }
   } finally { connection.closeSync(); instance.closeSync(); }
-  const profiles = {}, planning = {};
+  const profiles: Record<string, string> = {}, planning: Record<string, Planning> = {};
   const source = {database, schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v'};
   for (const item of plannerSelectionCases) {
     const sourceEnvironment = structuredClone(environment);
@@ -155,8 +231,8 @@ export async function installPlannerSelectionFixture({root, duckdb, environment,
       acquisitionPlanning: planning[item.name],
     }));
   }
-  const nativeCheaper = structuredClone(planning['native-cheaper']);
-  nativeCheaper.candidates.nativeQuery.estimates[0].milliseconds = 30;
+  const nativeCheaper = structuredClone(planning['native-cheaper']) as Extract<Planning, {policy: 'estimatedLatency'}>;
+  nativeCheaper.candidates.nativeQuery!.estimates[0].milliseconds = 30;
   assert.deepEqual(nativeCheaper, planning['broad-cheaper'],
     'changing only one Native estimate is sufficient to reverse the choice');
   return {database, profiles, source, hostCapacityPolicy: environment.host_policy_profile.capacity};
@@ -164,24 +240,24 @@ export async function installPlannerSelectionFixture({root, duckdb, environment,
 
 async function openSingleSourcePublicHost({connect, openInstalledRemoteHttpHost,
   mode, directory, sourceProfilePath, tls, authorization, hostCapacityPolicy,
-  retainedRelationOutput = false}) {
-  let host, server;
-  let options = {mode: 'local', owner: 'local', durability: 'durable',
+  retainedRelationOutput = false}: OpenInput) {
+  let host: Awaited<ReturnType<typeof openRemote>> | undefined, server: Server | undefined;
+  let options: NodeConnectionOptions = {mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory, sourceProfilePath, authorization, hostCapacityPolicy,
-      retainedRelationOutput}};
+      retainedRelationOutput}} as FixtureLocalOptions;
   if (mode === 'https') {
-    host = await openInstalledRemoteHttpHost({directory, sourceProfilePath, authorization, hostCapacityPolicy,
+    host = await openInstalledRemoteHttpHost!({directory, sourceProfilePath, authorization, hostCapacityPolicy,
       retainedRelationOutput,
-      authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
-    server = createServer(tls, host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined} satisfies Parameters<typeof openRemote>[0] & {retainedRelationOutput: boolean});
+    server = createServer(tls!, host.handler);
+    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     options = {mode: 'remote', durability: 'durable', token: 'fixture-token',
-      endpoint: `https://127.0.0.1:${server.address().port}/`};
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`};
   }
   return {connect: () => connect(options), async close() {
     if (server) {
       server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise<Error | undefined>(resolve => server!.close(resolve));
     }
     await host?.close();
   }};
@@ -190,11 +266,11 @@ async function openSingleSourcePublicHost({connect, openInstalledRemoteHttpHost,
 // One public retained-output route, with an independent result oracle. The
 // selected output representation is observed before normal cleanup.
 export async function exerciseRetainedPlannerPublicQuery({connect, root,
-  installation}) {
+  installation}: {connect: typeof connectClient; root: string; installation: Installation}) {
   const item = plannerSelectionCases[0];
   const directory = resolve(root, 'retained-public-state');
-  let outputRepresentations;
-  const events = [];
+  let outputRepresentations: HostEventDetail['outputRepresentations'];
+  const events: HostEvent[] = [];
   const authorization = hostAuthorization((name, detail) => {
     events.push({name, detail});
     if (name === 'computed') outputRepresentations = detail.outputRepresentations;
@@ -228,7 +304,7 @@ export async function exerciseRetainedPlannerPublicQuery({connect, root,
   } finally { await client?.close(); await running.close(); }
 }
 
-function assertSelection(selection, item, source) {
+function assertSelection(selection: Selection | undefined, item: PlannerCase, source: Source) {
   assert.ok(selection, 'the acquisition owner reports its common planner decision');
   assert.equal(selection.requirementCid, requirementCidFor(item));
   assert.equal(selection.status, item.deferred ? 'deferred' : 'selected');
@@ -236,7 +312,7 @@ function assertSelection(selection, item, source) {
   assert.equal(selection.selectedCandidate, item.expectedCandidate ?? null);
   assert.equal(selection.selectedIndex, item.expectedIndex ?? null);
   const nativeEligible = !item.withoutNativeCapability && item.filter === undefined;
-  const names = nativeEligible ? ['nativeQuery', 'broadQuery'] : ['broadQuery'];
+  const names: CandidateName[] = nativeEligible ? ['nativeQuery', 'broadQuery'] : ['broadQuery'];
   assert.equal(selection.nativeSupported, nativeEligible);
   assert.equal(selection.broadSupported, true);
   assert.equal(selection.policy, item.priority ? 'priority' : 'estimatedLatency');
@@ -246,12 +322,15 @@ function assertSelection(selection, item, source) {
   else assert.equal(selection.priority, undefined);
   assert.deepEqual(selection.candidates.map(value => value.candidate), names);
   assert.deepEqual(selection.candidates.map(value => value.index), nativeEligible ? [0, 1] : [0]);
-  const admitted = name => !item.priority && !item.noEstimates &&
+  const admitted = (name: CandidateName) => !item.priority && !item.noEstimates &&
     !(name === 'nativeQuery' && item.foreignNativeEstimate);
-  const optionalString = value => value === null ? null : String(value);
+  const optionalString = (value: number | null | undefined) => value === null ? null : String(value);
   const unknownQuantities = {transferBytes: null, retainedBytes: null, moneyUnits: null};
-  const expectedEvidence = {}, expectedEstimates = {}, missing = [];
-  for (const name of ['nativeQuery', 'broadQuery']) {
+  const expectedEvidence: LatencyEstimates = {},
+    expectedEstimates: Partial<Record<CandidateName, {estimates: {workSlots: number[];
+      milliseconds: DiagnosticQuantity}[]; quantities: Record<string, DiagnosticQuantity>}>> = {},
+    missing: string[] = [];
+  for (const name of ['nativeQuery', 'broadQuery'] as const) {
     const present = admitted(name);
     const milliseconds = present ? durationFor(item, name) : null;
     const quantities = present ? Object.fromEntries(Object.entries(quantitiesFor(name))
@@ -264,10 +343,10 @@ function assertSelection(selection, item, source) {
       estimates: [{workSlots: workSlotsFor(name), milliseconds}], quantities: quantitiesFor(name),
     };
     if (!names.includes(name)) continue;
-    const candidate = selection.candidates.find(value => value.candidate === name);
+    const candidate: DiagnosticCandidate = selection.candidates.find(value => value.candidate === name)!;
     assert.ok(candidate.registration, 'the diagnostic retains an actual registered candidate');
     assert.equal(candidate.milliseconds, optionalString(milliseconds));
-    for (const [key, value] of Object.entries(quantities)) assert.equal(candidate[key], value);
+    for (const [key, value] of Object.entries(quantities)) assert.equal(candidate[key as keyof EstimateQuantities], value);
     if (milliseconds === null) {
       missing.push(...workSlotsFor(name).map(slot => `${name}.workSlots[${slot}].milliseconds`));
     }
@@ -283,7 +362,7 @@ function assertSelection(selection, item, source) {
     'unknown evidence and wrong conditions report the exact missing information');
 }
 
-function assertObservation(document, selection, item) {
+function assertObservation(document: ReadObservation, selection: Selection, item: PlannerCase) {
   assert.ok(document && typeof document === 'object', 'retain the actual receipt-owner document');
   const native = item.expectedCandidate === 'nativeQuery';
   assert.equal(document.version, native ? 'actql-query-two-receipt-observation/0.1'
@@ -305,7 +384,7 @@ function assertObservation(document, selection, item) {
     for (const [role, rows, fields] of [
       ['validation_scan', plannerSelectionRows, ['amount', 'id']],
       ['native_result', acquisitionRows, ['id']],
-    ]) {
+    ] as const) {
       const receipt = {version: 'actql-query-receipt/0.1', ...document.execution,
         requirement_cid: document.requirement_cid, snapshot: null,
         scan_scope_cid: document.coverage.scope_cid, role,
@@ -325,18 +404,18 @@ function assertObservation(document, selection, item) {
   }
 }
 
-function assertSourceCommands(before, after, database, item) {
+function assertSourceCommands(before: ProviderSnapshot, after: ProviderSnapshot, database: string, item: PlannerCase) {
   const commands = after.sourceReadCommands.slice(before.sourceReadCommands.length);
   assert.equal(after.sourceReadSessions - before.sourceReadSessions, 1);
   const native = item.expectedCandidate === 'nativeQuery';
   assert.equal(commands.length, native ? 2 : 1, 'Native has two source receipts; Broad has one');
   assert.ok(commands.every(command => command.database === database));
   assert.equal(new Set(commands.map(command => command.session)).size, 1);
-  assert.match(commands[0].sql, /^SELECT\s+"amount",\s*"id"\s+FROM\s+"main"\."records"\s*$/iu);
+  assert.match(commands[0].sql!, /^SELECT\s+"amount",\s*"id"\s+FROM\s+"main"\."records"\s*$/iu);
   if (native) {
     assert.equal(commands[1].sql,
       'SELECT "id" AS "id" FROM "main"."records" WHERE CAST("amount" AS DOUBLE) >= ?');
-    assert.doesNotMatch(commands[1].sql, /ORDER\s+BY/iu, 'ordering is the downstream Local task');
+    assert.doesNotMatch(commands[1].sql!, /ORDER\s+BY/iu, 'ordering is the downstream Local task');
   }
   const opens = after.sourceProviderOpens.slice(before.sourceProviderOpens.length);
   assert.ok(opens.length > 0);
@@ -344,30 +423,31 @@ function assertSourceCommands(before, after, database, item) {
   return commands;
 }
 
-function readSelection(events) {
+function readSelection(events: HostEvent[]) {
   const decisions = events.filter(event => event.name === 'acquisition_selection' ||
-    event.name === 'acquisition_started').map(event => event.detail.selection);
+    event.name === 'acquisition_started').map(event => event.detail.selection!);
   assert.ok(decisions.length > 0, 'read the actual pre-I/O planner owner diagnostic');
   for (const decision of decisions) assert.deepEqual(decision, decisions[0]);
   return decisions[0];
 }
 
-function readAcquisition(events, selection) {
+function readAcquisition(events: HostEvent[], selection: Selection) {
   const completed = events.filter(event => event.name === 'acquisition_completed');
   assert.equal(completed.length, 1);
-  const acquisition = completed[0].detail.acquisition;
+  const acquisition = completed[0].detail.acquisition!;
   assert.deepEqual(acquisition.selection, selection);
   return acquisition.observation;
 }
 
 export async function exercisePlannerSelectionPublicQuery({connect, openInstalledRemoteHttpHost,
-  root, installation, duckdb, tls}) {
+  root, installation, duckdb, tls}: Required<HostPorts> & {root: string; installation: Installation;
+    duckdb: DuckDB; tls: ServerOptions}): Promise<PlannerObservation[]> {
   const provider = observeTwoSourceProvider(duckdb, {source: installation.database});
-  const observations = [];
+  const observations: PlannerObservation[] = [];
   const program = plannerSelectionProgram();
   try {
-    for (const mode of ['local', 'https']) for (const item of plannerSelectionCases) {
-      const events = [];
+    for (const mode of ['local', 'https'] as const) for (const item of plannerSelectionCases) {
+      const events: HostEvent[] = [];
       const directory = resolve(root, `${mode}-${item.name}-state`);
       const before = provider.snapshot();
       const running = await openSingleSourcePublicHost({connect, openInstalledRemoteHttpHost,
@@ -381,10 +461,10 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
         client = await running.connect();
         const submissionRef = client.newSubmission({nonce: requestId});
         if (item.denyRead || item.deferred) {
-          let refusalCode, refusalOutcome;
+          let refusalCode: string | undefined, refusalOutcome: PreparationRefusal | undefined;
           await assert.rejects(client.startSource(text, {format: 'json', submissionRef}), error => {
-            assert.equal(error.code, 'SubmissionPreparationFailed');
-            refusalOutcome = error.outcome;
+            assert.equal((error as ClientError).code, 'SubmissionPreparationFailed');
+            refusalOutcome = (error as {outcome: PreparationRefusal}).outcome;
             assert.equal(refusalOutcome.kind, 'preparation_failed');
             assert.deepEqual(refusalOutcome.submissionRef, submissionRef);
             refusalCode = refusalOutcome.problem.code;
@@ -434,7 +514,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.submissionRef, submissionRef);
-        assert.deepEqual(lookup.admission.ref, execution.ref);
+        assert.deepEqual((lookup as Extract<typeof lookup, {kind: 'ready'}>).admission.ref, execution.ref);
         assert.deepEqual(provider.snapshot(), after, 'retained reads and duplicate submission do not reacquire');
         assert.equal(readTwoSourceJournal(directory).length, 1);
         observations.push({mode, name: item.name, ref: execution.ref,
@@ -444,12 +524,12 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
     }
     // Profile-only latency changes preserve the same checked requirement and
     // output contract, while the actual receipt-owner shape changes.
-    for (const mode of ['local', 'https']) {
+    for (const mode of ['local', 'https'] as const) {
       const sameProgram = observations.filter(item => item.mode === mode &&
         ['native-cheaper', 'broad-cheaper', 'equal-cost', 'native-capability-missing'].includes(item.name));
-      assert.equal(new Set(sameProgram.map(item => item.selection.requirementCid)).size, 1);
-      assert.equal(new Set(sameProgram.map(item => item.acquisition.owner.program_source_cid)).size, 1);
-      assert.equal(new Set(sameProgram.map(item => item.acquisition.output.contract_cid)).size, 1);
+      assert.equal(new Set(sameProgram.map(item => item.selection!.requirementCid)).size, 1);
+      assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.owner.program_source_cid)).size, 1);
+      assert.equal(new Set(sameProgram.map(item => (item as Extract<PlannerObservation, {acquisition: ReadObservation}>).acquisition.output.contract_cid)).size, 1);
     }
     assert.equal(observations.length, 22);
     return observations;

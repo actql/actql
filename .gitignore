@@ -8202,3 +8202,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/run-host-core/reference-options.test.d.mts
 /packages/run-host-core/run-state-observation.fixture.mjs
 /packages/run-host-core/run-state-observation.fixture.d.mts
+/scripts/fixtures/packed-planner-selection.mjs
+/scripts/fixtures/packed-planner-selection.d.mts
+/scripts/fixtures/planner-selection-public-query.mjs
+/scripts/fixtures/planner-selection-public-query.d.mts
+/scripts/test-native-local-cli.test.mjs
+/scripts/test-native-local-cli.test.d.mts
+/scripts/fixtures/release-native-host-authorization.mjs
+/scripts/fixtures/release-native-host-authorization.d.mts
+/scripts/fixtures/release-native-host.mjs
+/scripts/fixtures/release-native-host.d.mts
