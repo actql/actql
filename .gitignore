@@ -8172,3 +8172,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-common/completed-run-result-set.test.d.mts
 /adapters/host-common/execution-site-installation.test.mjs
 /adapters/host-common/execution-site-installation.test.d.mts
+/scripts/native-cli-model-scenario.mjs
+/scripts/native-cli-model-scenario.d.mts
+/scripts/test-native-cli-source-free-install.mjs
+/scripts/test-native-cli-source-free-install.d.mts
+/scripts/native-cli-default-numeric.test.mjs
+/scripts/native-cli-default-numeric.test.d.mts
+/scripts/native-cli-model-scenario.test.mjs
+/scripts/native-cli-model-scenario.test.d.mts

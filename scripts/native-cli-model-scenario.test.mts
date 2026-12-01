@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
-import {test} from 'node:test';
+import {test, type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
-import {createServer, request} from 'node:http';
+import {createServer, request, type ServerResponse} from 'node:http';
+import type {AddressInfo, Socket} from 'node:net';
 import {canonicalText} from './check-canonical-json.mjs';
 import {nativeFileModelEffect, requireNativeFileModelEffectTrace} from './fixtures/native-file-model-effect.mjs';
 import {nativeModelTerminalCases, requireNativeFileModelDeletePreview,
@@ -13,9 +14,14 @@ import {nativeJoinedModelRun, requireModelAttempts, requireNativeJoinedDelivery}
 import {dropNativeDependentModelReply, nativeDependentModelDocument, nativeDependentModelInput, nativeDependentModelOutputPolicy,
   nativeDependentModelRun, nativeModelBindingIdentity} from './fixtures/native-dependent-model-run.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const identity = value => 'sha256:' + hash(canonicalText(value));
-const seal = (body, name) => ({...body, [name]: identity(body)});
+type FileEffectTrace = Parameters<typeof requireNativeFileModelEffectTrace>[0];
+type Event = FileEffectTrace['phases'][number]['events'][number];
+type PayloadPart = Readonly<Record<string, unknown>>;
+
+const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const identity = (value: unknown) => 'sha256:' + hash(canonicalText(value));
+const seal = <Body extends object, Field extends string>(body: Body, name: Field) =>
+  ({...body, [name]: identity(body)} as Body & Record<Field, string>);
 
 test('Native File Model Effect inputs retain the File source and an independent original DELETE oracle', () => {
   const fixture = nativeFileModelEffect('model-task:churn-risk.v1');
@@ -38,17 +44,17 @@ test('Native File Model Effect inputs retain the File source and an independent 
   assert.deepEqual(query_aliases, [{name: 'drive.files', resource: 'files'}]);
   assert.deepEqual(data, [{resource: 'files', items_path: ['drive', 'files', 'rows'],
     key_path: ['drive', 'files', 'key'], primary_identity: 'id'}]);
-  assert.deepEqual(catalog.connections.salesforce.writes.map(({resource, operation, approval}) =>
+  assert.deepEqual(catalog.connections.salesforce.writes.map(({resource, operation, approval}: {resource: string; operation: string; approval: string}) =>
     [resource, operation, approval]), [['Opportunity', 'delete', 'required']]);
   const rows = JSON.parse(before);
   assert.deepEqual(rows.drive.files, {key: ['id'], rows: [{id: '006Acme', ...fixture.input}]});
   assert.deepEqual(fixture.input, {notes: 'Acme Corp - Renewal', active_users: '17', trend: 'declining'});
-  assert.equal(files[document].split('\n|> INFER ')[0],
+  assert.equal(files[document as keyof typeof files].split('\n|> INFER ')[0],
     'SELECT f.id, f.notes, f.active_users, f.trend\nFROM drive.files AS f\n|> ASSERT UNIQUE BY (id)');
   rows.salesforce.Opportunity.rows.shift();
   assert.deepEqual(JSON.parse(after), rows);
   assert.equal(before, files['mock/data.json']);
-  assert.match(files[document], /FROM drive\.files AS f[\s\S]*INFER .+ AS advice[\s\S]*advice\.value\.level = 'high'[\s\S]*EFFECT DELETE salesforce\.Opportunity ID id;/u);
+  assert.match(files[document as keyof typeof files], /FROM drive\.files AS f[\s\S]*INFER .+ AS advice[\s\S]*advice\.value\.level = 'high'[\s\S]*EFFECT DELETE salesforce\.Opportunity ID id;/u);
   assert.deepEqual(fixture.rows, [{id: '006Acme', outcome: 'ok', value: fixture.reply}]);
 });
 
@@ -77,12 +83,12 @@ test('Native File Model Effect acceptance compares approval, cold output and pee
   const checkpoint = {checkpoint_id: 'checkpoint', checkpoint_cid: identity('checkpoint')};
   const waiting = {status: 'waiting_checkpoint', run_id, checkpoint};
   const names = ['adopt', 'check', 'run', 'waiting-status', 'approve', 'saved-status', 'saved-result'];
-  const before = {bytes: fixture.before, sha256: hash(fixture.before), inode: '100'};
-  const applied = {bytes: fixture.after, sha256: hash(fixture.after), inode: '101'};
+  const before = {bytes: fixture.before, sha256: hash(fixture.before), inode: '100'} as FileEffectTrace['before'];
+  const applied = {bytes: fixture.after, sha256: hash(fixture.after), inode: '101'} as FileEffectTrace['applied'];
   const observations = {
     run: [0, 1, 2].map(tag => attempt(tag, 'a')),
-    approve: [attempt(5, 'b'), {tag: 6, ordinal: -1, identity: ''},
-      {tag: 7, ordinal: -1, identity: ''}, attempt(8, 'b'), attempt(9, 'c'),
+    approve: [attempt(5, 'b'), {tag: 6, ordinal: -1, identity: ''} as Event,
+      {tag: 7, ordinal: -1, identity: ''} as Event, attempt(8, 'b'), attempt(9, 'c'),
       attempt(10, 'd'), attempt(11, 'e')],
   };
   const baseline = {
@@ -93,11 +99,11 @@ test('Native File Model Effect acceptance compares approval, cold output and pee
     phases: names.map((phase, index) => {
       const sends = index < 2 ? 0 : 1;
       return {phase, pid: index + 10, firstClose: true, physicalRequests: sends,
-        connections: {tcp: sends, tls: sends}, events: observations[phase] ?? []};
+        connections: {tcp: sends, tls: sends}, events: observations[phase as keyof typeof observations] ?? []};
     }),
   };
-  assert.equal(requireNativeFileModelEffectTrace(baseline).runId, run_id);
-  for (const change of [
+  assert.equal(requireNativeFileModelEffectTrace(baseline as FileEffectTrace).runId, run_id);
+  const changes: ((state: typeof baseline) => void)[] = [
     state => {state.pending = applied;},
     state => {state.applied = before;},
     state => {state.afterSaved.inode = '102';},
@@ -110,10 +116,11 @@ test('Native File Model Effect acceptance compares approval, cold output and pee
     state => {state.preview.checkpoint.checkpoint_cid = identity('foreign');},
     state => {state.completed.run_id = identity('saved foreign');},
     state => {state.savedRows[0].value = {level: 'low', reason: 'different answer'};},
-  ]) {
+  ];
+  for (const change of changes) {
     const candidate = structuredClone(baseline);
     change(candidate);
-    assert.throws(() => requireNativeFileModelEffectTrace(candidate), {code: 'ERR_ASSERTION'});
+    assert.throws(() => requireNativeFileModelEffectTrace(candidate as FileEffectTrace), {code: 'ERR_ASSERTION'});
   }
 });
 
@@ -129,16 +136,16 @@ test('Native joined Model fixture names two File sources and joins two distinct 
   assert.equal(scenario.finalResultPolicy.source_response_policy_cids.length, 2);
   const [source, first, second, combined] = program.stages;
   assert.deepEqual(Object.values(source.inputs).map(({resource}) => resource), ['accounts', 'usage']);
-  for (const {resource, items_path} of catalog.connections[connection].data) {
-    const [row] = items_path.reduce((value, part) => value[part], payload);
+  for (const {resource, items_path} of catalog.connections[connection as keyof typeof catalog.connections].data) {
+    const [row] = items_path.reduce<unknown>((value, part) => (value as PayloadPart)[part], payload) as readonly {id: string}[];
     assert.equal(row.id, 'joined-1');
-    assert.equal(catalog.connections[connection].views.find(view => view.resource === resource).data_classification,
+    assert.equal(catalog.connections[connection as keyof typeof catalog.connections].views.find(view => view.resource === resource)!.data_classification,
       'internal');
   }
   assert.deepEqual(source.steps[0].join.select, {
     id: 'left.id', notes: 'left.notes', active_users: 'right.active_users', trend: 'right.trend',
   });
-  for (const [stage, contract] of [[first, firstTask], [second, secondTask]]) {
+  for (const [stage, contract] of [[first, firstTask], [second, secondTask]] as const) {
     assert.equal(stage.inputs.rows.result.stage, 'source');
     assert.equal(stage.steps[1].infer.contract, contract);
   }
@@ -149,13 +156,13 @@ test('Native joined Model fixture names two File sources and joins two distinct 
   });
   assert.deepEqual(program.results, {answer: {from: {stage: 'combined', result: 'rows'}}});
   const [row] = scenario.expectedRows;
-  assert.notEqual(row.first_value.level, row.second_value.level);
+  assert.notEqual(row.first_value.level, row.second_value!.level);
   scenario.answers[0].reason = 'wrong reply';
   assert.equal(row.first_value.reason, 'independent first Model reply');
 });
 
 test('Native dependent fixture passes the actual typed producer body through the exact receiving port', async () => {
-  const source = JSON.parse(await readFile(new URL('./fixtures/public-model-task-signed64.json', import.meta.url)));
+  const source = JSON.parse(await readFile(new URL('./fixtures/public-model-task-signed64.json', import.meta.url), 'utf8'));
   const input = nativeDependentModelInput(source.output_schema);
   assert.deepEqual(input.fields.prior, {...source.output_schema, nullable: true});
   assert(!source.output_schema.nullable);
@@ -213,11 +220,12 @@ test('Native File and Model named Results select two different checked producer 
   assert.deepEqual(one.additionalResults, {});
 });
 
-const attempt = (tag, digit, ordinal = 0) => ({tag, identity: 'sha256:' + digit.repeat(64), ordinal});
+const attempt = (tag: number, digit: string, ordinal = 0): Event =>
+  ({tag, identity: 'sha256:' + digit.repeat(64), ordinal} as Event);
 
 test('Native terminal Model observes typed schema rejection after the same returned response', () => {
-  const rejected = nativeModelTerminalCases.find(({status}) => status === 200);
-  const gateway = nativeModelTerminalCases.find(({status}) => status === 503);
+  const rejected = nativeModelTerminalCases.find(({status}) => status === 200)!;
+  const gateway = nativeModelTerminalCases.find(({status}) => status === 503)!;
   const returned = [0, 1, 2].map(tag => attempt(tag, 'a'));
   const failed = attempt(3, 'a');
   assert.deepEqual(requireNativeTerminalModelAttempt([...returned, failed], rejected), [failed.identity]);
@@ -259,7 +267,7 @@ function deliveryFixture({receiverRateLimited = false, includeReview = false, al
     actual_completeness: 'complete', actual_row_count: 1, effective_data_policy_cid: policyCid,
     result_schema_cid: identity('joined Result schema'),
     logical_result_cid: identity('typed original row')}, 'result_artifact_cid');
-  const results = {answer: artifact};
+  const results: Record<string, typeof artifact> = {answer: artifact};
   if (includeReview) {
     results.review = aliasesAnswer ? artifact : seal({
       version: 'actql-result-artifact/0.1', invocation_cid: invocation,
@@ -281,7 +289,7 @@ function deliveryFixture({receiverRateLimited = false, includeReview = false, al
       ...sourceEvidence.map(evidence_cid => ({kind: 'source_lookup', evidence_cid})),
       ...observedModels.map(evidence_cid => ({kind: 'model_invocation', evidence_cid})),
     ]}, 'receipt_identity_cid');
-  const expectedResults = {answer: rows, ...additionalResults};
+  const expectedResults: Record<string, readonly unknown[]> = {answer: rows, ...additionalResults};
   const outputs = Object.fromEntries(names.map(name => [name, {
     path: `/original/${name}-outside-host.jsonl`,
     payload: Buffer.from(expectedResults[name].map(row => JSON.stringify(row) + '\n').join('')),
@@ -350,8 +358,8 @@ test('Native JOIN delivery requires the complete named inventory and refuses a r
   const fixture = deliveryFixture({includeReview: true});
   const proof = requireNativeJoinedDelivery(fixture);
   assert.equal(proof.manifestCid, fixture.runReceipt.result_manifest_cid);
-  assert.deepEqual(Object.keys(proof.namedDeliveries), ['answer', 'review']);
-  for (const [name, {resultCid, sha256}] of Object.entries(proof.namedDeliveries)) {
+  assert.deepEqual(Object.keys(proof.namedDeliveries!), ['answer', 'review']);
+  for (const [name, {resultCid, sha256}] of Object.entries(proof.namedDeliveries!)) {
     assert.equal(resultCid, fixture.runReceipt.result_manifest.results[name].result_artifact_cid);
     assert.equal(sha256, hash(fixture.outputs[name].payload));
   }
@@ -374,7 +382,7 @@ test('Native named JOIN delivery refuses an omitted, swapped or copied delivery'
     {answer: outputs.answer, review: {...outputs.review, path: outputs.answer.path}},
     {answer: outputs.answer, review: {...outputs.review, payload: outputs.answer.payload}},
   ]) {
-    assert.throws(() => requireNativeJoinedDelivery({...fixture, outputs: altered}), {code: 'ERR_ASSERTION'});
+    assert.throws(() => requireNativeJoinedDelivery({...fixture, outputs: altered as typeof outputs}), {code: 'ERR_ASSERTION'});
   }
   const payload = Buffer.from(outputs.review.payload.toString('utf8').replace('"low"', '"bad"'));
   assert.equal(payload.length, outputs.review.payload.length);
@@ -425,8 +433,9 @@ test('Native JOIN delivery refuses foreign originals and matching-size changes',
     {code: 'ERR_ASSERTION'});
 });
 
-async function controlledModelReply(t, inspect) {
-  const observed = Promise.withResolvers();
+async function controlledModelReply<Result>(t: TestContext,
+  inspect: (socket: Socket, reply: ServerResponse) => Result | Promise<Result>) {
+  const observed = Promise.withResolvers<{custody?: Result; error?: Error}>();
   const server = createServer(async (incoming, reply) => {
     try {
       const chunks = [];
@@ -435,7 +444,7 @@ async function controlledModelReply(t, inspect) {
       const custody = await dropNativeDependentModelReply(incoming, reply, () => inspect(incoming.socket, reply));
       observed.resolve({custody});
     } catch (error) {
-      observed.resolve({error});
+      observed.resolve({error: error as Error});
       reply.destroy();
     }
   });
@@ -446,8 +455,8 @@ async function controlledModelReply(t, inspect) {
   const listening = once(server, 'listening');
   server.listen({host: '127.0.0.1', port: 0});
   await listening;
-  const client = request({host: '127.0.0.1', port: server.address().port, method: 'POST'});
-  const clientOutcome = new Promise(resolve => {
+  const client = request({host: '127.0.0.1', port: (server.address() as AddressInfo).port, method: 'POST'});
+  const clientOutcome = new Promise<{error?: NodeJS.ErrnoException; status?: number}>(resolve => {
     client.once('error', error => resolve({error}));
     client.once('response', received => {received.resume(); resolve({status: received.statusCode});});
   });
@@ -470,7 +479,7 @@ test('the controlled Model reply drop owns the still-open original socket and em
 
 test('a Model peer disconnect during the custody read cannot count as the controlled reply drop',
   {timeout: 5000}, async t => {
-    const started = Promise.withResolvers();
+    const started = Promise.withResolvers<void>();
     const actor = await controlledModelReply(t, async socket => {
       const closed = once(socket, 'close');
       started.resolve();
@@ -480,7 +489,7 @@ test('a Model peer disconnect during the custody read cannot count as the contro
     await started.promise;
     actor.client.destroy();
     const {error} = await actor.observed;
-    assert.match(error.message, /disconnected or started a reply before the controlled drop/u);
+    assert.match(error!.message, /disconnected or started a reply before the controlled drop/u);
     assert.equal((await actor.clientOutcome).error?.code, 'ECONNRESET');
   });
 
@@ -491,7 +500,7 @@ test('a Model reply which already started cannot count as the controlled reply d
     return {aSettlement: identity('already completed A')};
   });
   const {error} = await actor.observed;
-  assert.match(error.message, /disconnected or started a reply before the controlled drop/u);
+  assert.match(error!.message, /disconnected or started a reply before the controlled drop/u);
   await actor.clientOutcome;
 });
 

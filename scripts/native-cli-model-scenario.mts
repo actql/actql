@@ -6,7 +6,9 @@ import {createHash, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {constants} from 'node:fs';
 import {lstat, mkdir, open, readFile, realpath, rename, unlink, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {Duplex} from 'node:stream';
 import {join} from 'node:path';
 import {canonicalText} from './check-canonical-json.mjs';
 import {nativeFileModelEffect, requireNativeFileModelEffectTrace} from './fixtures/native-file-model-effect.mjs';
@@ -21,6 +23,106 @@ import {providerBindingOriginals} from './fixtures/model-provider-binding-fixtur
 import {captureNativeMockCommand} from './native-cli-mock-scenario.mjs';
 import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
 
+type FileModelEffect = ReturnType<typeof nativeFileModelEffect>;
+type FileEffectPolicy = ReturnType<typeof nativeFileModelEffectPolicy>;
+type ModelAssets = Readonly<Record<string, string>> & {'result-policy': string};
+type PrepareProject = (path: string) => Promise<{configuration: readonly string[]}>;
+type DependentMode = 'completed' | 'rate-limited' | 'lost-reply';
+type ModelSelection = {
+  prefix: string; taskId: string; model: string; token: string; provider: string; receivesModelOutput?: boolean;
+};
+type ModelTask = {
+  task_id: string; connector_id: string; input_contract: unknown; input_schema_cid: string; output_schema_cid: string;
+  generation_config: Record<string, unknown>; contract_cid?: string;
+};
+type TaskFixture = {
+  task: ModelTask; output_schema: Parameters<typeof nativeDependentModelInput>[0]; document: string; prompt: unknown;
+  profile: {model_defaults: {default_model: string; models: [{model: string}, ...{model: string}[]]}};
+};
+type ResponseProfile = {adapter: object; completion: object; operation: {endpoint: string}; task: object; limits: object};
+type ConfigureModelTask = {
+  project: string; endpoint: string; certPath: string; dataPolicy: string; runtimeSha256: string;
+  selection: ModelSelection; itemCount: number; projectRegistry: boolean;
+};
+type BundledEnvironment = {
+  model_task_contracts: ModelTask[]; host_policy_profile: {capacity: object}; evidence_bundle_cid?: string;
+};
+type OriginalRead = {native: {result_read: {data_policy_cids: string[]; result_names: string[]}}};
+type OperatorConfiguration = {
+  native: {check_environment: {evidence_bundle_cid: string};
+    local: {principal: string; connection: string; installation_files: string[];
+      model_http_installations?: Awaited<ReturnType<typeof configureModelTask>>['installation'][];
+      source_file?: string; initial_host_signing?: {principal: string; connection: string; resource: string}}};
+};
+type AccountEntry = Record<string, unknown> & {entry_id: string};
+type OriginalAccount = {account_id: string; entries: AccountEntry[]};
+type ConfigureModelProject = {
+  project: string; endpoints: ReadonlyMap<string, string>; certPath: string; assets: ModelAssets; runtimeSha256: string;
+  selections: readonly ModelSelection[]; joined?: ReturnType<typeof nativeJoinedModelRun> | null;
+  dependent?: DependentMode | null; fileEffect?: {fixture: FileModelEffect; policy: FileEffectPolicy};
+  omitUsageRead?: boolean; itemCount?: number;
+};
+type PrepareFileModelEffect = Pick<ConfigureModelTask, 'project' | 'endpoint' | 'certPath' | 'runtimeSha256'> & {
+  prepareProject: PrepareProject; assets: ModelAssets; selection: Omit<ModelSelection, 'provider'> & {provider?: string};
+  fixture?: FileModelEffect;
+};
+type ModelOriginals = Awaited<ReturnType<typeof configureModelProject>>;
+type Diagnostic = {code: string; message: string};
+type ExpectedFailure = string | RegExp | Diagnostic;
+type Usage = {input_tokens: number | null; output_tokens: number | null};
+type ModelTerminal = {status: number; items: number; body: string; usage: Usage; diagnostic: Diagnostic};
+type ModelInvocation<Image extends {role: string}> = {
+  root: string; binary: string; modelImage: Image; prepareProject: PrepareProject;
+  environment: NodeJS.ProcessEnv; runtimeSha256: string; assets: ModelAssets; records: {push(record: CommandRecord): unknown};
+  joinedFile?: boolean; terminal?: ModelTerminal | null; referenceControl?: boolean;
+  dependent?: DependentMode | null; fileModelEffect?: boolean; includeReview?: boolean;
+};
+type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
+type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
+type ObservedRequest = {method: string | undefined; path: string | undefined; authorized: boolean; model: string; notesMatch: boolean};
+type Counter = {tag: number; count: number; name: string};
+type PhaseTiming = {name: string; begins: number; ends: number; active: number; unmatched_end: number};
+type NativeEvents = ReturnType<typeof nativeMockAcceptanceObservations>[number]['events'];
+type Phase = {
+  phase: string; pid: number; firstClose: true; events: NativeEvents; physicalRequests: number;
+  connections: {tcp: number; tls: number}; runWork?: {phases: string[]; counters: Counter[]}; sqliteOpenCalls?: number;
+};
+type CommandRecord = {
+  phase: string; args: readonly string[]; physicalRequests: number;
+  stdout?: string; stderr?: string; pid?: number; code?: number | null; signal?: string | null;
+};
+type CommandFailure = {
+  pid?: number; code?: string | number; exitCode?: number | null; signal?: string | null;
+  stdout?: string; stderr?: string; killed?: boolean;
+};
+type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure};
+type ModelCommand = Phase & {stdout: string} & Omit<ReturnType<typeof splitNativeModelConfirmations>, 'timing'>;
+type ReplyReceipt = {content: string; bytes: number; status: number; eof: true};
+type Delivery = Parameters<typeof requireNativeJoinedDelivery>[0];
+type ResultManifest = Delivery['runReceipt']['result_manifest'] & {result_manifest_cid: string; results: Record<string,
+  Delivery['runReceipt']['result_manifest']['results'][string] & {result_artifact_cid: string}>};
+type RunReceipt = Delivery['runReceipt'] & {receipt_identity_cid: string; result_manifest: ResultManifest};
+type FileEffectTrace = Parameters<typeof requireNativeFileModelEffectTrace>[0];
+type PublicationContract = {identity: string; wire: string};
+type Lookup = {
+  kind: string; history: string; phase: string; requestId: string; ref: Readonly<Record<string, unknown>>;
+  submissionRef: unknown; runDefinitionCid: string; controlRevision: string;
+};
+type SavedReference = {
+  kind: string; ref: unknown; submissionRef: unknown; state: Delivery['report']['run']; controlRevision: string;
+};
+type ProtectedCheck = {phase: string; pid: number; firstClose: true; verdict: string; coverage: unknown; runnable: unknown};
+type NamedSaved = {pid: number; rows: unknown[]; artifactCid: string};
+type RunObservation = {
+  runId: string; rows: unknown[]; coldPid: number; additionalSaved?: Record<string, NamedSaved>;
+  attempts?: string[]; custody?: Custody | null; accounting?: ReturnType<typeof requireNativeModelAccounting> | null;
+  raw?: ReturnType<typeof requireNativeRawReceipts> | null; delivery?: ReturnType<typeof requireNativeJoinedDelivery> | null;
+  call?: string;
+};
+type CheckReport = {outcome: string; report: {
+  verdict: string; runnable: {verdict: string}; coverage: unknown; reasons: unknown;
+}};
+
 const requestBytes = 32_768;
 const selectedModels = [
   {prefix: 'model', taskId: 'model-task:churn-risk.v1', model: 'controlled-chat'},
@@ -28,30 +130,34 @@ const selectedModels = [
 ];
 const sharedProvider = 'models/http';
 const completionPath = '/v1/chat/completions';
-const answer = n => ({level: n === 1 ? 'low' : 'high', reason: `controlled reply ${n}`});
-const joinedUsage = [{input_tokens: 0, output_tokens: 8}, {input_tokens: 15, output_tokens: null}];
-const cid = body => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
-const seal = body => ({...body, self_cid: cid(body)});
-const json = async path => JSON.parse(await readFile(path, 'utf8'));
-const write = (path, body, flag = 'wx') => writeFile(path, canonicalText(body), {mode: 0o600, flag});
+const answer = (n: number) => ({level: n === 1 ? 'low' : 'high', reason: `controlled reply ${n}`});
+const joinedUsage: [Usage, Usage] = [{input_tokens: 0, output_tokens: 8}, {input_tokens: 15, output_tokens: null}];
+const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
+const seal = <Body extends object,>(body: Body) => ({...body, self_cid: cid(body)});
+const json = async <Value,>(path: string | URL): Promise<Value> => JSON.parse(await readFile(path, 'utf8')) as Value;
+const write = (path: string, body: unknown, flag = 'wx') => writeFile(path, canonicalText(body), {mode: 0o600, flag});
 
-async function configureModelTask({project, endpoint, certPath, dataPolicy, runtimeSha256, selection, itemCount, projectRegistry}) {
+async function configureModelTask({
+  project, endpoint, certPath, dataPolicy, runtimeSha256, selection, itemCount, projectRegistry,
+}: ConfigureModelTask) {
   const {prefix, taskId, model, token, provider} = selection;
-  const file = suffix => `${prefix}-${suffix}.json`;
+  const file = (suffix: string) => `${prefix}-${suffix}.json`;
   const keyFile = `${prefix}.key`;
-  const fixture = await json(new URL('./fixtures/public-model-task-signed64.json', import.meta.url));
+  const fixture = await json<TaskFixture>(new URL('./fixtures/public-model-task-signed64.json', import.meta.url));
   const task = {...fixture.task, task_id: taskId, version: taskId, connector_id: provider,
     authored_model_selector: model, max_items: itemCount,
     generation_config: {...fixture.task.generation_config, max_output_tokens: 100}};
-  if (selection.receivesModelOutput) {
-    task.input_contract = nativeDependentModelInput(fixture.output_schema);
+  const dependentInput = selection.receivesModelOutput ? nativeDependentModelInput(fixture.output_schema) : undefined;
+  if (dependentInput) {
+    task.input_contract = dependentInput;
     task.input_schema_cid = cid(task.input_contract);
   }
   delete task.contract_cid;
-  task.contract_cid = cid(task);
+  const boundTask = Object.assign(task, {contract_cid: cid(task)});
 
   const vendor = providerBindingOriginals(provider, {selector: model, endpoint});
-  const responseFixture = await json(new URL('../portability/corpus/model-response-profiles.json', import.meta.url));
+  const responseFixture = await json<{cases: [{body: ResponseProfile}, ...unknown[]]}>(
+    new URL('../portability/corpus/model-response-profiles.json', import.meta.url));
   const responseProfile = responseFixture.cases[0].body;
   const artifactIdentity = 'sha256:' + runtimeSha256;
   Object.assign(responseProfile.adapter, {builder_id: 'actql/native-portable-chat',
@@ -59,7 +165,7 @@ async function configureModelTask({project, endpoint, certPath, dataPolicy, runt
   Object.assign(responseProfile.completion, {validator_id: 'actql/openai-chat-envelope',
     validator_artifact_cid: artifactIdentity});
   responseProfile.operation.endpoint = endpoint;
-  Object.assign(responseProfile.task, {contract_cid: task.contract_cid,
+  Object.assign(responseProfile.task, {contract_cid: boundTask.contract_cid,
     input_schema_cid: task.input_schema_cid, output_schema_cid: task.output_schema_cid});
   Object.assign(responseProfile.limits, {request_bytes: requestBytes, response_bytes: 65536,
     header_bytes: 4096, adapter_holding_bytes: 131072, adapter_workspace_bytes: 65536,
@@ -71,7 +177,7 @@ async function configureModelTask({project, endpoint, certPath, dataPolicy, runt
   const retry = seal({version: 'actql-model-retry-policy/0.1', retryable_failures: []});
   const backoff = seal({version: 'actql-model-backoff/0.1', delays_ms: []});
   const execution = seal({version: 'actql-model-execution-contract/0.1',
-    model_task_contract_cid: task.contract_cid, retry_classification_contract_cid: retry.self_cid,
+    model_task_contract_cid: boundTask.contract_cid, retry_classification_contract_cid: retry.self_cid,
     backoff_contract_cid: backoff.self_cid, max_attempts_per_slot: 1, max_total_attempts: itemCount,
     max_total_cost_units: 0, max_total_duration_ms: 6000 * itemCount, max_total_wire_bytes: 131072 * itemCount,
     max_total_token_reservation: 1024 * itemCount, media_input_contracts: {}, default_publication: 'outcomes'});
@@ -79,7 +185,7 @@ async function configureModelTask({project, endpoint, certPath, dataPolicy, runt
     [file('credential')]: {version: 'actql-config/0.1', native: {preparation_credential: {
       credential_file: keyFile, provider_file: file('provider')}}},
     [file('profile')]: profile,
-    [file('provider')]: {...JSON.parse(vendor.configuration.wire),
+    [file('provider')]: {...JSON.parse(vendor.configuration.wire) as Record<string, unknown>,
       installation_revision_cid: vendor.installationRevision.cid,
       configuration_contract_cid: vendor.configurationContract.cid,
       response_profile_cid: profile.self_cid, model_id: model, credential_ref: `file:${keyFile}`,
@@ -96,7 +202,7 @@ async function configureModelTask({project, endpoint, certPath, dataPolicy, runt
       extension_ceiling_at: '2099-01-02T00:00:00.000Z', metadata_delete_by: '2099-01-03T00:00:00.000Z'},
   };
   for (const [name, body] of Object.entries(files)) await write(join(project, name), body);
-  const retention = await json(join(project, 'retention.json'));
+  const retention = await json<readonly {wire: string}[]>(join(project, 'retention.json'));
   const originalWires = {
     [file('revision')]: vendor.installationRevision.wire,
     [file('contract')]: vendor.configurationContract.wire,
@@ -116,10 +222,10 @@ async function configureModelTask({project, endpoint, certPath, dataPolicy, runt
       .replace('provider: openai, name: "<model id>"', `provider: "${provider}", name: "${model}"`)
       .replace('max_items: 5000', `max_items: ${itemCount}`).replace('max_output_tokens: 200', 'max_output_tokens: 100');
     assert(document.includes(`task: ${taskId}\nmodel: { provider: "${provider}", name: "${model}" }`));
-    if (selection.receivesModelOutput) document = nativeDependentModelDocument(document, task.input_contract);
+    if (dependentInput) document = nativeDependentModelDocument(document, dependentInput);
     await writeFile(join(project, taskFile), document, {mode: 0o600, flag: 'wx'});
   }
-  return {task, taskFile, binding: nativeModelBindingIdentity(provider, vendor, files[file('provider')]), files: [...Object.keys(files), ...Object.keys(originalWires)], installation: {
+  return {task: boundTask, taskFile, binding: nativeModelBindingIdentity(provider, vendor, files[file('provider')]), files: [...Object.keys(files), ...Object.keys(originalWires)], installation: {
     task_id: taskId, provider_id: provider, credential_installation: file('credential'),
     installation_revision: file('revision'), configuration_contract: file('contract'),
     response_profile: file('profile'), response_profile_cid: profile.self_cid,
@@ -128,9 +234,9 @@ async function configureModelTask({project, endpoint, certPath, dataPolicy, runt
 }
 
 async function configureModelProject({project, endpoints, certPath, assets, runtimeSha256, selections,
-  joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1}) {
+  joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1}: ConfigureModelProject) {
   const environmentPath = join(project, 'environment.json');
-  const environment = await json(environmentPath);
+  const environment = await json<BundledEnvironment>(environmentPath);
   assert.deepEqual(environment.model_task_contracts, []);
   Object.assign(environment.host_policy_profile.capacity, {
     max_model_request_bytes_per_item: requestBytes, max_model_input_tokens_per_item: 256,
@@ -142,7 +248,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     const expectedFinalPolicyCid = cid(policies.finalResultPolicy);
     for (const file of ['read.json', 'file-read.json']) {
       const path = join(project, file);
-      const original = await json(path);
+      const original = await json<OriginalRead>(path);
       const read = original.native.result_read;
       assert.deepEqual(read.data_policy_cids, [cid(JSON.parse(assets['result-policy']))]);
       read.data_policy_cids = [expectedFinalPolicyCid];
@@ -162,22 +268,23 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
   }));
   if (dependent) {
     const path = join(project, configured[1].installation.run_policy_file);
-    await write(path, {...await json(path), upstream_model_outputs: nativeDependentModelOutputPolicy(...originals)}, 'w');
+    await write(path, {...await json<Record<string, unknown>>(path),
+      upstream_model_outputs: nativeDependentModelOutputPolicy(originals[0], originals[1])}, 'w');
   }
   if (fileEffect) environment.model_task_contracts = configured.map(({task}) => task);
   delete environment.evidence_bundle_cid;
   environment.evidence_bundle_cid = cid(environment);
   await write(environmentPath, environment, 'w');
   const configPath = join(project, 'operator.json');
-  const config = await json(configPath);
+  const config = await json<OperatorConfiguration>(configPath);
   config.native.check_environment.evidence_bundle_cid = environment.evidence_bundle_cid;
   const local = config.native.local;
   local.installation_files.push(...configured.flatMap(({files}) => files));
   local.model_http_installations = configured.map(({installation}) => installation);
 
   const accountPath = join(project, 'account.json');
-  const account = await json(accountPath);
-  const allow = (entry_id, connection, resource, operations) => ({
+  const account = await json<OriginalAccount>(accountPath);
+  const allow = (entry_id: string, connection: string, resource: string, operations: readonly string[]) => ({
     entry_id, outcome: 'allow', principal: {any_of: [account.account_id]},
     connection: {any_of: [connection]}, resource: {any_of: [resource]},
     operation: {any_of: operations}, exclusions: [],
@@ -215,11 +322,11 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
       allow('bounded-effect-signer', connection, resource, ['sign']),
       {...allow('bounded-effect-target', 'salesforce', 'Opportunity', ['effect']), outcome: 'delegate'},
       allow('bounded-effect-target-read', 'salesforce', 'Opportunity', ['read']),
-      model,
+      model!,
     ];
     for (const name of ['read.json', 'file-read.json']) {
       const path = join(project, name);
-      const original = await json(path);
+      const original = await json<OriginalRead>(path);
       original.native.result_read.result_names = [fixture.resultName];
       await write(path, original, 'w');
     }
@@ -248,7 +355,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
 export async function prepareControlledNativeFileModelEffect({
   project, prepareProject, endpoint, certPath, assets, runtimeSha256, selection,
   fixture = nativeFileModelEffect(selection.taskId),
-}) {
+}: PrepareFileModelEffect) {
   const {configuration} = await prepareProject(project);
   assert.equal(await realpath(project), project, 'Select the physical File Effect project root');
   const policy = nativeFileModelEffectPolicy();
@@ -259,19 +366,23 @@ export async function prepareControlledNativeFileModelEffect({
   return {fixture, policy, original, configuration: [...configuration, '--host-config', join(project, 'host.json')]};
 }
 
-function program(contract, n) {
+function program(contract: string, n: number) {
+  const rows = [{id: `row${n}`, notes: `original input ${n}`, active_users: String(n), trend: 'stable'}];
+  const infer: {contract: string; key: string; input: Record<string, {field: string}>; on_non_success?: 'fail'} = {
+    contract, key: 'id', input: {notes: {field: 'notes'}, active_users: {field: 'active_users'}, trend: {field: 'trend'}},
+  };
   return {version: 'actql/0.1', id: 'native-direct-model-qualification', stages: [
     {id: 'model', inputs: {}, steps: [
       {values: {schema: {id: {type: 'string', nullable: false}, notes: {type: 'string', nullable: false},
         active_users: {type: 'int64', nullable: false}, trend: {type: 'string', nullable: false}},
-      rows: [{id: `row${n}`, notes: `original input ${n}`, active_users: String(n), trend: 'stable'}]}, as: 'seed'},
+      rows}, as: 'seed'},
       {assert_rows: {unique_by: ['id']}},
-      {infer: {contract, key: 'id', input: {notes: {field: 'notes'}, active_users: {field: 'active_users'},
-        trend: {field: 'trend'}}}, as: 'inferred'}], results: {rows: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
+      {infer, as: 'inferred'}] as const,
+    results: {rows: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}] as const,
   results: {answer: {from: {stage: 'model', result: 'rows'}}}};
 }
 
-async function readNativeFixtureFile(path) {
+async function readNativeFixtureFile(path: string) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const original = await file.stat({bigint: true});
@@ -288,11 +399,11 @@ async function readNativeFixtureFile(path) {
   }
 }
 
-async function readJoinedOutput(path) {
+async function readJoinedOutput(path: string) {
   return (await readNativeFixtureFile(path)).bytes;
 }
 
-async function effectTargetSnapshot(path) {
+async function effectTargetSnapshot(path: string) {
   const {bytes, original} = await readNativeFixtureFile(path);
   return {bytes: new TextDecoder('utf-8', {fatal: true}).decode(bytes),
     sha256: createHash('sha256').update(bytes).digest('hex'),
@@ -300,18 +411,19 @@ async function effectTargetSnapshot(path) {
     mtimeNs: String(original.mtimeNs), ctimeNs: String(original.ctimeNs)};
 }
 
-export function requireNativeFileModelDeletePreview(stdout, fixture) {
+export function requireNativeFileModelDeletePreview(stdout: string, fixture: FileModelEffect) {
   const lines = stdout.trimEnd().split('\n');
-  const own = prefix => {
+  const own = (prefix: string) => {
     const selected = lines.filter(line => line.startsWith(prefix));
     assert.equal(selected.length, 1, 'Missing or repeated saved Preview field');
-    return JSON.parse(selected[0].slice(prefix.length));
+    return JSON.parse(selected[0].slice(prefix.length)) as string;
   };
   const header = 'Stored Effect Preview (read-only; not approval):';
   const start = lines.indexOf(header);
   assert(start >= 0 && start === lines.lastIndexOf(header));
   const [{id}] = fixture.rows;
-  const before = JSON.parse(fixture.before).salesforce.Opportunity.rows.find(row => row.id === id);
+  const stored = JSON.parse(fixture.before) as {salesforce: {Opportunity: {rows: readonly {id: string}[]}}};
+  const before = stored.salesforce.Opportunity.rows.find(row => row.id === id);
   assert(before);
   assert.deepEqual(lines.slice(start + 1).map(line => {
     const field = /^      (Before|After): (.+)$/u.exec(line);
@@ -325,10 +437,11 @@ export function requireNativeFileModelDeletePreview(stdout, fixture) {
     checkpoint: {checkpoint_id: own('Checkpoint: '), checkpoint_cid: own('  Original CID: ')}};
 }
 
-async function modelCustodyOptions(project, originals, count) {
+async function modelCustodyOptions(project: string, originals: ModelOriginals, count: number) {
   const tasks = originals.map(({task}) => task);
   assert.equal(new Set(tasks).size, count);
-  const {native: {run}} = await json(join(project, 'run.json'));
+  const {native: {run}} = await json<{native: {run: {store_authority_cid: string; namespace_id: string}}}>(
+    join(project, 'run.json'));
   return {
     journalPath: join(project, localSqliteFormat.storeLocation.stateDirectory, localSqliteFormat.storeLocation.journalDatabaseFile),
     storePath: join(project, 'results/.actql-publication.sqlite3'),
@@ -339,7 +452,7 @@ async function modelCustodyOptions(project, originals, count) {
 
 // Match the single ordinary primary diagnostic, then let the existing Native
 // parser verify every remaining row and its End marker unmodified.
-export function requireNativeModelCommandFailure(timing, expected) {
+export function requireNativeModelCommandFailure(timing: string, expected: ExpectedFailure) {
   const lines = timing.split('\n');
   const reported = lines.slice(0, -1).filter(line => !line.startsWith('ACTQL_NATIVE_'));
   assert.equal(reported.length, 1, 'Missing or competing Native failure diagnostics');
@@ -349,9 +462,9 @@ export function requireNativeModelCommandFailure(timing, expected) {
   return lines.filter(line => line !== reported[0]).join('\n');
 }
 
-export async function observeInstalledNativeModel({root, binary, modelImage, prepareProject,
+export async function observeInstalledNativeModel<Image extends {role: string}>({root, binary, modelImage, prepareProject,
   environment, runtimeSha256, assets, records, joinedFile = false, terminal = null, referenceControl = false,
-  dependent = null, fileModelEffect = false, includeReview = false}) {
+  dependent = null, fileModelEffect = false, includeReview = false}: ModelInvocation<Image>) {
   assert(!includeReview || joinedFile);
   assert(modelImage?.role === 'model-http', 'Required Model HTTPS member is unavailable');
   assert(!fileModelEffect || !joinedFile);
@@ -374,28 +487,29 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
   }));
   const taskIds = selections.map(({taskId}) => taskId);
   const receiverRateLimited = dependent === 'rate-limited';
-  const joined = dependent ? nativeDependentModelRun(...taskIds, {receiverRateLimited}) :
-    joinedFile ? nativeJoinedModelRun(taskIds[0], taskIds[1], {includeReview}) : null;
+  const dependentRun = dependent ? nativeDependentModelRun(taskIds[0], taskIds[1], {receiverRateLimited}) : null;
+  const joined = dependentRun ??
+    (joinedFile ? nativeJoinedModelRun(taskIds[0], taskIds[1], {includeReview}) : null);
   const effect = fileModelEffect ? nativeFileModelEffect(selections[0].taskId) : null;
   assert(!((joined || effect) && (terminal || referenceControl)));
   const expectedSends = joined || effect ? selections.length : terminal ? 1 : 3;
-  const calls = [];
-  const fixtures = new Map();
-  let effectInput;
-  const phases = [];
+  const calls: ObservedRequest[] = [];
+  const fixtures = new Map<string, ReplyReceipt>();
+  let effectInput: unknown;
+  const phases: Phase[] = [];
   const connections = {tcp: 0, tls: 0};
-  const sockets = new Set();
-  let serverFailure;
-  let receiverReplyCut;
+  const sockets = new Set<Duplex>();
+  let serverFailure: unknown;
+  let receiverReplyCut: {ordinal: number; producer: string; receiver: string} | undefined;
   const tlsOptions = {cert: await readFile(certPath), key: await readFile(join(tls, 'key.pem')),
     requestTimeout: 5000};
   const providers = [...new Set(selections.map(({provider}) => provider))];
   const peers = new Map(providers.map(id => [id, {tcp: 0, tls: 0, posts: 0}]));
-  const endpoints = new Map();
-  const servers = new Map();
-  const observeRequest = async (peer, request, response) => {
+  const endpoints = new Map<string, string>();
+  const servers = new Map<string, Server>();
+  const observeRequest = async (peer: string, request: IncomingMessage, response: ServerResponse) => {
     try {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       let bytes = 0;
       for await (const chunk of request) {
         bytes += chunk.length;
@@ -403,9 +517,10 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
         chunks.push(chunk);
       }
       const n = calls.length + 1;
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ChatRequest;
       const selected = selections.find(({model}) => model === body.model);
-      peers.get(peer).posts++;
+      const observedPeer = peers.get(peer);
+      observedPeer!.posts++;
       assert.equal(selected?.provider, peer, 'Request reached a different Provider endpoint');
       let notesMatch;
       if (joined || effect) {
@@ -414,8 +529,8 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
         const [{content: system}, {content: user}] = body.messages;
         assert.equal(typeof system, 'string');
         assert.equal(typeof user, 'string');
-        const input = JSON.parse(user);
-        const expected = selected?.receivesModelOutput ? joined.expectedReceiverInput : joined?.expectedInput ?? effect.input;
+        const input: unknown = JSON.parse(user);
+        const expected = selected?.receivesModelOutput ? dependentRun!.expectedReceiverInput : joined?.expectedInput ?? effect?.input;
         assert.deepEqual(input, expected);
         if (effect) effectInput = input;
         notesMatch = true;
@@ -470,6 +585,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       const server = createServer(tlsOptions, (request, response) => observeRequest(id, request, response));
       servers.set(id, server);
       const peer = peers.get(id);
+      assert(peer);
       server.on('error', error => {serverFailure ??= error;});
       server.on('connection', socket => {
         connections.tcp++;
@@ -484,7 +600,8 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       const listening = once(server, 'listening');
       server.listen({host: '127.0.0.1', port: 0});
       await listening;
-      endpoints.set(id, `https://127.0.0.1:${server.address().port}${completionPath}`);
+      const address = server.address();
+      endpoints.set(id, `https://127.0.0.1:${(address as import('node:net').AddressInfo).port}${completionPath}`);
     }
     if (dependent) {
       assert.equal(providers.length, 2);
@@ -492,10 +609,14 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       assert.equal(new Set(selections.map(({token}) => token)).size, 2);
     }
     const observePeers = () => providers.map(provider => ({provider, endpoint: endpoints.get(provider), ...peers.get(provider)}));
-    let configuration, originals, effectPolicy;
+    let configuration: readonly string[];
+    let originals: ModelOriginals;
+    let effectPolicy: FileEffectPolicy | undefined;
     if (effect) {
+      const endpoint = endpoints.get(selections[0].provider);
+      assert(endpoint);
       const selected = await prepareControlledNativeFileModelEffect({project, prepareProject,
-        endpoint: endpoints.get(selections[0].provider), certPath, assets, runtimeSha256,
+        endpoint, certPath, assets, runtimeSha256,
         selection: selections[0], fixture: effect});
       ({configuration, policy: effectPolicy} = selected);
       originals = [selected.original];
@@ -507,8 +628,9 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
     const tasks = originals.map(({task}) => task);
     const custodyOptions = joined || terminal || effect ?
       await modelCustodyOptions(project, originals, joined ? 2 : 1) : null;
-    async function cli(phase, args, {cwd = project, config = configuration, expectedFailure} = {}) {
-      const record = {phase, args, physicalRequests: calls.length};
+    async function cli(phase: string, args: readonly string[],
+      {cwd = project, config = configuration, expectedFailure}: CommandOptions = {}): Promise<ModelCommand> {
+      const record: CommandRecord = {phase, args, physicalRequests: calls.length};
       records.push(record);
       const confirmations = ((joined || terminal) && phase === 'run-1') || (effect && phase === 'run');
       try {
@@ -524,13 +646,15 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
         });
         Object.assign(record, result, {code: 0, signal: null, physicalRequests: calls.length});
       } catch (error) {
-        Object.assign(record, {pid: error.pid, code: error.exitCode, signal: error.signal,
-          stdout: error.stdout, stderr: error.stderr, physicalRequests: calls.length});
-        if (!expectedFailure || error.code !== 1 || error.exitCode !== 1 || error.signal !== null || error.killed)
+        const failure = error as CommandFailure;
+        Object.assign(record, {pid: failure.pid, code: failure.exitCode, signal: failure.signal,
+          stdout: failure.stdout, stderr: failure.stderr, physicalRequests: calls.length});
+        if (!expectedFailure || failure.code !== 1 || failure.exitCode !== 1 || failure.signal !== null || failure.killed)
           throw serverFailure ?? error;
       }
       if (serverFailure) throw serverFailure;
       assert.equal(record.code, expectedFailure ? 1 : 0);
+      assert(typeof record.stderr === 'string' && typeof record.stdout === 'string' && typeof record.pid === 'number');
       const {timing, accounting, raw} = splitNativeModelConfirmations(record.stderr, record.pid);
       if (!confirmations) assert.deepEqual([...accounting, ...raw], []);
       const nativeTiming = expectedFailure ? requireNativeModelCommandFailure(timing, expectedFailure) : timing;
@@ -539,11 +663,11 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       assert.equal(groups.length, 1);
       assert.equal(groups[0].pid, record.pid);
       const phaseRows = record.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))
-        .map(line => JSON.parse(line.slice('ACTQL_NATIVE_PHASE '.length)));
+        .map(line => JSON.parse(line.slice('ACTQL_NATIVE_PHASE '.length)) as PhaseTiming);
       const [close, ...duplicateClose] = phaseRows.filter(row => row.name === 'close');
       assert.deepEqual(duplicateClose, []);
       assert.deepEqual([close?.begins, close?.ends, close?.active, close?.unmatched_end], [1, 1, 0, 0]);
-      const observed = {phase, pid: record.pid, firstClose: true, events: groups[0].events,
+      const observed: Phase = {phase, pid: record.pid, firstClose: true, events: groups[0].events,
         physicalRequests: calls.length, connections: {...connections}};
       if ((joined && phase.startsWith('saved-')) || (dependent && phase.startsWith('status-')) ||
           (effect && ['saved-status', 'saved-result'].includes(phase))) {
@@ -555,7 +679,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
           assert.deepEqual([row.begins, row.ends, row.active, row.unmatched_end], [0, 0, 0, 0]);
         }
         const counters = timing.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_COUNTER '))
-          .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)))
+          .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as Counter)
           .filter(row => [66, 67, 68, 69].includes(row.tag)).sort((left, right) => left.tag - right.tag);
         assert.deepEqual(counters.map(({tag, count}) => [tag, count]), [[66, 0], [67, 0], [68, 0], [69, 0]]);
         observed.runWork = {phases: runPhases, counters};
@@ -563,7 +687,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       if (terminal || referenceControl || dependent === 'lost-reply') {
         const [counter, ...duplicates] = nativeTiming.split('\n')
           .filter(line => line.startsWith('ACTQL_NATIVE_COUNTER '))
-          .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)))
+          .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as Counter)
           .filter(row => row.name === 'sqlite_open_calls');
         assert.deepEqual(duplicates, []);
         assert(counter);
@@ -574,8 +698,8 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
     }
     assert.equal(JSON.parse((await cli('adopt', ['adopt', '--initialize-signing', '--json'])).stdout).kind,
       'local_host_adopted');
-    const runs = [];
-    const requireSends = n => {
+    const runs: RunObservation[] = [];
+    const requireSends = (n: number) => {
       assert.equal(calls.length, n);
       assert.deepEqual(connections, {tcp: n, tls: n});
       if (dependent) {
@@ -586,6 +710,8 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       }
     };
     if (effect) {
+      assert(custodyOptions && effectPolicy);
+      const policy = effectPolicy;
       const target = join(project, 'mock/data.json');
       const before = await effectTargetSnapshot(target);
       assert.equal(before.bytes, effect.before);
@@ -599,7 +725,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       requireSends(0);
       const started = await cli('run',
         ['run', effect.document, '--format', 'aql', '--stop-before', 'commit', '--json']);
-      const waiting = JSON.parse(started.stdout);
+      const waiting = JSON.parse(started.stdout) as FileEffectTrace['waiting'] & {version: string};
       assert.equal(waiting.version, 'actql-run-state/0.1');
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert.match(waiting.checkpoint.checkpoint_cid, /^sha256:[0-9a-f]{64}$/u);
@@ -607,13 +733,15 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       const attempts = requireModelAttempts(started.events, 1);
       const observeCustody = () => inspectNativeModelCustody({...custodyOptions,
         runId: waiting.run_id, attempts, publicationContracts: [], singleEffect: true,
-        expectedPolicyWire: canonicalText(effectPolicy.modelRawDataPolicy),
-        expectedResponseViews: effectPolicy.modelRawResponseViews});
+        expectedPolicyWire: canonicalText(policy.modelRawDataPolicy),
+        expectedResponseViews: policy.modelRawResponseViews});
       const custody = await observeCustody();
       const accounting = requireNativeModelAccounting(started.accounting, custody,
         new Map([[tasks[0], {input_tokens: 0, output_tokens: 8}]]));
+      const reply = fixtures.get(selections[0].model);
+      assert(reply);
       const raw = requireNativeRawReceipts(started.raw, custody,
-        new Map([[tasks[0], {profile: originals[0].profile, ...fixtures.get(selections[0].model)}]]));
+        new Map([[tasks[0], {profile: originals[0].profile, ...reply}]]));
       await unlink(join(project, effect.document));
       await unlink(join(project, 'model-tasks.json'));
       const preview = requireNativeFileModelDeletePreview(
@@ -629,7 +757,8 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       const applied = await effectTargetSnapshot(target);
       await unlink(join(project, 'mock/catalog.json'));
       await unlink(join(project, 'connectors.json'));
-      const completed = JSON.parse((await cli('saved-status', ['status', waiting.run_id, '--json'])).stdout);
+      const savedStatus = await cli('saved-status', ['status', waiting.run_id, '--json']);
+      const completed = JSON.parse(savedStatus.stdout) as FileEffectTrace['completed'];
       const saved = await cli('saved-result', ['result', waiting.run_id, '--result', effect.resultName, '--format', 'jsonl']);
       const savedRows = saved.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
       const afterSaved = await effectTargetSnapshot(target);
@@ -648,10 +777,10 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       return {submission, options: ['--submission-ref-file', 'submission.json',
         '--operation-attempt-id', dependent ? 'r6-original-attempt' : 'r13-original-attempt']};
     }
-    async function recoverReference(selected) {
+    async function recoverReference(selected: Awaited<ReturnType<typeof prepareReference>>) {
       const observed = await cli('lookup-submission', ['lookup-submission', '--submission-ref-file', 'submission.json']);
       assert.deepEqual(observed.events, []);
-      const lookup = JSON.parse(observed.stdout);
+      const lookup = JSON.parse(observed.stdout) as Lookup;
       assert.equal(lookup.kind, 'local_submission_lookup');
       assert.equal(lookup.history, 'retained');
       assert.equal(lookup.phase, 'ready');
@@ -660,11 +789,11 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       await write(join(project, 'run-ref.json'), lookup.ref);
       return lookup;
     }
-    async function referenceStatus(lookup) {
+    async function referenceStatus(lookup: Lookup) {
       await write(join(project, 'foreign-run-ref.json'), {
         ...lookup.ref, runDefinitionCid: cid('different original definition'),
       });
-      const args = file => ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
+      const args = (file: string) => ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
       const before = calls.length;
       const foreign = await cli('status-foreign-ref', args('foreign-run-ref.json'),
         {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED', message: 'LocalOriginalRunReferenceMismatch'}});
@@ -673,16 +802,17 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       assert.equal(saved.physicalRequests, before);
       assert.deepEqual(foreign.events, []);
       assert.deepEqual(saved.events, []);
-      const wrapper = JSON.parse(saved.stdout);
+      const wrapper = JSON.parse(saved.stdout) as SavedReference;
       assert.equal(wrapper.kind, 'local_saved_run_state');
       assert.deepEqual(wrapper.ref, lookup.ref);
       assert.deepEqual(wrapper.submissionRef, lookup.submissionRef);
+      assert(typeof saved.sqliteOpenCalls === 'number' && typeof foreign.sqliteOpenCalls === 'number');
       return {wrapper, opened: saved.sqliteOpenCalls, foreignOpened: foreign.sqliteOpenCalls};
     }
-    const protectedChecks = [];
-    async function requireProtectedCheck(phase, file, selection) {
+    const protectedChecks: ProtectedCheck[] = [];
+    async function requireProtectedCheck(phase: string, file: string, selection?: CommandOptions) {
       const observed = await cli(phase, ['check', file, '--format', 'json', '--json'], selection);
-      const check = JSON.parse(observed.stdout);
+      const check = JSON.parse(observed.stdout) as CheckReport;
       assert.equal(check.outcome, 'completed');
       assert.equal(check.report.verdict, 'undetermined');
       assert.deepEqual(check.report.coverage, {
@@ -696,8 +826,9 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
         verdict: check.report.verdict, coverage: check.report.coverage, runnable: check.report.runnable});
     }
     if (joinedFile) {
+      assert(joined);
       const omittedView = structuredClone(joined.program);
-      delete omittedView.stages[0].inputs.usage.view;
+      delete (omittedView.stages[0].inputs.usage as {view?: string}).view;
       const omittedFile = 'joined-omitted-view.json';
       await write(join(project, omittedFile), omittedView);
       await requireProtectedCheck('check-omitted-view', omittedFile);
@@ -716,6 +847,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       await requireProtectedCheck('check-denied-file-read', 'joined.json', deniedSelection);
     }
     if (terminal) {
+      assert(custodyOptions);
       const file = 'terminal.json';
       const authored = program(selections[0].taskId, 1);
       authored.stages[0].steps[2].infer.on_non_success = 'fail';
@@ -741,20 +873,22 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
         expectedPolicyWire: assets['result-policy'], expectedResponseViews: new Map(),
         terminal: {submissionId: lookup.requestId, diagnostic: terminal.diagnostic}});
       const custody = await observeCustody();
+      const {terminalRun} = custody;
+      assert(terminalRun);
       assert.equal(custody.definition, lookup.runDefinitionCid);
-      assert.equal(custody.terminalRun.controlRevision, lookup.controlRevision);
+      assert.equal(terminalRun.controlRevision, lookup.controlRevision);
       const [{task, profile}] = originals;
       const accounting = requireNativeModelAccounting(started.accounting, custody, new Map([[task, terminal.usage]]));
-      const raw = requireNativeRawReceipts(started.raw, custody, new Map([[task, {
-        profile, ...fixtures.get(selections[0].model),
-      }]]));
+      const reply = fixtures.get(selections[0].model);
+      assert(reply);
+      const raw = requireNativeRawReceipts(started.raw, custody, new Map([[task, {profile, ...reply}]]));
       const id = await cli('status-id', ['status', custody.runId, '--json']);
       assert.deepEqual(id.events, []);
-      assert.deepEqual(JSON.parse(id.stdout), custody.terminalRun.state);
+      assert.deepEqual(JSON.parse(id.stdout), terminalRun.state);
       requireSends(1);
       const {wrapper, opened, foreignOpened} = await referenceStatus(lookup);
-      assert.deepEqual(wrapper.state, custody.terminalRun.state);
-      assert.equal(wrapper.controlRevision, custody.terminalRun.controlRevision);
+      assert.deepEqual(wrapper.state, terminalRun.state);
+      assert.equal(wrapper.controlRevision, terminalRun.controlRevision);
       assert(opened > foreignOpened, 'Expected Store open only after matching both references');
       assert.deepEqual(await observeCustody(), custody, 'Cold status changed original Run or Model custody');
       requireSends(1);
@@ -763,6 +897,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
         phases, calls, connections, custody, accounting, raw, coldReferences: {opened, foreignOpened}};
     }
     if (dependent === 'lost-reply') {
+      assert(joined && custodyOptions);
       const file = 'dependent.json';
       await write(join(project, file), joined.program);
       const checked = await cli('check-1', ['check', file, '--format', 'json', '--json']);
@@ -781,12 +916,13 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       const started = await cli('run-1', ['run', file, '--format', 'json', ...selected.options, '--json'], {
         expectedFailure: /^actql-native-client: LocalOriginalSourceWorkUnavailable:compute-driver-[a-z-]+$/u,
       });
-      const byAttempt = new Map();
+      const byAttempt = new Map<string, number[]>();
       for (const {identity, tag, ordinal} of started.events) {
         assert.match(identity, /^sha256:[0-9a-f]{64}$/u);
         assert.equal(ordinal, 0);
-        if (!byAttempt.has(identity)) byAttempt.set(identity, []);
-        byAttempt.get(identity).push(tag);
+        const tags = byAttempt.get(identity);
+        if (tags) tags.push(tag);
+        else byAttempt.set(identity, [tag]);
       }
       assert.deepEqual([...byAttempt.values()], [[0, 1, 2], [0, 1]]);
       const [producerAttempt, receiverAttempt] = byAttempt.keys();
@@ -807,32 +943,34 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       });
       const custody = await observeCustody();
       const {terminalRun} = custody;
+      assert(terminalRun && custody.receiver);
       assert.equal(custody.definition, lookup.runDefinitionCid);
       assert.equal(terminalRun.controlRevision, lookup.controlRevision);
       assert.equal(custody.observed[0].attempt, producerAttempt);
       assert.equal(custody.receiver.attempt, receiverAttempt);
       const [{task, profile}] = originals;
       const accounting = requireNativeModelAccounting(started.accounting, custody, new Map([[task, joinedUsage[0]]]));
-      const raw = requireNativeRawReceipts(started.raw, custody, new Map([[task, {
-        profile, ...fixtures.get(selections[0].model),
-      }]]));
+      const reply = fixtures.get(selections[0].model);
+      assert(reply);
+      const raw = requireNativeRawReceipts(started.raw, custody, new Map([[task, {profile, ...reply}]]));
       const id = await cli('status-id', ['status', custody.runId, '--json']);
       assert.deepEqual(id.events, []);
-      assert.deepEqual(JSON.parse(id.stdout), custody.terminalRun.state);
+      assert.deepEqual(JSON.parse(id.stdout), terminalRun.state);
       const {wrapper, opened, foreignOpened} = await referenceStatus(lookup);
-      assert.deepEqual(wrapper.state, custody.terminalRun.state);
-      assert.equal(wrapper.controlRevision, custody.terminalRun.controlRevision);
+      assert.deepEqual(wrapper.state, terminalRun.state);
+      assert.equal(wrapper.controlRevision, terminalRun.controlRevision);
       assert(opened > foreignOpened, 'Expected the original Store open only after matching both references');
       assert.deepEqual(await observeCustody(), custody, 'Cold status changed original Run or Model custody');
       const [producer] = custody.observed;
-      const readStatus = (phase, options) => cli(phase, ['status', custody.runId, '--json'], options);
+      const readStatus = (phase: string, options?: CommandOptions): Promise<ModelCommand> =>
+        cli(phase, ['status', custody.runId, '--json'], options);
       const absentEnteredRaw = await withMissingNativeModelFixtureCell(custodyOptions.storePath, producer.rawHolding,
         async () => {
           const omitted = await observeCustody(true);
           assert.deepEqual(omitted, {...custody, observed: [{...producer, encryptedRawCid: null}]});
           const read = await readStatus('status-no-entered-raw');
           assert.deepEqual(read.events, []);
-          assert.deepEqual(JSON.parse(read.stdout), custody.terminalRun.state);
+          assert.deepEqual(JSON.parse(read.stdout), terminalRun.state);
           assert.deepEqual(await observeCustody(true), omitted);
           requireSends(2);
           return {pid: read.pid, status: 'needs_reconciliation'};
@@ -841,7 +979,7 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       for (const role of ['model_invocation_evidence', 'model_raw_response', 'model_capture_bundle']) {
         const original = producer.evidence.find(leaf => leaf.role === role);
         assert(original);
-        const read = await withMissingNativeModelFixtureCell(custodyOptions.storePath, original.holding,
+        const read: ModelCommand = await withMissingNativeModelFixtureCell(custodyOptions.storePath, original.holding,
           () => readStatus(`status-missing-${role}`, {
             expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED', message: 'LocalOriginalRunStateCustodyUnavailable'},
           }));
@@ -874,30 +1012,33 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       assert.deepEqual(checked.events, []);
       requireSends(sends);
       const runReceiptPath = join(root, 'joined-run-receipt.json');
-      const outputs = joined ? Object.fromEntries(Object.keys(joined.program.results).map(name =>
-        [name, {path: join(root, `joined-${name}.jsonl`)}])) : {};
+      const outputPaths = joined ? Object.fromEntries(Object.keys(joined.program.results).map(name =>
+        [name, join(root, `joined-${name}.jsonl`)])) : {};
       const presentation = joined ? [
-        ...Object.entries(outputs).flatMap(([name, {path}]) => ['--deliver', `${name}=jsonl:${path}`]),
+        ...Object.entries(outputPaths).flatMap(([name, path]) => ['--deliver', `${name}=jsonl:${path}`]),
         '--receipt', runReceiptPath,
       ] : [];
       const selected = referenceControl && n === 1 ? await prepareReference() : null;
       if (selected) requireSends(sends);
       const started = await cli(`run-${n}`, ['run', file, '--format', 'json', ...presentation,
         ...(selected?.options ?? []), '--json']);
-      const report = JSON.parse(started.stdout);
-      const state = joined ? report.run : report;
+      const startedJson: unknown = JSON.parse(started.stdout);
+      const report = joined ? startedJson as Delivery['report'] : null;
+      const state = report === null ? startedJson as Delivery['report']['run'] : report.run;
       assert.equal(state.status, 'succeeded');
       assert.match(state.run_id, /^sha256:[0-9a-f]{64}$/u);
       const attempts = requireModelAttempts(started.events, scenario.sends);
       sends += scenario.sends;
       requireSends(sends);
-      let runReceipt, publicationContracts;
+      const outputs: Delivery['outputs'] = {};
+      let runReceipt: RunReceipt | undefined;
+      let publicationContracts: PublicationContract[] | undefined;
       if (joined) {
-        for (const output of Object.values(outputs)) {
-          output.payload = await readJoinedOutput(output.path);
+        for (const [name, path] of Object.entries(outputPaths)) {
+          outputs[name] = {path, payload: await readJoinedOutput(path)};
         }
         const runReceiptWire = new TextDecoder('utf-8', {fatal: true}).decode(await readJoinedOutput(runReceiptPath));
-        runReceipt = JSON.parse(runReceiptWire);
+        runReceipt = JSON.parse(runReceiptWire) as RunReceipt;
         assert.equal(canonicalText(runReceipt), runReceiptWire, 'Run receipt export changed the original canonical bytes');
         const {result_manifest: manifest} = runReceipt;
         publicationContracts = [
@@ -907,8 +1048,9 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
             ({identity: artifact.result_artifact_cid, wire: canonicalText(artifact)})),
         ];
       }
-      const observeCustody = custodyOptions ? () => inspectNativeModelCustody({
-        ...custodyOptions, runId: state.run_id, attempts, publicationContracts,
+      const originalContracts = publicationContracts;
+      const observeCustody = custodyOptions && joined && originalContracts ? (): Promise<Custody> => inspectNativeModelCustody({
+        ...custodyOptions, runId: state.run_id, attempts, publicationContracts: originalContracts,
         expectedPolicyWire: canonicalText(joined.finalResultPolicy), expectedResponseViews: joined.modelRawResponseViews,
         ...(dependent ? {dependent: {loss: false, receiverRateLimited}} : {}),
       }) : null;
@@ -916,12 +1058,18 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       const accounting = custody ? requireNativeModelAccounting(started.accounting, custody,
         new Map(tasks.map((task, index) => [task, receiverRateLimited && index === 1 ? noUsage : joinedUsage[index]]))) : null;
       const raw = custody ? requireNativeRawReceipts(started.raw, custody,
-        new Map(originals.map(({task, profile}, index) => [task, {profile, ...fixtures.get(selections[index].model)}]))) : null;
-      const delivery = joined ? requireNativeJoinedDelivery({report, runReceipt, outputs,
-        rows: scenario.rows, policyCid: cid(joined.finalResultPolicy), custody,
-        additionalResults: joined.additionalResults,
-        failedModelTask: receiverRateLimited ? tasks[1] : null}) : null;
+        new Map(originals.map(({task, profile}, index) => {
+          const reply = fixtures.get(selections[index].model);
+          assert(reply);
+          return [task, {profile, ...reply}];
+        }))) : null;
+      let delivery = null;
       if (joined) {
+        assert(report && runReceipt && custody);
+        delivery = requireNativeJoinedDelivery({report, runReceipt, outputs,
+          rows: scenario.rows, policyCid: cid(joined.finalResultPolicy), custody,
+          additionalResults: joined.additionalResults,
+          failedModelTask: receiverRateLimited ? tasks[1] : null});
         const dataPath = join(project, 'source-data.json');
         assert.equal(await readFile(dataPath, 'utf8'), canonicalText(joined.payload));
         await unlink(dataPath);
@@ -949,8 +1097,9 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
       assert.deepEqual(rows, scenario.rows);
       assert.deepEqual(saved.events, []);
       requireSends(sends);
-      const additionalSaved = {};
+      const additionalSaved: Record<string, NamedSaved> = {};
       if (joined) {
+        assert(runReceipt && observeCustody);
         assert.deepEqual(Buffer.from(saved.stdout, 'utf8'), outputs.answer.payload, 'Cold Saved returned different answer JSONL');
         for (const [name, expected] of Object.entries(joined.additionalResults ?? {})) {
           const observed = await cli(`saved-${n}-${name}`,
@@ -982,14 +1131,14 @@ export async function observeInstalledNativeModel({root, binary, modelImage, pre
   } finally {
     for (const socket of sockets) socket.destroy();
     await Promise.all([...servers.values()].filter(server => server.listening)
-      .map(server => new Promise(resolve => server.close(resolve))));
+      .map(server => new Promise<unknown>(resolve => server.close(resolve))));
   }
 }
 
 const providerError = {code: 'ACTQL_E_MODEL_PROVIDER_ERROR', message: 'The Model provider returned an HTTP error'};
 const noUsage = {input_tokens: null, output_tokens: null};
 
-export function requireNativeTerminalModelAttempt(events, terminal) {
+export function requireNativeTerminalModelAttempt(events: NativeEvents, terminal: Pick<ModelTerminal, 'status'>) {
   // A complete 2xx response returns before its nested answer is decoded.
   // The typed rejection is then observed on the same Attempt.
   const expectedTags = terminal.status === 200 ? [0, 1, 2, 3] : [0, 1, 2];
@@ -998,7 +1147,7 @@ export function requireNativeTerminalModelAttempt(events, terminal) {
 
 // Independent authored response bytes. The peer sends these originals once;
 // the native Raw receipt must agree with their known bytes and complete EOF.
-export const nativeModelTerminalCases = [
+export const nativeModelTerminalCases: readonly ModelTerminal[] = [
   {status: 429, items: 2, body: 'gateway rejected', usage: noUsage, diagnostic: {
     code: 'ACTQL_E_MODEL_RATE_LIMIT', message: 'The Model provider rate-limited the request',
   }},

@@ -438,8 +438,8 @@ test('mandatory Local installation retains ingress controls on its actual instal
   for(const file of ['test-native-local-cli.test.mjs','test-native-file-source-queries.test.mjs'])
     assert.equal(selection.files.filter(path=>path.endsWith('/'+file)).length,1,file);
   assert.equal(selection.expectedTests,19+nativeInstalledSourceQueries.length);
-  assert(installed.includes('const {files,expectedTests}=nativeInstalledIngressSelection()'));
-  assert(installed.includes('admitInstalledLocalRuntime({root:platformRoot,metadata:artifact.localRuntime'));
+  assert.match(installed, /const\s+\{\s*files,\s*expectedTests\s*\}\s*=\s*nativeInstalledIngressSelection\(\)/u);
+  assert.match(installed, /admitInstalledLocalRuntime\(\{\s*root:\s*platformRoot,\s*metadata:\s*artifact\.localRuntime\b/u);
   for(const key of ['ACTQL_TEST_NATIVE_CLIENT_LAUNCHER','ACTQL_TEST_NATIVE_CLIENT_BINARY']) {
     assert(installed.includes(key),key);assert(fixture.includes(key),key);
   }
@@ -449,8 +449,9 @@ test('mandatory Local installation retains ingress controls on its actual instal
   }
   assert(!transport.includes("import('./test-native-local-cli.test.mjs')"));
   assert(!fixture.includes('prepareNativeRuntimeBundleLibraries'));
-  assert(installed.indexOf('if(runIngress)')>installed.indexOf('} catch (error) { failure = error; }'));
-  assert(installed.includes("new AggregateError([failure,error],'Installed Local execution and ingress failed')"));
+  const primaryCatch = installed.search(/\}\s*catch\s*\(error\)\s*\{\s*failure\s*=\s*error;\s*if\s*\(diagnoseFailure\b/u);
+  assert(primaryCatch >= 0 && installed.search(/if\s*\(runIngress\)/u) > primaryCatch);
+  assert.match(installed, /new AggregateError\(\[\s*failure,\s*error\s*\],\s*['"]Installed Local execution and ingress failed['"]\)/u);
 });
 
 
