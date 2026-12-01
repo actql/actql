@@ -154,7 +154,9 @@ export const currentPackageConfigurations: Readonly<Record<string, ReviewedConfi
   'src/physical_strategy_host/moon.pkg': Object.freeze({digest: 'ae3a826d73c8fe1b62f16bd442324dc88719309bd469e9a92b80d6e87051ab2c', rule: 'literal-target-selectors-with-bound-source-membership', revision: '207548ec659716c0e8bb181a63e014fd024a0153'}),
   // The five literal carrier imports move into the in-tree installed family
   // package. The foreign-library target, kind and test options remain exact.
-  'src/connectors_builtin_node/moon.pkg': Object.freeze({digest: 'c36e4e9dd64f86612a3822ecae1875627354168e19f01faa4c534a9083e813a7', rule: 'literal-js-foreign-library-with-bound-source-membership', revision: 'deee7321b2361c4a34b4c6024ea3c22958734e4f'}),
+  // Common delivery preparation and reservation arithmetic extend the same supplier.
+  // See docs/reviews/2026-12-01-session-node-common-delivery-import-review.json.
+  'src/connectors_builtin_node/moon.pkg': Object.freeze({digest: '679a79fa600723a88b4a7507f7baf4737d8b264f00c9ca3417482d8103adaa87', rule: 'literal-js-foreign-library-with-bound-source-membership', revision: '6d2d750040a41e304aeb65f2c4f4107864be4a41'}),
   // One literal timestamp-pattern dependency; existing JS/non-JS selectors unchanged.
   // See docs/reviews/2026-11-18-session-timestamp-pattern-import-review.json.
   // The next successor imports the in-tree regex pattern and replacement
