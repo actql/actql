@@ -4589,3 +4589,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/model-control-observations.mjs
 /scripts/fixtures/model-control-observations.d.mts
+
+/scripts/resident-effect-source-environment.test.mjs
+/scripts/resident-effect-source-environment.test.d.mts
