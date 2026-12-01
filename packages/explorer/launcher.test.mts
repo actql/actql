@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -8,7 +8,10 @@ import test from 'node:test';
 import {loadExplorerAssets} from './assets.mjs';
 import {gatewayLimits} from './gateway.mjs';
 import {startExplorer} from './launcher.mjs';
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+type AssetEntry = Readonly<{path: string; bytes: number; sha256: string}>;
+type CommandFailure = Readonly<{status?: number; stderr: string}>;
+type ExplorerClient = Parameters<typeof startExplorer>[0]['client'];
+const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 
 test('the installed loader admits actual frozen SPA bytes inside the existing asset bound', async () => {
   const assets = await loadExplorerAssets();
@@ -22,8 +25,8 @@ test('the installed loader admits actual frozen SPA bytes inside the existing as
     assert.equal(asset.body.subarray(0, 4).toString(), 'wOF2');
   }
   assert([...assets.keys()].some(path => /^\/assets\/flow-layout-worker-[a-zA-Z0-9_-]+\.js$/u.test(path)));
-  assert.match(assets.get('/index.html').body.toString(), /ActQL Explorer/u);
-  const scripts = [...assets.get('/index.html').body.toString()
+  assert.match(assets.get('/index.html')!.body.toString(), /ActQL Explorer/u);
+  const scripts = [...assets.get('/index.html')!.body.toString()
     .matchAll(/<script[^>]+src="(\/assets\/[a-zA-Z0-9_-]+\.js)"/gu)];
   assert.equal(scripts.length, 1);
   const script = assets.get(scripts[0][1]);
@@ -33,15 +36,16 @@ test('the installed loader admits actual frozen SPA bytes inside the existing as
 });
 
 test('a built viewer closes its server without closing, cancelling or submitting on the borrowed Client', async t => {
-  const calls = [];
-  const gateway = await startExplorer({client: {attach() {calls.push('attach');},
+  const calls: string[] = [];
+  const client = {attach() {calls.push('attach');},
     close() {assert.fail('borrowed Client close');}, cancel() {assert.fail('cancel');},
-    start() {assert.fail('submit');}}});
+    start() {assert.fail('submit');}} as unknown as ExplorerClient;
+  const gateway = await startExplorer({client});
   t.after(() => gateway.close());
   const html = await fetch(gateway.origin);
   assert.equal(html.status, 200); assert.match(await html.text(), /ActQL Explorer/u);
   assert.equal(html.headers.get('cache-control'), 'no-store');
-  assert.match(html.headers.get('content-security-policy'), /script-src 'self'/u);
+  assert.match(html.headers.get('content-security-policy')!, /script-src 'self'/u);
   const bootstrap = gateway.issueBootstrap();
   const session = await fetch(`${gateway.origin}/api/session`, {method: 'POST',
     headers: {Origin: gateway.origin, 'Content-Type': 'application/json'},
@@ -63,14 +67,14 @@ test('the frozen inventory refuses replaced bytes, duplicate paths and escaping 
   const original = Buffer.from('<!doctype html>frozen');
   await writeFile(join(directory, 'dist/index.html'), original);
   const item = {path: '/index.html', bytes: original.length, sha256: hash(original)};
-  const manifest = entries => writeFile(join(directory, 'dist/assets.json'), JSON.stringify({
+  const manifest = (entries: readonly AssetEntry[]) => writeFile(join(directory, 'dist/assets.json'), JSON.stringify({
     version: 'actql-explorer-assets/0.1', assets: entries}));
-  const {loadExplorerAssets: load} = await import(`file://${directory}/assets.mjs`);
+  const {loadExplorerAssets: load} = await import(`file://${directory}/assets.mjs`) as {loadExplorerAssets: typeof loadExplorerAssets};
   await manifest([item]); assert.equal((await load()).size, 1);
   const exact = Buffer.alloc(gatewayLimits.assetBytes, 0x61);
   await writeFile(join(directory, 'dist/index.html'), exact);
   await manifest([{...item, bytes: exact.length, sha256: hash(exact)}]);
-  assert.equal((await load()).get('/index.html').body.length, gatewayLimits.assetBytes);
+  assert.equal((await load()).get('/index.html')!.body.length, gatewayLimits.assetBytes);
   const over = Buffer.concat([exact, Buffer.from('x')]);
   await writeFile(join(directory, 'dist/index.html'), over);
   await manifest([{...item, bytes: over.length, sha256: hash(over)}]);
@@ -102,10 +106,10 @@ test('the non-conflicting launcher requires explicit Host ownership and never pr
   const cli = new URL('./cli.mjs', import.meta.url);
   assert.match(execFileSync(process.execPath, [cli.pathname, '--help'], {encoding: 'utf8'}), /actql-explorer --local/u);
   assert.throws(() => execFileSync(process.execPath, [cli.pathname, '--token', 'private-secret'],
-    {encoding: 'utf8', stdio: 'pipe'}), error => {
+    {encoding: 'utf8', stdio: 'pipe'}), (error: CommandFailure) => {
       assert.equal(error.status, 1); assert(!error.stderr.includes('private-secret'));
       assert.match(error.stderr, /ExplorerInvalidArguments/u); return true;
     });
   assert.throws(() => execFileSync(process.execPath, [cli.pathname], {encoding: 'utf8', stdio: 'pipe'}),
-    error => {assert.match(error.stderr, /ExplorerExplicitHostRequired/u); return true;});
+    (error: CommandFailure) => {assert.match(error.stderr, /ExplorerExplicitHostRequired/u); return true;});
 });

@@ -7903,3 +7903,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/backing/core-probe.d.mts
 /proofs/relation-pipeline/capacity/backing/core-probe.test.mjs
 /proofs/relation-pipeline/capacity/backing/core-probe.test.d.mts
+/packages/explorer/launcher.test.mjs
+/packages/explorer/launcher.test.d.mts
