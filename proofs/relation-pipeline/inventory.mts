@@ -56,7 +56,7 @@ const pipelineTypeScriptStems = [
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',
   'inventory.test', 'current-source.test', 'proof-runner-extension.test', 'extension.test', ...inventoryTypeScriptStems,
   'capacity/backing/maps', 'capacity/backing/model', 'capacity/backing/native-array',
-  'capacity/backing/core-probe', 'capacity/backing/core-probe.test',
+  'capacity/backing/check', 'capacity/backing/core-probe', 'capacity/backing/core-probe.test',
   'capacity/backing/native-extent', 'capacity/backing/parent-layout', 'capacity/backing/pipeline',
   'capacity/backing/source', 'capacity/census', 'capacity/check', 'capacity/model', 'engine',
   'capacity.test', 'capacity/backing/observer-install.test', 'capacity/instrument',
