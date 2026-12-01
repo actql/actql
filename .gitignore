@@ -8529,3 +8529,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/local-node/managed-output-custody.test.d.mts
 /adapters/local-node/retained-output.test.mjs
 /adapters/local-node/retained-output.test.d.mts
+
+/scripts/fixtures/packed-table-dependency-width.mjs
+/scripts/fixtures/packed-table-dependency-width.d.mts

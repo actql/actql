@@ -10,6 +10,7 @@ import {userInfo} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
+import type {Client, CheckpointSummary, RunReference, RunState} from '@actql/sdk';
 import {setTimeout as delay} from 'node:timers/promises';
 import {tableTestAsset, tableTestModule} from '../../adapters/host-node/fixtures/table-test-modules.mjs';
 import {withFixtureConnector} from '../../adapters/host-common/connector-manifest.fixture.mjs';
@@ -18,6 +19,86 @@ import {tableDependencyWidthCase, tableDependencyWidthAccount, observeTableWidth
 import {observeProjectEffectDependencies, dependencyBoundaryFailureData} from './project-effect-dependency-observation.mjs';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
 import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
+
+type Catalog = {
+  database: string;
+  warehouse: string;
+  catalogCid: string;
+  limits: typeof selected.catalogLimits;
+};
+type DependencySummary = Awaited<ReturnType<typeof observeProjectEffectDependencies>>['summary'];
+type WorkObserver = ReturnType<typeof workflowWorkObservation>;
+type WorkData = ReturnType<WorkObserver['forOriginal']> | ReturnType<WorkObserver['snapshot']>;
+type PhysicalBridge = ReturnType<typeof import('../../adapters/connectors/local/host/iceberg-process.mjs').createIcebergPhysicalBridge>;
+type Commit = {
+  operation: {request_cid: string; table_name: string; action: string};
+  receipt: {table_uuid: string; schema_cid: string; row_count: number};
+};
+type SourcePrefix = {
+  scope: string;
+  started: number;
+  completed: number;
+  history: {event: string; task?: number; elapsedMs: number; started: number; completed: number}[];
+  current: {task?: number; declaredOrdinal: number; expectedResource: string | null; startedAt: string} | null;
+  nextDeclaredSource: string | null;
+};
+type FileHandoff = {
+  case: string;
+  catalog: Catalog;
+  python: string;
+  seedRecords: Commit[];
+  sourceProfilePath: string;
+  effectProfilePath: string;
+  authorization: {
+    accountConfiguration: string;
+    hostKey: {keyId: string; privateKey: string};
+    reviewers: ReadonlyArray<{keyId: string; reviewerId: string; principalId: string; publicKey: string}>;
+    reviewReaders: readonly string[];
+  };
+  capturePid?: number;
+  approvePid?: number;
+  captureComplete?: boolean;
+  approveComplete?: boolean;
+  unavailableDataFiles?: {path: string; bytes: number; sha256: string}[];
+  dependencies?: DependencySummary;
+  ref?: RunReference;
+  checkpoint?: CheckpointSummary;
+  runId?: string;
+  reviewBase64?: string;
+  results?: Record<string, readonly unknown[]>;
+  target?: Awaited<ReturnType<typeof summaryObservation>>;
+  allCommits?: Commit[];
+};
+type TableWidthObservation = {
+  phase: string;
+  pid: number;
+  complete: boolean;
+  submits: number;
+  approvals: number;
+  firstClose: string;
+  firstCloseCalls: number;
+  diagnostics: {name: string; detail: ReturnType<typeof safe>}[];
+  requestMemory: typeof selected.requestMemory;
+  sourceFreeMaxWork: typeof selected.sourceFreeMaxWork;
+  sourceProgress?: SourcePrefix;
+  activePhase?: string;
+  phaseStartedAt?: string;
+  wholeSources?: {resource: string; relationCid: string; sourceInputCid: string; canonicalBodyBytes: number}[];
+  dependencies?: DependencySummary;
+  namespaceSetup?: {status: number | null; signal: string | null; errorCode?: string; stderrBytes: number};
+  seededTables?: number;
+  state?: RunState;
+  zeroWritesBeforeApproval?: boolean;
+  results?: Record<string, readonly unknown[]>;
+  target?: Awaited<ReturnType<typeof summaryObservation>>;
+  failedAt?: string;
+  primary?: ReturnType<typeof safe>;
+  ref?: RunReference;
+  workObservation?: WorkData;
+  aliveScopedFD?: {before: number; after: number};
+  unavailableDataEntryPoint?: string;
+  cleanup?: ReturnType<typeof safe>[];
+};
 
 const [phase, handoffPath] = process.argv.slice(2);
 assert(['capture', 'approve', 'saved'].includes(phase));
@@ -29,20 +110,20 @@ const pendingPath = join(directory, `width-${phase}.pending.json`);
 const censusPath = join(directory, 'width-dependencies.capture.json');
 const sourceProgressPath = join(directory, `width-${phase}.source-progress.json`);
 const programPath = join(directory, 'program.actql');
-const save = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n', {mode: 0o600});
-const hash = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
-const report = {phase, pid: process.pid, complete: false, submits: 0, approvals: 0,
+const save = (path: string, value: unknown) => writeFile(path, JSON.stringify(value, null, 2) + '\n', {mode: 0o600});
+const hash = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const report: TableWidthObservation = {phase, pid: process.pid, complete: false, submits: 0, approvals: 0,
   firstClose: 'unobserved', firstCloseCalls: 0, diagnostics: [],
   requestMemory: selected.requestMemory, sourceFreeMaxWork: selected.sourceFreeMaxWork};
-const prefix = {scope: 'Observed Source event prefix; nextDeclaredSource is the authored expected order',
+const prefix: SourcePrefix = {scope: 'Observed Source event prefix; nextDeclaredSource is the authored expected order',
   started: 0, completed: 0, history: [], current: null, nextDeclaredSource: selected.resources[0]};
 report.sourceProgress = prefix;
-let sourceProgressFailure;
+let sourceProgressFailure: unknown;
 const processStartedAt = Date.now();
-const retainSourceProgress = (name, detail) => {
+const retainSourceProgress = (name?: string, detail?: unknown) => {
   if (name === 'acquisition_started' || name === 'acquisition_completed') {
     const field = Object.getOwnPropertyDescriptor(detail ?? {}, 'task');
-    const task = Number.isSafeInteger(field?.value) && field.value >= 0 ? field.value : undefined;
+    const task: number | undefined = Number.isSafeInteger(field?.value) && field!.value >= 0 ? field!.value : undefined;
     if (name === 'acquisition_started') {
       prefix.started++;
       prefix.current = {task, declaredOrdinal: prefix.started - 1,
@@ -61,32 +142,37 @@ const retainSourceProgress = (name, detail) => {
     writeFileSync(sourceProgressPath, wire + '\n', {mode: 0o600});
   } catch (error) {sourceProgressFailure ??= error;}
 };
-const safe = value => dependencyBoundaryFailureData(value, 10);
-const progress = async name => {
+const safe = (value: unknown) => dependencyBoundaryFailureData(value, 10);
+const progress = async (name: string) => {
   report.activePhase = name; report.phaseStartedAt = new Date().toISOString();
   await save(pendingPath, report);
   retainSourceProgress();
-  if (name === 'startSource') process.emit('actql-dependency-start-source-diagnostic');
+  if (name === 'startSource') (process.emit as (event: string) => boolean)('actql-dependency-start-source-diagnostic');
 };
-const absent = path => assert.rejects(access(path), {code: 'ENOENT'});
+const absent = (path: string) => assert.rejects(access(path), {code: 'ENOENT'});
 const work = workflowWorkObservation({trackOriginal: true});
-let original, client, primary, bridge, canonicalJson, contentCid;
-const cleanup = [];
-const commits = () => {
+let original!: FileHandoff;
+let client: Client | undefined;
+let primary: (Error & {code?: string}) | undefined;
+let bridge!: PhysicalBridge;
+let canonicalJson: (value: unknown) => string;
+let contentCid: (value: unknown) => string;
+const cleanup: (Error & {code?: string})[] = [];
+const commits = (): Commit[] => {
   const db = new DatabaseSync(original.catalog.database, {readOnly: true});
   try {
     return db.prepare('SELECT request_wire,receipt_wire FROM actql_table_commits ORDER BY request_cid').all()
-      .map(row => ({operation: JSON.parse(row.request_wire), receipt: JSON.parse(row.receipt_wire)}));
+      .map(row => ({operation: JSON.parse(row.request_wire as string), receipt: JSON.parse(row.receipt_wire as string)}));
   } finally {db.close();}
 };
 const census = async () => {
-  const observed = await observeProjectEffectDependencies(stateDir, original.ref,
+  const observed = await observeProjectEffectDependencies(stateDir, original.ref!,
     selected.requestMemory.retainedBytes);
   assert(observed.summary.canonicalDataBodyBytes > 16 * 1024 * 1024,
     'The complete actually retained dependency DATA bodies must exceed 16 MiB after deduplication');
   assert((observed.summary.counts.relation_value ?? 0) >= selected.expectedSourceStarts);
   const values = observed.snapshot.entries.filter(entry => entry.kind === 'relation_value')
-    .map(entry => ({entry, body: JSON.parse(entry.wire)}));
+    .map(entry => ({entry, body: JSON.parse(entry.wire) as {sort?: string; value: {id: number; document: string}[]}}));
   const wholeSources = [];
   for (let table = 0; table < selected.expectedSourceStarts; table++) {
     const expected = new Map(selected.rowsForSource(table).map(row => [row.id, row.document]));
@@ -115,7 +201,7 @@ const census = async () => {
   }
   report.dependencies = observed.summary;
 };
-const parquetFiles = async (root, result = []) => {
+const parquetFiles = async (root: string, result: string[] = []) => {
   for (const entry of await readdir(root, {withFileTypes: true})) {
     const path = join(root, entry.name);
     if (entry.isDirectory()) await parquetFiles(path, result);
@@ -126,13 +212,19 @@ const parquetFiles = async (root, result = []) => {
 const summaryObservation = async () => {
   const records = commits(), summary = records.filter(row => row.operation.table_name === 'summary');
   assert.equal(summary.length, 1);
-  const actual = summary[0];
+  const actual = summary[0]!;
   assert.equal(actual.operation.action, 'create'); assert.equal(actual.receipt.row_count, 1);
   const selector = {catalog_identity_cid: original.catalog.catalogCid, namespace: ['test'],
     table_name: 'summary', table_uuid: actual.receipt.table_uuid, schema_cid: actual.receipt.schema_cid};
-  const frozen = await bridge.resolveGeneration(selector);
+  const frozen = await bridge.resolveGeneration(selector) as {
+    ok: boolean;
+    result: {receipt: Parameters<PhysicalBridge['read']>[0]; mapping: Parameters<PhysicalBridge['read']>[1]};
+  };
   assert.equal(frozen.ok, true);
-  const read = await bridge.read(frozen.result.receipt, frozen.result.mapping);
+  const read = await bridge.read(frozen.result.receipt, frozen.result.mapping) as {
+    ok: boolean;
+    result: Extract<Awaited<ReturnType<PhysicalBridge['read']>>, unknown[]>;
+  };
   assert.equal(read.ok, true); assert(Array.isArray(read.result));
   assert.equal(read.result.length, selected.expected.length);
   const rows = read.result.map((row, index) =>
@@ -141,18 +233,18 @@ const summaryObservation = async () => {
     generation: observeTableWidthDataRecord(frozen.result.receipt, actual.receipt)};
 };
 try {
-  const local = await tableTestModule(new URL('../../packages/local-node/index.mjs', import.meta.url), '@actql/local-node');
+  const local = await tableTestModule(new URL('../../packages/local-node/index.mjs', import.meta.url), '@actql/local-node') as {connectEmbeddedLocal?: (options: object) => Promise<Client>; connect: (options: object) => Promise<Client>};
   ({canonicalJson, contentCid} = await tableTestModule(
     new URL('../../adapters/host-node/local-account-config.mjs', import.meta.url),
-    'adapters/host-node/local-account-config.mjs'));
+    'adapters/host-node/local-account-config.mjs') as {canonicalJson(value: unknown): string; contentCid(value: unknown): string});
   const {createIcebergPhysicalBridge} = await tableTestModule(
     new URL('../../adapters/connectors/local/host/iceberg-process.mjs', import.meta.url),
-    'adapters/connectors/local/host/iceberg-process.mjs');
+    'adapters/connectors/local/host/iceberg-process.mjs') as typeof import('../../adapters/connectors/local/host/iceberg-process.mjs');
   const physicalDirectory = await tableTestAsset(
     new URL('../../adapters/connectors/local/iceberg/', import.meta.url), 'adapters/connectors/local/iceberg');
   if (phase === 'capture') {
     await progress('seed-namespace');
-    const python = process.env.ACTQL_TABLE_PYTHON;
+    const python = process.env.ACTQL_TABLE_PYTHON!;
     assert.equal(typeof python, 'string');
     const catalog = {database: join(directory, 'catalog.db'), warehouse: join(directory, 'warehouse'),
       catalogCid: hash('actual table dependency width catalog'), limits: selected.catalogLimits};
@@ -160,12 +252,12 @@ try {
       'import json,sys; from catalog import TableCatalog; c=json.loads(sys.argv[1]); t=TableCatalog(c["database"],c["warehouse"],c["catalogCid"],c["limits"]); t.create_namespace("test"); t.engine.dispose()',
       JSON.stringify(catalog)], {cwd: physicalDirectory, encoding: 'utf8', timeout: 20000});
     report.namespaceSetup = {status: setup.status, signal: setup.signal,
-      errorCode: setup.error?.code, stderrBytes: Buffer.byteLength(setup.stderr ?? '')};
+      errorCode: (setup.error as NodeJS.ErrnoException | undefined)?.code, stderrBytes: Buffer.byteLength(setup.stderr ?? '')};
     if (setup.status !== 0) await writeFile(join(directory, 'namespace-setup.stderr'),
       setup.stderr ?? '', {mode: 0o600});
     assert.ifError(setup.error); assert.equal(setup.status, 0, 'The real fixture Catalog namespace must initialize');
     bridge = createIcebergPhysicalBridge({python: pathToFileURL(python), run: 'width-physical-setup', catalog});
-    const selectors = [], seedRecords = [];
+    const selectors = [], seedRecords: Commit[] = [];
     // Physical fixture setup does not confer Program or Effect authority.
     // All Source observations are issued later by the real installed reader.
     for (let table = 0; table < selected.resources.length; table++) {
@@ -181,7 +273,7 @@ try {
       const operation = {...body, request_cid: contentCid(body)};
       const result = await bridge.execute(bridge.prepareWrite({operation, mapping: selected.mapping, rows,
         schemaWire: selected.schemaWire, reservation: selected.seedReservation}), {useCid: operation.request_cid});
-      const reply = JSON.parse(result.observation.body);
+      const reply = JSON.parse(result.observation.body.toString());
       assert.equal(reply.ok, true); const receipt = reply.result;
       assert.equal(receipt.row_count, rows.length);
       seedRecords.push({operation, receipt});
@@ -217,9 +309,9 @@ try {
     const keys = generateKeyPairSync('ed25519');
     original = {case: 'table-width', catalog, python, seedRecords, sourceProfilePath, effectProfilePath,
       authorization: {accountConfiguration,
-        hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+        hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}) as string},
         reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
-          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}], reviewReaders: [userInfo().username]}};
+          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'}) as string}], reviewReaders: [userInfo().username]}};
     await writeFile(programPath, selected.source, {flag: 'wx', mode: 0o600});
     await save(handoffPath, original);
     assert.equal(commits().length, selected.resources.length);
@@ -229,7 +321,7 @@ try {
     assert.notEqual(process.pid, original.capturePid);
     if (phase === 'saved') {assert.equal(original.approveComplete, true); assert.notEqual(process.pid, original.approvePid);}
     await absent(programPath);
-    for (const supplier of original.unavailableDataFiles) await absent(supplier.path);
+    for (const supplier of original.unavailableDataFiles!) await absent(supplier.path);
     await census();
     assert.deepEqual(commits(), phase === 'approve' ? original.seedRecords.slice().sort(
       (a, b) => a.operation.request_cid.localeCompare(b.operation.request_cid)) : original.allCommits);
@@ -241,7 +333,7 @@ try {
     installation: {directory: stateDir, sourceProfilePath: original.sourceProfilePath,
       effectProfilePath: original.effectProfilePath, observation: work.connection,
       requestMemory: selected.requestMemory, sourceFreeMaxWork: selected.sourceFreeMaxWork,
-      authorization: {...original.authorization, observe(name, detail) {
+      authorization: {...original.authorization, observe(name: string, detail: unknown) {
         retainSourceProgress(name, detail);
         if (report.diagnostics.length < 2 * selected.expectedSourceStarts + 16) {
           report.diagnostics.push({name, detail: safe(detail)});
@@ -258,23 +350,23 @@ try {
     assert.equal(report.state.status, 'waiting_checkpoint');
     const checkpoints = (await client.checkpoints()).items.filter(item => item.kind === 'effect_set');
     assert.equal(checkpoints.length, 1);
-    original.checkpoint = checkpoints[0]; original.runId = report.state.run_id;
-    const review = await client.reviewCheckpoint(original.checkpoint, {maxBytes: 1024 * 1024});
+    original.checkpoint = checkpoints[0]!; original.runId = report.state.run_id;
+    const review = await client.reviewCheckpoint(original.checkpoint!, {maxBytes: 1024 * 1024});
     original.reviewBase64 = Buffer.from(review.bytes).toString('base64');
     assert.equal(commits().length, selected.expectedSourceStarts); report.zeroWritesBeforeApproval = true;
     await census();
   } else {
     await progress('attach');
-    run = await client.attach(original.ref); assert.deepEqual(run.ref, original.ref);
+    run = await client.attach(original.ref!); assert.deepEqual(run.ref, original.ref!);
     let state = await run.status(); assert.equal(state.run_id, original.runId);
     if (phase === 'approve') {
       assert.equal(state.status, 'waiting_checkpoint');
-      const review = await client.reviewCheckpoint(original.checkpoint, {maxBytes: 1024 * 1024});
+      const review = await client.reviewCheckpoint(original.checkpoint!, {maxBytes: 1024 * 1024});
       assert.equal(Buffer.from(review.bytes).toString('base64'), original.reviewBase64);
       await progress('approve'); report.approvals++;
-      const resolved = await client.resolveCheckpoints([{checkpoint: original.checkpoint, decision: 'approved'}],
-        {signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: original.ref.authorityScopeCid,
-          sign: bytes => sign(null, bytes, original.authorization.hostKey.privateKey)}});
+      const resolved = await client.resolveCheckpoints([{checkpoint: original.checkpoint!, decision: 'approved'}],
+        {signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: original.ref!.authorityScopeCid,
+          sign: (bytes: Uint8Array) => sign(null, bytes, original.authorization.hostKey.privateKey)}});
       assert.deepEqual(resolved.results.map(result => result.status), ['committed']);
       const signal = AbortSignal.timeout(180000);
       do {state = await run.status({signal});
@@ -289,7 +381,7 @@ try {
         const value = selected.expectedSources[Number(name.slice('source'.length))];
         return [{document_chars: value.document_chars, id_sum: value.id_sum, row_count: value.rows}];
       })();
-      const rows = await run.result(name).all(); assert.deepEqual(rows, expected); report.results[name] = rows;
+      const rows: readonly unknown[] = await run.result(name).all(); assert.deepEqual(rows, expected); report.results[name] = rows;
     }
     if (phase === 'saved') assert.deepEqual(report.results, original.results);
     await census();
@@ -299,14 +391,14 @@ try {
     if (phase === 'saved') assert.deepEqual(report.target, original.target);
   }
 } catch (error) {
-  primary = error; report.failedAt = report.activePhase; report.primary = safe(error);
+  primary = error as Error & {code?: string}; report.failedAt = report.activePhase; report.primary = safe(error);
 } finally {
   report.ref = original?.ref;
-  report.workObservation = original?.ref ? work.forOriginal(original.ref) : work.snapshot();
+  report.workObservation = original?.ref ? work.forOriginal(original.ref!) : work.snapshot();
   report.firstClose = client ? 'pending' : 'not-attempted';
-  try {await progress('firstClose');} catch (error) {cleanup.push(error);}
+  try {await progress('firstClose');} catch (error) {cleanup.push(error as Error & {code?: string});}
   if (client) try {report.firstCloseCalls++; await client.close(); report.firstClose = 'returned';}
-  catch (error) {report.firstClose = 'threw'; cleanup.push(error);}
+  catch (error) {report.firstClose = 'threw'; cleanup.push(error as Error & {code?: string});}
   if (report.firstClose === 'returned') try {
     // Scope live product assets, not this process's cwd: lsof also lists cwd
     // and that directory is intentionally alive throughout the fixture.
@@ -316,10 +408,10 @@ try {
     const after = await observeRecordApprovalDescriptors(roots);
     report.aliveScopedFD = {before: before.openPaths.length, after: after.openPaths.length};
     assert.deepEqual(report.aliveScopedFD, {before: 0, after: 0});
-  } catch (error) {cleanup.push(error);}
+  } catch (error) {cleanup.push(error as Error & {code?: string});}
   if (!primary && cleanup.length === 0) try {
     assert.equal(sourceProgressFailure, undefined);
-    report.workObservation = work.forOriginal(original.ref);
+    report.workObservation = work.forOriginal(original.ref!);
     assert.equal(report.workObservation.complete, true);
     assert.equal(report.workObservation.sourceAcquisitionStarts,
       phase === 'capture' ? selected.expectedSourceStarts : 0);
@@ -327,7 +419,7 @@ try {
     // Returned File/row replacements are not Table commit observations. The
     // actual Catalog baseline, one target publication and full physical read
     // above establish Table apply and Saved's unchanged original generation.
-    assert.deepEqual(report.workObservation.unbound,
+    assert.deepEqual((report.workObservation as Extract<WorkData, {unbound: object}>).unbound,
       {sourceAcquisitionStarts: 0, modelCallStarts: 0, effectReplacementReturns: 0});
     await census();
     if (phase === 'capture') {
@@ -347,10 +439,10 @@ try {
       original.target = report.target; original.results = report.results; original.allCommits = commits();
     } else assert.deepEqual(commits(), original.allCommits);
     await save(handoffPath, original); report.complete = true;
-  } catch (error) {cleanup.push(error);}
+  } catch (error) {cleanup.push(error as Error & {code?: string});}
   report.cleanup = cleanup.map(error => safe(error));
   report.sourceProgress = prefix;
-  try {await save(observationPath, report);} catch (error) {cleanup.push(error);}
+  try {await save(observationPath, report);} catch (error) {cleanup.push(error as Error & {code?: string});}
 }
 if (primary || cleanup.length) throw Object.assign(new Error('TableDependencyWidthFailed'),
   {code: 'TableDependencyWidthFailed', primaryCode: primary?.code,
