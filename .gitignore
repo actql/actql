@@ -4615,3 +4615,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/packed-project-file-join.mjs
 /scripts/fixtures/packed-project-file-join.d.mts
+
+/scripts/fixtures/native-effect-checkpoint-server.mjs
+/scripts/fixtures/native-effect-checkpoint-server.d.mts
+/scripts/fixtures/native-effect-review-fixture.mjs
+/scripts/fixtures/native-effect-review-fixture.d.mts
