@@ -103,6 +103,8 @@ type LatencyComparison = {operation: string; environmentSha256: string; fixtureS
 export function calibratedLatencyTarget(series: LatencyComparison, comparison?: unknown):
   {target: OperationTarget; missing: string[]};
 export function assessLatency(series: LatencySeries, comparison?: unknown): ReturnType<typeof assessLatencyTarget>;
+export function assessPythonOrdinaryLatency(series: LatencySeries, comparison?: unknown): ReturnType<typeof assessLatencyTarget>;
+export function assessNativeOperations(report: unknown): Gate & {purpose: string};
 export function recordOperationMeasurements(series: LatencySeries): ReturnType<typeof latencySummary> & {
   operation: string; mode: 'record-only'; resources: ReturnType<typeof resourceSummary>; acceptanceAssessed: false;
 };

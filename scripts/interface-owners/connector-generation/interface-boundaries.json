@@ -3143,7 +3143,7 @@
             ],
             "synchronization": [
               {
-                "path": "scripts/health-monitor.mjs",
+                "path": "scripts/health-monitor.mts",
                 "anchor": "Installed command links changed"
               }
             ],

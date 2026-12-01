@@ -8460,3 +8460,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/installed-initialization-cleanup.d.mts
 /scripts/ordinary-operation-packages.mjs
 /scripts/ordinary-operation-packages.d.mts
+
+/scripts/health-monitor-release.mjs
+/scripts/health-monitor-release.d.mts
+/scripts/health-monitor.mjs
+/scripts/health-monitor.d.mts
