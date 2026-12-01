@@ -8,10 +8,19 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {validHeldRequest} from '../packages/client-wire/index.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
+import type {AddressInfo} from 'node:net';
+
+type JsonObject = Record<string, unknown>;
+type RequestBody = JsonObject & {connection: {durability?: string}; requestId?: string;
+  submissionRef?: {nonce: string}; attemptRef?: JsonObject; attemptId?: string;
+  input?: {format?: string; text: string}};
+type CapturedRequest = {operation?: string; body: RequestBody; authorization?: string};
+type CommandResult = {code: number | null; stdout: string; stderr: string};
+type ResolutionResponse = {lose?: boolean; status?: number; raw?: string | Buffer; reply?: unknown};
 
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-native-client-', label: 'Native Client transport fixture'});
 const root = scratch.path;
-const openssl = (...args) => execFileSync('openssl', args,
+const openssl = (...args: string[]) => execFileSync('openssl', args,
   {cwd: root, stdio: 'ignore'});
 openssl('genrsa', '-out', 'ca.key', '2048');
 openssl('req', '-x509', '-new', '-key', 'ca.key', '-out', 'ca.crt',
@@ -34,19 +43,19 @@ const connection = {mode: 'remote', owner: 'remote',
 const ref = {namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
-const deliveryTemplate = JSON.parse(await readFile(new URL(
+const deliveryTemplate: {attempt: JsonObject; hostReleaseReceipt: JsonObject; record: JsonObject} = JSON.parse(await readFile(new URL(
   '../packages/client-wire/fixtures/delivery-attempt.found.json',
   import.meta.url), 'utf8'));
-const canonical = value => Array.isArray(value)
+const canonical = (value: unknown): string => Array.isArray(value)
   ? `[${value.map(canonical).join(',')}]`
   : value !== null && typeof value === 'object'
     ? `{${Object.keys(value).sort().map(key =>
-      `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+      `${JSON.stringify(key)}:${canonical((value as JsonObject)[key])}`).join(',')}}`
     : JSON.stringify(value);
-const seal = (body, identityField) => ({...body,
+const seal = <Body extends JsonObject, Key extends string>(body: Body, identityField: Key) => ({...body,
   [identityField]: `sha256:${createHash('sha256')
-    .update(canonical(body)).digest('hex')}`});
-function deliveryReply(attemptId, {runDefinitionCid = ref.runDefinitionCid,
+    .update(canonical(body)).digest('hex')}`} as Body & Record<Key, string>);
+function deliveryReply(attemptId: string, {runDefinitionCid = ref.runDefinitionCid,
   resultName = 'answer', state = 'succeeded'} = {}) {
   const {delivery_attempt_cid: _attemptCid, ...attemptBody} =
     deliveryTemplate.attempt;
@@ -68,7 +77,7 @@ function deliveryReply(attemptId, {runDefinitionCid = ref.runDefinitionCid,
   return {kind: 'found', attempt, record, hostReleaseReceipt};
 }
 const foundDelivery = deliveryReply('found-attempt');
-const deliveryReplies = {
+const deliveryReplies: Record<string, unknown> = {
   'found-attempt': foundDelivery,
   'pending-attempt': (() => {
     const {attempt} = deliveryReply('pending-attempt');
@@ -104,8 +113,8 @@ await writeFile(join(root, 'parameter-declarations.json'),
 await writeFile(join(root, 'program.json'), await readFile(new URL(
   '../packages/sdk/fixtures/values.json', import.meta.url)));
 
-const requests = [];
-const preparationCodes = JSON.parse(await readFile(new URL(
+const requests: CapturedRequest[] = [];
+const preparationCodes: readonly string[] = JSON.parse(await readFile(new URL(
   '../spec/contracts/actql-client-host.json', import.meta.url), 'utf8'))
   .schemas.submit_preparation_error.properties.code.enum;
 const heldBase = {kind: 'held', requestId: 'held-waiting',
@@ -114,7 +123,7 @@ const heldBase = {kind: 'held', requestId: 'held-waiting',
   checkpoint: {checkpointId: 'checkpoint-a',
     checkpointCid: `sha256:${'d'.repeat(64)}`, kind: 'run_scope',
     expiresAt: '2026-10-01T00:00:00Z'}};
-const heldReplies = {
+const heldReplies: Record<string, unknown> = {
   'held-waiting': heldBase,
   'held-resuming': {...heldBase, requestId: 'held-resuming',
     state: 'resuming', checkpoint: undefined},
@@ -133,12 +142,12 @@ let attachReplyRef = ref;
 const cancelRef = {...ref, cancelId: 'original-cancel', expectedRevision: 6};
 const originalCancellation = {ref, cancelRef, kind: 'accepted', revision: 7};
 let cancelReply = originalCancellation;
-let cancelAttemptReply;
+let cancelAttemptReply: unknown;
 let loseCancelReply = false;
-let cancellationLookupReply = {kind: 'found', cancellation: originalCancellation};
-const modelWire = JSON.parse(await readFile(new URL(
+let cancellationLookupReply: unknown = {kind: 'found', cancellation: originalCancellation};
+const modelWire: {expected_resolution_wire: string; expected_approval_evidence_wire: string} = JSON.parse(await readFile(new URL(
   '../portability/corpus/model-invocation-scope.json', import.meta.url), 'utf8'));
-const signedResolution = JSON.parse(modelWire.expected_resolution_wire);
+const signedResolution: {checkpoint_cid: string; decision: string; resolution_cid: string} = JSON.parse(modelWire.expected_resolution_wire);
 const signedAnswer = {
   checkpointCid: signedResolution.checkpoint_cid,
   resolutionWire: modelWire.expected_resolution_wire,
@@ -148,7 +157,7 @@ const committedResolution = {results: [{
   checkpointCid: signedAnswer.checkpointCid, status: 'committed',
   decision: signedResolution.decision, resolutionCid: signedResolution.resolution_cid,
 }]};
-let resolveMock = {reply: committedResolution};
+let resolveMock: ResolutionResponse = {reply: committedResolution};
 const server = createServer({key: await readFile(join(root, 'server.key')),
   cert: await readFile(join(root, 'server.crt')),
   ca: await readFile(join(root, 'ca.crt')),
@@ -156,8 +165,8 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   const operation = request.url?.split('/').at(-1);
   let raw = '';
   for await (const chunk of request) raw += chunk;
-  const body = JSON.parse(raw);
-  const requestId = body.submissionRef?.nonce ?? body.requestId;
+  const body: RequestBody = JSON.parse(raw);
+  const requestId = (body.submissionRef?.nonce ?? body.requestId)!;
   requests.push({operation, body, authorization: request.headers.authorization});
   assert.equal(request.headers.authorization, 'Bearer scoped-token');
   assert.equal(request.method, 'POST');
@@ -215,7 +224,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   }
   if (operation === 'submit-intent' && requestId === 'redirect-ack') {
     response.writeHead(307, {location: `https://127.0.0.1:` +
-      `${server.address().port}/actql/client/0.1/submit-redirect-target`});
+      `${(server.address() as AddressInfo).port}/actql/client/0.1/submit-redirect-target`});
     response.end();
     return;
   }
@@ -260,7 +269,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     response.end(JSON.stringify(body.attemptId === 'bad-attempt'
       ? {kind: 'found', attempt: null, record: null,
         hostReleaseReceipt: null}
-      : deliveryReplies[body.attemptId] ?? {kind: 'not_found'}));
+      : deliveryReplies[body.attemptId!] ?? {kind: 'not_found'}));
   } else if (operation === 'read') {
     response.end(body.attemptId === 'prefix' ? '{"value":7}\n'
       : '{"value":7}\n\x1e');
@@ -278,8 +287,8 @@ const emptyPath = join(root, 'empty-path');
 await mkdir(emptyPath);
 const binaryDigest = createHash('sha256')
   .update(await readFile(executable)).digest('hex');
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const endpoint = `https://127.0.0.1:${server.address().port}/`;
+await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const library = process.env.ACTQL_TEST_NATIVE_HTTP_LIBRARY ??
   (process.platform === 'darwin' ? '/usr/lib/libcurl.4.dylib' : 'libcurl.so.4');
 const common = ['--endpoint', endpoint,
@@ -288,8 +297,8 @@ const common = ['--endpoint', endpoint,
   '--http-library', library, '--ca', join(root, 'ca.crt'),
   '--cert', join(root, 'client.crt'), '--key', join(root, 'client.key')];
 
-function runProcess(command, commandArgs) {
-  return new Promise((resolve, reject) => {
+function runProcess(command: string, commandArgs: string[]) {
+  return new Promise<CommandResult>((resolve, reject) => {
     // The installed binary must not rely on a repository cwd or find Node,
     // MoonBit, curl's CLI, or another build tool through PATH.
     const launcher = command === executable ? process.env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER : undefined;
@@ -303,7 +312,7 @@ function runProcess(command, commandArgs) {
     child.once('close', code => resolve({code, stdout, stderr}));
   });
 }
-const runWith = async (commonArgs, ...args) => {
+const runWith = async (commonArgs: string[], ...args: string[]) => {
   if (['aql', 'start'].includes(args[0])) {
     const nonce = args[args.indexOf('--request-id') + 1];
     const filename = `submission-${nonce}.json`;
@@ -312,7 +321,7 @@ const runWith = async (commonArgs, ...args) => {
   }
   return runProcess(executable, [...commonArgs, ...args]);
 };
-const run = (...args) => runWith(common, ...args);
+const run = (...args: string[]) => runWith(common, ...args);
 
 try {
   const connected = await run('connect');
@@ -387,11 +396,11 @@ try {
   assert.deepEqual(JSON.parse(submitted.stdout),
     {ref, durability: 'durable', revision: 1});
   const sent = requests.find(item => item.operation === 'submit-intent');
-  assert.equal(sent.body.submissionRef.nonce, 'saved-id');
-  assert.equal(sent.body.kind, 'aql');
-  assert.equal(sent.body.input.format, 'json');
-  assert.deepEqual(sent.body.parameters, {minimum: 1});
-  assert.deepEqual(JSON.parse(sent.body.input.text),
+  assert.equal(sent!.body.submissionRef!.nonce, 'saved-id');
+  assert.equal(sent!.body.kind, 'aql');
+  assert.equal(sent!.body.input!.format, 'json');
+  assert.deepEqual(sent!.body.parameters, {minimum: 1});
+  assert.deepEqual(JSON.parse(sent!.body.input!.text),
     JSON.parse(await readFile(join(root, 'program.json'), 'utf8')));
   const query = await run('aql', '--program-file', 'query.sql',
     '--parameter-declarations-file', 'parameter-declarations.json',
@@ -399,12 +408,12 @@ try {
     '--request-id', 'saved-query-id');
   assert.equal(query.code, 0, query.stderr);
   const querySubmit = requests.find(item => item.operation === 'submit-intent' &&
-    item.body.submissionRef.nonce === 'saved-query-id');
-  assert.deepEqual(querySubmit.body.input, {
+    item.body.submissionRef!.nonce === 'saved-query-id');
+  assert.deepEqual(querySubmit!.body.input, {
     text: 'SELECT id FROM records WHERE id = @minimum', format: 'sql',
     parameterDeclarations: {minimum: {type: 'number'}},
   });
-  assert.deepEqual(querySubmit.body.parameters, {minimum: 1});
+  assert.deepEqual(querySubmit!.body.parameters, {minimum: 1});
   await writeFile(join(root, 'budget-numbers.json'),
     JSON.stringify({numbers: Array(8192).fill(1)}));
   await writeFile(join(root, 'budget-depth.json'),
@@ -451,7 +460,7 @@ try {
     ['typed-attempt-authorization', 'refused'],
     ['typed-attempt-conflict', 'conflict'],
     ['typed-attempt-foreign-invocation', undefined],
-  ]) {
+  ] as const) {
     const result = await run('aql', '--program-file', 'query.sql',
       '--format', 'sql', '--request-id', requestId);
     if (kind === undefined) {
@@ -467,7 +476,7 @@ try {
       assert.equal(fact.outcome, undefined);
     }
     assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
-      item.body.submissionRef.nonce === requestId).length, 1);
+      item.body.submissionRef!.nonce === requestId).length, 1);
   }
   for (const [requestId, reply] of Object.entries(heldReplies)) {
     const accepted = ['held-waiting', 'held-resuming', 'held-ended']
@@ -492,7 +501,7 @@ try {
       }
     }
     assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
-      item.body.submissionRef.nonce === requestId).length, 1);
+      item.body.submissionRef!.nonce === requestId).length, 1);
   }
   const status = await run('status', '--ref-file', 'ref.json');
   assert.equal(status.code, 0, status.stderr);
@@ -634,7 +643,7 @@ try {
   assert.deepEqual(JSON.parse(started.stdout),
     {ref, durability: 'durable', revision: 1});
   assert.equal(requests.find(item => item.operation === 'submit-intent' &&
-    item.body.submissionRef.nonce === 'program-id').body.kind, 'program');
+    item.body.submissionRef!.nonce === 'program-id')!.body.kind, 'program');
   const malformed = await run('aql', '--program-file', 'program.json',
     '--format', 'json', '--request-id', 'malformed-ack');
   assert.notEqual(malformed.code, 0);
@@ -646,7 +655,7 @@ try {
   assert.match(invalidUtf8.stderr,
     /SubmissionUnknown submission-ref-file=submission-invalid-utf8-ack/);
   assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
-    item.body.submissionRef.nonce === 'invalid-utf8-ack').length, 1);
+    item.body.submissionRef!.nonce === 'invalid-utf8-ack').length, 1);
   const uncertain = await run('aql', '--program-file', 'program.json',
     '--format', 'json', '--request-id', 'lost-ack');
   assert.notEqual(uncertain.code, 0);
@@ -677,7 +686,7 @@ try {
   assert.notEqual(badLookup.code, 0);
   assert.match(badLookup.stderr, /InvalidHostRequestLookup/);
   assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
-    item.body.submissionRef.nonce === 'lost-ack').length, 1);
+    item.body.submissionRef!.nonce === 'lost-ack').length, 1);
   for (const [index, item] of requests.entries()) {
     if (item.operation !== 'connect') {
       assert.equal(requests[index - 1]?.operation, 'connect');
@@ -685,7 +694,7 @@ try {
   }
   console.log('native Client mTLS tests passed; binary sha256=' + binaryDigest);
 } finally {
-  await new Promise(resolve => server.close(resolve));
+  await new Promise<Error | undefined>(resolve => server.close(resolve));
 }
 
 // Keep the independent shared-contract corpus on the normal Native CI entry.
