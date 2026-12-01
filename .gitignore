@@ -7876,3 +7876,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-initial-from-join-cases.test.d.mts
 /scripts/test-native-local-source-result.test.mjs
 /scripts/test-native-local-source-result.test.d.mts
+/adapters/connectors/duckdb/node/bench/import-probe.mjs
+/adapters/connectors/duckdb/node/bench/import-probe.d.mts
