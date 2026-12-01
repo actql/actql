@@ -97,6 +97,8 @@ Local/HTTPS inventory after this repair is pending.
 
 Pure installed compiler plan projections use the unchanged original archives;
 they create no Host, Run, Source or DB. They are diagnostic evidence only.
+The diagnostic runner is preserved in the original commit:
+`git show a24537accd202cdf41b7b3624a1d8c152eafc578:reviews/2026-10-14-temporal-join-release-matrix/pure-installed-plan.mjs`.
 The failed whole-prefix diagnostic setup remains under `preimages`; it is not
 used to generate independent expectations. Optional Calendar and other P2
 matrices remain separate. No all-Core, Native/Wasm execution, hosted CI,
