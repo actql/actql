@@ -2,6 +2,13 @@
 import assert from 'node:assert/strict';
 import {inspect} from 'node:util';
 import {decimal38, pending, resultBody} from './snowflake-response.fixture.mjs';
+import type {publicSnowflakeFixture} from './public-snowflake.fixture.mjs';
+
+type PublicFixture = Awaited<ReturnType<typeof publicSnowflakeFixture>>;
+type ReadFixture = Pick<PublicFixture, 'state' | 'client' | 'observations'> &
+  {assertOriginalCredential?: (entry: PublicFixture['state']['requests'][number]) => void};
+type Usage = Record<string,string>;
+type CompletedCheck = Extract<Awaited<ReturnType<PublicFixture['client']['check']>>, {outcome: 'completed'}>;
 
 const source = 'SELECT ACCOUNT_ID AS account_id, ACTIVE_USERS AS active_users, TREND AS trend ' +
   'FROM snowflake.usage_30d |> RESULT usage';
@@ -12,13 +19,15 @@ const expectedColumns = [
   {name: 'active_users', contract: {type: 'decimal', nullable: false, precision: 38, scale: 0}},
   {name: 'trend', contract: {type: 'string', nullable: true}}];
 
-export async function assertSnowflakePublicRead(t, f, entrance, {filtered = false} = {}) {
+export async function assertSnowflakePublicRead(
+  t: Parameters<typeof publicSnowflakeFixture>[0], f: ReadFixture, entrance: 'Local' | 'HTTPS', {filtered = false} = {},
+) {
   const sql = filtered ? source.replace(' |> RESULT', " WHERE ACCOUNT_ID = 'a1' |> RESULT") : source;
   const rows = filtered ? expected.slice(0, 1) : expected;
   assert.equal(f.state.resolutions, 0); assert.equal(f.state.requests.length, 0);
-  const report = await f.client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'});
+  const report = await f.client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'}) as CompletedCheck;
   assert.equal(report.report?.verdict, 'verified', inspect(report, {depth: 6}));
-  assert.deepEqual(report.report.runnable, {verdict: 'yes', reasons: []});
+  assert.deepEqual(report.report!.runnable, {verdict: 'yes', reasons: []});
   assert.equal(f.state.requests.length, 0, 'check cannot contact Snowflake');
   f.state.onRequest = entry => {
     f.assertOriginalCredential?.(entry);
@@ -49,7 +58,7 @@ export async function assertSnowflakePublicRead(t, f, entrance, {filtered = fals
   await f.client.close();
   const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
   assert.equal(cleanup.length, 1, 'same dispatch cleanup completes exactly once');
-  const usage = cleanup[0][1].resourceUsage;
+  const usage = (cleanup[0][1] as {resourceUsage: Usage}).resourceUsage;
   // Holding issuance is cumulative; physical bytes and live reservations retire.
   assert(BigInt(usage.attempts) > 0n, 'the original dispatch and Source attempted work');
   for (const field of ['heldBytes', 'reservedTransferBytes',

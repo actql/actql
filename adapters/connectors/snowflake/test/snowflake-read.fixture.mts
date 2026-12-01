@@ -7,8 +7,12 @@ import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync, randomUUID} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import type {Duplex} from 'node:stream';
+import type {TestContext} from 'node:test';
 import {join} from 'node:path';
-import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as runtime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
@@ -20,14 +24,41 @@ import {createInstalledCredentialSourceReader} from '../../../host-node/installe
 import {callHttpsCredentialResource, openHttpsCredentialBinding,
   closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {prepareSnowflakeManagedRead, SNOWFLAKE_SQL_READ_OPERATION} from '../site/snowflake-sql-read.mjs';
+import type {loadInstalledSnowflakeSource} from '../host/installed-snowflake-source.mjs';
+import type {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
+import type {loadInstalledSource} from '../../../host-node/installed-source.mjs';
+
+type SnowflakeReadOptions = Parameters<typeof prepareSnowflakeManagedRead>[0];
+type FixtureRuntime = typeof runtime &
+  Parameters<typeof loadInstalledSnowflakeSource>[1]['moon'] &
+  Parameters<typeof createInstalledLoaderParent>[0]['moon'] &
+  Parameters<typeof loadInstalledSource>[1]['moon'] & {
+    clientProgramRowSourcePrepareAcquisition(declaration: unknown, requirement: unknown, query: string, evidence: string): unknown;
+    clientProgramRowSourceBorrowResponses(run: unknown, acquisition: unknown): unknown;
+    clientProgramRowSourceBindResponseCleanup(borrow: unknown, cleanup: () => boolean): unknown;
+    clientProgramRowSourceColumns(acquisition: unknown): readonly string[];
+    clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
+    clientProgramRowSourceChargePage(run: unknown, bytes: ArrayBufferView): unknown;
+  };
+const moon = runtime as FixtureRuntime;
+
+type FixtureTestContext = Pick<TestContext, 'after' | 'diagnostic'>;
+type AccountOutcome = 'allow' | 'deny';
+type SnowflakeRequest = {method: string | undefined; path: string | undefined; headers: IncomingMessage['headers']; body: string};
+type SnowflakeResponse = {body: string | Buffer; status?: number; headers?: Record<string,string>};
+type FixtureState = {requests: SnowflakeRequest[]; sockets: Set<Duplex>; secret: string;
+  resolutions: number; currentCalls: number; responseBytes: number;
+  onRequest?: (entry: SnowflakeRequest, request: IncomingMessage, response: ServerResponse) => SnowflakeResponse | void | Promise<SnowflakeResponse | void>;
+  resolve?: () => unknown; beforeCurrent?: (call: number) => unknown};
+type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] & {views: {source_ref: string; view_cid: string; carrier_schema_cid: string}[]};
 
 const repo = new URL('../../../../', import.meta.url).pathname;
-const read = name => readFile(join(repo, name), 'utf8');
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const read = (name: string) => readFile(join(repo, name), 'utf8');
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 import {decimal38, readLimits, pending, resultBody, metadataBody} from './snowflake-response.fixture.mjs';
 export {decimal38, readLimits, pending, resultBody, metadataBody};
 
-async function originalRowOwner(descriptionBody) {
+async function originalRowOwner(descriptionBody: Buffer) {
   const responseLimits = moon.clientProgramSnowflakeResponseLimits(4096, 1000,
     16, 16, 256, 128, 4, 3, 3n);
   const descriptionLimits = moon.clientProgramSnowflakeDescriptionLimits(16,
@@ -38,7 +69,7 @@ async function originalRowOwner(descriptionBody) {
     'USAGE', 'USAGE_30D', [descriptionBody], responseLimits, descriptionLimits));
   const declaration = checked(moon.clientProgramSnowflakeGenerateReadDeclaration(
     description, 'usage_30d', 'snowflake', 'snowflake/0.1', descriptionLimits, declarationLimits));
-  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
+  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration)) as Declared;
   const environment = rowSourceCheckEnvironment((await read('spec/local-check-environment.json')).trimEnd(), declared);
   const check = moon.clientProgramCheckEnvironment(environment.wire,
     environment.evidenceCid, false, false, true, false, false, false, false);
@@ -101,8 +132,8 @@ async function originalRowOwner(descriptionBody) {
     close: () => checked(moon.clientProgramRowSourceCloseAccounted(run))};
 }
 
-export async function snowflakeFixture(t, {accountOutcome = 'allow',
-  descriptionBody = metadataBody()} = {}) {
+export async function snowflakeFixture(t: FixtureTestContext, {accountOutcome = 'allow',
+  descriptionBody = metadataBody()}: {accountOutcome?: AccountOutcome; descriptionBody?: Buffer} = {}) {
   const originalDescription = Buffer.from(descriptionBody);
   const parent = join(repo, '_build/snowflake-read-fixtures');
   await mkdir(parent, {recursive: true});
@@ -112,11 +143,11 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});
   const [key, ca] = await Promise.all([readFile(join(root, 'server.key')),
     readFile(join(root, 'server.crt'))]);
-  const state = {requests: [], sockets: new Set(), secret: 'snowflake-fixture-secret',
+  const state: FixtureState = {requests: [], sockets: new Set(), secret: 'snowflake-fixture-secret',
     resolutions: 0, currentCalls: 0, responseBytes: 0, onRequest: undefined,
     resolve: undefined, beforeCurrent: undefined};
   const server = createServer({key, cert: ca}, async (request, response) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);
     const entry = {method: request.method, path: request.url,
       headers: {...request.headers}, body: Buffer.concat(chunks).toString('utf8')};
@@ -130,12 +161,12 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
       response.writeHead(answer.status ?? 200, {'content-type': 'application/json',
         ...(answer.headers ?? {})});
       response.end(body);
-    } catch (error) { response.destroy(error); }
+    } catch (error) { response.destroy(error as Error); }
   });
   server.on('connection', socket => {
     state.sockets.add(socket); socket.once('close', () => state.sockets.delete(socket));
   });
-  let row, journal;
+  let row: Awaited<ReturnType<typeof originalRowOwner>>, journal: ReturnType<typeof openSqliteCredentialJournal>;
   t.after(async () => {
     // Retained SQLite/certificates are new owned fixtures; never old Run/DBs.
     row?.close();
@@ -145,13 +176,13 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
     // Observe those exact events too; do not erase the set or infer peer stop
     // from the client's independently confirmed binding retirement.
     const peerStops = Promise.all([...state.sockets].map(socket =>
-      new Promise(resolve => socket.once('close', resolve))));
-    await new Promise(resolve => server.close(resolve));
+      new Promise<boolean>(resolve => socket.once('close', resolve))));
+    await new Promise<Error | undefined>(resolve => server.close(resolve));
     await peerStops;
     assert.equal(state.sockets.size, 0);
     t.diagnostic(`Retained Snowflake physical fixture: ${root}`);
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
   });
   row = await originalRowOwner(originalDescription);
@@ -164,7 +195,7 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
   const scope = Object.freeze({issuerAuthority: 'snowflake-fixture', principal: 'operator',
     namespaceId: 'fixture', environment: 'test', siteKey: 'site', siteGeneration: 1,
     runtimeBundleCid: cid('a'), connectorRegistration: 'snowflake',
-    connectorRevision: 'snowflake/0.1', resourceOrigin: `https://127.0.0.1:${server.address().port}`,
+    connectorRevision: 'snowflake/0.1', resourceOrigin: `https://127.0.0.1:${(server.address() as AddressInfo).port}`,
     operation: SNOWFLAKE_SQL_READ_OPERATION, runInvocationCid: frame.runInvocationCid,
     taskAttempt: 1, dispatchRequestCid: frame.dispatchRequestCid,
     expiresUnixMilliseconds: BigInt(Date.now() + 60000), maxUses: 8});
@@ -172,7 +203,7 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
   journal.acceptGrant(signRemoteCredentialGrant(grant, control,
     {keyId: 'key', privateKey: authority.privateKey}), control);
   const accountPath = join(root, 'account.json');
-  const writeAccount = outcome => writeFile(accountPath, canonicalJson({
+  const writeAccount = (outcome: AccountOutcome) => writeFile(accountPath, canonicalJson({
     version: 'actql-execution-account-config/0.1', account_id: 'fixture', entries: [{
       entry_id: 'table-read', outcome, principal: {all: true},
       connection: {any_of: ['snowflake:fixture']}, resource: {any_of: ['usage_30d']},
@@ -195,34 +226,36 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
     return state.secret;
   };
   const options = {moon, limits: readLimits,
-    authorizationFor: async sequence => ({grant, scope, useId: `statement-${sequence}`}),
+    authorizationFor: async (sequence: number) => ({grant, scope, useId: `statement-${sequence}`}),
     credential: {control, journal, resolveSecret, ca}, verifyRead};
   const originalAuthorization = Object.freeze({grant, scope});
-  async function read(overrides) {
+  async function read(overrides: Partial<typeof options> & {
+    callResource?: typeof callHttpsCredentialResource; signal?: AbortSignal;
+  }) {
     const selected = {...options, ...overrides};
     const originalSite = Object.freeze({site: Object.freeze({}),
       referenceCurrent: () => true,
       authorizationPurpose: () => ({kind: 'read'}),
-      bindRunAcquisition(_authorization, current) {
+      bindRunAcquisition(_authorization: unknown, current: {observeCurrent(): unknown}) {
         const binding = openHttpsCredentialBinding({...selected.credential, scope,
           maxSecretBytes: selected.limits.maxSecretBytes});
         return Object.freeze({credential: Object.freeze({...selected.credential, binding,
           currentBeforeSend: current.observeCurrent}),
           close: () => closeHttpsCredentialBinding(binding)});
       },
-      readChildCredential: acquisition => acquisition.credential,
+      readChildCredential: (acquisition: ReturnType<typeof originalSite.bindRunAcquisition>) => acquisition.credential,
       callResource: selected.callResource ?? callHttpsCredentialResource});
     const {description, descriptionLimits, responseLimits} = row.originals;
     const factory = createInstalledCredentialSourceReader({capacity: Object.freeze({}),
       originalSite, assertCurrent() {}, maxResponses: selected.limits.maxRequests,
       maxRequestBytes: selected.limits.maxRequestBytes, maxResponseBytes: selected.limits.maxBytes,
-      prepareReadSequence(input) {
+      prepareReadSequence(input: SnowflakeReadOptions['input']) {
         return prepareSnowflakeManagedRead({moon: selected.moon, description, descriptionLimits,
           input, limits: selected.limits, responseBound: responseLimits, warehouse: 'ANALYTICS',
           role: 'READER', authenticationType: 'OAUTH'});
       }});
     const borrow = checked(moon.clientProgramRowSourceBorrowResponses(row.run, row.acquisition));
-    let reader;
+    let reader: ReturnType<typeof factory.prepare> | undefined;
     checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => {
       if (reader === undefined) return false;
       reader.requestStop();
@@ -233,22 +266,22 @@ export async function snowflakeFixture(t, {accountOutcome = 'allow',
       ...(selected.signal === undefined ? {} : {signal: selected.signal}),
       originalAuthorization, verifyRead: selected.verifyRead,
       authorizationFor: selected.authorizationFor,
-      async authorizeReadChild(_operation, index) {
+      async authorizeReadChild(_operation: string, index: number) {
         const authorization = await selected.authorizationFor(index);
         return {originalAuthorization, authorization};
       },
       consumePage() {throw new Error('Expected original charged response');},
-      consumeObservation: charge => checked(moon.clientProgramRowSourceConsumeObservationCharge(row.run, charge)),
-      chargePage: bytes => checked(moon.clientProgramRowSourceChargePage(row.run, bytes)),
+      consumeObservation: (charge: unknown) => checked(moon.clientProgramRowSourceConsumeObservationCharge(row.run, charge)),
+      chargePage: (bytes: ArrayBufferView) => checked(moon.clientProgramRowSourceChargePage(row.run, bytes)),
     }), undefined, undefined, borrow);
-    let failed = false, primary;
+    let failed = false, primary: unknown;
     try {return await reader.read();}
     catch (cause) {failed = true; primary = cause; throw cause;}
     finally {
       try {reader.requestStop();}
       catch (cleanupFailure) {
         if (!failed) throw cleanupFailure;
-        Object.defineProperty(primary, 'cleanupFailure', {value: cleanupFailure});
+        Object.defineProperty(primary as object, 'cleanupFailure', {value: cleanupFailure});
       }
     }
   }

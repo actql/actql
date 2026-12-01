@@ -12,11 +12,12 @@ test('managed profile keeps Acquisition old-contract and changes Compute', () =>
   const fixture = retainedCase(workloads[2], 'narrow', 100);
   const configured = managedCaseConfiguration(
     fixture,
-    {},
+    {} as Parameters<typeof managedCaseConfiguration>[1],
     '/source',
     '/store',
   );
-  const input = managedProfileInput(configured);
+  const input = managedProfileInput(configured) as ReturnType<typeof managedProfileInput> &
+    Partial<Pick<typeof configured.input,'retainedOutput'|'localImportWorkMilliseconds'|'localExportWorkMilliseconds'>>;
   assert.equal(input.retainedOutput, undefined);
   assert.equal(input.localImportWorkMilliseconds, undefined);
   assert.equal(input.localExportWorkMilliseconds, undefined);

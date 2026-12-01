@@ -3,7 +3,9 @@ import test from 'node:test';
 import {retainSalesforceSiteCleanup} from
   '../host/installed-salesforce-site.mjs';
 
-function siteOwner(closeFailures) {
+type CleanupFailure = ReturnType<typeof retainSalesforceSiteCleanup> & {primaryFailure?: unknown; cause?: unknown};
+
+function siteOwner(closeFailures: number) {
   let pending = true;
   let calls = 0;
   return {
@@ -30,13 +32,13 @@ for (const closeFailures of [0, 1]) {
           async retry() { retries++; pending = false; },
         }),
       }));
-      const failure = retainSalesforceSiteCleanup(site, primary);
+      const failure = retainSalesforceSiteCleanup(site, primary) as CleanupFailure;
       assert.equal(failure.primaryFailure, primary);
       assert.equal(failure.cause, primary);
       assert.equal(failure.cleanupPending, true);
-      assert.equal(failure.cleanupHandle.status().pending, true);
-      assert.equal(failure.cleanupErrors[0], earlierError);
-      const after = await failure.cleanupHandle.retry();
+      assert.equal(failure.cleanupHandle!.status().pending, true);
+      assert.equal(failure.cleanupErrors![0], earlierError);
+      const after = await failure.cleanupHandle!.retry();
       assert.equal(pending, false);
       assert.equal(retries, 1);
       assert.equal(site.cleanupPending(), false);
@@ -44,7 +46,7 @@ for (const closeFailures of [0, 1]) {
       assert.equal(after.pending, false);
       assert.equal(failure.cleanupPending, false);
       // Both completed owners stay completed on another retry.
-      assert.equal((await failure.cleanupHandle.retry()).pending, false);
+      assert.equal((await failure.cleanupHandle!.retry()).pending, false);
       assert.equal(retries, 1);
       assert.equal(site.closeCalls(), closeFailures + 1);
     });
@@ -59,8 +61,8 @@ for (const closeFailures of [0, 1]) {
         }));
         const failure = retainSalesforceSiteCleanup(site, primary);
         assert.equal(failure.cleanupPending, true);
-        assert.equal(failure.cleanupErrors[0], earlierError);
-        assert.equal((await failure.cleanupHandle.retry()).pending, true);
+        assert.equal(failure.cleanupErrors![0], earlierError);
+        assert.equal((await failure.cleanupHandle!.retry()).pending, true);
         assert.equal(failure.cleanupPending, true);
         assert.equal(site.cleanupPending(), false);
       });
@@ -85,11 +87,11 @@ test('an earlier retry failure does not prevent the independent Site release',
     });
     const failure = retainSalesforceSiteCleanup(site, primary);
     assert.equal(failure, primary);
-    const first = await failure.cleanupHandle.retry();
+    const first = await failure.cleanupHandle!.retry();
     assert.equal(first.pending, true);
     assert.ok(first.errors.includes(earlierError));
     assert.equal(site.cleanupPending(), false);
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
+    assert.equal((await failure.cleanupHandle!.retry()).pending, false);
     assert.equal(retries, 2);
     assert.equal(site.closeCalls(), 2);
   });
@@ -114,15 +116,15 @@ for (const closeFailures of [0, 1]) {
       const failure = retainSalesforceSiteCleanup(site, primary);
       assert.equal(failure, primary);
       assert.equal(failure.cleanupPending, true);
-      assert.equal(failure.cleanupErrors.filter(error =>
+      assert.equal(failure.cleanupErrors!.filter(error =>
         error === observationError).length, 1);
       // Neither handoff nor retry may replace the primary with an
       // observation error or skip the independent Site release.
-      assert.equal((await failure.cleanupHandle.retry()).pending, true);
+      assert.equal((await failure.cleanupHandle!.retry()).pending, true);
       assert.equal(site.cleanupPending(), false);
       assert.equal(retries, 1);
       observable = true;
-      assert.equal((await failure.cleanupHandle.retry()).pending, false);
+      assert.equal((await failure.cleanupHandle!.retry()).pending, false);
       assert.equal(retries, 1);
     });
 }

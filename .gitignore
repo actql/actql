@@ -8089,3 +8089,24 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/installed-node-guide.mjs
 /scripts/fixtures/installed-node-guide.d.mts
+
+/adapters/connectors/duckdb/node/bench/managed-profile-case.mjs
+/adapters/connectors/duckdb/node/bench/managed-profile-case.d.mts
+/adapters/connectors/duckdb/node/test/managed-profile-benchmark.test.mjs
+/adapters/connectors/duckdb/node/test/managed-profile-benchmark.test.d.mts
+/adapters/connectors/duckdb/node/test/raw-retained-comparator.test.mjs
+/adapters/connectors/duckdb/node/test/raw-retained-comparator.test.d.mts
+/adapters/connectors/duckdb/node/test/two-source-selection.test.mjs
+/adapters/connectors/duckdb/node/test/two-source-selection.test.d.mts
+/adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mjs
+/adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.d.mts
+/adapters/connectors/snowflake/test/installed-snowflake.fixture.mjs
+/adapters/connectors/snowflake/test/installed-snowflake.fixture.d.mts
+/adapters/connectors/snowflake/test/public-snowflake.fixture.mjs
+/adapters/connectors/snowflake/test/public-snowflake.fixture.d.mts
+/adapters/connectors/snowflake/test/snowflake-public-client.integration.test.mjs
+/adapters/connectors/snowflake/test/snowflake-public-client.integration.test.d.mts
+/adapters/connectors/snowflake/test/snowflake-public-read-case.fixture.mjs
+/adapters/connectors/snowflake/test/snowflake-public-read-case.fixture.d.mts
+/adapters/connectors/snowflake/test/snowflake-read.fixture.mjs
+/adapters/connectors/snowflake/test/snowflake-read.fixture.d.mts

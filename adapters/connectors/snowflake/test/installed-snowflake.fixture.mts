@@ -6,13 +6,20 @@ import {join} from 'node:path';
 import {loadInstalledSource} from '../../../host-node/installed-source.mjs';
 import {createInstalledLoaderParent} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import type {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
 import {snowflakeFixture, metadataBody, readLimits} from './snowflake-read.fixture.mjs';
+type TestScope = Parameters<typeof snowflakeFixture>[0];
+type AccountOutcome = NonNullable<Parameters<typeof snowflakeFixture>[1]>['accountOutcome'];
+type Source = NonNullable<Awaited<ReturnType<typeof loadInstalledSource>>>;
+type RowPreparation = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>, 'prepare'>;
+type LoadOptions = Omit<Parameters<typeof loadInstalledSource>[1], 'installationServices'>;
+
 const runtimeUrl = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const baseEnvironmentWire = (await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
 
-export async function installedSnowflakeFixture(t) {
-  let transportClose, parent;
-  const captures = [];
+export async function installedSnowflakeFixture(t: TestScope) {
+  let transportClose: (() => unknown) | undefined, parent: ReturnType<typeof createInstalledLoaderParent> | undefined;
+  const captures: {close(): unknown}[] = [];
   t.after(async () => {
     const failures = [];
     try {
@@ -23,7 +30,7 @@ export async function installedSnowflakeFixture(t) {
     if (failures.length) throw new AggregateError(failures, 'InstalledSnowflakeFixtureCleanupPending');
   });
   const f = await snowflakeFixture({diagnostic: (...args) => t.diagnostic(...args),
-    after(close) {assert.equal(transportClose, undefined); transportClose = close;}});
+    after(close) {assert.equal(transportClose, undefined); transportClose = close as () => unknown;}});
   parent = createInstalledLoaderParent({root: f.root, principalId: 'operator', moon: f.moon});
   parent.open();
   const keys = generateKeyPairSync('ed25519');
@@ -43,7 +50,7 @@ export async function installedSnowflakeFixture(t) {
     apiOrigin: site.apiOrigin, bodies: [metadataBody().toString('base64')]};
   const metadataPath = join(f.root, 'installed-metadata.json');
   await writeFile(metadataPath, JSON.stringify(metadata));
-  const account = outcome => canonicalJson({version: 'actql-execution-account-config/0.1',
+  const account = (outcome: AccountOutcome) => canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'installed-fixture', entries: [{entry_id: 'table-read', outcome,
       principal: {all: true}, connection: {any_of: ['snowflake:snowflake']},
       resource: {any_of: ['usage_30d']}, operation: {any_of: ['read']}, exclusions: []}]});
@@ -56,12 +63,13 @@ export async function installedSnowflakeFixture(t) {
       maxDescriptionBytes: 4096, maxDeclarationBytes: 200000, maxDeclarationNodes: 20000}};
   const path = join(f.root, 'installed-source.json');
   await writeFile(path, JSON.stringify(profile));
-  const load = (overrides = {}) => parent.load(loadInstalledSource, path,
+  const load = (overrides: Partial<LoadOptions> = {}) => parent!.load<string, LoadOptions, Source>(loadInstalledSource, path,
     {root: f.root, principalId: 'operator', moon: f.moon, runtimeUrl, baseEnvironmentWire,
       resolveSecret: f.options.credential.resolveSecret, ...overrides});
   const preparation = {preparedProgram: f.row.originals.program,
-    ...Object.fromEntries(['registry', 'values', 'fragment', 'ordered'].map(k => [k, f.row.originals[k]]))};
-  const prepare = source => source.prepare(preparation);
+    ...Object.fromEntries((['registry', 'values', 'fragment', 'ordered'] as const).map(k => [k, f.row.originals[k]]))};
+  const prepare = (source: Source | undefined) => (source as Source & RowPreparation).prepare(
+    preparation as Parameters<RowPreparation['prepare']>[0]);
   return {...f, site, siteProfilePath, metadata, metadataPath, account, profile, path,
     load, prepare, preparation, captures, installationServices: parent.services};
 }

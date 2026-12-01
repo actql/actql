@@ -9266,7 +9266,7 @@
                 "anchor": "a closing Site refuses new operations until its journal is released"
               },
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mts",
                 "anchor": "test("
               },
               {
