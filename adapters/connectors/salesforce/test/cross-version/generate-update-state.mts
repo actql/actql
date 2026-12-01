@@ -16,9 +16,11 @@ import {mkdir, rm, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
+import type {TestContext} from 'node:test';
+import type {RunReference} from '../../../../../packages/sdk/index.mjs';
 import {STATE_VERSION, approve, digests, install, kindProgram, kindWrites,
   localStep, newKeys, openHost, openOrg, runtimeBundleCid, startHostProcess,
-  waitFor} from './update-state.mjs';
+  waitFor, type StateManifest, type WriteKind} from './update-state.mjs';
 
 const repository = fileURLToPath(new URL('../../../../../', import.meta.url));
 const output = resolve(process.argv[2] ?? '');
@@ -27,13 +29,15 @@ if (!process.argv[2]) throw new Error('Usage: generate-update-state.mjs <output>
 // The org's stored records; the phases update Name to the record's Id. For
 // upserts, a record's external key is its Id, so the external-key target the
 // row names is the stored record the org answers for it.
-const recordsFor = kind => [1, 2, 3].map(index => ({
+type Context = Parameters<typeof openHost>[0] & {org: Awaited<ReturnType<typeof openOrg>>;
+  installation: Awaited<ReturnType<typeof install>>; heldWrite: Promise<number>; kind: WriteKind};
+const recordsFor = (kind: WriteKind) => [1, 2, 3].map(index => ({
   Id: `a0000000000000${index}`, Name: `record-${index}`,
   External_Key__c: kind === 'upsert' ? `a0000000000000${index}`
     : `key-${index}`}));
 
-function issueOrgCertificates(directory) {
-  const openssl = (...args) => execFileSync('openssl', args,
+function issueOrgCertificates(directory: string) {
+  const openssl = (...args: string[]) => execFileSync('openssl', args,
     {cwd: directory, stdio: 'ignore'});
   openssl('genrsa', '-out', 'ca.key', '2048');
   openssl('req', '-x509', '-new', '-key', 'ca.key', '-out', 'ca.crt',
@@ -49,15 +53,16 @@ function issueOrgCertificates(directory) {
     '-extfile', 'resource.ext');
 }
 
-const git = (...args) => execFileSync('git', args, {cwd: repository,
+const git = (...args: string[]) => execFileSync('git', args, {cwd: repository,
   encoding: 'utf8'}).trim();
 
 // The write kind of a phase: `create-…` and `upsert-…` phases write that
 // kind; every other phase updates.
-const kindOf = name => name.startsWith('create-') ? 'create'
+const kindOf = (name: string): WriteKind => name.startsWith('create-') ? 'create'
   : name.startsWith('upsert-') ? 'upsert' : 'update';
 
-async function phase(name, ids, drive) {
+async function phase(name: string, ids: readonly string[],
+  drive: (context: Context, ids: readonly string[]) => Promise<RunReference>) {
   const root = join(output, 'work', name);
   const pristine = join(output, 'saved', name);
   await rm(root, {recursive: true, force: true});
@@ -66,16 +71,16 @@ async function phase(name, ids, drive) {
   await mkdir(tls, {recursive: true});
   issueOrgCertificates(tls);
   const keys = newKeys();
-  const afters = [];
-  const t = {after: fn => afters.push(fn)};
-  let held;
-  const heldWrite = new Promise(resolveHeld => { held = resolveHeld; });
+  const afters: Array<() => unknown> = [];
+  const t = {after: (fn: () => unknown) => afters.push(fn)} as Pick<TestContext, 'after'>;
+  let held: (sequence: number) => void;
+  const heldWrite = new Promise<number>(resolveHeld => { held = resolveHeld; });
   const holdWrites = name.endsWith('unknown-after-send') ? [1]
     : name === 'response-saved' ? [2] : [];
   const org = await openOrg(t, {port: 0, certificateDirectory: tls,
     records: recordsFor(kindOf(name)),
     writeOperation: kindOf(name) === 'upsert' ? 'upsert' : 'update',
-    holdWrites, onHeldWrite: held});
+    holdWrites, onHeldWrite: held!});
   try {
     const installation = await install({root, org, keys,
       writes: [kindWrites[kindOf(name)]]});
@@ -100,11 +105,11 @@ async function phase(name, ids, drive) {
       expected: {
         writes_during_generation: org.seen.filter(item =>
           item.method === 'PATCH' || item.method === 'POST').map(item =>
-          `${item.method} ${decodeURIComponent(item.path.split('/')
+          `${item.method} ${decodeURIComponent(item.path!.split('/')
             .slice(-2).join('/'))}`),
-        records_after_generation: org.records(),
+        records_after_generation: org.records()!,
       },
-    };
+    } satisfies Omit<StateManifest, 'digests'>;
     await writeFile(join(root, 'keys.json'), JSON.stringify(keys));
     await mkdir(pristine, {recursive: true});
     execFileSync('tar', ['-cf', join(pristine, 'state.tar'), '-C', root, '.']);
@@ -116,7 +121,7 @@ async function phase(name, ids, drive) {
   }
 }
 
-async function submitHeld(context, ids) {
+async function submitHeld(context: Context, ids: readonly string[]) {
   const host = await openHost(context);
   const client = await host.as('owner-token');
   const program = kindProgram(context.kind, context.installation.mappingRef,
@@ -132,7 +137,7 @@ async function submitHeld(context, ids) {
   return execution;
 }
 
-async function approveStopped(context, execution) {
+async function approveStopped(context: Context, execution: {ref: RunReference}) {
   const reviewer = await openHost(context);
   await approve(reviewer, execution, context.keys);
   await reviewer.close();
@@ -140,7 +145,7 @@ async function approveStopped(context, execution) {
 
 // Resume the approved Set in a Host process, and kill that process while the
 // org holds the write.
-async function killedWhileHeld(context) {
+async function killedWhileHeld(context: Context) {
   const child = startHostProcess(context);
   const exited = new Promise(resolveExit => child.once('exit', resolveExit));
   await context.heldWrite;
@@ -192,7 +197,7 @@ for (const kind of ['create', 'upsert']) {
 // The same update captured through Embedded Local. (An Embedded Local Host
 // attached to a Run an HTTPS Host captured was observed to stay `resuming`,
 // so the Local path keeps its own captured state.)
-const localContext = (context, ids) => ({...context,
+const localContext = (context: Context, ids: readonly string[]) => ({...context,
   program: kindProgram('update', context.installation.mappingRef, ids),
   refPath: join(context.installation.directory, '..', 'local-ref.json')});
 results.push(await phase('local-approval-saved', ['a00000000000001'],
@@ -200,7 +205,7 @@ results.push(await phase('local-approval-saved', ['a00000000000001'],
     const local = localContext(context, ids);
     await localStep('submit', local);
     await localStep('answer', local);
-    return JSON.parse(readFileSync(local.refPath, 'utf8'));
+    return JSON.parse(readFileSync(local.refPath, 'utf8')) as RunReference;
   }));
 results.push(await phase('local-unknown-after-send', ['a00000000000001'],
   async (context, ids) => {
@@ -212,7 +217,7 @@ results.push(await phase('local-unknown-after-send', ['a00000000000001'],
     await context.heldWrite;
     child.kill('SIGKILL');
     await exited;
-    return JSON.parse(readFileSync(local.refPath, 'utf8'));
+    return JSON.parse(readFileSync(local.refPath, 'utf8')) as RunReference;
   }));
 console.log(JSON.stringify(results.map(result => ({phase: result.phase,
   writes: result.expected.writes_during_generation,

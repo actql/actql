@@ -11,14 +11,16 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {RunReference, RunState} from '../../../../../packages/sdk/index.mjs';
 import {approve, digests, localStep, openHost, openOrg, runtimeBundleCid,
-  terminal, waitFor} from './update-state.mjs';
+  terminal, waitFor, type StateManifest, type HostInput} from './update-state.mjs';
 
 // Run by run-cross-version.mjs, which generates the state. Without it the
 // acceptance fails: an unproduced state is incomplete, never skipped.
 const saved = process.env.ACTQL_UPDATE_CROSS_VERSION_STATE;
 const skip = undefined;
+type Context = Parameters<typeof openHost>[0];
 test('the cross-version state was generated', () => {
   assert.ok(saved !== undefined,
     'run adapters/connectors/salesforce/test/cross-version/' +
@@ -26,10 +28,10 @@ test('the cross-version state was generated', () => {
 });
 
 // Restore one saved phase into its original root and check it.
-async function restore(t, phase, {alter} = {}) {
-  const source = join(saved, 'saved', phase);
+async function restore(t: TestContext, phase: string, {alter}: {alter?: (root: string) => unknown} = {}) {
+  const source = join(saved!, 'saved', phase);
   const manifest = JSON.parse(await readFile(join(source, 'manifest.json'),
-    'utf8'));
+    'utf8')) as StateManifest;
   const root = manifest.root;
   await rm(root, {recursive: true, force: true});
   t.after(() => rm(root, {recursive: true, force: true}));
@@ -39,7 +41,7 @@ async function restore(t, phase, {alter} = {}) {
   assert.deepEqual(await digests(root), manifest.digests,
     `${phase}: saved digests`);
   await alter?.(root);
-  const keys = JSON.parse(await readFile(join(root, 'keys.json'), 'utf8'));
+  const keys = JSON.parse(await readFile(join(root, 'keys.json'), 'utf8')) as HostInput['keys'];
   const org = await openOrg(t, {port: Number(manifest.org.port),
     certificateDirectory: join(root, 'org-tls'),
     records: manifest.expected.records_after_generation,
@@ -54,15 +56,15 @@ async function restore(t, phase, {alter} = {}) {
   const writes = () => org.seen.filter(item => item.method === 'PATCH' ||
     item.method === 'POST').map(item => /^(create|upsert)-/u.test(
     manifest.phase)
-    ? `${item.method} ${decodeURIComponent(item.path.split('/').slice(-2)
+    ? `${item.method} ${decodeURIComponent(item.path!.split('/').slice(-2)
       .join('/'))}`
-    : decodeURIComponent(item.path.split('/').at(-1)));
+    : decodeURIComponent(item.path!.split('/').at(-1)!));
   return {manifest, org, context, writes, ref: manifest.request.ref};
 }
 
 // A Host killed while it held the Set's claim keeps its Checkpoint lease
 // until the lease expires; the next Host then continues the Run.
-async function settled(t, context, ref) {
+async function settled(t: TestContext, context: Context, ref: RunReference) {
   const host = await openHost(context);
   t.after(() => host.close().catch(() => {}));
   const attached = await (await host.as('owner-token')).attach(ref);
@@ -74,9 +76,9 @@ async function settled(t, context, ref) {
 }
 
 test('saved state is from the same standard runtime', {skip}, async () => {
-  for (const phase of await readdir(join(saved, 'saved'))) {
-    const manifest = JSON.parse(await readFile(join(saved, 'saved', phase,
-      'manifest.json'), 'utf8'));
+  for (const phase of await readdir(join(saved!, 'saved'))) {
+    const manifest = JSON.parse(await readFile(join(saved!, 'saved', phase,
+      'manifest.json'), 'utf8')) as StateManifest;
     assert.equal(manifest.runtime_bundle_cid, await runtimeBundleCid(),
       `${phase}: a Run captured by another runtime is refused by design`);
   }
@@ -105,7 +107,7 @@ test('approval saved: the approved Set is sent exactly once', {skip},
     const {host, state} = await settled(t, context, ref);
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.deepEqual(writes(), ['a00000000000001']);
-    assert.equal(org.records()[0].Name, 'a00000000000001');
+    assert.equal(org.records()![0]!.Name, 'a00000000000001');
     await host.close();
     const again = await settled(t, context, ref);
     assert.equal(again.state.status, 'succeeded');
@@ -136,21 +138,22 @@ test('response saved: continues from the saved response, never resends',
 
 // A state whose Site binding or durable Effect input was changed after
 // approval is refused before any send.
-const alterations = {
+const alterations: Record<string, (root: string) => Promise<void>> = {
   'a changed Site binding': async root => {
     const path = join(root, 'salesforce-site.json');
     const site = JSON.parse(await readFile(path, 'utf8'));
     await writeFile(path, JSON.stringify({...site, siteKey: 'another-site'}));
   },
   'an altered Effect input': async root => {
-    const holdings = [];
-    const walk = async directory => {
+    const holdings: string[] = [];
+    const walk = async (directory: string) => {
       for (const entry of await readdir(directory, {withFileTypes: true})) {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) await walk(path);
         else if (entry.name.endsWith('.json') &&
             directory.includes('physical-holdings')) {
-          const holding = JSON.parse(await readFile(path, 'utf8'));
+          const holding = JSON.parse(await readFile(path, 'utf8')) as {
+            namespace: string; objects: {cid: string}[]};
           if (holding.namespace === 'effect-source') {
             const store = directory.slice(0,
               directory.indexOf('physical-holdings'));
@@ -162,9 +165,9 @@ const alterations = {
     };
     await walk(join(root, 'state'));
     assert.equal(holdings.length, 1);
-    const bytes = await readFile(holdings[0]);
+    const bytes = await readFile(holdings[0]!);
     bytes[bytes.length - 1] ^= 0x01;
-    await writeFile(holdings[0], bytes);
+    await writeFile(holdings[0]!, bytes);
   },
 };
 for (const [label, alter] of Object.entries(alterations)) {
@@ -172,12 +175,12 @@ for (const [label, alter] of Object.entries(alterations)) {
     async t => {
       const {context, writes, ref} = await restore(t, 'approval-saved',
         {alter});
-      const opened = await settled(t, context, ref).then(value => value,
-        error => ({error}));
+      const opened: Partial<Awaited<ReturnType<typeof settled>>> & {error?: unknown} =
+        await settled(t, context, ref).then(value => value, error => ({error}));
       if (opened.error === undefined) {
-        assert.equal(opened.state.status, 'failed',
+        assert.equal(opened.state!.status, 'failed',
           JSON.stringify(opened.state));
-        await opened.host.close();
+        await opened.host!.close();
       }
       assert.deepEqual(writes(), []);
     });
@@ -231,14 +234,14 @@ for (const [kind, write] of Object.entries(kindWrites)) {
 // Each resume is its own process: the Embedded Local Host lives as long as
 // its process, so the step settles the Run and exits before the root is
 // removed.
-async function settledLocal(context, ref) {
+async function settledLocal(context: Context, ref: RunReference) {
   const refPath = join(context.installation.directory, '..',
     'local-ref.json');
   await writeFile(refPath, JSON.stringify(ref));
   const printed = await localStep('settle', {installation:
     context.installation, orgId: context.orgId, keys: context.keys,
   refPath});
-  return JSON.parse(printed.trim().split('\n').at(-1));
+  return JSON.parse(printed.trim().split('\n').at(-1)!) as RunState;
 }
 
 test('Local: approval saved: the approved Set is sent exactly once', {skip},

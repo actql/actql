@@ -4,31 +4,55 @@
 // uses it with the pre-migration product code to save Host state at four
 // phases; the resume test (update-state.resume.test.mjs) uses it with the
 // current code to resume each one. Nothing here edits a journal or a Store.
-import {execFile, execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {execFile, execFileSync, type ChildProcess} from 'node:child_process';
+import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
+import type {TestContext} from 'node:test';
 import {userInfo} from 'node:os';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as commonMoon from
   '../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {connect} from '../../../../../packages/sdk/index.mjs';
+import {connect, type RunReference} from '../../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../../host-node/embedded-local.mjs';
 import {canonicalJson} from '../../../../host-node/local-account-config.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../../host/installed-salesforce-site.mjs';
+import type {publishInstalledSalesforceEffect} from '../../host/installed-salesforce-effect.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION,
   publishInstalledSalesforceSource} from
   '../../host/installed-salesforce-source.mjs';
 import {openSalesforceEffectSiteFixture} from
   '../salesforce-effect-site.fixture.mjs';
 
+type OrgSetup = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type SourceProvider = Parameters<typeof publishInstalledSalesforceSource>[1]['providerMoon'];
+type Client = Awaited<ReturnType<typeof connect>>;
+type OpenOrgOptions = Pick<OrgSetup, 'port' | 'certificateDirectory' | 'holdWrites' |
+  'onHeldWrite' | 'writeOperation'> & {records: NonNullable<OrgSetup['storedRecords']>};
+export type HostInput = {installation: {directory: string; sourceProfilePath: string;
+  effectProfilePath: string}; orgId: string; keys: ReturnType<typeof newKeys>};
+export type LocalInput = HostInput & {program?: string; refPath: string};
+export type WriteKind = keyof typeof kindWrites;
+type LocalStep = 'submit' | 'answer' | 'resume' | 'settle';
+export type StateManifest = {
+  version: typeof STATE_VERSION; phase: string;
+  generated_by: {checkout: string; product_paths_changed_since_checkout: string[]; command: string};
+  runtime_bundle_cid: string; root: string;
+  org: {origin: string; port: string; org_id: string; write_operation: 'update' | 'upsert'};
+  request: {ids: readonly string[]; ref: RunReference};
+  expected: {writes_during_generation: string[]; records_after_generation: OpenOrgOptions['records']};
+  digests: Awaited<ReturnType<typeof digests>>;
+};
+
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & OrgSetup['salesforceMoon'] & SourceProvider;
 export const STATE_VERSION = 'actql-salesforce-update-cross-version/0.1';
 export const runtimeUrl = new URL('../../../../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -37,18 +61,18 @@ export const secret = async () => 'test-only-secret';
 export const owner = userInfo().username;
 export const tokens = new Map([['owner-token', owner],
   ['reviewer-token', 'reviewer-principal']]);
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 export const runtimeBundleCid = async () => `sha256:${createHash('sha256')
   .update(await readFile(runtimeUrl)).digest('hex')}`;
 
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8'
+const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
   : 'spki', format: 'pem'});
-const accountEntry = (entry_id, outcome, orgId, operation) => ({entry_id,
+const accountEntry = (entry_id: string, outcome: string, orgId: string, operation: string) => ({entry_id,
   outcome, exclusions: [], principal: {all: true},
   connection: {any_of: [`salesforce:${orgId}`]},
   resource: {any_of: ['Test_Record__c']}, operation: {any_of: [operation]}});
 // The Effect commit is delegated to the reviewer; target reads are allowed.
-export const accountConfiguration = orgId => canonicalJson({
+export const accountConfiguration = (orgId: string) => canonicalJson({
   version: 'actql-execution-account-config/0.1',
   account_id: 'salesforce-update-cross-version', entries: [
     accountEntry('effect-commit', 'delegate', orgId, 'effect'),
@@ -71,7 +95,7 @@ export function newKeys() {
 // The Host's Checkpoint authorization over `keys`. Approvals do not expire
 // within any test's lifetime. On Embedded Local (`local`), the reviewer is
 // the local owner.
-export const hostAuthorization = (orgId, keys, {local = false} = {}) => ({
+export const hostAuthorization = (orgId: string, keys: HostInput['keys'], {local = false} = {}) => ({
   accountConfiguration: accountConfiguration(orgId),
   reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
     principalId: local ? owner : 'reviewer-principal',
@@ -83,8 +107,8 @@ export const hostAuthorization = (orgId, keys, {local = false} = {}) => ({
 
 // The local org at `port` with the certificates in `certificateDirectory`
 // (issued for ten years when absent) and the stored records.
-export function openOrg(t, {port, certificateDirectory, records,
-  holdWrites = [], onHeldWrite, writeOperation = 'update'}) {
+export function openOrg(t: Pick<TestContext, 'after'>, {port, certificateDirectory, records,
+  holdWrites = [], onHeldWrite, writeOperation = 'update'}: OpenOrgOptions) {
   return openSalesforceEffectSiteFixture(t, {commonMoon, salesforceMoon,
     runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     statefulRecords: true, storedRecords: records.map(record => ({...record})),
@@ -107,10 +131,12 @@ export const kindWrites = Object.freeze({
 // under `root` for `org`, and publish both. Returns the paths a Host is
 // opened with and the published Mappings.
 export async function install({root, org, keys,
-  writes = [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}]}) {
+  writes = [{resource: 'Test_Record__c', kind: 'update', fields: ['Name']}]}:
+  {root: string; org: Awaited<ReturnType<typeof openOrg>>; keys: HostInput['keys'];
+    writes?: readonly typeof kindWrites[WriteKind][]}) {
   await mkdir(root, {recursive: true});
   await writeFile(join(root, 'credential.key'), keys.authorityPrivate);
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca);
+  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as Buffer);
   const sitePath = join(root, 'salesforce-site.json');
   await writeFile(sitePath, JSON.stringify({
     version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
@@ -145,14 +171,14 @@ export async function install({root, org, keys,
     connectorId: 'crm-main',
     accountConfigurationWire: accountConfiguration(org.orgId), writes}));
   const published = await publishInstalledEffect({effectProfilePath,
-    directory, resolveEffectSecret: secret});
+    directory, resolveEffectSecret: secret}) as Awaited<ReturnType<typeof publishInstalledSalesforceEffect>>;
   return {directory, sourceProfilePath, effectProfilePath,
-    mappingRef: published.mappings[0].mappingRef};
+    mappingRef: published.mappings[0]!.mappingRef};
 }
 
 // One Set of `kind` from the rows `ids` through `mappingRef`: a create keyed
 // and named by each id, or an update or upsert naming the record by it.
-export const kindProgram = (kind, mappingRef, ids) => {
+export const kindProgram = (kind: WriteKind, mappingRef: string, ids: readonly string[]) => {
   const target = 'connector://crm-main/Test_Record__c';
   const effect = kind === 'create'
     ? {create: {target, mapping: mappingRef, from: {result: 'rows'}}}
@@ -170,8 +196,8 @@ export const kindProgram = (kind, mappingRef, ids) => {
 };
 
 const tlsMaterial = (() => {
-  let material;
-  return root => {
+  let material: {key: Buffer; cert: Buffer} | undefined;
+  return (root: string) => {
     if (material !== undefined) return material;
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey',
       'rsa:2048', '-keyout', 'host.key', '-out', 'host.crt', '-days', '1',
@@ -187,10 +213,10 @@ const tlsMaterial = (() => {
 })();
 
 // Open a Remote HTTPS Host in this process over an installation.
-export async function openHost({installation, orgId, keys, tlsRoot}) {
+export async function openHost({installation, orgId, keys, tlsRoot}: HostInput & {tlsRoot: string}) {
   const host = await openInstalledRemoteHttpHost({
     directory: installation.directory,
-    authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
+    authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
     sourceProfilePath: installation.sourceProfilePath,
     resolveSourceSecret: secret,
     effectProfilePath: installation.effectProfilePath,
@@ -198,12 +224,12 @@ export async function openHost({installation, orgId, keys, tlsRoot}) {
     authorization: hostAuthorization(orgId, keys)});
   const {key, cert} = tlsMaterial(tlsRoot);
   const server = createServer({key, cert}, host.handler);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const clients = [];
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const clients: Client[] = [];
   let closed = false;
-  const endpoint = `https://127.0.0.1:${server.address().port}/`;
+  const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   return {
-    async as(token) {
+    async as(token: string) {
       const client = await connect({mode: 'remote', endpoint, token,
         durability: 'durable'});
       clients.push(client);
@@ -214,14 +240,14 @@ export async function openHost({installation, orgId, keys, tlsRoot}) {
       closed = true;
       for (const client of clients) await client.close();
       server.closeAllConnections?.();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise<Error | undefined>(resolve => server.close(resolve));
       await host.close();
     }};
 }
 
 // Start a Host in a child process over an installation. The child resumes
 // approved Runs at start; the caller kills it.
-export function startHostProcess({installation, orgId, keys}) {
+export function startHostProcess({installation, orgId, keys}: HostInput) {
   const config = JSON.stringify({installation, orgId, keys});
   const child = execFile(process.execPath, [fileURLToPath(new URL(
     './update-state.host-child.mjs', import.meta.url))],
@@ -233,8 +259,10 @@ export function startHostProcess({installation, orgId, keys}) {
 
 // Run one Embedded Local step in a child process; `resume` is returned
 // running, for the caller to kill.
-export function localStep(step, {installation, orgId, keys, program,
-  refPath}) {
+export function localStep(step: 'resume', input: LocalInput): ChildProcess;
+export function localStep(step: Exclude<LocalStep, 'resume'>, input: LocalInput): Promise<string>;
+export function localStep(step: LocalStep, {installation, orgId, keys, program,
+  refPath}: LocalInput) {
   const config = JSON.stringify({installation, orgId, keys, step, program,
     refPath});
   const child = execFile(process.execPath, [fileURLToPath(new URL(
@@ -244,11 +272,11 @@ export function localStep(step, {installation, orgId, keys, program,
   child.stdout?.on('data', chunk => { stdout += chunk; });
   child.stderr?.resume();
   if (step === 'resume') return child;
-  return new Promise((resolveStep, rejectStep) => child.once('exit', code =>
+  return new Promise<string>((resolveStep, rejectStep) => child.once('exit', code =>
     code === 0 ? resolveStep(stdout) : rejectStep(new Error(`LocalStep ${step} ${code}`))));
 }
 
-export async function waitFor(check, {attempts = 800} = {}) {
+export async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 800} = {}) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const value = await check();
     if (value) return value;
@@ -261,7 +289,8 @@ export const terminal = ['succeeded', 'failed', 'needs_reconciliation',
   'cancelled'];
 
 // Approve the one held Set with the reviewer key of `keys`.
-export async function approve(host, execution, keys) {
+export async function approve(host: Awaited<ReturnType<typeof openHost>>,
+  execution: {ref: RunReference}, keys: HostInput['keys']) {
   const reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
   if (checkpoint?.kind !== 'effect_set') throw new Error('NoHeldEffectSet');
@@ -277,9 +306,9 @@ export async function approve(host, execution, keys) {
 }
 
 // The SHA-256 of every file under `root`, by relative path.
-export async function digests(root) {
-  const result = {};
-  const walk = async directory => {
+export async function digests(root: string) {
+  const result: Record<string, string> = {};
+  const walk = async (directory: string) => {
     for (const entry of await readdir(directory, {withFileTypes: true})) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await walk(path);

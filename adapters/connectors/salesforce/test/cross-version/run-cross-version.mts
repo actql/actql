@@ -14,7 +14,7 @@
 // as a Host's authority requires.
 //
 // Every failure fails the acceptance; nothing is skipped.
-import {execFileSync} from 'node:child_process';
+import {execFileSync, type ExecFileSyncOptions} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync}
   from 'node:fs';
@@ -41,13 +41,13 @@ const runtimePackages = ['src/connectors_builtin_node',
 const runtimeBundle = '_build/js/release/build/connectors_builtin_node/' +
   'connectors_builtin_node.js';
 
-const run = (command, args, cwd, extra = {}) => execFileSync(command, args,
+const run = (command: string, args: readonly string[], cwd: string, extra: ExecFileSyncOptions = {}) => execFileSync(command, args,
   {cwd, stdio: ['ignore', 'inherit', 'inherit'], ...extra});
-const output = (command, args, cwd) => execFileSync(command, args,
+const output = (command: string, args: readonly string[], cwd: string) => execFileSync(command, args,
   {cwd, encoding: 'utf8'}).trim();
-const digest = path => `sha256:${createHash('sha256')
+const digest = (path: string) => `sha256:${createHash('sha256')
   .update(readFileSync(path)).digest('hex')}`;
-const fail = message => {
+const fail = (message: string) => {
   throw new Error(message);
 };
 
@@ -108,7 +108,7 @@ try {
     ACTQL_UPDATE_CROSS_VERSION_STATE: state}});
   status = 0;
 } catch (error) {
-  console.error(`cross-version acceptance failed: ${error?.message ?? error}`);
+  console.error(`cross-version acceptance failed: ${(error as {message?: string} | null | undefined)?.message ?? error}`);
 } finally {
   if (status === 0) {
     try { run('git', ['worktree', 'remove', '--force', previous], repository); }
