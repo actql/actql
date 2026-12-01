@@ -4615,3 +4615,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/duckdb/node/bench/managed-profile-case.d.mts
 /adapters/connectors/duckdb/node/test/managed-profile-benchmark.test.mjs
 /adapters/connectors/duckdb/node/test/managed-profile-benchmark.test.d.mts
+
+/adapters/connectors/kintone/site/kintone-create-execution.mjs
+/adapters/connectors/kintone/site/kintone-create-execution.d.mts
+/adapters/connectors/kintone/site/kintone-key-lookup.mjs
+/adapters/connectors/kintone/site/kintone-key-lookup.d.mts
+/adapters/connectors/kintone/test/kintone-create-outcome.test.mjs
+/adapters/connectors/kintone/test/kintone-create-outcome.test.d.mts
+/adapters/host-common/completed-run-result-set.test.mjs
+/adapters/host-common/completed-run-result-set.test.d.mts
+/adapters/host-common/execution-site-installation.test.mjs
+/adapters/host-common/execution-site-installation.test.d.mts
