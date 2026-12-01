@@ -4,7 +4,7 @@ import {mkdtemp, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {createDeclaredFileInstallationInventory} from './declared-file-installation.mjs';
 import {loadDeclaredProjectCatalog, inspectDeclaredProjectCatalog} from './declared-project-catalog.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
@@ -14,12 +14,65 @@ import {admitInstalledProjectConfiguration, installedProjectOriginalsForRuntime}
   from '../host-node/installed-project-configuration.mjs';
 import {createInstalledHostServices, retireInstalledSourceInitialization,
   assertInstalledSourceConstruction} from '../host-node/installed-host-services.mjs';
+import type {createInstalledRowSource} from '../host-node/installed-row-source.mjs';
+import type {createInstalledRowEffect} from '../host-node/installed-row-effect.mjs';
+
+type Inventory = ReturnType<typeof createDeclaredFileInstallationInventory>;
+type Member = Awaited<ReturnType<Inventory['begin']>>;
+type Role = NonNullable<Parameters<Inventory['begin']>[2]>;
+type ConnectionOriginal = NonNullable<Parameters<Inventory['begin']>[0]>;
+type FixtureBindings = Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] &
+  Parameters<typeof createInstalledHostServices>[0]['moon'] &
+  Parameters<typeof admitInstalledProjectConfiguration>[0] & Parameters<typeof loadDeclaredProjectCatalog>[0];
+type FixtureMoon = {-readonly [Key in keyof FixtureBindings]: FixtureBindings[Key]};
+type SourceAdapter = Awaited<ReturnType<typeof createInstalledRowSource>>;
+type EffectAdapter = Awaited<ReturnType<typeof createInstalledRowEffect>>;
+type InitializationFailure = Error & {code: string; primaryFailure: Error & {code?: string}};
+type Projection<Value extends object> = Readonly<{capacity(): unknown; project(): Value}>;
+type FixtureNative = ReturnType<Member['prepareNativeDeclaration']> &
+  {physical: readonly Readonly<{declaration: unknown}>[]};
+// Member.load selects its adapter from the actual admitted role. The tests
+// keep that role on the fixture view and assert the real factory outcomes.
+type FixtureMember<Adapter> = Omit<Member, 'prepareNativeInput' | 'prepareNativeDeclaration' | 'load' | 'cleanup'> & {
+  prepareNativeInput<Value extends object>(projection: Projection<Value>): Value;
+  prepareNativeDeclaration(projection: Projection<object>): FixtureNative;
+  load(options: Parameters<Member['load']>[0]): Promise<Adapter>;
+  cleanup(cause: unknown): Promise<InitializationFailure>;
+};
+type BeginFixture = {
+  (index?: number, role?: 'source'): Promise<FixtureMember<SourceAdapter>>;
+  (index: number, role: 'effect'): Promise<FixtureMember<EffectAdapter>>;
+};
+type CatalogView = Record<string, unknown> & {resource: string; resource_kind: string; schema: object};
+type CatalogWire = {connections: Record<string, {views: CatalogView[]}>};
+type FixtureState = {
+  phase: string; refuse: string | undefined; currentFailure: Error | undefined;
+  projects: number; projections: number; mappings: number; acquisitions: number;
+  retires: number; takes: number; sourceCloses: number; effectCloses: number;
+  sourcePending: boolean; effectPending: boolean | 'false';
+  // Initialized by catalogFixture before installing the catalog-specific ports.
+  nativeQuotes: number; nativeRestores: number; nativeExports: number;
+  entryQuotes: number; entryWire: string | undefined; commonProjects: number; catalogOriginal: CatalogWire;
+};
+type FixtureControl = {moon: FixtureMoon; state: FixtureState; events: string[]; nativeOriginals: Map<unknown, string>};
+type NativeQuote = {
+  fixture: string; index: number; connector: string; registration: string; revision: string; wire: string;
+  resources: readonly unknown[]; kinds: readonly unknown[]; schemas: readonly unknown[];
+  requests: readonly unknown[]; facts: readonly unknown[]; acquisitions: readonly unknown[]; identities: readonly unknown[];
+};
+type SavedViewWire = Record<string, unknown> & {resource: string; resource_kind: string};
+type InstalledCatalog = Awaited<ReturnType<typeof loadDeclaredProjectCatalog>>;
+type InstalledSource = Omit<InstalledCatalog['sources'][number], 'declaration' | 'sourceMember'> & {
+  declaration: {fixture?: string; physical?: unknown};
+  sourceMember: FixtureMember<SourceAdapter>;
+};
+type FixtureCatalog = Omit<InstalledCatalog,'sources'> & {sources: readonly InstalledSource[]};
 
 // Component boundary: real nominal table, Project registry, initializer,
 // configuration FD/runtime hash, Environment and Row source/effect factories.
 // Common semantic/Resource ports and physical Site operations are explicit
 // fixtures. Passing these tests is not Common or operational acceptance.
-const ok = value => ({$tag: 1, _0: value});
+const ok = <Value,>(value?: Value) => ({$tag: 1, _0: value});
 const cid = 'sha256:' + 'a'.repeat(64);
 const unused = () => assert.fail('No Source read, Account grant or Effect send in constructor component');
 const baseEnvironmentWire = JSON.stringify({version: 'actql-check-environment/0.1',
@@ -27,13 +80,13 @@ const baseEnvironmentWire = JSON.stringify({version: 'actql-check-environment/0.
 const writes = Object.freeze([Object.freeze({resource: 'records', sources: Object.freeze([
   Object.freeze({target: 'label', field: 'label', null_behavior: 'reject'})])})]);
 
-async function fixture(t, extendMoon) {
+async function fixture(t: TestContext, extendMoon?: (fixture: FixtureControl) => void) {
   const root = await mkdtemp(join(tmpdir(), 'actql-declared-file-component-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const runtimePath = join(root, 'runtime.mjs');
   await writeFile(runtimePath, 'export const identityOnly = true;\n');
-  const initial = {}, input = {}, unit = {}, capacity = {}, nativeOriginals = new Map();
-  const events = [], liveIo = new Set(), connections = Object.freeze([
+  const initial = {}, input = {}, unit = {}, capacity = {}, nativeOriginals = new Map<unknown, string>();
+  const events: string[] = [], liveIo = new Set<unknown>(), connections = Object.freeze([
     Object.freeze({name: 'crm_primary', connector: 'salesforce'}),
     Object.freeze({name: 'crm_secondary', connector: 'salesforce'}),
   ]);
@@ -41,49 +94,49 @@ async function fixture(t, extendMoon) {
   const pendingClose = new Error('same physical Site cleanup pending');
   const state = {phase: 'initial', refuse: undefined, currentFailure: undefined,
     projects: 0, projections: 0, mappings: 0, acquisitions: 0, retires: 0, takes: 0,
-    sourceCloses: 0, effectCloses: 0, sourcePending: false, effectPending: false};
+    sourceCloses: 0, effectCloses: 0, sourcePending: false, effectPending: false} as FixtureState;
   const moon = Object.fromEntries(['ReconcileInstalledSourceConstruction', 'CompleteInstalledSourceMaterial',
     'BorrowInstalledSourceMaterial', 'BorrowedInstalledSourceEnvironment', 'ReturnInstalledSourceMaterial',
-    'AbortUncontinuedSourceMaterial'].map(name => ['clientProgram' + name, () => ok()]));
+    'AbortUncontinuedSourceMaterial'].map(name => ['clientProgram' + name, () => ok()])) as unknown as FixtureMoon;
   Object.assign(moon, {
     clientProjectConfigurationAdmit: () => ok({configuration: 'original'}),
     clientProjectConfigurationModelTasksFile: () => undefined,
-    clientProjectConnectionsCount: value => {assert.equal(value, connections);return value.length;},
-    clientProjectConnectionsName: (value, index) => {assert.equal(value, connections);return value[index].name;},
-    clientProjectConnectionsConnector: (value, index) => {assert.equal(value, connections);return value[index].connector;},
+    clientProjectConnectionsCount: (value: typeof connections) => {assert.equal(value, connections);return value.length;},
+    clientProjectConnectionsName: (value: typeof connections, index: number) => {assert.equal(value, connections);return value[index].name;},
+    clientProjectConnectionsConnector: (value: typeof connections, index: number) => {assert.equal(value, connections);return value[index].connector;},
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-component-kind',
-    clientProgramTakeHostInitializationSourceCapacity(value) {
+    clientProgramTakeHostInitializationSourceCapacity(value: unknown) {
       assert.equal(value, initial);state.takes++;events.push('take');return ok({_0: input, _1: unit});
     },
-    clientProgramContinueInstalledSourceMaterial(value, original) {
+    clientProgramContinueInstalledSourceMaterial(value: unknown, original: unknown) {
       assert.equal(value, unit);assert.equal(original, input);events.push('continue');return ok(capacity);
     },
-    clientProgramInstalledSourceConstructionCapacity: (...values) => ok({values}),
+    clientProgramInstalledSourceConstructionCapacity: (...values: bigint[]) => ok({values}),
     // Existing semantic fixture: keep its whole opaque quantity retained.
     // This exercises service staging, not Core arithmetic or a budget refund.
-    clientProgramInstalledSourceRetainedConstructionCapacity: value => ok(value),
-    clientProgramComposeInstalledSourceConstructionCapacity: (original, selected) => ok({original, selected: [...selected]}),
-    clientProgramReserveInstalledSourceConstruction(value, original) {
+    clientProgramInstalledSourceRetainedConstructionCapacity: (value: unknown) => ok(value),
+    clientProgramComposeInstalledSourceConstructionCapacity: (original: unknown, selected: readonly unknown[]) => ok({original, selected: [...selected]}),
+    clientProgramReserveInstalledSourceConstruction(value: unknown, original: unknown) {
       assert.equal(value, capacity);assert.equal(original, input);events.push('reserve:' + state.phase);
       if (state.refuse === state.phase) throw refusal;
       return ok();
     },
-    clientProgramRetireInstalledSourceMaterial(value, original) {
+    clientProgramRetireInstalledSourceMaterial(value: unknown, original: unknown) {
       assert.equal(value, capacity);assert.equal(original, input);assert.equal(liveIo.size, 0);
       state.retires++;events.push('retire');return ok(true);
     },
-    clientProgramBeginInstalledSourceIo(value, original) {
+    clientProgramBeginInstalledSourceIo(value: unknown, original: unknown) {
       assert.equal(value, capacity);assert.equal(original, input);
       const operation = {};liveIo.add(operation);events.push('io');return ok(operation);
     },
-    clientProgramChargeInstalledSourceIo(operation) {assert(liveIo.has(operation));return ok();},
+    clientProgramChargeInstalledSourceIo(operation: unknown) {assert(liveIo.has(operation));return ok();},
     clientProgramMarkInstalledSourceIoTransferUncertain: unused,
-    clientProgramFinishInstalledSourceIoAfterCleanup(operation) {assert(liveIo.delete(operation));return ok();},
+    clientProgramFinishInstalledSourceIoAfterCleanup(operation: unknown) {assert(liveIo.delete(operation));return ok();},
     clientProgramRowSourceRestoreRelationDeclaration: unused,
-    clientProgramRowSourceDeclarationJson(declaration) {
+    clientProgramRowSourceDeclarationJson(declaration: unknown) {
       assert(nativeOriginals.has(declaration));return nativeOriginals.get(declaration);
     },
-    clientProgramRowSourcePrepareMapping(declaration, wire, resource, sources) {
+    clientProgramRowSourcePrepareMapping(declaration: unknown, wire: string, resource: string, sources: string) {
       assert(nativeOriginals.has(declaration));assert.equal(wire, '{"original":"writes"}');
       assert.equal(resource, 'records');assert.deepEqual(JSON.parse(sources), writes[0].sources);
       assert.equal(events.at(-1), 'reserve:' + state.phase);state.mappings++;events.push('mapping');
@@ -93,7 +146,7 @@ async function fixture(t, extendMoon) {
         write_fields: ['label'], omittable: []});
     },
     clientProgramRowSourceAcquisitionContractsConstructionCapacity: () => ok(Object.freeze({fixture: 'original-acquisition-quote'})),
-    clientProgramRowSourceAdmitAcquisitionContracts(query, evidence) {
+    clientProgramRowSourceAdmitAcquisitionContracts(query: string, evidence: string) {
       assert.equal(query, 'actql-query-acquisition.json');assert.equal(evidence, 'actql-query-process-evidence.json');
       assert.equal(events.at(-1), 'reserve:' + state.phase);state.acquisitions++;events.push('acquisition');
       return ok(Object.freeze({fixture: 'original-acquisition-contracts'}));
@@ -107,7 +160,7 @@ async function fixture(t, extendMoon) {
   extendMoon?.({moon, state, events, nativeOriginals});
   const project = admitInstalledProjectConfiguration(moon, '{"fixture":"configuration"}');
   const projectOriginal = installedProjectOriginalsForRuntime(project, moon);
-  const connectionOriginal = Object.freeze({project: projectOriginal, connections});
+  const connectionOriginal = Object.freeze({project: projectOriginal, connections}) as unknown as ConnectionOriginal;
   const current = () => {if (state.currentFailure !== undefined) throw state.currentFailure;};
   const services = createInstalledHostServices({root, principalId: 'fixture', moon,
     initialPreparation: initial, assertCurrent: current});
@@ -118,7 +171,7 @@ async function fixture(t, extendMoon) {
     return {authorization, site: {connection, issueReadGrant: unused, async close() {
       state.sourceCloses++;if (state.sourcePending) throw pendingClose;
     }}, readOperation: 'read', physicalTarget: unused, readPages: unused,
-    prepareSourceRead: unused, readAsset: path => path.split('/').at(-1), bindingCid: cid,
+    prepareSourceRead: unused, readAsset: (path: string) => path.split('/').at(-1), bindingCid: cid,
     limits: {maxPages: 1, maxPageBytes: 1024, maxPageRows: 10, maxCaptureRows: 10}};
   }
   function effectOptions() {
@@ -129,7 +182,7 @@ async function fixture(t, extendMoon) {
     driver: {kinds: ['create'], prepareRequest: unused, requestFacts: unused,
       writeOperation: unused, send: unused, project: unused, footprint: unused}};
   }
-  function projection(connection = 'crm_primary', projectOverride) {
+  function projection(connection = 'crm_primary', projectOverride?: () => object) {
     const declaration = {}, physical = Object.freeze([{declaration}]);
     const declared = {views: [{source_ref: `connector://${connection}/records#records`, resource: 'records'}],
       evidence_schemas: [], evidence_capabilities: [], view_bodies: [], contracts: [],
@@ -146,7 +199,7 @@ async function fixture(t, extendMoon) {
   }
   return {root, moon, services, inventory, connectionOriginal, project, state, events, refusal,
     pendingClose, projection, sourceOptions, effectOptions,
-    begin: (index = 0, role = 'source') => inventory.begin(connectionOriginal, index, role),
+    begin: ((index = 0, role: Role = 'source') => inventory.begin(connectionOriginal, index, role)) as BeginFixture,
     retire: () => retireInstalledSourceInitialization(services)};
 }
 
@@ -173,9 +226,9 @@ test('component generic inventory installs real Row source and Effect from the s
   assert.equal(f.state.takes, 1);assert.equal(f.retire(), false);
   await assert.rejects(source.load(f.sourceOptions()), {code: 'DeclaredFileInstallationClosed'});
   await assert.rejects(effect.load(f.effectOptions()), {code: 'DeclaredFileInstallationClosed'});
-  f.state.sourcePending = true;await assert.rejects(adapter.close(), error => error === f.pendingClose);
+  f.state.sourcePending = true;await assert.rejects(adapter.close() as Promise<unknown>, error => error === f.pendingClose);
   assert.equal(f.retire(), false);f.state.sourcePending = false;await adapter.close();
-  f.state.effectPending = 'false';await assert.rejects(installedEffect.close(), {code: 'InstalledEffectSiteCleanupPending'});
+  f.state.effectPending = 'false';await assert.rejects(installedEffect.close() as Promise<unknown>, {code: 'InstalledEffectSiteCleanupPending'});
   assert.equal(f.retire(), false);f.state.effectPending = false;await installedEffect.close();
   await f.inventory.fail(new Error('normal final retirement'));
   assert.equal(f.retire(), true);assert.equal(f.state.retires, 1);
@@ -249,7 +302,7 @@ test('component source factory refuses detached prepared originals and retains p
   const f = await fixture(t), source = await f.begin();
   const prepared = source.prepareNativeDeclaration(f.projection());
   await assert.rejects(source.load({...f.sourceOptions(), environment: Object.freeze({...prepared.environment})}),
-    error => error.code === 'InstalledHostInitializationFailed' && error.primaryFailure.code === 'ForeignInstalledSourceConstruction');
+    error => (error as InitializationFailure).code === 'InstalledHostInitializationFailed' && (error as InitializationFailure).primaryFailure.code === 'ForeignInstalledSourceConstruction');
   assert.equal(f.state.acquisitions, 0);assert.equal(f.state.sourceCloses, 0);
   await f.inventory.fail(new Error('failed source factory'));assert.equal(f.retire(), true);
 });
@@ -279,8 +332,8 @@ test('component retirement joins an actual Effect constructor before retiring it
   source.prepareNativeDeclaration(f.projection());effect.prepareBorrowedDeclaration(source);
   effect.prepareMappings('{"original":"writes"}', writes);
   const options = f.effectOptions(), failure = new Error('reentrant installation cancellation');
-  let closing, entered;
-  const factoryEntered = new Promise(resolve => {entered = resolve;});
+  let closing: ReturnType<Inventory['fail']> | undefined, entered!: () => void;
+  const factoryEntered = new Promise<void>(resolve => {entered = resolve;});
   // This accessor is consumed by the real Row Effect's driver check, after
   // its original context check and before its asynchronous ledger mkdir.
   // No replacement factory or fabricated adapter supplies the completion.
@@ -291,8 +344,8 @@ test('component retirement joins an actual Effect constructor before retiring it
     return ['create'];
   }});
   const loading = effect.load(options);
-  const rejected = assert.rejects(loading, error => error.code === 'InstalledHostInitializationFailed' &&
-    error.primaryFailure.code === 'DeclaredFileInstallationClosed');
+  const rejected = assert.rejects(loading, error => (error as InitializationFailure).code === 'InstalledHostInitializationFailed' &&
+    (error as InitializationFailure).primaryFailure.code === 'DeclaredFileInstallationClosed');
   await factoryEntered;
   assert.equal(f.retire(), false, 'pending constructor still owns the same initial material');
   assert.equal(f.state.effectCloses, 0);
@@ -305,16 +358,16 @@ test('component retirement joins an actual Effect constructor before retiring it
 
 // Exercise real inventory/service ownership with explicit Common semantic ports.
 // These fixtures verify staging and original custody, not Core admission laws.
-async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformedEntry = false, refuseEntry = false, refuseProjection = false, plainOnly = false} = {}) {
-  let latestQuote, fileProfileQuote;
-  const exports = new Map(), restoreCalls = [];
+async function catalogFixture(t: TestContext, {refuseNative = 0, missingNative = 0, malformedEntry = false, refuseEntry = false, refuseProjection = false, plainOnly = false} = {}) {
+  let latestQuote!: NativeQuote, fileProfileQuote!: {declaration: unknown; physical: unknown; fields: unknown[]};
+  const exports = new Map<unknown, number>(), restoreCalls: NativeQuote[] = [];
   const f = await fixture(t, ({moon, state, events, nativeOriginals}) => {
     state.nativeQuotes = 0;state.nativeRestores = 0;state.nativeExports = 0;
     state.entryQuotes = 0;state.entryWire = undefined;state.commonProjects = 0;
-    let commonQuote;
-    let entryQuantity;
-    moon.clientProgramInstalledSourceConstructionCapacity = (...values) => {
-      if (entryQuantity !== undefined && values.every((value, index) => value === entryQuantity[index])) {
+    let commonQuote: {original: CatalogWire; index: number} | undefined;
+    let entryQuantity: bigint[] | undefined;
+    moon.clientProgramInstalledSourceConstructionCapacity = (...values: bigint[]) => {
+      if (entryQuantity !== undefined && values.every((value, index) => value === entryQuantity![index])) {
         state.entryQuotes++;state.phase = 'entry';
         if (refuseEntry) state.refuse = state.phase;
       }
@@ -322,25 +375,25 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
     };
     Object.assign(moon, {
       clientProjectCatalogAdmissionConstructionCapacity: () => Object.freeze({fixture: 'catalog-admission-quantity'}),
-      clientProjectCatalogAdmit(original) {
+      clientProjectCatalogAdmit(original: string) {
         assert.equal(events.at(-1), 'reserve:' + state.phase);
         state.catalogOriginal = JSON.parse(original);return ok(state.catalogOriginal);
       },
-      clientProjectCatalogCount: original => Object.keys(original.connections).length,
-      clientProjectCatalogName: (original, index) => Object.keys(original.connections)[index],
-      clientProjectCatalogEntryOriginalJson(original, index) {
+      clientProjectCatalogCount: (original: CatalogWire) => Object.keys(original.connections).length,
+      clientProjectCatalogName: (original: CatalogWire, index: number) => Object.keys(original.connections)[index],
+      clientProjectCatalogEntryOriginalJson(original: CatalogWire, index: number) {
         const wire = malformedEntry ? '{' : JSON.stringify(original.connections[Object.keys(original.connections)[index]]);
         const {retained, workspace} = declaredProjectCatalogJsonParseConstructionGeometry(wire);
         entryQuantity = [retained.nodes, retained.text, retained.wire, workspace.nodes, workspace.text, workspace.wire];
         state.entryWire = wire;return wire;
       },
-      clientProjectCatalogRelationDeclarationConstructionCapacity(original, index) {
+      clientProjectCatalogRelationDeclarationConstructionCapacity(original: CatalogWire, index: number) {
         assert.equal(original, state.catalogOriginal);
         state.phase = 'common-input';
         if (refuseProjection) state.refuse = state.phase;
         commonQuote = {original, index};return Object.freeze({fixture: 'common-projection-quantity'});
       },
-      clientProjectCatalogRelationDeclarationInput(original, index) {
+      clientProjectCatalogRelationDeclarationInput(original: CatalogWire, index: number) {
         assert.equal(original, state.catalogOriginal);
         assert.deepEqual(commonQuote, {original, index});
         assert.equal(events.at(-1), 'reserve:' + state.phase);
@@ -351,7 +404,7 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
         const entry = original.connections[Object.keys(original.connections)[index]];
         const views = entry.views.map(view => {
           const schema = canonicalJson(view.schema, {dataKeys: true});
-          const saved = {resource: view.resource, resource_kind: view.resource_kind,
+          const saved: SavedViewWire = {resource: view.resource, resource_kind: view.resource_kind,
             schema_wire: schema, schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex')};
           for (const name of ['request_schema', 'facts', 'acquisition', 'resource_identity']) {
             if (Object.hasOwn(view, name)) saved[name + '_wire'] = canonicalJson(view[name], {dataKeys: true});
@@ -361,20 +414,20 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
         });
         return ok(canonicalJson({views}, {dataKeys: true}));
       },
-      clientProgramRelationRestoreConstructionCapacity(connector, registration, revision, wire,
-        resources, kinds, schemas, requests, facts, acquisitions, identities) {
+      clientProgramRelationRestoreConstructionCapacity(connector: string, registration: string, revision: string, wire: string,
+        resources: readonly unknown[], kinds: readonly unknown[], schemas: readonly unknown[], requests: readonly unknown[], facts: readonly unknown[], acquisitions: readonly unknown[], identities: readonly unknown[]) {
         const index = ++state.nativeQuotes;state.phase = 'native-' + index;
         latestQuote = Object.freeze({fixture: 'actual-invocation-native-quantity', index,
           connector, registration, revision, wire, resources, kinds, schemas, requests, facts, acquisitions, identities});
         if (index === refuseNative) state.refuse = state.phase;
         return index === missingNative ? undefined : latestQuote;
       },
-      clientProgramRowSourceRestoreRelationDeclaration(connector, registration, revision, wire) {
+      clientProgramRowSourceRestoreRelationDeclaration(connector: string, registration: string, revision: string, wire: string) {
         assert.equal(events.at(-1), 'reserve:' + state.phase);
         assert.deepEqual([connector, registration, revision, wire],
           [latestQuote.connector, latestQuote.registration, latestQuote.revision, latestQuote.wire]);
         const declaration = Object.freeze({fixture: 'native-declaration', index: latestQuote.index});
-        const views = JSON.parse(wire).views;
+        const views: SavedViewWire[] = JSON.parse(wire).views;
         assert.deepEqual([latestQuote.resources, latestQuote.kinds, latestQuote.schemas, latestQuote.requests,
           latestQuote.facts, latestQuote.acquisitions, latestQuote.identities],
           ['resource', 'resource_kind', 'schema_wire', 'request_schema_wire', 'facts_wire',
@@ -387,7 +440,9 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
         nativeOriginals.set(declaration, JSON.stringify(declared));
         restoreCalls.push(latestQuote);state.nativeRestores++;return ok(declaration);
       },
-      clientProgramRowSourceFileReadProfileConstructionCapacity(declaration, physical, ...fields) {
+      clientProgramRelationFileKeyMetadataCapacity: unused,
+      clientProgramRelationPrepareFileKey: unused,
+      clientProgramRowSourceFileReadProfileConstructionCapacity(declaration: unknown, physical: unknown, ...fields: unknown[]) {
         assert(nativeOriginals.has(declaration));assert(nativeOriginals.has(physical));
         assert.notEqual(declaration, physical);
         assert.deepEqual(fields, ['id', 'name', 'version', 'media_type', 'content_utf8',
@@ -396,33 +451,33 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
         fileProfileQuote = {declaration, physical, fields};
         return Object.freeze({fixture: 'same-original-file-profile-quantity'});
       },
-      clientProgramRowSourceBindFileReadProfile(declaration, resource, physical, physicalResource, ...fields) {
+      clientProgramRowSourceBindFileReadProfile(declaration: unknown, resource: string, physical: unknown, physicalResource: string, ...fields: unknown[]) {
         assert.equal(events.at(-1), 'reserve:file-profile');
         assert.equal(declaration, fileProfileQuote.declaration);assert.equal(physical, fileProfileQuote.physical);
         assert.equal(resource, 'contents');assert.equal(physicalResource, 'files');
         assert.deepEqual(fields, fileProfileQuote.fields.slice(0, -1));
         const bound = Object.freeze({fixture: 'file-profile-declaration', declaration, physical});
-        nativeOriginals.set(bound, nativeOriginals.get(declaration));
+        nativeOriginals.set(bound, nativeOriginals.get(declaration)!);
         return ok(bound);
       },
-      clientProgramRowSourceDeclarationJson(declaration) {
+      clientProgramRowSourceDeclarationJson(declaration: unknown) {
         assert(nativeOriginals.has(declaration));
         assert.equal(exports.get(declaration) ?? 0, 0, 'each native restore has exactly one owned export');
         exports.set(declaration, 1);state.nativeExports++;return nativeOriginals.get(declaration);
       },
-      clientProgramRowSourceUpdateMappingConstructionCapacity(declaration, wire, resource, sources) {
+      clientProgramRowSourceUpdateMappingConstructionCapacity(declaration: unknown, wire: string, resource: string, sources: string) {
         assert(nativeOriginals.has(declaration));
         assert.deepEqual(JSON.parse(sources),
           {operation: 'update', sources: [{target: 'label', field: 'label', null_behavior: 'reject'}]});
         return ok(Object.freeze({fixture: 'same-original-update-mapping-quantity'}));
       },
-      clientProgramRowSourcePrepareUpdateMapping(declaration, wire, resource, sources) {
+      clientProgramRowSourcePrepareUpdateMapping(declaration: unknown, wire: string, resource: string, sources: string) {
         assert(nativeOriginals.has(declaration));assert.equal(events.at(-1), 'reserve:' + state.phase);
         assert.deepEqual(JSON.parse(wire), {writes: [{resource: 'records', primary_identity: 'id',
           update: {fields: ['label'], permission: 'write', approval: 'required'}}]});
         assert.deepEqual(JSON.parse(sources),
           {operation: 'update', sources: [{target: 'label', field: 'label', null_behavior: 'reject'}]});
-        const declared = JSON.parse(nativeOriginals.get(declaration));
+        const declared = JSON.parse(nativeOriginals.get(declaration)!);
         const connector = JSON.parse(declared.catalog).connector_id;
         state.mappings++;
         return JSON.stringify({mapping_ref: `mapping:${connector}/update.v1`, mapping_cid: cid,
@@ -434,7 +489,7 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
     });
   });
   const string = {type: 'string', nullable: false};
-  const catalog = {connections: {
+  const catalog: {connections: Record<string, object>} = {connections: {
     // Deliberately reverse configured connection order and share the provider.
     crm_secondary: {views: [{resource: 'files', resource_kind: 'record', schema: {id: string, name: string}},
       {resource: 'contents', resource_kind: 'record', schema: {id: string}}],
@@ -463,7 +518,7 @@ async function catalogFixture(t, {refuseNative = 0, missingNative = 0, malformed
     directory: f.root, catalogFile: 'catalog.json', dataFile: 'absent-data.json',
     connections: f.connectionOriginal.connections, connectionOriginal: f.connectionOriginal,
     installationInventory: f.inventory, assertCurrent() {},
-  })};
+  }) as Promise<FixtureCatalog>};
 }
 
 test('component catalog stages actual connection members before constructors and exports each declaration once', async t => {
@@ -474,9 +529,9 @@ test('component catalog stages actual connection members before constructors and
   assert.equal(files.sourceMember.providerNamespace, records.sourceMember.providerNamespace);
   assert.equal(files.sourcePrepared.declaration, files.declaration);
   assert.equal(files.sourcePrepared.wire, files.wire);
-  assert.equal(records.sourcePrepared.declaration, records.effectPrepared.declaration);
+  assert.equal(records.sourcePrepared.declaration, records.effectPrepared!.declaration);
   assert.equal(records.effectMember, await f.begin(0, 'effect'));
-  assert.equal(records.writes[0].mappingWire, records.effectPrepared.mappings[0].body);
+  assert.equal(records.writes[0].mappingWire, records.effectPrepared!.mappings![0].body);
   assert.notEqual(files.physical[0].declaration, files.declaration);
   assert.equal(files.declaration.fixture, 'file-profile-declaration');
   assert.equal(files.declaration.physical, files.physical[0].declaration);
@@ -575,7 +630,7 @@ for (const thrown of [undefined, null]) test(`component ${String(thrown)} native
   assert.equal(Object.hasOwn(failure, 'primaryFailure'), true);assert.equal(failure.primaryFailure, thrown);
   assert.equal(Object.hasOwn(failure, 'cause'), true);assert.equal(failure.cause, thrown);
   f.state.sourcePending = true;
-  await assert.rejects(adapter.close(), error => error === f.pendingClose);
+  await assert.rejects(adapter.close() as Promise<unknown>, error => error === f.pendingClose);
   await f.inventory.fail(thrown);assert.equal(f.retire(), false);
   f.state.sourcePending = false;await adapter.close();
   assert.equal(f.retire(), true);assert.equal(f.state.retires, 1);
@@ -588,13 +643,13 @@ test('installed catalog requires its exact live inventory before metadata constr
     assertCurrent() {}, openFile() {assert.fail('No diagnostic read fallback');}};
   const before = f.events.length;
   for (const inventory of [undefined, {}, {...f.inventory}]) {
-    await assert.rejects(loadDeclaredProjectCatalog(f.moon, {...base, installationInventory: inventory}),
+    await assert.rejects(loadDeclaredProjectCatalog(f.moon, {...base, installationInventory: inventory as Inventory | undefined}),
       {code: 'ForeignDeclaredFileInstallation'});
   }
   await assert.rejects(loadDeclaredProjectCatalog({...f.moon}, {...base, installationInventory: f.inventory}),
     {code: 'ForeignDeclaredFileInstallation'});
   await assert.rejects(loadDeclaredProjectCatalog(f.moon, {...base, installationInventory: f.inventory,
-    connectionOriginal: {...f.connectionOriginal, project: {}}}), {code: 'ForeignDeclaredFileInstallation'});
+    connectionOriginal: {...f.connectionOriginal, project: {} as ConnectionOriginal['project']}}), {code: 'ForeignDeclaredFileInstallation'});
   assert.equal(f.events.length, before);
   assert.equal(f.state.nativeRestores, 0);
   await f.inventory.fail(new Error('closed original'));
@@ -640,7 +695,7 @@ test('component catalog Common projection retains two ordinary original declarat
   assert.equal(secondary.sourceMember, await f.begin(1));
   assert.equal(primary.sourceMember, await f.begin(0));
   assert.notEqual(secondary.declaration, primary.declaration);
-  assert.equal(primary.sourcePrepared.declaration, primary.effectPrepared.declaration);
+  assert.equal(primary.sourcePrepared.declaration, primary.effectPrepared!.declaration);
   assert.equal(f.state.commonProjects, 2);
   assert.equal(f.state.nativeRestores, 2);
   assert.equal(f.state.nativeExports, 2);

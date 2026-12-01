@@ -134094,7 +134094,7 @@
                 "anchor": "one Mock physical owner preserves both disjoint collections across original sibling writes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               },
               {

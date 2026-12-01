@@ -13,9 +13,19 @@ import {createInstalledRowEffect, installedRowEffectConstructionLimits,
 import {installedEffectFor} from '../host-node/installed-effect-inventory.mjs';
 import {runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 
+type SourceSpecification = readonly [resource: string, itemsPath: readonly string[], permission?: string, observePermission?: string];
+type RecipeOptions = Parameters<typeof prepareInstalledPhysicalWritePlanRecipe>[0];
+type RowEffectOptions = Parameters<typeof createInstalledRowEffect>[0];
+type RowEffect = Awaited<ReturnType<typeof createInstalledRowEffect>>;
+type MappingSelector = Extract<RowEffect['effectSelectors'][number], {mappingCid: string}>;
+type RoutingMember = Parameters<typeof installedEffectFor>[0];
+type Operation = Readonly<{operation: string}>;
+type Demand = {id: string; members: string[]; rows: string[]; controls: string};
+type FixtureBounds = Partial<Record<'connections' | 'targets' | 'aliases' | 'descriptorCalls' | 'descriptorProperties', bigint>>;
+
 // Post-admission metadata DATA only. These sentinels issue no Common original,
 // physical file, Run, Account, grant, claim or cleanup receipt.
-function source(connection, specs) {
+function source(connection: string, specs: readonly SourceSpecification[]) {
   const declaration = Object.freeze({});
   const physical = Object.freeze(specs.map(([resource, itemsPath]) => Object.freeze({
     resource, declaration, itemsPath: Object.freeze(itemsPath), keyPath: Object.freeze(['id']),
@@ -55,7 +65,7 @@ test('Mock writable metadata refuses overlapping collections and duplicate logic
     [['A', ['rows']], ['B', ['rows']]],
     [['A', ['rows']], ['B', ['rows', 'nested']]],
     [['A', []], ['B', ['rows']]],
-  ]) assert.throws(() => projectDeclaredProjectWritableInventory([source('crm', specs)]),
+  ] as const) assert.throws(() => projectDeclaredProjectWritableInventory([source('crm', specs)]),
     {code: 'OverlappingMockWritableCollections'});
   assert.throws(() => projectDeclaredProjectWritableInventory([
     source('crm', [['A', ['first']]]), source('crm', [['A', ['second']]]),
@@ -73,38 +83,38 @@ test('Mock writable constructor inventory quantities retain original phase ident
   const root = declaredProjectWritableRuntimeConstructionGeometry(sources, writables, 'root');
   const driver = declaredProjectWritableRuntimeConstructionGeometry(sources, writables, 'source', original);
   const aliases = declaredProjectWritableRuntimeConstructionGeometry(sources, writables, 'aliases', original);
-  assert.equal(root.bounds.connections, 1n);
-  assert.equal(driver.bounds.targets, 2n);
+  assert.equal((root.bounds as FixtureBounds).connections, 1n);
+  assert.equal((driver.bounds as FixtureBounds).targets, 2n);
   // The two-target inventory includes the footprint extent, role and index.
   assert.equal(driver.workspace.nodes, 788n + 117n);
   assert.equal(driver.workspace.text, 430n + 4n * (6n + 10n) + 2n);
   assert(driver.retained.text > 0n);
-  assert.equal(aliases.bounds.aliases, 2n);
+  assert.equal((aliases.bounds as FixtureBounds).aliases, 2n);
   assert(aliases.workspace.text > 0n);
   assert(aliases.workspace.wire > 0n);
   assert.throws(() => declaredProjectWritableRuntimeConstructionGeometry(sources, writables, 'source',
     source('crm', [['A', ['a']], ['B', ['b']]])), {message: 'InvalidDeclaredProjectCatalogConstructionGeometry'});
 });
 
-function physicalRecipe(operation, targetReadOperation, entryLimit = 1024) {
+function physicalRecipe(operation: string, targetReadOperation?: string, entryLimit = 1024) {
   // Explicit quantity-port doubles exercise only the imported JS recipe
   // constructor. They are not a Common original, Resource, Plan or authority.
   // No opaque representation is inspected or passed to an execution owner.
   const quantity=Object.freeze({controls: 'exact'}), fallback=Object.freeze({controls: 'fallback'});
-  const ok=value=>({$tag:1,_0:value});
-  const extent = operation => ok(Object.freeze({operation}));
+  const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
+  const extent = (operation: unknown) => ok(Object.freeze({operation}));
   const moon={
     clientProgramInstalledSourceConstructionCapacity:()=>ok(quantity),
     clientProgramComposeInstalledSourceConstructionCapacity:()=>ok(quantity),
     clientProgramInstalledEffectControlWireBound:()=>ok(entryLimit),
-    clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest:(...args)=>
+    clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest:(...args: unknown[])=>
       ok(Array(6).fill(args.at(-2) === 0 ? fallback : quantity)),
     clientProgramInstalledEffectCaptureRecipeExtentPrepare:extent,
     clientProgramInstalledEffectOperationStagedExtentPrepare:ok,
     clientProgramInstalledEffectOperationExtentFromCapacityPrepare:extent,
   };
   const zero=Object.freeze({nodes:0n,text:0n,wire:0n});
-  return prepareInstalledPhysicalWritePlanRecipe({moon,operation,targetReadOperation,
+  return prepareInstalledPhysicalWritePlanRecipe({moon: moon as unknown as RecipeOptions['moon'],operation,targetReadOperation,
     inputLimits:installedRowEffectConstructionLimits({maxRows:100}),
     construction:Object.freeze({retained:zero,workspace:zero}),
     physicalConstruction:quantity,requestConstruction:quantity,
@@ -115,23 +125,23 @@ function physicalRecipe(operation, targetReadOperation, entryLimit = 1024) {
 test('Mock physical recipe construction inventories its actual selected descriptor normalization',()=>{
   const recipe = physicalRecipe('update', 'read');
   assert.equal(recipe.memberOperations.length,2);assert.equal(recipe.rowOperations.length,5);
-  assert.equal(recipe.ownedReadOperations.length,3);
+  assert.equal(recipe.ownedReadOperations!.length,3);
   const inspected=[recipe,recipe.memberOperations,recipe.rowOperations,
     ...recipe.memberOperations,...recipe.rowOperations,recipe.savedControlCodec,
     recipe.requestConstruction,recipe.captureConstruction,recipe.recoveryConstruction,
-    recipe.physicalWrite,...recipe.ownedReadOperations];
+    recipe.physicalWrite,...recipe.ownedReadOperations!];
   // These numbers fund precisely the selected normalizer's descriptor
   // families, rather than an incidental test/source-marker count.
   const descriptorCalls=BigInt(inspected.length);
-  const descriptorProperties=inspected.reduce((sum,value)=>sum+BigInt(Reflect.ownKeys(value).length),0n);
+  const descriptorProperties=inspected.reduce((sum,value)=>sum+BigInt(Reflect.ownKeys(value!).length),0n);
   assert.equal(descriptorCalls,18n);assert.equal(descriptorProperties,46n);
   // The actual recipe above has no plural footprint extent. Compare it to
   // the corresponding single-target inventory, not the plural quote.
   const original=source('crm',[['A',['a']]]);
   const writables=projectDeclaredProjectWritableInventory([original]);
   const measured=declaredProjectWritableRuntimeConstructionGeometry([original],writables,'source',original);
-  assert.equal(measured.bounds.descriptorCalls,descriptorCalls);
-  assert.equal(measured.bounds.descriptorProperties,descriptorProperties);
+  assert.equal((measured.bounds as FixtureBounds).descriptorCalls,descriptorCalls);
+  assert.equal((measured.bounds as FixtureBounds).descriptorProperties,descriptorProperties);
   // Descriptor records248 + key/name vectors151 + callbacks87 + Set
   // construction33 + raw recipe66 + provider input113 + args79 + keys7.
   assert.equal(measured.workspace.nodes,786n);
@@ -141,10 +151,10 @@ test('Mock physical recipe construction inventories its actual selected descript
 test('Mock constructor funds an additional operation recipe only for distinct target permissions', () => {
   const uniform = source('crm', [['A', ['a']], ['B', ['b']]]);
   const routed = source('crm', [['A', ['a']], ['B', ['b'], 'update-contact', 'observe-contact']]);
-  const quote = original => declaredProjectWritableRuntimeConstructionGeometry([original],
+  const quote = (original: ReturnType<typeof source>) => declaredProjectWritableRuntimeConstructionGeometry([original],
     projectDeclaredProjectWritableInventory([original]), 'source', original);
   const before = quote(uniform), after = quote(routed);
-  assert.equal(before.bounds.targets, 2n);
+  assert.equal((before.bounds as FixtureBounds).targets, 2n);
   assert.deepEqual(after.bounds, before.bounds);
   // One extra recipe, its footprint controls, table/maxima/association,
   // and two entries including the preconstructed fallback wrappers.
@@ -161,7 +171,7 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
   const unused = () => assert.fail('invalid operation recipe reached an authority or effect port');
   const root = await mkdtemp(join(tmpdir(), 'actql-mock-target-recipes-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const cid = letter => 'sha256:' + letter.repeat(64);
+  const cid = (letter: string) => 'sha256:' + letter.repeat(64);
   const [account, contact, lead, newLead] = [
     ['Account', 'a'], ['Contact', 'b'], ['Lead', 'e'], ['NewLead', 'f', 'create'],
   ].map(([resource, letter, kind = 'update']) => {
@@ -174,35 +184,36 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
   // entrance runs, but no native Plan, grant, managed Run or I/O is issued.
   const prepared = Object.freeze({}), identity = Object.freeze({});
   const compilation = Object.freeze({}), composedCompilation = Object.freeze({}), createCompilation = Object.freeze({});
-  const demand = [];
-  const ok = value => ({$tag: 1, _0: value});
+  const demand: Demand[] = [];
+  const ok = <Value,>(value: Value) => ({$tag: 1, _0: value});
   const moon = {
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture-unused',
-    clientProgramEffectCompilationPlanWire(actual) {
+    clientProgramEffectCompilationPlanWire(actual: unknown) {
       assert(actual === compilation || actual === composedCompilation || actual === createCompilation);
       return JSON.stringify({execution_material: {program: {id: 'p',
         stages: [{id: 's', steps: [{values: {}}], effects: actual === compilation
           ? {contact: {}, account: {}} : actual === createCompilation
             ? {contact: {}, newLead: {}} : {contact: {}, lead: {}}}]}}});
     },
-    clientProgramEffectMemberDescriptor(actual, stage, effectId) {
+    clientProgramEffectMemberDescriptor(actual: unknown, stage: number, effectId: 'account' | 'contact' | 'lead' | 'newLead') {
       assert.equal(actual, prepared);
       assert.equal(stage, 0);
-      const [index, mapping] = effectId === 'contact' ? [0, contact] :
-        [1, {account, lead, newLead}[effectId]];
+      const [index, mapping] = effectId === 'contact' ? [0, contact] as const :
+        [1, {account, lead, newLead}[effectId]] as const;
       return ok(runtimeTupleFromFields([index, effectId, mapping === newLead ? 'create' : 'update',
         'connector://crm/' + mapping.resource,
-        mapping.mappingRef, mapping.mappingCid, Object.freeze({})]));
+        mapping.mappingRef, mapping.mappingCid, Object.freeze({})] as unknown as Parameters<typeof runtimeTupleFromFields>[0]));
     },
-    clientProgramEffectAcquisitionCount: actual => {assert.equal(actual, prepared); return 0;},
-    clientProgramInstalledEffectOperationDemandWithControlsPrepare(actual, stage, id, members, rows, controls) {
+    clientProgramEffectAcquisitionCount: (actual: unknown) => {assert.equal(actual, prepared); return 0;},
+    clientProgramInstalledEffectOperationDemandWithControlsPrepare(actual: unknown, stage: number, id: string,
+      members: readonly Operation[], rows: readonly Operation[], controls: {controls: string}) {
       assert.equal(actual, prepared);
       assert.equal(stage, 0);
       demand.push({id, members: members.map(value => value.operation), rows: rows.map(value => value.operation),
         controls: controls.controls});
       return ok(id);
     },
-    clientProgramInstalledEffectManagedPlanPrepare(actual, original, ...selected) {
+    clientProgramInstalledEffectManagedPlanPrepare(actual: unknown, original: unknown, ...selected: unknown[]) {
       assert.equal(actual, prepared);
       assert.equal(original, identity);
       assert.deepEqual(selected.at(-1), demand.map(value => value.id));
@@ -217,8 +228,8 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
     driver: {kinds: ['update'], targetRead: {operation: 'legacy-read'},
       prepareRequest: unused, requestFacts: unused, writeOperation: unused, send: unused,
       project: unused, footprint: unused, observeTargets: unused, recoveryEntry: unused,
-      recoverRequests: unused, recoverMemberRequests: unused, requestCid: unused}};
-  const route = (letter, read = 'read-' + letter) =>
+      recoverRequests: unused, recoverMemberRequests: unused, requestCid: unused}} as unknown as RowEffectOptions;
+  const route = (letter: string, read = 'read-' + letter) =>
     Object.freeze({recipe: physicalRecipe('write-' + letter, 'read-' + letter), targetReadOperation: read});
   for (const recipes of [
     {[account.mappingCid]: route('a')},
@@ -238,13 +249,13 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
     {...options, managedTargetPlanRecipes: exact},
     {...options, mappings: Object.freeze([...mappings]), managedTargetPlanRecipes: funded},
   ]) {
-    await assert.rejects(createInstalledRowEffect(changed), {code: 'InvalidInstalledEffectPlanRecipe'});
+    await assert.rejects(createInstalledRowEffect(changed as RowEffectOptions), {code: 'InvalidInstalledEffectPlanRecipe'});
   }
-  const createRoute = letter => Object.freeze({recipe: physicalRecipe('write-' + letter),
+  const createRoute = (letter: string) => Object.freeze({recipe: physicalRecipe('write-' + letter),
     targetReadOperation: undefined});
   const mixedMappings = Object.freeze([contact, newLead]);
   const mixedOptions = {...options, mappings: mixedMappings,
-    driver: {...options.driver, kinds: ['update', 'create']}};
+    driver: {...options.driver as object, kinds: ['update', 'create']}};
   for (const entries of [
     {[contact.mappingCid]: createRoute('b'), [newLead.mappingCid]: createRoute('f')},
     {[contact.mappingCid]: route('b'), [newLead.mappingCid]: route('f')},
@@ -255,7 +266,7 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
   }
   assert.deepEqual(await readdir(root), [], 'refused recipes cannot initialize the ledger');
   const effect = await createInstalledRowEffect({...options, managedTargetPlanRecipes: funded});
-  assert.deepEqual(effect.effectSelectors.map(value => value.mappingCid), [account.mappingCid, contact.mappingCid]);
+  assert.deepEqual(effect.effectSelectors.map(value => (value as MappingSelector).mappingCid), [account.mappingCid, contact.mappingCid]);
   const inputs = {values: '[]', installedContracts: {}};
   assert.deepEqual(effect.prepareManagedPlan({prepared, identity, compilation}, inputs), [
     {id: 'contact', members: ['write-b.capture', 'write-b.capture'],
@@ -267,9 +278,9 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
   ]);
   const legacy = await createInstalledRowEffect({...options, mappings: [lead], bindingCid: cid('e'),
     managedPlanRecipe: physicalRecipe('write-e', 'read-e', 4096)});
-  const composed = installedEffectFor({effects: [effect, legacy], environmentWire: '{}'}, [
+  const composed = installedEffectFor({effects: [effect, legacy], environmentWire: '{}'} as unknown as RoutingMember, [
     {...effect.effectSelectors[1], effectId: 'contact'}, {...legacy.effectSelectors[0], effectId: 'lead'},
-  ]);
+  ]) as RowEffect;
   demand.length = 0;
   assert.deepEqual(composed.prepareManagedPlan({prepared, identity, compilation: composedCompilation}, inputs), [
     {id: 'contact', members: ['write-b.capture', 'write-b.capture'],

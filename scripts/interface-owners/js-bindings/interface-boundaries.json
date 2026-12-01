@@ -102738,7 +102738,7 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -102748,7 +102748,7 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -102768,7 +102768,7 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -102778,7 +102778,7 @@
                 "anchor": "reject('InvalidInstalledEffectPlanRecipe')"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -102801,13 +102801,13 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
             "verification": [
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               },
               {
@@ -105802,7 +105802,7 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -105812,7 +105812,7 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -105832,7 +105832,7 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -105842,7 +105842,7 @@
                 "anchor": "reject('InvalidInstalledEffectPlanRecipe')"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -105865,13 +105865,13 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
             "verification": [
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               },
               {
@@ -107142,7 +107142,7 @@
                 "anchor": "test \"discarded Unit projection keeps full failed peak then reduces only the admitted remainder\""
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ]

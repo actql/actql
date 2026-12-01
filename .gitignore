@@ -8549,3 +8549,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/graph-surface-checker.test.mjs
 /scripts/graph-surface-checker.test.d.mts
+/adapters/local-node/declared-file-installation.test.mjs
+/adapters/local-node/declared-file-installation.test.d.mts
+/adapters/local-node/declared-project-writable-inventory.test.mjs
+/adapters/local-node/declared-project-writable-inventory.test.d.mts

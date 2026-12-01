@@ -80175,8 +80175,8 @@
                 "anchor": "test('original funded key constructors retain the same flight and captured methods without a second generic frame'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
-                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration, wire, resource, sources)"
+                "path": "adapters/local-node/declared-file-installation.test.mts",
+                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration: unknown, wire: string, resource: string, sources: string)"
               }
             ]
           }
@@ -80524,8 +80524,8 @@
                 "anchor": "test('original funded key constructors retain the same flight and captured methods without a second generic frame'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
-                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration, wire, resource, sources)"
+                "path": "adapters/local-node/declared-file-installation.test.mts",
+                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration: unknown, wire: string, resource: string, sources: string)"
               },
               {
                 "path": "src/connectors_builtin_node/client_relation_update_mapping_wbtest.mbt",
