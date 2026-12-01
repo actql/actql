@@ -20,3 +20,5 @@ export interface CostReceipt {
 }
 export function canonicalReceipt(receipt: unknown): Buffer;
 export function parseReceipt(bytes: Buffer): CostReceipt;
+export function observationUnits(action: Pick<Action, 'id' | 'command' | 'minimumUnits'>,
+  output: string, status: number | null): number;

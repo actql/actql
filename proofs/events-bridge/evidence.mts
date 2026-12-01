@@ -6,7 +6,17 @@ import {join} from 'node:path';
 import {graph, validate, premises as sessionPremises} from '../bounded-session/evidence.mjs';
 import {bridgeCases} from './observations.mjs';
 
-const hash = value => createHash('sha256').update(value).digest('hex');
+type Report = Parameters<typeof validate>[1];
+type SourceSnapshot = Parameters<typeof validate>[2];
+type BridgeRun = Report['runs'][string] & Readonly<{
+  bridgeSourceDigest?: string; cases?: unknown;
+}>;
+type BridgeReport = Report & Readonly<{
+  bridge?: {source: SourceSnapshot; claim: ReturnType<typeof bridgeClaim>};
+  runs: Readonly<Record<string, BridgeRun>>;
+}>;
+
+const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 export const bridgeScope = Object.freeze({operation: 'rows-events-rows', variant: 'ordered-typed-round-trip',
   profile: 'four authored cases; integer Number IDs; numeric or Timestamp clock; nullable Text payload',
   provider: 'src/local_bridge/events.mbt', entrypoint: 'start_rows_to_events -> start_events_view_to_rows'});
@@ -35,7 +45,7 @@ export const bridgeSuite = Object.freeze({id: 'events-connection',
   minimumTests: 1, profile: bridgeScope.profile, premises: [...bridgePremises, ...bridgeResidual],
   dependencies: ['events-model', 'session-{target}']});
 
-export function bridgeSnapshot(root) {
+export function bridgeSnapshot(root: string) {
   const directory = 'proofs/events-bridge';
   // Use source membership, including uncommitted additions, rather than ignored
   // local build/cache directories. Deleted tracked inputs still fail the read.
@@ -56,7 +66,7 @@ export function bridgeSnapshot(root) {
   return {digest: hash(JSON.stringify(sources)), sources};
 }
 
-export function checkBridgeRoute(root) {
+export function checkBridgeRoute(root: string) {
   const source = readFileSync(join(root, bridgeScope.provider), 'utf8');
   for (const marker of ['pub fn start_rows_to_events(', 'pub fn start_events_view_to_rows(',
     '@bounded.start(', 'rows_to_events_step, cleanup_rows_to_events_state, @records.discard_completed',
@@ -69,7 +79,7 @@ export function checkBridgeRoute(root) {
   // exact-type Lean execution, not symbol existence, supply the evidence.
 }
 
-export function bridgeClaim(target) {
+export function bridgeClaim(target: string) {
   assert(['js', 'wasm', 'native'].includes(target), 'Unknown Bridge target');
   return {id: 'events/ordered-typed-round-trip', kind: 'derived', scope: {...bridgeScope, target},
     dependencies: ['model', `session-${target}`, 'events-model', `events-connection-${target}`],
@@ -77,19 +87,20 @@ export function bridgeClaim(target) {
     guarantees: [...bridgeGuarantees], premises: [...bridgePremises], residual: [...bridgeResidual]};
 }
 
-export function validateBridgeEvidence(report, current, proofSource, target) {
+export function validateBridgeEvidence(report: BridgeReport, current: SourceSnapshot, proofSource: SourceSnapshot, target: string) {
   // Reuse the existing common evidence validator, not another Session model or
   // protocol suite. Adapter results remain required by the existing family,
   // but no cumulative-to-delta guarantee is claimed for these direct bridges.
   validate(graph([], target), report, current, target);
   assert.deepEqual(report.bridge?.source, proofSource, 'Stale Bridge proof/registry source');
   assert.equal(proofSource.digest, hash(JSON.stringify(proofSource.sources)), 'Invalid Bridge proof identity');
-  assert.deepEqual(report.bridge.claim, bridgeClaim(target), 'Unreviewed Bridge scope, premise, dependency or guarantee');
-  for (const [id, command, minimum, expectedTarget] of [
+  assert.deepEqual(report.bridge!.claim, bridgeClaim(target), 'Unreviewed Bridge scope, premise, dependency or guarantee');
+  const obligations: readonly (readonly [string, readonly string[], number, string])[] = [
     ['events-model', bridgeModelAction.command, bridgeModelAction.minimumUnits, 'model'],
     [`events-connection-${target}`, ['moon', 'test', bridgeSuite.fixture, '--target', target, '--deny-warn'],
       bridgeSuite.minimumTests, target],
-  ]) {
+  ];
+  for (const [id, command, minimum, expectedTarget] of obligations) {
     const run = report.runs[id];
     assert(run?.passed && run.exit === 0 && run.sourceDigest === current.digest,
       `Missing/stale executed Bridge obligation: ${id}`);
@@ -103,12 +114,12 @@ export function validateBridgeEvidence(report, current, proofSource, target) {
     else {
       assert.deepEqual(run.cases, bridgeCases, 'Missing independently observed Bridge cases');
       assert(Object.keys(run.artifacts ?? {}).length > 0, 'Missing real Bridge artifact');
-      for (const [path, digest] of Object.entries(run.artifacts)) {
+      for (const [path, digest] of Object.entries(run.artifacts!)) {
         assert(path.startsWith(`_build/${target}/debug/test/query_integration/`), 'Wrong Bridge artifact target/package');
         assert.match(digest, /^[a-f0-9]{64}$/u, 'Invalid Bridge artifact digest');
         assert.equal(current.builtArtifacts?.[path], digest, 'Stale Bridge artifact');
       }
     }
   }
-  return report.bridge.claim;
+  return report.bridge!.claim;
 }

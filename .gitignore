@@ -7811,3 +7811,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/operation-performance-native-control.test.d.mts
 /adapters/connectors/gmail/test/gmail-thread-sequence.test.mjs
 /adapters/connectors/gmail/test/gmail-thread-sequence.test.d.mts
+
+/proofs/events-bridge/evidence.mjs
+/proofs/events-bridge/evidence.d.mts
+/proofs/events-bridge/proof-check.test.mjs
+/proofs/events-bridge/proof-check.test.d.mts

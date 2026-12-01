@@ -177,6 +177,7 @@ const migratedTooling = new Map<string, string>([
   [planCheckerRuntime, planCheckerOriginal],
   [proofOriginTransportRuntime, proofOriginTransportOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
+  ['proofs/events-bridge/evidence.mjs', 'proofs/events-bridge/evidence.mts'],
   ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
   ['scripts/packed-query-evidence.mjs', 'scripts/packed-query-evidence.mts'],

@@ -176,6 +176,8 @@
     "proofs/ci-evidence/transport.mts",
     "proofs/ci-evidence/transport.test.mts",
     "proofs/events-bridge/check.mts",
+    "proofs/events-bridge/evidence.mts",
+    "proofs/events-bridge/proof-check.test.mts",
     "proofs/events-bridge/observations.mts",
     "scripts/fixtures/observation-ack-loss-proxy.mts",
     "scripts/observation-ack-loss-proxy.test.mts",
