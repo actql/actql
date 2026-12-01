@@ -8282,6 +8282,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/read-compute-effect.embedded-child.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mjs
 /adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.d.mts
+/adapters/connectors/salesforce/test/installed-composed-recovery.integration.test.mjs
+/adapters/connectors/salesforce/test/installed-composed-recovery.integration.test.d.mts
+/adapters/connectors/salesforce/test/installed-concurrent-current.integration.test.mjs
+/adapters/connectors/salesforce/test/installed-concurrent-current.integration.test.d.mts
+/adapters/connectors/salesforce/test/installed-current-refresh.integration.test.mjs
+/adapters/connectors/salesforce/test/installed-current-refresh.integration.test.d.mts
+/adapters/connectors/salesforce/test/installed-frontier-originals.integration.test.mjs
+/adapters/connectors/salesforce/test/installed-frontier-originals.integration.test.d.mts
 /adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs
 /adapters/connectors/salesforce/test/site-credential-acquisition.test.d.mts
 /adapters/connectors/salesforce/test/publication-originals.test.mjs

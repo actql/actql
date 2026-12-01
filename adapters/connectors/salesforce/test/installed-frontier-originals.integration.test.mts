@@ -13,7 +13,7 @@ test('copied current and foreign frontier claims refuse before use, then the ori
         {target: 'Name', field: 'id', nullBehavior: 'reject'},
       ]}]});
     let resolutions = 0;
-    const resolveSecret = installation.options.resolveSecret;
+    const resolveSecret = installation.options.resolveSecret!;
     const installed = await installation.load({}, {resolveSecret(...args) {
       resolutions++;
       return Reflect.apply(resolveSecret, installation.options, args);
@@ -33,7 +33,7 @@ test('copied current and foreign frontier claims refuse before use, then the ori
               currentPreflight: {...row.currentPreflight}}),
             {code: 'InvalidInstalledRowEffectRoute'});
             assert.deepEqual({requests: installation.org.seen.length, resolutions}, before);
-            await assert.rejects(dispatch({...row, claim: {...row.claim, key: {}}}),
+            await assert.rejects(dispatch({...row, claim: {...row.claim, key: {} as typeof row.claim.key}}),
               {code: 'InvalidInstalledRowEffectDispatch'});
             assert.deepEqual({requests: installation.org.seen.length, resolutions}, before);
             checked = true;
@@ -42,13 +42,13 @@ test('copied current and foreign frontier claims refuse before use, then the ori
         },
       }})});
     const [mapping] = installed.mappings;
-    const result = await host.run(effectProgram({save: {create: {target: mapping.target,
-      mapping: mapping.mappingRef, from: {result: 'rows'}}}}, [{id: 'original-frontier'}]),
+    const result = await host.run(effectProgram({save: {create: {target: mapping!.target,
+      mapping: mapping!.mappingRef, from: {result: 'rows'}}}}, [{id: 'original-frontier'}]),
     'original-frontier');
     assert.equal(checked, true);
-    assert.equal(result.started.value.status, 'published');
+    assert.equal((result.started as Extract<typeof result.started, {value: unknown}>).value.status, 'published');
     const writes = installation.org.seen.filter(entry => entry.method === 'POST');
     assert.equal(writes.length, 1);
-    assert.equal(writes[0].body,
+    assert.equal(writes[0]!.body,
       '{"External_Key__c":"original-frontier","Name":"original-frontier"}');
   });

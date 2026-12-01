@@ -15,26 +15,26 @@ test('installed concurrent refreshes retain their own Catalog when the first fin
         {target: 'Name', field: 'id', nullBehavior: 'reject'},
       ]}], writeOperation: 'create',
     });
-    const rechecks = [];
+    const rechecks: {request: unknown; observation: unknown}[] = [];
     const observedProvider = Object.freeze({...salesforceMoon,
-      salesforceRecheckSingleWriteRequest(request, observation) {
+      salesforceRecheckSingleWriteRequest(request: unknown, observation: unknown) {
         rechecks.push({request, observation});
         return salesforceMoon.salesforceRecheckSingleWriteRequest(request,
           observation);
       }});
     let holdNextResolution = false;
-    let notifyFirstEntered;
-    let releaseFirst;
-    const firstEntered = new Promise(resolve => { notifyFirstEntered = resolve; });
-    const firstGate = new Promise(resolve => { releaseFirst = resolve; });
-    t.after(() => releaseFirst());
-    const originalResolver = installation.options.resolveSecret;
+    let notifyFirstEntered: () => void;
+    let releaseFirst: () => void;
+    const firstEntered = new Promise<void>(resolve => { notifyFirstEntered = resolve; });
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+    t.after(() => releaseFirst!());
+    const originalResolver = installation.options.resolveSecret!;
     const installed = await installation.load({}, {
       salesforceMoon: observedProvider,
       async resolveSecret(...args) {
         if (holdNextResolution) {
           holdNextResolution = false;
-          notifyFirstEntered();
+          notifyFirstEntered!();
           await firstGate;
         }
         return Reflect.apply(originalResolver, installation.options, args);
@@ -44,7 +44,7 @@ test('installed concurrent refreshes retain their own Catalog when the first fin
       entry.method === 'POST');
     let firstCatalog;
     let secondCatalog;
-    const completionOrder = [];
+    const completionOrder: string[] = [];
     const host = await effectHost(t, installation,
       join(installation.root, 'host'), {effect: installed,
         wrapStage: stage => ({...stage, apply: {...stage.apply,
@@ -54,7 +54,7 @@ test('installed concurrent refreshes retain their own Catalog when the first fin
             const firstFlight = stage.apply.refreshPreflight(input);
             const firstSettled = firstFlight.then(value => ({value}),
               error => ({error, failed: true}));
-            let firstOutcome;
+            let firstOutcome: {value?: {capabilities: readonly string[]}; error?: unknown; failed?: boolean};
             let second;
             try {
               await firstEntered;
@@ -66,13 +66,13 @@ test('installed concurrent refreshes retain their own Catalog when the first fin
               assert.equal(writes().length, 0);
               rechecks.length = 0;
             } finally {
-              releaseFirst();
+              releaseFirst!();
               // Even a later refresh failure must join this original pending
               // operation before the fixture's Host and Site can close.
               firstOutcome = await firstSettled;
             }
             if (firstOutcome.failed) throw firstOutcome.error;
-            const first = firstOutcome.value;
+            const first = firstOutcome.value!;
             completionOrder.push('first');
             firstCatalog = rechecks.at(-1)?.observation;
             assert.ok(firstCatalog);
@@ -86,11 +86,11 @@ test('installed concurrent refreshes retain their own Catalog when the first fin
         }}),
       });
     const [mapping] = installed.mappings;
-    const program = effectProgram({save: {create: {target: mapping.target,
-      mapping: mapping.mappingRef, from: {result: 'rows'}}}},
+    const program = effectProgram({save: {create: {target: mapping!.target,
+      mapping: mapping!.mappingRef, from: {result: 'rows'}}}},
     [{id: 'first'}, {id: 'second'}]);
     const outcome = await host.run(program, 'concurrent-original-refresh');
-    assert.equal(outcome.started.value.status, 'published');
+    assert.equal((outcome.started as Extract<typeof outcome.started, {value: unknown}>).value.status, 'published');
     assert.deepEqual(completionOrder, ['second', 'first']);
     assert.equal(writes().length, 2);
     assert.ok(rechecks.length >= 2);

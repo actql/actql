@@ -10,16 +10,20 @@ const write = {resource: 'Test_Record__c', kind: 'createFromResult', sources: [
   {target: 'External_Key__c', field: 'id', nullBehavior: 'reject'},
   {target: 'Name', field: 'id', nullBehavior: 'reject'},
 ]};
-const writesOf = org => org.seen.filter(entry => entry.method === 'POST');
+type Installation = Awaited<ReturnType<typeof installedEffect>>;
+type Host = Awaited<ReturnType<typeof effectHost>>;
+type Run = Awaited<ReturnType<Host['run']>>;
+type Started = Extract<Run['started'], {value: unknown}>;
+const writesOf = (org: Installation['org']) => org.seen.filter(entry => entry.method === 'POST');
 
 for (const copied of [false, true]) {
   test(`installed dispatch ${copied ? 'refuses a copied' : 'uses its original'} refresh instead of the latest Catalog`, async t => {
     const installation = await installedEffect(t, {writes: [write], writeOperation: 'create'});
-    const rechecks = [];
+    const rechecks: {request: unknown; observation: unknown}[] = [];
     // Transparent observation of the actual provider export. The same original
     // requests/observations are passed through; no Catalog or outcome is issued.
     const observedProvider = Object.freeze({...salesforceMoon,
-      salesforceRecheckSingleWriteRequest(request, observation) {
+      salesforceRecheckSingleWriteRequest(request: unknown, observation: unknown) {
         rechecks.push({request, observation});
         return salesforceMoon.salesforceRecheckSingleWriteRequest(request, observation);
       }});
@@ -48,10 +52,10 @@ for (const copied of [false, true]) {
       }}),
     });
     const [mapping] = installed.mappings;
-    const program = effectProgram({save: {create: {target: mapping.target,
-      mapping: mapping.mappingRef, from: {result: 'rows'}}}},
+    const program = effectProgram({save: {create: {target: mapping!.target,
+      mapping: mapping!.mappingRef, from: {result: 'rows'}}}},
     [{id: 'first'}, {id: 'second'}]);
-    const outcome = await host.run(program, copied ? 'copied-refresh' : 'original-refresh')
+    const outcome: {result?: Run; error?: Error & {code?: string}} = await host.run(program, copied ? 'copied-refresh' : 'original-refresh')
       .then(result => ({result}), error => ({error}));
     if (copied) {
       assert.equal(outcome.error?.code, 'InvalidInstalledRowEffectRoute');
@@ -59,7 +63,7 @@ for (const copied of [false, true]) {
       assert.equal(rechecks.length, 0);
     } else {
       assert.equal(outcome.error, undefined, String(outcome.error?.code));
-      assert.equal(outcome.result.started.value.status, 'published');
+      assert.equal((outcome.result!.started as Started).value.status, 'published');
       assert.equal(writesOf(installation.org).length, 2);
       assert.ok(rechecks.length >= 2);
       for (const entry of rechecks) {
