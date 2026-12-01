@@ -2,16 +2,23 @@
 // separate JSON literal identity corpus exercised by installed-row-json tests.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {accountConfiguration, effectHost, effectProgram, installedEffect,
   recordEntry} from './installed-salesforce-effect.fixture.mjs';
 
-const writesOf = org => org.seen.filter(item => item.method === 'PATCH' ||
+type Installation = Awaited<ReturnType<typeof installedEffect>>;
+type Host = Awaited<ReturnType<typeof effectHost>>;
+type Stage = Parameters<NonNullable<NonNullable<Parameters<typeof effectHost>[3]>['wrapStage']>>[0];
+type Run = Awaited<ReturnType<Host['run']>>;
+type Resume = Awaited<ReturnType<Host['resume']>>;
+type Failure = {code?: string; message?: string; accepted: Run['accepted']};
+
+const writesOf = (org: Installation['org']) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const ids = ['a00000000000001', 'a00000000000002'];
 const update = {resource: 'Test_Record__c', kind: 'update', fields: ['Name']};
 
-function updateProgram(mappings, rows = ids.map(id => ({id}))) {
+function updateProgram(mappings: Host['installed']['mappings'], rows = ids.map(id => ({id}))) {
   return effectProgram(Object.fromEntries(mappings.map((mapping, index) =>
     [index === 0 ? 'save' : `save_${index}`, {update: {
       target: mapping.target, mapping: mapping.mappingRef,
@@ -21,7 +28,7 @@ function updateProgram(mappings, rows = ids.map(id => ({id}))) {
 
 // A Host that stops right after the first row's applied outcome is durable:
 // the second row's dispatch is refused before it claims or sends anything.
-const stopAfterFirstRow = stage => ({...stage, apply: {...stage.apply,
+const stopAfterFirstRow = (stage: Stage): Stage => ({...stage, apply: {...stage.apply,
   bindDispatch: binding => {
     const dispatch = stage.apply.bindDispatch(binding);
     let rows = 0;
@@ -49,30 +56,31 @@ test('a restart after a partial apply sends only the unsent rows',
       String(stopped?.code));
     // Exactly the first row was sent and applied.
     const firstWrites = writesOf(installation.org);
-    assert.deepEqual(firstWrites.map(item => [item.path.split('/').at(-1),
+    assert.deepEqual(firstWrites.map(item => [item.path!.split('/').at(-1),
       item.body]), [['a00000000000001', '{"Name":"a00000000000001"}']]);
-    assert.deepEqual(installation.org.records().map(record => record.Name),
+    assert.deepEqual(installation.org.records()!.map(record => record.Name),
       ['a00000000000001', 'record-2', 'record-3']);
     const {stage} = first.outcomes[0];
-    const continuation = JSON.parse(stage.continuationWire);
+    const continuation = JSON.parse((stage as Stage).continuationWire);
     const runDefinitionCid = stopped.accepted.ref.runDefinitionCid;
     await first.close();
     // Restart: the applied row is not resent; the unchanged unsent row
     // continues and the Set publishes.
     const second = await effectHost(t, installation, state);
-    const resumed = await second.resume('partial-resume', runDefinitionCid,
+    const resumed: Partial<Resume> & {error?: Failure} = await second.resume('partial-resume', runDefinitionCid,
       continuation).then(value => value, error => ({error}));
     assert.equal(resumed.error, undefined,
       `${resumed.error?.code}: ${resumed.error?.message}`);
-    assert.equal(resumed.result.status, 'published');
+    assert.equal(resumed.result!.status, 'published');
     assert.deepEqual(writesOf(installation.org).map(item =>
-      item.path.split('/').at(-1)), ['a00000000000001', 'a00000000000002']);
-    assert.deepEqual(installation.org.records().map(record => record.Name),
+      item.path!.split('/').at(-1)), ['a00000000000001', 'a00000000000002']);
+    assert.deepEqual(installation.org.records()!.map(record => record.Name),
       ['a00000000000001', 'a00000000000002', 'record-3']);
   });
 
 // Stop after the first applied row, then restart with `resume` options.
-async function partiallyApplied(t, requestId, org = {}) {
+async function partiallyApplied(t: TestContext, requestId: string,
+  org: NonNullable<Parameters<typeof installedEffect>[1]>['org'] = {}) {
   const installation = await installedEffect(t, {writes: [update],
     org: {statefulRecords: true, ...org}});
   const state = join(installation.root, 'host');
@@ -82,7 +90,7 @@ async function partiallyApplied(t, requestId, org = {}) {
     requestId).then(() => undefined, error => error);
   assert.equal(stopped?.code, 'HostStoppedAfterFirstRow',
     String(stopped?.code));
-  const continuation = JSON.parse(first.outcomes[0].stage.continuationWire);
+  const continuation = JSON.parse((first.outcomes[0].stage as Stage).continuationWire);
   await first.close();
   return {installation, state, continuation,
     runDefinitionCid: stopped.accepted.ref.runDefinitionCid};
@@ -103,7 +111,7 @@ test('after a partial apply, an unsent row changed outside is refused before sen
     const stale = failure?.cause?._0?._0;
     assert.deepEqual([stale?._0, stale?._1], [0, 1], String(failure?.code));
     assert.equal(writesOf(installation.org).length, 1);
-    assert.equal(installation.org.records()[1].Name, 'changed-outside');
+    assert.equal(installation.org.records()![1].Name, 'changed-outside');
   });
 
 test('after a partial apply, a revoked commit sends nothing more',
@@ -129,18 +137,18 @@ test('an unknown row is never resent after a restart', async t => {
     org: {statefulRecords: true, loseReplyAfterApply: [1]}});
   const state = join(installation.root, 'host');
   const first = await effectHost(t, installation, state);
-  const started = await first.run(updateProgram(first.installed.mappings),
+  const started: Partial<Run> & {error?: Failure} = await first.run(updateProgram(first.installed.mappings),
     'partial-unknown').then(value => value, error => ({error}));
-  const continuation = JSON.parse(first.outcomes[0].stage.continuationWire);
-  const runDefinitionCid = (started.accepted ?? started.error.accepted).ref
+  const continuation = JSON.parse((first.outcomes[0].stage as Stage).continuationWire);
+  const runDefinitionCid = (started.accepted ?? started.error!.accepted).ref
     .runDefinitionCid;
   assert.equal(writesOf(installation.org).length, 1);
   await first.close();
   const second = await effectHost(t, installation, state);
-  const resumed = await second.resume('partial-unknown', runDefinitionCid,
+  const resumed: Partial<Resume> & {error?: Failure} = await second.resume('partial-unknown', runDefinitionCid,
     continuation).then(value => value, error => ({error}));
   assert.equal(resumed.result?.status ?? resumed.error?.code,
     'needs_reconciliation');
   assert.equal(writesOf(installation.org).length, 1);
-  assert.equal(installation.org.records()[0].Name, 'a00000000000001');
+  assert.equal(installation.org.records()![0].Name, 'a00000000000001');
 });

@@ -8,9 +8,10 @@ import {generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import * as moon from
+import type {TestContext} from 'node:test';
+import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {effectHost as createRowEffectHost} from '../../../host-node/fixtures/installed-row-effect.fixture.mjs';
@@ -30,17 +31,42 @@ import {retainInstalledHostServiceInstallation, beginInstalledSourceInitializati
   retainBoundInstalledSourceFailure, withInstalledSourceLoading} from '../../../host-node/installed-host-services.mjs';
 
 
+type EffectLoadOptions = Parameters<typeof loadInstalledSalesforceEffect>[1];
+type SourceLoadOptions = Parameters<typeof loadInstalledSalesforceSource>[1];
+type SiteFixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type LoaderParent = ReturnType<typeof createInstalledLoaderParent>;
+type LoaderOptions = Parameters<typeof createInstalledLoaderParent>[0] &
+  {runtimeBundleCid: string; baseEnvironmentWire: string};
+type Construction = EffectLoadOptions['construction'] & SourceLoadOptions['construction'];
+type Entry = {entry_id: string} & Record<string, unknown>;
+type FixtureOptions = {
+  writes?: readonly unknown[]; writeOperation?: string; entries?: readonly Entry[];
+  siteProfile?: Record<string, unknown>; org?: Partial<SiteFixtureOptions>;
+  principalId?: string; accountConfigurationWire?: string; connectorId?: string;
+};
+type HostFixture = Parameters<typeof createRowEffectHost>;
+type RowHostOptions = NonNullable<HostFixture[3]>;
+type Effect = Awaited<ReturnType<typeof loadInstalledSalesforceEffect>>;
+type Installation = Omit<HostFixture[1], 'load'> & {load?(): Effect | PromiseLike<Effect>};
+type HostOptions = Omit<RowHostOptions, 'effect'> & {effect?: Effect};
+type Host = Omit<Awaited<ReturnType<typeof createRowEffectHost>>, 'installed'> & {installed: Effect};
+type Schema = Readonly<Record<string, {type: string; nullable?: boolean}>>;
+const moon = generatedCommon as typeof generatedCommon & LoaderOptions['moon'] &
+  EffectLoadOptions['moon'] & SourceLoadOptions['moon'];
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & EffectLoadOptions['salesforceMoon'] &
+  SourceLoadOptions['providerMoon'];
+
 export {moon, salesforceMoon};
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const repository = new URL('../../../../', import.meta.url);
 
 // Entries are in the configuration's canonical order (by entry id).
-export const accountConfiguration = entries => canonicalJson({
+export const accountConfiguration = (entries: readonly Entry[]) => canonicalJson({
   version: 'actql-execution-account-config/0.1',
   account_id: 'salesforce-effect-account', entries: [...entries].sort(
     (a, b) => a.entry_id < b.entry_id ? -1 : a.entry_id > b.entry_id ? 1 : 0)});
 
-export const recordEntry = (orgId, operation, outcome = 'allow',
+export const recordEntry = (orgId: string, operation: string, outcome = 'allow',
   resource = 'Test_Record__c') => ({
   entry_id: `records-${resource.toLowerCase().replaceAll('_', '-')}-${
     operation}`,
@@ -53,16 +79,16 @@ export const recordEntry = (orgId, operation, outcome = 'allow',
 // republishes the generation explicitly.
 // `principalId` and `accountConfigurationWire` default to a standalone
 // installation; a standard Host's installation uses the Host's own.
-export async function installedEffect(t, {writes, writeOperation = 'update',
+export async function installedEffect(t: TestContext, {writes, writeOperation = 'update',
   entries, siteProfile = {}, org: orgOptions = {},
-  principalId = 'principal-a', accountConfigurationWire, connectorId = 'salesforce'} = {}) {
+  principalId = 'principal-a', accountConfigurationWire, connectorId = 'salesforce'}: FixtureOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon: moon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     writeOperation, connectorId, ...orgOptions});
   const root = await mkdtemp(join(tmpdir(), 'actql-installed-effect-'));
-  const loaderParents = [];
+  const loaderParents: LoaderParent[] = [];
   // Hosts over this installation end before its directories are removed.
-  const closers = [];
+  const closers: Array<() => unknown> = [];
   t.after(async () => {
     for (const close of closers.reverse()) await close();
     for (const parent of loaderParents.reverse()) await parent.close();
@@ -75,7 +101,7 @@ export async function installedEffect(t, {writes, writeOperation = 'update',
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca);
+  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as string | Buffer);
   const siteDocument = {
     version: INSTALLED_SALESFORCE_SITE_VERSION,
     apiVersion: 'v62.0', cliAlias: 'actql-test',
@@ -90,7 +116,7 @@ export async function installedEffect(t, {writes, writeOperation = 'update',
     caPath: join(root, 'org-ca.crt'), ...siteProfile,
   };
   const sitePath = join(root, 'salesforce-site.json');
-  const writeSite = document => writeFile(sitePath, JSON.stringify(document));
+  const writeSite = (document: unknown) => writeFile(sitePath, JSON.stringify(document));
   await writeSite(siteDocument);
   const baseEnvironmentWire = (await readFile(new URL(
     'spec/local-check-environment.json', repository), 'utf8')).trimEnd();
@@ -109,51 +135,58 @@ export async function installedEffect(t, {writes, writeOperation = 'update',
     resolveSecret: async () => 'test-only-secret', baseEnvironmentWire};
   const ledgerRoot = join(root, 'effect-ledger');
   await mkdir(ledgerRoot, {recursive: true});
-  const publish = (overrides = {}, publishOptions = {}) =>
+  const publish = (overrides: Partial<typeof profile> = {}, publishOptions: Partial<Parameters<typeof publishInstalledSalesforceEffect>[1]> = {}) =>
     publishInstalledSalesforceEffect({...profile, ...overrides},
       {...options, ...publishOptions});
-  const loadProvider = async (profile, selected, role, check, loader) => {
+  const loadProvider = async <Profile, Selected extends LoaderOptions,
+    Checked extends {connectorId: string; version: string}, Loaded extends {close(): unknown}>(
+    profile: Profile, selected: Selected, role: 'source' | 'effect',
+    check: (profile: Profile) => Checked,
+    loader: (profile: Checked, options: Selected & {construction: Construction}) => Promise<Loaded>,
+  ) => {
     // Keep the actual provider loader and its explicit fault/runtime ports.
     // Its original Source constructor now belongs to this real installation
     // parent, as it does in the common installed loader. No scope is mocked.
     const parent = createInstalledLoaderParent(selected);
     loaderParents.push(parent);
     parent.open();
-    return parent.load((profile, originalOptions) => withInstalledSourceLoading(parent.services, async () => {
+    return parent.load((profile, originalOptions) => withInstalledSourceLoading(parent.services!, async () => {
       const originalProfile = check(profile);
       const entry = installedConnectors.find(entry => entry[role]?.profileVersion === originalProfile.version);
       assert(entry);
-      const services = parent.services;
+      const services = parent.services!;
       retainInstalledHostServiceInstallation(services,entry,originalOptions.runtimeBundleCid);
       const initialization = beginInstalledSourceInitialization(services,entry,
         originalProfile.connectorId,originalOptions.baseEnvironmentWire,role);
-      let adapter;
+      let adapter: Loaded | undefined;
       try {
         adapter = await loader(originalProfile,{...originalOptions,
-          construction:bindInstalledSourceConstruction(services,initialization,originalProfile)});
+          construction:bindInstalledSourceConstruction(services,initialization!,originalProfile, undefined) as Construction});
         finishInstalledSourceInitialization(initialization,adapter);
         return adapter;
       } catch (cause) {
-        const failure = await retainBoundInstalledSourceFailure(initialization,cause,adapter);
+        const failure = await retainBoundInstalledSourceFailure(initialization!,cause,adapter);
         finishInstalledSourceInitialization(initialization,adapter,failure,true);
         throw failure;
       }
-    }),profile,selected);
+    }),profile,selected) as Promise<Loaded>;
   };
-  const load = (overrides = {}, loadOptions = {}) => loadProvider(
+  const load = (overrides: Partial<typeof profile> = {},
+    loadOptions: Partial<Omit<EffectLoadOptions, 'construction' | 'moon'>> = {}) => loadProvider(
     {...profile, ...overrides}, {...options, ledgerRoot, ...loadOptions},
     'effect', checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect);
-  const loadSource = (sourceProfile, loadOptions = {}) => loadProvider(
+  const loadSource = (sourceProfile: Parameters<typeof checkInstalledSalesforceSourceProfile>[0],
+    loadOptions: Partial<Omit<SourceLoadOptions, 'construction' | 'moon'>> = {}) => loadProvider(
     sourceProfile, {...options, providerMoon: salesforceMoon, ...loadOptions},
     'source', checkInstalledSalesforceSourceProfile, loadInstalledSalesforceSource);
   const published = await publish();
   return {org, root, profile, siteDocument, writeSite, published, publish,
     load, loadSource, baseEnvironmentWire, options, ledgerRoot,
-    onClose: close => closers.push(close)};
+    onClose: (close: () => unknown) => closers.push(close)};
 }
 
 // A Values Program whose one Unit writes `rows` through each named Effect.
-export function effectProgram(effects, rows, schema = {id: {type: 'string',
+export function effectProgram(effects: Record<string, unknown>, rows: readonly unknown[], schema: Schema = {id: {type: 'string',
   nullable: false}}, fields = Object.keys(schema)) {
   return {version: 'actql/0.1', id: 'client-values', stages: [{
     id: 'source', inputs: {},
@@ -165,7 +198,9 @@ export function effectProgram(effects, rows, schema = {id: {type: 'string',
 
 // Compatibility name retains the original Salesforce unit projection; the
 // neutral test helper contains the same capture/recovery/cleanup assembly.
-export async function effectHost(t, installation, state, options = {}) {
-  return createRowEffectHost(t, installation, state, {...options, managed: true,
-    unitOf: salesforceEffectUnit});
+export async function effectHost(t: HostFixture[0], installation: Installation, state: HostFixture[2], options: HostOptions = {}): Promise<Host> {
+  // The shared harness uses only the preparation and close operations here;
+  // the concrete Salesforce installation still owns the returned mappings.
+  return createRowEffectHost(t, installation as HostFixture[1], state, {...options, managed: true,
+    unitOf: salesforceEffectUnit} as RowHostOptions) as unknown as Promise<Host>;
 }
