@@ -25,7 +25,7 @@ test('real nested original/acceptance ZIPs satisfy the mixed final consumer and 
   // This Git snapshot retains the reviewed package closure after the Native
   // SQLite capacity review. The current checkout can contain unreviewed
   // package changes and is used only to run the current verifier.
-  const source = 'ffa92bb43a355d82ace55cf1177d0208b4e1c76a';
+  const source = '48bfe98346f300b974e69977eec776b9b5288d06';
   // All three private Git revisions retain the same scientific inputs.
   // Only a fixture marker outside the action inputs distinguishes them.
   execFileSync('git', ['clone', '--shared', '--no-checkout', '--quiet', root, historical]);
