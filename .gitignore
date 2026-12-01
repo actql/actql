@@ -7700,3 +7700,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/ci-artifacts-restoration-original.test.mjs
 /scripts/ci-artifacts-restoration-original.test.d.mts
+/scripts/fixtures/workers-finite-package-acceptance.mjs
+/scripts/fixtures/workers-finite-package-acceptance.d.mts
+/scripts/test-packed-workers-finite.mjs
+/scripts/test-packed-workers-finite.d.mts

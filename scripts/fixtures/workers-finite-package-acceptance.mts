@@ -1,4 +1,15 @@
 import assert from 'node:assert/strict';
+import type {createWorkersFiniteRuntime, WorkersFiniteConfiguration} from '../../packages/run-host-core/workers-finite.js';
+import type {outputExportControl} from '../../adapters/host-common/output-export-control.mjs';
+
+interface FinitePackageInput {
+  readonly configuration: WorkersFiniteConfiguration;
+  readonly wire: string;
+  readonly runDefinitionCid: string;
+}
+
+type ResultExport = Pick<ReturnType<typeof outputExportControl>,
+  'beginResult' | 'advance' | 'finish' | 'identity' | 'measurement' | 'cancel'>;
 
 const outputLimits = {
   maxResultFields: 10, maxResultMappingWork: 10000, maxResultOrderWork: 10000,
@@ -12,7 +23,8 @@ const outputLimits = {
 
 // Reused by the isolated installed-tarball consumer. Only serialized original
 // materials enter this factory; fixture handles cannot cross the link unit.
-export async function exerciseWorkersFinitePackage(createRuntime, input, maxBatchBytes = 32) {
+export async function exerciseWorkersFinitePackage(createRuntime: typeof createWorkersFiniteRuntime,
+  input: FinitePackageInput, maxBatchBytes = 32) {
   const {host, core, createAuthorizationGate} = createRuntime(17, input.configuration);
   assert.equal(host.core, core);
   const authorization = createAuthorizationGate({configuration: JSON.stringify({
@@ -29,19 +41,19 @@ export async function exerciseWorkersFinitePackage(createRuntime, input, maxBatc
     const setup = host.open(original.preparation,
       {...original, ledger: host.createLedger()}, authorization);
     return await host.withExecution(setup, authorization, async () => {
-      const exported = await core.outputExportControl.beginResult(setup, 0, {...outputLimits, maxBatchBytes});
+      const exported = await (core.outputExportControl as ResultExport).beginResult(setup, 0, {...outputLimits, maxBatchBytes});
       try {
         let wire = '';
         while (true) {
-          const part = core.outputExportControl.advance(exported, 8);
-          if (part.issue !== undefined) throw new Error(part.issue);
+          const part = (core.outputExportControl as ResultExport).advance(exported, 8);
+          if (part.issue !== undefined) throw new Error(part.issue as string);
           if (part.batch !== undefined) wire += part.batch;
           if (part.complete) break;
         }
-        wire += core.outputExportControl.finish(exported);
-        return {rows: JSON.parse(wire), identity: core.outputExportControl.identity(exported),
-          measurement: core.outputExportControl.measurement(exported)};
-      } finally { core.outputExportControl.cancel(exported); }
+        wire += (core.outputExportControl as ResultExport).finish(exported);
+        return {rows: JSON.parse(wire) as unknown, identity: (core.outputExportControl as ResultExport).identity(exported),
+          measurement: (core.outputExportControl as ResultExport).measurement(exported)};
+      } finally { (core.outputExportControl as ResultExport).cancel(exported); }
     });
   } finally { authorization.close(); }
 }
