@@ -1955,7 +1955,7 @@ pub fn client_saved_run_state_update_row(ClientSavedRunStateUpdate) -> (String, 
 
 pub fn client_saved_submission_admission_wire(ClientSavedSubmissionSnapshot) -> Result[String, ClientSavedSubmissionViewIssue]
 
-pub fn client_saved_submission_preparation_failure_body(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, (String, String)) -> Result[Bytes, ClientSavedSubmissionViewIssue]
+pub fn client_saved_submission_preparation_failure_body(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, (String, String), before_construction? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientSavedSubmissionViewIssue]
 
 pub fn client_saved_submission_public_phase(ClientSavedSubmissionSnapshot) -> String
 

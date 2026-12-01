@@ -106417,7 +106417,7 @@
     },
     {
       "module": "src/run_publication_host/client_saved_submission_public_view.mbt",
-      "sha256": "a6b5fe3c34abf04479bff88a72b64c511e768580bfe5e12896a0e74b8287084f",
+      "sha256": "c38117f8a95d10f89a75eb41b61c0aeba55a3ceac67cf547edbe54ef82a54b83",
       "exports": [],
       "operations": [
         {
@@ -106426,7 +106426,7 @@
         },
         {
           "name": "client_saved_submission_preparation_failure_body",
-          "declaration": "client_saved_submission_preparation_failure_body ( value : ClientSavedSubmissionSnapshot , intent : ClientSubmittedIntent , problem : ( String , String ) , ) - > Result [ Bytes , ClientSavedSubmissionViewIssue ]"
+          "declaration": "client_saved_submission_preparation_failure_body ( value : ClientSavedSubmissionSnapshot , intent : ClientSubmittedIntent , problem : ( String , String ) , before_construction ? : ( ( Int , Int , Int ) - > Result [ Unit , ClientJournalEncodingIssue , ] ) ?"
         }
       ],
       "role": "common-semantics",

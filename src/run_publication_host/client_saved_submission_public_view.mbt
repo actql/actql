@@ -117,6 +117,10 @@ pub fn client_saved_submission_preparation_failure_body(
   value : ClientSavedSubmissionSnapshot,
   intent : ClientSubmittedIntent,
   problem : (String, String),
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[Bytes, ClientSavedSubmissionViewIssue] {
   let original = value.record
   guard original.run_admission is None &&
@@ -132,5 +136,12 @@ pub fn client_saved_submission_preparation_failure_body(
     client_submission_reference_record_wire(original.reference),
     original.intent,
     preparation_problem=Some(problem),
-  ).map_err(_ => Encoding)
+    before_construction~,
+  ).bind(body => {
+    if body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES {
+      Ok(body)
+    } else {
+      Err(CapacityExceeded)
+    }
+  }).map_err(_ => Encoding)
 }

@@ -46057,7 +46057,7 @@
     {
       "module": "adapters/host-node/client-submission.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "49a838b4d6a6fdeb486c6e08d98df4d02f70d8ddb56da026c8b8aab193e76c86",
+      "sha256": "657e28041d0181fa19850631907c78b775e502b6a0ad132fb8e5375d0854a339",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
@@ -46319,6 +46319,11 @@
           "async": false
         },
         {
+          "name": "installValuesSubmission/runAttempt/runAttempt/flight/flight/accepted/accepted#2",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "installValuesSubmission/submitAttempt/submitAttempt",
           "parameters": [
             "request"
@@ -46481,7 +46486,8 @@
             "snapshot/snapshot",
             "installValuesSubmission/runAttempt/runAttempt/flight/flight",
             "installValuesSubmission/runAttempt/runAttempt/flight/flight/accepted/accepted",
-            "installValuesSubmissionObservation/operation/operation"
+            "installValuesSubmissionObservation/operation/operation",
+            "installValuesSubmission/runAttempt/runAttempt/flight/flight/accepted/accepted#2"
           ],
           "exports": [
             "installNodeClientSubmission",
@@ -156936,7 +156942,7 @@
     {
       "module": "adapters/host-node/client-values-submission.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "51c550a4cda00eb18b4a6914a49aab0d0272b5a6f2923674861748773ae80f38",
+      "sha256": "e37633318a540d54720d9ef231c3bb1584dad979e115c383945869220d38d8c7",
       "exports": [
         "installNodeValuesPreparing",
         "installNodeValuesSubmission"
@@ -157187,6 +157193,34 @@
           "async": false
         },
         {
+          "name": "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed",
+          "parameters": [
+            "input",
+            "expectedRevision",
+            "problem"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed/init:preparationFailed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed/init:preparationFailed#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed/init:preparationFailed#3",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeValuesSubmission/init:ready/init:ready",
           "parameters": [
             "input"
@@ -157375,7 +157409,11 @@
             "installNodeValuesSubmission/observeName/observeName",
             "installNodeValuesSubmission/observeName/observeName/observeName",
             "readName/raw/raw",
-            "sealName/sealName"
+            "sealName/sealName",
+            "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed",
+            "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed/init:preparationFailed",
+            "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed/init:preparationFailed#2",
+            "installNodeValuesSubmission/init:preparationFailed/init:preparationFailed/init:preparationFailed#3"
           ],
           "exports": [
             "installNodeValuesPreparing",
