@@ -80,8 +80,12 @@ pub fn select_client_local_journal_installation(
   if physical.state_name != selected_state_name {
     return Err(ForeignState)
   }
-  guard client_local_initialization_body(
-      account, account_original, settings_original, physical,
+  guard client_local_initialization_body_for_installation(
+      account,
+      account_original,
+      settings_original,
+      physical,
+      allow_prepared_wire=true,
     )
     is Ok(initialization) &&
     initialization == initialization_original else {

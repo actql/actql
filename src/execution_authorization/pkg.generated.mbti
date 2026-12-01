@@ -171,6 +171,7 @@ pub fn AdmittedAccountConfiguration::account_id(Self) -> String
 pub fn AdmittedAccountConfiguration::bootstrap_profile(Self) -> BootstrapProfile?
 pub fn AdmittedAccountConfiguration::configuration_cid(Self) -> String
 pub fn AdmittedAccountConfiguration::entry_count(Self) -> Int
+pub fn AdmittedAccountConfiguration::original_wire_was_prepared(Self) -> Bool
 pub fn AdmittedAccountConfiguration::representation_extent(Self) -> AccountConfigurationRepresentationExtent
 pub fn AdmittedAccountConfiguration::retains_original_bytes(Self, Bytes) -> Bool
 

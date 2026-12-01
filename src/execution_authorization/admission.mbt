@@ -17,6 +17,7 @@ struct AdmittedAccountConfiguration {
   entries : Array[CompiledEntry]
   configuration_cid : String
   original_wire : Bytes?
+  original_wire_prepared : Bool
 }
 
 ///|
@@ -51,6 +52,14 @@ pub fn AdmittedAccountConfiguration::retains_original_bytes(
   original : Bytes,
 ) -> Bool {
   self.original_wire is Some(bytes) && bytes == original
+}
+
+///|
+/// The original wire was admitted through the caller's construction requests.
+pub fn AdmittedAccountConfiguration::original_wire_was_prepared(
+  self : AdmittedAccountConfiguration,
+) -> Bool {
+  self.original_wire_prepared
 }
 
 ///|
@@ -300,6 +309,7 @@ fn admit_with_overlap_budget(
     entries,
     configuration_cid,
     original_wire: None,
+    original_wire_prepared: false,
   })
 }
 
