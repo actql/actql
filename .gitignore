@@ -7633,3 +7633,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/ci-evidence/costs.mjs
 /proofs/ci-evidence/costs.d.mts
+
+/adapters/site-node/https-exchange-fixture-custody.test.mjs
+/adapters/site-node/https-exchange-fixture-custody.test.d.mts
+/proofs/bounded-session/proof-command-lean.test.mjs
+/proofs/bounded-session/proof-command-lean.test.d.mts

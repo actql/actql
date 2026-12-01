@@ -45,6 +45,7 @@ const sessionTypeScriptStems = [
   'proofs/bounded-session/native-command.test',
   'proofs/bounded-session/proof-command',
   'proofs/bounded-session/proof-command.test',
+  'proofs/bounded-session/proof-command-lean.test',
 ];
 const pipelineTypeScriptStems = [
   'fixed-js-replay', 'fixed-js-replay.test', 'fixtures/fixed-js-original', 'fixed-js-tamper',

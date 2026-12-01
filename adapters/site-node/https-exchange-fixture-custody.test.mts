@@ -6,7 +6,7 @@ import {dirname, join} from 'node:path';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from './https-exchange-fixture.mjs';
 
-async function openWithPreservation(value) {
+async function openWithPreservation(value: string | undefined) {
   const previous = process.env.ACTQL_TEST_PRESERVE_SCRATCH;
   try {
     if (value === undefined) delete process.env.ACTQL_TEST_PRESERVE_SCRATCH;
@@ -20,12 +20,12 @@ async function openWithPreservation(value) {
   }
 }
 
-function fetch(fixture) {
+function fetch(fixture: Awaited<ReturnType<typeof openHttpsExchangeFixture>>): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const call = request(`${fixture.origin}/original`, {ca: fixture.ca, agent: false}, response => {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       response.on('data', chunk => chunks.push(chunk));
-      response.once('end', () => resolve(JSON.parse(Buffer.concat(chunks))));
+      response.once('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
       response.once('error', reject);
     });
     call.once('error', reject);
@@ -33,7 +33,7 @@ function fetch(fixture) {
   });
 }
 
-async function inventory(root) {
+async function inventory(root: string) {
   return Promise.all((await readdir(root)).sort().map(async name => {
     const path = join(root, name);
     const entry = await stat(path);

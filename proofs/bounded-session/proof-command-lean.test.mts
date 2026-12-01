@@ -16,7 +16,7 @@ test('real pinned Lean preserves a tiny proof and actual rejection', {skip: !ena
   assert.ifError(version.error);
   assert.equal(version.status, 0);
   assert.equal(version.stdout.trim(), readFileSync(new URL('../relation-chain/lean-toolchain', import.meta.url), 'utf8').trim().split(':v')[1]);
-  for (const [input, status] of [['example : True := by trivial\n', 0], ['example : False := by trivial\n', 1]]) {
+  for (const [input, status] of [['example : True := by trivial\n', 0], ['example : False := by trivial\n', 1]] as const) {
     const result = await runProofCommand('lean', ['-DwarningAsError=true', '--stdin'], {input, timeout: 60000});
     assert.ifError(result.error);
     assert.equal(result.status, status, result.stdout + result.stderr);
@@ -62,7 +62,7 @@ process.exitCode=result.error||result.signal||result.status!==0?1:0;`);
     parent.kill('SIGTERM');
     assert.equal(await closed, 1, output);
     assert(existsSync(resultPath), 'Runner must finish custody before exiting');
-    const result = JSON.parse(readFileSync(resultPath));
+    const result = JSON.parse(readFileSync(resultPath, 'utf8'));
     assert.equal(result.error, 'EINTR');
     assert.equal(result.groupClosed, true);
     assert.equal(result.outputClosed, true);
