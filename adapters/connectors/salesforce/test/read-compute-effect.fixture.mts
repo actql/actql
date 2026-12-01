@@ -7,18 +7,19 @@
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
 import {appendFileSync} from 'node:fs';
-import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import {after} from 'node:test';
+import {after, type TestContext} from 'node:test';
+import type {AddressInfo} from 'node:net';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import * as commonMoon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {connect, RequestHeld} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
@@ -31,6 +32,32 @@ import {INSTALLED_SALESFORCE_SOURCE_VERSION,
   '../host/installed-salesforce-source.mjs';
 import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
+
+type SiteFixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type SourcePublish = Parameters<typeof publishInstalledSalesforceSource>[1];
+type HostOptions = Parameters<typeof openInstalledRemoteHttpHost>[0];
+type Authorization = NonNullable<HostOptions['authorization']>;
+type Diagnostic = {name: string; detail: unknown};
+type ErrorCode = {code?: string; cause?: unknown};
+type Client = Awaited<ReturnType<typeof connect>>;
+type ProgramInput = Parameters<Client['startSource']>[0];
+type Submission = ReturnType<Client['newSubmission']>;
+type ProgramOptions = {onItemFailure?: string};
+type RecordInput = NonNullable<SiteFixtureOptions['storedRecords']>[number];
+type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly RecordInput[];
+  sourceRead?: string; effect?: string; writes?: readonly unknown[]};
+type OpenOptions = {accountConfiguration?: string; authorization?: Partial<Authorization>; diagnostics?: Diagnostic[]};
+type EmbeddedOptions = {accountConfiguration?: string; resultName?: string;
+  failFirstClose?: string; transport?: 'local' | 'https'};
+type ChildProcessFacts = {step: string; pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null};
+type Progress = Partial<ChildProcessFacts> & {step: string; stage: string; code?: unknown};
+type HostInstallation = Readonly<{directory: string; sourceProfilePath: string; effectProfilePath: string;
+  authorization: Authorization & Readonly<{hostKey: {keyId: string; privateKey: string | Buffer}}>}>;
+export type EmbeddedInput = HostInstallation & Readonly<{program: ProgramInput; requestId: string;
+  resultName?: string; transport?: EmbeddedOptions['transport'];
+  hostTls: {keyPath: string; certificatePath: string}; reviewerPrivateKey: string | Buffer}>;
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce &
+  SiteFixtureOptions['salesforceMoon'] & SourcePublish['providerMoon'];
 
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'salesforce-read-compute-effect');
@@ -50,7 +77,7 @@ after(() => process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'
   : rm(tlsRoot, {recursive: true, force: true}));
 
 const owner = userInfo().username;
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 export const runtimeBundleCid = `sha256:${createHash('sha256').update(
   await readFile(new URL(
     '../../../../_build/js/release/build/connectors_builtin_node/' +
@@ -58,10 +85,10 @@ export const runtimeBundleCid = `sha256:${createHash('sha256').update(
 export const secret = async () => 'test-only-secret';
 const reviewerKeys = generateKeyPairSync('ed25519');
 const hostKeys = generateKeyPairSync('ed25519');
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8'
+const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
   : 'spki', format: 'pem'});
 export const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-  sign: bytes => sign(null, bytes, reviewerKeys.privateKey)};
+  sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
 const tokens = new Map([['owner-token', owner],
   ['reviewer-token', 'reviewer-principal']]);
 
@@ -101,7 +128,7 @@ export const expectedOrgAfterSuccess = Object.freeze([
 // Acquire the records view (scan, filter, select), derive the new name
 // locally, and update the same records by Id. `onItemFailure` 'continue'
 // makes the rows independent; the default halts at the first failed row.
-export function readComputeEffectProgram(mappingRef, {onItemFailure} = {}) {
+export function readComputeEffectProgram(mappingRef: string, {onItemFailure}: ProgramOptions = {}) {
   const update = {target: 'connector://crm-main/Test_Record__c',
     mapping: mappingRef, from: {result: 'updates'}, id: 'Id',
     set: {Name: {field: 'next_name'}},
@@ -129,13 +156,13 @@ export function readComputeEffectProgram(mappingRef, {onItemFailure} = {}) {
 // A submission refused because the common path does not yet run an Effect
 // from an acquisition: recorded as not connected, never as a defect of the
 // Salesforce side and never as passing.
-export async function submitReadComputeEffect(client, program, submissionRef) {
+export async function submitReadComputeEffect(client: Client, program: ProgramInput, submissionRef: Submission) {
   assert.equal(typeof submissionRef, 'object', 'Original submission custody is required');
   assert.ok(submissionRef?.epoch);
   try {
     return await client.startSource(program, {format: 'json', submissionRef});
   } catch (error) {
-    if (error?.code === 'ClientProgramUnsupported') {
+    if ((error as ErrorCode | undefined)?.code === 'ClientProgramUnsupported') {
       throw Object.assign(new Error('ReadComputeEffectNotConnected: the ' +
         'common Host refuses an Effect Program that acquires from a source ' +
         '(ClientProgramUnsupported); this waits on the common path.',
@@ -147,7 +174,7 @@ export async function submitReadComputeEffect(client, program, submissionRef) {
 
 // --- The installation -----------------------------------------------------
 
-const accountEntry = (entry_id, outcome, orgId, operation) => ({entry_id,
+const accountEntry = (entry_id: string, outcome: string, orgId: string, operation: string) => ({entry_id,
   outcome, exclusions: [], principal: {all: true},
   connection: {any_of: [`salesforce:${orgId}`]},
   resource: {any_of: ['Test_Record__c']}, operation: {any_of: [operation]}});
@@ -155,7 +182,7 @@ const accountEntry = (entry_id, outcome, orgId, operation) => ({entry_id,
 // The Host's account configuration: the Effect commit is delegated to the
 // reviewer, Host runs and target reads are allowed. `effect` overrides the
 // commit entry's outcome.
-export const hostAccountConfiguration = (orgId, {effect = 'delegate'} = {}) =>
+export const hostAccountConfiguration = (orgId: string, {effect = 'delegate'} = {}) =>
   canonicalJson({
     version: 'actql-execution-account-config/0.1',
     account_id: 'salesforce-rce-host', entries: [
@@ -175,7 +202,7 @@ export const hostAccountConfiguration = (orgId, {effect = 'delegate'} = {}) =>
       accountEntry('target-read', 'allow', orgId, 'read'),
     ]});
 
-export const checkpointAuthorization = (accountConfiguration, extra) => ({
+export const checkpointAuthorization = (accountConfiguration: string, extra?: Partial<Authorization>) => ({
   accountConfiguration,
   reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
     principalId: 'reviewer-principal', publicKey: pem(reviewerKeys.publicKey)}],
@@ -188,16 +215,16 @@ export const checkpointAuthorization = (accountConfiguration, extra) => ({
 // `sourceRead` is the source profile's read decision: 'allow', 'deny', or
 // 'delegate' (a deferred read, which this path refuses).
 // `writes` are the installed Effect writes (default: an update of Name).
-export async function readComputeEffectInstallation(t, {org: orgOptions = {},
+export async function readComputeEffectInstallation(t: TestContext, {org: orgOptions = {},
   records = storedRecords, sourceRead = 'allow', effect = 'delegate',
   writes = [{resource: 'Test_Record__c', kind: 'update',
-    fields: ['Name']}]} = {}) {
+    fields: ['Name']}]}: SetupOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     statefulRecords: true, storedRecords: records.map(record => ({...record})),
     storedOrder: records.map((_, index) => index + 1), ...orgOptions});
   const root = await mkdtemp(join(scratch, 'host-'));
-  const closers = [];
+  const closers: Array<() => unknown> = [];
   t.after(async () => {
     for (const close of closers.reverse()) await close();
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
@@ -208,7 +235,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
   });
   // The caller issues the reference through its connected public Client.
   // Save it before sending; recovery must read this original, not mint one.
-  const persistSubmission = async submissionRef => {
+  const persistSubmission = async (submissionRef: Submission) => {
     assert.ok(submissionRef?.epoch);
     assert.match(submissionRef.nonce, /^[a-zA-Z0-9-]+$/u);
     await writeFile(join(root, `${submissionRef.nonce}.submission-ref.json`),
@@ -218,7 +245,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca);
+  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as string | Buffer);
   const sitePath = join(root, 'salesforce-site.json');
   await writeFile(sitePath, JSON.stringify({
     version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
@@ -258,7 +285,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
           'read')]})}));
   }
   const effectProfilePath = join(root, 'effect-profile.json');
-  const writeEffectProfile = accountConfigurationWire => writeFile(
+  const writeEffectProfile = (accountConfigurationWire: string) => writeFile(
     effectProfilePath, JSON.stringify({
       version: 'actql-installed-salesforce-effect/0.1',
       siteProfilePath: sitePath,
@@ -267,19 +294,19 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
       writes}));
   await writeEffectProfile(hostAccountConfiguration(org.orgId, {effect}));
   const published = await publishInstalledEffect({effectProfilePath,
-    directory: hostRoot, resolveEffectSecret: secret});
+    directory: hostRoot, resolveEffectSecret: secret}) as {mappings: readonly {mappingRef: string}[]};
   const mappingRef = published.mappings[0].mappingRef;
 
   // Open the Remote HTTP Host over this installation.
   const openHost = async ({accountConfiguration =
     hostAccountConfiguration(org.orgId, {effect}), authorization: extra,
-  diagnostics = []} = {}) => {
+  diagnostics = []}: OpenOptions = {}) => {
     const host = await openInstalledRemoteHttpHost({directory: hostRoot,
-      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
+      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')!),
       sourceProfilePath, resolveSourceSecret: secret,
       effectProfilePath, resolveEffectSecret: secret,
       authorization: checkpointAuthorization(accountConfiguration, {
-        observe: (name, detail) => {
+        observe: (name: string, detail: ErrorCode | undefined) => {
           diagnostics.push({name, detail});
           if (process.env.ACTQL_EFFECT_RECONCILIATION_TRACE === '1') {
             console.error('ACTQL_EFFECT_HOST_DIAGNOSTIC ' + JSON.stringify({
@@ -290,7 +317,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
         ...extra})});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     let closed = false;
     const close = async () => {
       if (closed) return;
@@ -300,8 +327,8 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
       await host.close();
     };
     closers.push(close);
-    const endpoint = `https://127.0.0.1:${server.address().port}/`;
-    const as = async token => {
+    const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    const as = async (token: string) => {
       const connected = await connect({mode: 'remote', endpoint, token,
         durability: 'durable'});
       closers.push(() => connected.close());
@@ -314,8 +341,8 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
   // installation: the local owner submits, reviews and resumes.
   // `resultName` is the Named Result a resumed step reads; `failFirstClose`
   // makes the first close of that module's journals fail in each step.
-  const embedded = async (requestId, program, {accountConfiguration =
-    hostAccountConfiguration(org.orgId), resultName, failFirstClose, transport = 'local'} = {}) => {
+  const embedded = async (requestId: string, program: ProgramInput, {accountConfiguration =
+    hostAccountConfiguration(org.orgId), resultName, failFirstClose, transport = 'local'}: EmbeddedOptions = {}) => {
     assert.ok(['local', 'https'].includes(transport));
     const path = join(root, `embedded-${requestId}.json`);
     await writeFile(path, JSON.stringify({directory: hostRoot,
@@ -325,13 +352,13 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
       authorization: {...checkpointAuthorization(accountConfiguration),
         reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
           principalId: owner, publicKey: pem(reviewerKeys.publicKey)}],
-        reviewReaders: [owner]}}));
-    const processes = [];
+        reviewReaders: [owner]}} satisfies EmbeddedInput));
+    const processes: ChildProcessFacts[] = [];
     // Fixture progress is not an Owner receipt. Keep completed-process facts
     // even when a later test step loses its reply or its guard stops the parent.
-    const progress = entry => appendFileSync(`${path}.processes.jsonl`,
+    const progress = (entry: Progress) => appendFileSync(`${path}.processes.jsonl`,
       JSON.stringify({transport, ...entry}) + '\n', {mode: 0o600});
-    const invoke = step => new Promise((resolve, reject) => {
+    const invoke = (step: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
       progress({step, stage: 'requested'});
       const child = execFile(process.execPath, [fileURLToPath(new URL(
         './read-compute-effect.embedded-child.mjs', import.meta.url)),
@@ -341,12 +368,12 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
       (error, stdout, stderr) => {
         if (error) {
           try { progress({step, stage: 'failed', pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, code: error.code}); }
-          catch (cause) { reject(Object.assign(cause, {stdout, stderr})); return; }
+          catch (cause) { reject(Object.assign(cause as object, {stdout, stderr})); return; }
           reject(Object.assign(error, {stdout, stderr}));
           return;
         }
         try {
-          const report = JSON.parse(stdout.trim().split('\n').at(-1));
+          const report = JSON.parse(stdout.trim().split('\n').at(-1)!);
           assert.equal(child.exitCode, 0);
           assert.equal(child.signalCode, null);
           if (['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step)) assert.equal(report.pid, child.pid);
@@ -354,12 +381,12 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
           progress({stage: 'completed', ...completed});
           processes.push(completed);
           resolve(report);
-        } catch (cause) { reject(Object.assign(cause, {stdout, stderr})); }
+        } catch (cause) { reject(Object.assign(cause as object, {stdout, stderr})); }
       });
       // Capture the child's actual bytes as they arrive; execFile's final
       // callback can be lost when the parent guard stops during Host close.
-      for (const [stream, name] of [[child.stdout, 'stdout'], [child.stderr, 'stderr']]) {
-        stream.on('data', bytes => appendFileSync(`${path}.${step}.${name}.log`, bytes, {mode: 0o600}));
+      for (const [stream, name] of [[child.stdout, 'stdout'], [child.stderr, 'stderr']] as const) {
+        stream!.on('data', (bytes: Buffer) => appendFileSync(`${path}.${step}.${name}.log`, bytes, {mode: 0o600}));
       }
     });
     invoke.processes = processes;
@@ -368,7 +395,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
     return invoke;
   };
 
-  const count = predicate => org.seen.filter(predicate).length;
+  const count = (predicate: (item: (typeof org.seen)[number]) => boolean) => org.seen.filter(predicate).length;
   const prefix = '/services/data/v62.0/';
   // The durable objects of a held Effect, by role, from the Store's own
   // physical holding manifests (never by guessing file names or taking a
@@ -378,14 +405,14 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
   // - 'upstream-dependency': a body only the `effect-capture` holding names,
   //   such as an acquired Program's upstream Stage Result.
   const heldObjects = async () => {
-    const holdings = [];
-    const walk = async directory => {
+    const holdings: {namespace: string; objects: string[]}[] = [];
+    const walk = async (directory: string) => {
       for (const entry of await readdir(directory, {withFileTypes: true})) {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) await walk(path);
         else if (entry.name.endsWith('.json') &&
             directory.includes('physical-holdings')) {
-          const holding = JSON.parse(await readFile(path, 'utf8'));
+          const holding: {namespace: string; objects: {cid: string}[]} = JSON.parse(await readFile(path, 'utf8'));
           const store = directory.slice(0,
             directory.indexOf('physical-holdings'));
           holdings.push({namespace: holding.namespace,
@@ -395,7 +422,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
       }
     };
     await walk(hostRoot);
-    const named = namespace => new Set(holdings.filter(holding =>
+    const named = (namespace: string) => new Set(holdings.filter(holding =>
       holding.namespace === namespace).flatMap(holding => holding.objects));
     const input = named('effect-source');
     return {
@@ -407,7 +434,7 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
   // Remove or alter exactly one durable object of `role` while the Host is
   // stopped. Exactly one object per role is expected here; anything else
   // means the inventory changed and the test must choose again.
-  const damageHeld = async (role, kind) => {
+  const damageHeld = async (role: keyof Awaited<ReturnType<typeof heldObjects>>, kind: string) => {
     const objects = (await heldObjects())[role];
     assert.equal(objects?.length, 1, `expected one ${role} object`);
     const [path] = objects;
@@ -421,20 +448,21 @@ export async function readComputeEffectInstallation(t, {org: orgOptions = {},
   };
   return {org, root, mappingRef, openHost, writeEffectProfile, embedded, persistSubmission,
     heldObjects, damageHeld,
-    program: options => readComputeEffectProgram(mappingRef, options),
+    program: (options?: ProgramOptions) => readComputeEffectProgram(mappingRef, options),
     // Source acquisitions (queries), target check reads, and writes are
     // counted apart.
     queries: () => count(item => item.method === 'GET' &&
-      item.path.startsWith(`${prefix}query`)),
+      item.path!.startsWith(`${prefix}query`)),
     targetReads: () => count(item => item.method === 'GET' &&
-      /\/sobjects\/Test_Record__c\/[^/]+$/u.test(item.path) &&
-      !item.path.endsWith('/describe')),
+      /\/sobjects\/Test_Record__c\/[^/]+$/u.test(item.path!) &&
+      !item.path!.endsWith('/describe')),
     writes: () => org.seen.filter(item => item.method === 'PATCH' ||
       item.method === 'POST')};
 }
 
 // Approve the one held Effect Set as the reviewer.
-export async function approveHeldSet(host, execution) {
+export async function approveHeldSet(host: Awaited<ReturnType<Awaited<ReturnType<typeof readComputeEffectInstallation>>['openHost']>>,
+  execution: {ref: {authorityScopeCid: string}}) {
   const reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
   assert.equal(checkpoint?.kind, 'effect_set');
@@ -445,7 +473,7 @@ export async function approveHeldSet(host, execution) {
   return checkpoint;
 }
 
-export async function waitFor(check, {attempts = 400} = {}) {
+export async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 400} = {}) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const value = await check();
     if (value) return value;

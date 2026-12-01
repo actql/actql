@@ -6,6 +6,8 @@ import {createPrivateKey, sign} from 'node:crypto';
 import {appendFileSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
+import type {EmbeddedInput} from './read-compute-effect.fixture.mjs';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -14,8 +16,19 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-n
 import {effectBoundaryFailureData, effectCheckpointTerminalData} from
   '../../../../scripts/fixtures/packed-infer-preparation-diagnostic.mjs';
 
+type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
+type HostClose = Awaited<ReturnType<Host['close']>>;
+type ErrorCode = Error & {code?: string; errcode?: number};
+type CleanupHandle = {status(): {pending: readonly string[]}; retry(): Promise<HostClose>};
+type CloseError = Error & {cleanupPending?: boolean; cleanupHandle: CleanupHandle};
+type Client = Awaited<ReturnType<typeof sdk.connect>>;
+type ObservedOwners = Awaited<ReturnType<Awaited<ReturnType<Client['attach']>>['observeOwners']>>;
+type WithHistory = Extract<ObservedOwners['owners'][number], {history?: unknown}>;
+type CursorHistory = Extract<NonNullable<WithHistory['history']>, {cursor?: unknown}>;
+type CursorView = {history?: CursorHistory};
+
 const [step, installationPath] = process.argv.slice(2);
-const installation = JSON.parse(readFileSync(installationPath, 'utf8'));
+const installation: EmbeddedInput = JSON.parse(readFileSync(installationPath, 'utf8'));
 const lostFencedCloseReply = step === 'answer-fenced-lost-close';
 const fenceApproval = step === 'answer-fenced' || lostFencedCloseReply;
 // A test fault: the first close of a journal of this module fails.
@@ -24,7 +37,7 @@ const closes = {attempts: 0, failed: 0};
 if (faultModule !== undefined) {
   const original = DatabaseSync.prototype.close;
   DatabaseSync.prototype.close = function () {
-    if (new Error().stack.includes(faultModule)) {
+    if (new Error().stack!.includes(faultModule)) {
       closes.attempts++;
       if (closes.failed === 0) {
         closes.failed++;
@@ -35,8 +48,8 @@ if (faultModule !== undefined) {
   };
 }
 const secret = async () => 'test-only-secret';
-const diagnostics = [];
-let firstEffectFailure;
+const diagnostics: {name: string; code?: string}[] = [];
+let firstEffectFailure: ReturnType<typeof effectBoundaryFailureData>;
 const installed = {
   directory: installation.directory,
   sourceProfilePath: installation.sourceProfilePath,
@@ -44,7 +57,7 @@ const installed = {
   effectProfilePath: installation.effectProfilePath,
   resolveEffectSecret: secret,
   authorization: {...installation.authorization,
-    observe: (name, detail) => {
+    observe: (name: string, detail: {code?: string} | undefined) => {
       const failure = effectBoundaryFailureData(name, detail);
       if (failure !== undefined && firstEffectFailure === undefined) {
         firstEffectFailure = failure;
@@ -57,7 +70,7 @@ const installed = {
         JSON.stringify(event) + '\n', {mode: 0o600});
     }},
 };
-let client, host, server;
+let client: Client, host: Host | undefined, server: ReturnType<typeof createServer> | undefined;
 let httpsRequests = 0;
 if (installation.transport === 'https') {
   const cert = readFileSync(installation.hostTls.certificatePath);
@@ -66,16 +79,16 @@ if (installation.transport === 'https') {
     authenticate: header => header === 'Bearer owner-token' ? userInfo().username : undefined});
   server = createServer({key: readFileSync(installation.hostTls.keyPath), cert}, (request, response) => {
     httpsRequests++;
-    host.handler(request, response);
+    host!.handler(request, response);
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
   client = await sdk.connect({mode: 'remote', durability: 'durable', token: 'owner-token',
-    endpoint: `https://127.0.0.1:${server.address().port}/`});
+    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`});
 } else {
   client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
     durability: 'durable', installation: installed});
 }
-async function waitFor(check) {
+async function waitFor<T>(check: () => T | PromiseLike<T>) {
   for (let attempt = 0; attempt < 400; attempt++) {
     const value = await check();
     if (value) return value;
@@ -86,13 +99,13 @@ async function waitFor(check) {
 const refPath = `${installationPath}.ref.json`;
 const submissionPath = `${installationPath}.submission-ref.json`;
 
-function faultOriginalApproval(checkpointCid) {
+function faultOriginalApproval(checkpointCid: string) {
   const path = realpathSync(join(installation.directory, 'checkpoints', 'journal',
     'checkpoint-journal.sqlite3'));
   const prototype = DatabaseSync.prototype;
   const {exec, prepare, close} = prototype;
   const lostReply = new Error('OriginalFencedCheckpointCloseReplyLost');
-  let writer, primary, rollbacks = 0, begins = 0, closes = 0;
+  let writer!: DatabaseSync, primary!: ErrorCode, rollbacks = 0, begins = 0, closes = 0;
   prototype.exec = function (sql) {
     if (this === writer && sql === 'BEGIN IMMEDIATE') begins++;
     if (this === writer && sql === 'ROLLBACK') {
@@ -116,7 +129,7 @@ function faultOriginalApproval(checkpointCid) {
         DEFERRABLE INITIALLY DEFERRED);
       INSERT INTO approval_child VALUES(99);`);
     try { return exec.call(this, sql); }
-    catch (error) { primary = error; throw error; }
+    catch (error) { primary = error as ErrorCode; throw error; }
   };
   prototype.close = function () {
     if (this !== writer) return close.call(this);
@@ -133,11 +146,11 @@ function faultOriginalApproval(checkpointCid) {
       assert.equal(writer.isTransaction, true);
       let result;
       if (lostFencedCloseReply) {
-        let cleanup;
-        await assert.rejects(host.close(), error => {
+        let cleanup!: CleanupHandle;
+        await assert.rejects(host!.close(), error => {
           assert.strictEqual(error, lostReply);
-          assert.equal(error.cleanupPending, true);
-          cleanup = error.cleanupHandle;
+          assert.equal((error as CloseError).cleanupPending, true);
+          cleanup = (error as CloseError).cleanupHandle;
           assert.ok(cleanup.status().pending.includes('checkpoint'));
           assert.equal(writer.isOpen, false);
           return true;
@@ -145,12 +158,12 @@ function faultOriginalApproval(checkpointCid) {
         result = await cleanup.retry();
         assert.deepEqual(cleanup.status().pending, []);
       } else {
-        result = await host.close();
+        result = await host!.close();
       }
       assert.equal(result.checkpointReconciliationDeferred, true);
       assert.equal(Object.hasOwn(result, 'pendingRetention'), false);
       assert.equal(result.storeCleanupPending, false);
-      await host.close();
+      await host!.close();
       assert.equal(writer.isOpen, false);
       assert.deepEqual({rollbacks, begins, closes}, {rollbacks: 1, begins: 0, closes: 1});
       return {sqlite: primary.errcode, physicalCloses: closes, lostCloseReply: lostFencedCloseReply};
@@ -171,7 +184,7 @@ try {
       execution = await client.startSource(installation.program, {format: 'json',
         submissionRef});
     } catch (error) {
-      if (error?.code === 'ClientProgramUnsupported') {
+      if ((error as ErrorCode | undefined)?.code === 'ClientProgramUnsupported') {
         console.log(JSON.stringify({notConnected: true}));
         process.exit(0);
       }
@@ -254,7 +267,7 @@ try {
     if(step==='cursor-cases'){
       const [cursor]=cursors;
       const claim=JSON.parse(Buffer.from(cursor.value.split('.')[0],'base64url').toString('utf8'));
-      const signed=modified=>{
+      const signed=(modified: unknown)=>{
         const bytes=Buffer.from(JSON.stringify(modified),'utf8');
         return {owner:cursor.owner,value:`${bytes.toString('base64url')}.${sign(null,bytes,
           createPrivateKey(installation.authorization.hostKey.privateKey)).toString('base64url')}`};
@@ -280,11 +293,11 @@ try {
     try{views=await execution.observeOwners(options);}
     finally{DatabaseSync.prototype.prepare=prepare;}
     if(step==='observe-owners')writeFileSync(savedPath,JSON.stringify(views.owners
-      .filter(view=>view.history?.cursor!==undefined).map(view=>view.history.cursor)),{mode:0o600,flag:'wx'});
+      .filter(view=>(view as CursorView).history?.cursor!==undefined).map(view=>(view as CursorView).history!.cursor)),{mode:0o600,flag:'wx'});
     console.log(JSON.stringify({pid:process.pid,transport:server?'https':'local',httpsRequests,ref,views,
       explanation:sdk.explainOwnerObservations(views),
       copiedExplanation:sdk.explainOwnerObservations(structuredClone(views)),
-      formats:['text','html','json'].map(format=>sdk.formatOwnerObservations(views,{format})),
+      formats:(['text','html','json'] as const).map(format=>sdk.formatOwnerObservations(views,{format})),
       state:await execution.status()}));
     }
   } else if (step === 'observe-effect') {
@@ -302,14 +315,14 @@ try {
     });
     let reconciled, reconcileError;
     try { reconciled = await execution.reconcile(); }
-    catch (error) { reconcileError = error.code; }
+    catch (error) { reconcileError = (error as ErrorCode).code; }
     console.log(JSON.stringify({pid: process.pid, transport: server ? 'https' : 'local', httpsRequests,
       ref, state, reconcileError, reconciled, diagnostics,
       reconciledExplanation: sdk.explainEffectUncertainty?.(reconciled),
       explanation: sdk.explainEffectUncertainty?.(state),
       japaneseExplanation: sdk.explainEffectUncertainty?.(state, {locale: 'ja'}),
       copiedExplanation: sdk.explainEffectUncertainty?.({...state}),
-      formats: ['text', 'html', 'json'].map(format => sdk.formatEffectUncertainty(state, {format}))}));
+      formats: (['text', 'html', 'json'] as const).map(format => sdk.formatEffectUncertainty(state, {format}))}));
   } else {
     throw new Error('InvalidEmbeddedStep');
   }
@@ -317,7 +330,7 @@ try {
   await client.close();
   if (server) {
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise(resolve => server!.close(resolve));
   }
   if (closeFencedApproval === undefined) await host?.close();
   else console.log(JSON.stringify(await closeFencedApproval()));

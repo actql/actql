@@ -42,6 +42,19 @@ test('packed read-opening keeps its authored preparation import at the installed
   assert.equal(manifest.exports['./_internal/source-preparation'], './internal/private-source-preparation.mjs');
 });
 
+test('packed read-opening uses installed Host and Effect exports for the emitted Salesforce fixture', async () => {
+  const repository = fileURLToPath(new URL('../', import.meta.url));
+  const path = 'adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs';
+  const source = await readFile(join(repository, path), 'utf8');
+  const declaration = /^import[^;]*\bpublishInstalledEffect\b[^;]*;/mu.exec(source);
+  assert(declaration);
+  const rewritten = rewritePackedFixtureSource(declaration[0],
+    {repository, path, support: [], installedHost: '/installed-local-node'});
+  assert.equal(rewritten,
+    "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';\n" +
+    "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
+});
+
 test('packed fixture support follows unnamed transitive helpers without copying product modules', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-packed-fixture-graph-'));
   t.after(() => rm(root, {recursive: true, force: true}));

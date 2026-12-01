@@ -81,7 +81,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
 export function rewritePackedFixtureSource(text: string, {repository, path, support, installedHost}: FixtureRewrite) {
   if (path.endsWith('.mjs') && path !== 'scripts/owned-scratch.mjs') {
     text = text.replace(
-      "import {openInstalledRemoteHttpHost, publishInstalledEffect} from\n  '../../../host-node/embedded-local.mjs';",
+      /import\s+\{\s*openInstalledRemoteHttpHost\s*,\s*publishInstalledEffect\s*\}\s+from\s+'\.\.\/\.\.\/\.\.\/host-node\/embedded-local\.mjs';/gu,
       "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';\n" +
       "import {publishEffect as publishInstalledEffect} from '@actql/local-node';");
     text = text.replace(/import \{\s*connectEmbeddedLocal\s*\} from ['"](?:\.\.\/)+(?:adapters\/)?host-node\/embedded-local\.mjs['"];/gu,
