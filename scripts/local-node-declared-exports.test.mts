@@ -3,16 +3,20 @@ import {mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import {tmpdir} from 'node:os';
 import {dirname, join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 
+type PackageManifest = {name: string; dependencies: Record<string, string>; peerDependencies: Record<string, string>;
+  exports: Record<string, string | {default?: string; types?: string}>};
+type ChangeManifest = (manifest: PackageManifest) => void;
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'local-node-export-boundary-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  const put = (path, contents) => {
+  const put = (path: string, contents: string) => {
     mkdirSync(dirname(path), {recursive: true});
     writeFileSync(path, contents);
   };
@@ -20,16 +24,16 @@ function fixture(t) {
   for (const [directory, name, imports] of [
     [core, 'actql/actql', []], [provider, 'fixture/provider', ['actql/actql@0.0.1']],
     [host, 'fixture/host', ['actql/actql@0.0.1', 'fixture/provider@0.0.1']],
-  ]) {
+  ] as const) {
     put(join(directory, 'moon.mod'), `name = "${name}"\nversion = "0.0.1"\nsource = "src"\n` +
       (imports.length ? `import {${imports.map(value => JSON.stringify(value)).join(',')}}\n` : ''));
     mkdirSync(join(directory, 'src'), {recursive: true});
   }
-  const manifests = {};
+  const manifests: Record<string, PackageManifest> = {};
   for (const name of ['local-node', 'sdk', 'client-wire', 'run-host-core']) {
     const path = join(core, 'packages', name, 'package.json');
     const original = readFileSync(join(repository, 'packages', name, 'package.json'), 'utf8');
-    const manifest = manifests[name] = JSON.parse(original);
+    const manifest = manifests[name] = JSON.parse(original) as PackageManifest;
     put(path, original);
     // These are inert file placeholders for metadata/path inspection only;
     // dependency modules remain external and are never imported or executed.
@@ -49,12 +53,14 @@ function fixture(t) {
     installationTable: {source: join(host, 'adapters/installations.mjs'), destination: 'adapters/installations.mjs'},
     installations: [{root: provider, name: 'fixture', assetSources: []}],
     runtimeFiles: ['admitted/admitted.js'], adapterInputs: []};
-  const graph = (specifier, owner = 'core') => {
+  const graph = (specifier: string, owner = 'core') => {
     const source = owner === 'core' ? coreProbe : providerProbe;
     put(source, `import ${JSON.stringify(specifier)};\nexport {};\n`);
-    return inspectExternalLocalNodeAdapterGraph({...inputs, adapterInputs: [{source}]});
+    // Supply only original fixture inputs observed by graph inspection.
+    return inspectExternalLocalNodeAdapterGraph({...inputs, adapterInputs: [{source}]} as unknown as
+      Parameters<typeof inspectExternalLocalNodeAdapterGraph>[0]);
   };
-  const update = (name, change) => {
+  const update = (name: string, change: ChangeManifest) => {
     const value = JSON.parse(JSON.stringify(manifests[name]));
     change(value);
     put(join(core, 'packages', name, 'package.json'), JSON.stringify(value));
@@ -79,7 +85,7 @@ test('rewritten Core imports refuse missing dependency export or contradictory t
     ['sdk', value => { value.exports['./_internal/source-preparation'] = './index.mjs'; }],
     ['sdk', value => { value.exports['./_internal/source-preparation'] = {types: './index.d.ts'}; }],
     ['sdk', value => { value.name = '@fixture/foreign'; }],
-  ]) {
+  ] satisfies [string, ChangeManifest][]) {
     const f = fixture(t);
     f.update(name, change);
     await assert.rejects(f.graph('../../packages/sdk/internal/private-source-preparation.mjs'),

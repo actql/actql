@@ -7800,3 +7800,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/gmail/test/installed-gmail-thread-capture.test.d.mts
 /adapters/connectors/gmail/test/installed-gmail.fixture.mjs
 /adapters/connectors/gmail/test/installed-gmail.fixture.d.mts
+/scripts/local-node-declared-exports.test.mjs
+/scripts/local-node-declared-exports.test.d.mts
