@@ -6,15 +6,25 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {readCatalog} from './actions.mjs';
-import {actionInputs, hash, sharedFiles, mutationSnapshotExtras, pipelineInventoryBoundary, typescriptPreparationInputs} from './inputs.mjs';
+import {actionInputs, hash, sharedFiles, mutationSnapshotExtras, pipelineInventoryBoundary, typescriptPreparationInputs, type SourceTree} from './inputs.mjs';
 import {sealReceipt, canonicalReceipt} from './receipts.mjs';
 import {leanRecords, applicationVersion} from './applications.mjs';
 import {leanInput} from './check.mjs';
 import {storedArchive as zip} from './archive-fixture.mjs';
 import {sealAcceptance, checkAcceptance, readAcceptance, readyActions, acceptanceName} from './acceptance.mjs';
-import {checkCostObservation} from './costs.mjs';
+import {checkCostObservation, type CostObservationInput} from './costs.mjs';
 
-const jsonBytes = value => Buffer.from(`${encode(value)}\n`);
+type CheckInput = Parameters<typeof checkAcceptance>[0];
+type Report = CheckInput['report'];
+type Context = CheckInput['context'];
+type Costs = CostObservationInput<Context>;
+type Origin = Parameters<typeof sealReceipt>[0]['origin'];
+type LeanRecords = ReturnType<typeof leanRecords>;
+type Result = Report['result'];
+type ResultFields = 'lean' | 'comparison' | 'costObservation' | 'acquisition';
+type BuildingResult = Omit<Result, ResultFields> & Partial<Pick<Result, ResultFields>>;
+
+const jsonBytes = (value: unknown) => Buffer.from(`${encode(value)}\n`);
 const bridgeObservation = [
   'ACTQL_EVENTS_BRIDGE:{"case":"empty-number","clock":"number","rows":0}',
   'ACTQL_EVENTS_BRIDGE:{"case":"nullable-number","clock":"number","rows":2}',
@@ -29,15 +39,15 @@ function fixture(event = 'push', fullCatalog = false) {
   }
   const context = {repository: 'actql/actql', repositoryId: 1, headRepositoryId: 1, workflowId: 2,
     candidateRevision: 'a'.repeat(40), runHeadRevision: 'a'.repeat(40), runId: 3, runAttempt: 4, ancestors: []};
-  const origin = {...context, testedRevision: context.candidateRevision, workflowPath: '.github/workflows/ci.yml',
+  const origin: Origin & {candidateRevision?: string; ancestors?: readonly string[]; headRepositoryId?: number} = {...context, testedRevision: context.candidateRevision, workflowPath: '.github/workflows/ci.yml',
     event, branch: 'main', jobId: 5};
   delete origin.candidateRevision; delete origin.ancestors; delete origin.headRepositoryId;
-  const files = new Map([...sharedFiles.map(path => [path, path]),
+  const files = new Map<string, string>([...sharedFiles.map(path => [path, path] as const),
     ['scripts/ci-core-partitions.mjs', 'legacy CI partitions'],
-    ...mutationSnapshotExtras.map(path => [path, path]),
-    ...['bounded_execution', 'connectors/local', 'query_integration'].map(path => [`src/${path}/moon.pkg`, '']),
+    ...mutationSnapshotExtras.map(path => [path, path] as const),
+    ...['bounded_execution', 'connectors/local', 'query_integration'].map(path => [`src/${path}/moon.pkg`, ''] as const),
     ['src/example/moon.pkg', ''], ['src/example/value.mbt', 'numeric deterministic fixture'],
-    ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs', 'mutations.mjs', 'evidence.mjs'].map(name => [`proofs/bounded-session/${name}`, name])]);
+    ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs', 'mutations.mjs', 'evidence.mjs'].map(name => [`proofs/bounded-session/${name}`, name] as const)]);
   for (const {path} of [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies]) files.delete(path);
   for (const path of [pipelineInventoryBoundary.authoredPath, ...typescriptPreparationInputs,
     ...pipelineInventoryBoundary.dependencies.map(entry => entry.authoredPath)])
@@ -45,11 +55,12 @@ function fixture(event = 'push', fullCatalog = false) {
   for (const name of ['check.mjs', 'Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'])
     files.set(`proofs/events-bridge/${name}`, name);
   for (const action of catalog.actions) if (action.package) files.set(`${action.package}/moon.pkg`, '');
-  const tree = {entries: new Map([...files].map(([path]) => [path, {kind: 'blob', mode: '100644'}])), read: path => Buffer.from(files.get(path))};
-  const required = [], applications = [], receiptDigests = [], members = new Map(), receipts = [];
+  const tree: SourceTree = {entries: new Map([...files].map(([path]) => [path, {kind: 'blob', mode: '100644'}])), read: path => Buffer.from(files.get(path)!)};
+  const required: LeanRecords['required'][] = [], applications: LeanRecords['application'][] = [],
+    receiptDigests: {actionId: string; digest: string}[] = [], members = new Map<string,Buffer>(), receipts: ReturnType<typeof sealReceipt>[] = [];
   const runtime = {profile: 'controlled-test-runtime', unresolved: []};
   const scientificDigest = 'e'.repeat(64), sourceArtifact = {id: 6, digest: 'f'.repeat(64)};
-  const result = {version: 'actql-verification-family-result/0.1', context, protectedRevision: '0'.repeat(40),
+  const result: BuildingResult = {version: 'actql-verification-family-result/0.1', context, protectedRevision: '0'.repeat(40),
     catalogDigest: hash(encode(catalog)), requiredActions: catalog.actions.map(action => action.id), applications: [], sourceArtifactBytes: 1};
   for (const action of catalog.actions) {
     const inputs = actionInputs({tree, revision: context.candidateRevision, action, runtime});
@@ -79,31 +90,31 @@ function fixture(event = 'push', fullCatalog = false) {
   const observations = catalog.actions.map(action => ({actionId: action.id,
     status: action.id === 'mutations-js' ? 'scientific-match' : 'counts-match', scientificDigest, originScientificDigest: scientificDigest}));
   const leanOutput = Buffer.from('independent tiny fixture certificate output, no Lean executed locally');
-  const lean = {accepted: true, theoremCount: 5, toolchain: 'fixture', inputDigest: hash(leanInput(required, applications)), outputDigest: hash(leanOutput)};
+  const lean = {accepted: true as const, theoremCount: 5, toolchain: 'fixture', inputDigest: hash(leanInput(required, applications)), outputDigest: hash(leanOutput)};
   const certificate = {version: 'actql-verification-family-certificate/0.1', mode: 'scoped-execution', context,
     milliseconds: 0,
     catalogDigest: result.catalogDigest, receiptDigests, lean,
-    comparisonDigest: hash(jsonBytes(comparison)), comparisonObservationsDigest: hash(jsonBytes(observations))};
+    comparisonDigest: hash(jsonBytes(comparison)), comparisonObservationsDigest: hash(jsonBytes(observations))} as Partial<Pick<Costs['certificate'], 'collectionCostsDigest'>> & Omit<Costs['certificate'], 'collectionCostsDigest'> & {acquisitionDigest?: string};
   const state = {context, origin, runtime};
   const acquisition = {context, milliseconds: 0, actions: receipts.map(receipt => ({actionId: receipt.action.id,
-    acquisition: 'fresh', candidateActionKey: receipt.inputs.key}))};
+    acquisition: 'fresh', candidateActionKey: receipt.inputs.key}))} as unknown as Costs['acquisition'];
   const collectionBytes = jsonBytes({runtimeObservation: {milliseconds: 1, entries: 1, bytes: 1, inputDigest: hash(encode(runtime))},
     isolatedPreparationMilliseconds: 1, stagedSourceBytes: 1, comparison: comparison.costs, acquisitionMilliseconds: 0});
   const isolatedExecution = {owner: '3:4:5', costs: {preparationMilliseconds: 1, buildMilliseconds: 2,
     executionMilliseconds: 3, inspectionMilliseconds: 2, closeMilliseconds: 2, inputInspectionMilliseconds: 0}};
   certificate.collectionCostsDigest = hash(collectionBytes); certificate.acquisitionDigest = hash(jsonBytes(acquisition));
   result.acquisition = acquisition;
-  result.costObservation = checkCostObservation({collectionBytes, certificate, state, catalog, acquisition, comparison, receipts, isolatedExecution});
+  result.costObservation = checkCostObservation({collectionBytes, certificate: certificate as Costs['certificate'], state, catalog, acquisition, comparison, receipts, isolatedExecution});
   members.set('collection-costs.json', collectionBytes); members.set('context.json', jsonBytes(state));
   members.set('acquisition-plan.json', jsonBytes(acquisition)); members.set('isolated-execution.json', jsonBytes(isolatedExecution));
   members.set('checked.json', jsonBytes(certificate)); members.set('lean-output.log', leanOutput);
   members.set('comparison-plan.json', jsonBytes(comparison)); members.set('comparison-observations.json', jsonBytes(observations));
   result.lean = lean; result.comparison = {baseline: comparison.baseline, confirmation: {status: 'confirmed'}, reuseAuthorized: false,
     recordedStatuses: comparison.actions.map(entry => ({...entry}))};
-  const report = sealAcceptance({result, observations, owner: {runId: 3, runAttempt: 4, jobId: 7}, event, branch: 'main',
-    sourceArtifact, certificateDigest: hash(members.get('checked.json'))});
+  const report = sealAcceptance({result: result as Result, observations, owner: {runId: 3, runAttempt: 4, jobId: 7}, event, branch: 'main',
+    sourceArtifact, certificateDigest: hash(members.get('checked.json')!)});
   return {catalog, context, sourceArtifact, report, members,
-    sourceZip: {compressedBytes: 1, read: async path => { assert(members.has(path), 'Missing actual source member'); return members.get(path); }}};
+    sourceZip: {compressedBytes: 1, read: async (path: string) => { assert(members.has(path), 'Missing actual source member'); return members.get(path)!; }}};
 }
 
 test('final applicability binds actual source receipts, scientific observations and the executed certificate', async () => {
@@ -118,7 +129,7 @@ test('final applicability binds actual source receipts, scientific observations 
     report => report.result.comparison.confirmation.status = 'unconfirmed',
     report => report.observations[1].scientificDigest = '9'.repeat(64),
     report => report.ready[0].actionKey = '9'.repeat(64),
-  ]) {
+  ] satisfies ((report: Report) => unknown)[]) {
     const report = structuredClone(f.report); change(report);
     await assert.rejects(checkAcceptance({...f, report}));
   }
@@ -149,19 +160,22 @@ test('main applicability reconstructs costs for all 30 obligations and rejects o
 });
 
 test('main acceptance rejects missing or substituted costs and historical costs presented as current execution', async () => {
-  const changes = [
+  const changes: [change: (input: ReturnType<typeof fixture>) => unknown, expected: RegExp][] = [
     [f => f.members.delete('collection-costs.json'), /Missing actual source member/u],
     [f => f.members.set('collection-costs.json', Buffer.from('{}\n')), /Changed collection cost bytes/u],
     [f => f.members.delete('isolated-execution.json'), /Missing actual source member/u],
-    [f => { const value = JSON.parse(f.members.get('isolated-execution.json')); value.owner = '3:5:5';
+    [f => { const value = JSON.parse(f.members.get('isolated-execution.json')! as unknown as string); value.owner = '3:5:5';
       f.members.set('isolated-execution.json', jsonBytes(value)); }, /Wrong isolated cost owner/u],
-    [f => { const value = JSON.parse(f.members.get('acquisition-plan.json')); value.milliseconds++;
+    [f => { const value = JSON.parse(f.members.get('acquisition-plan.json')! as unknown as string); value.milliseconds++;
       f.members.set('acquisition-plan.json', jsonBytes(value)); }, /Wrong accepted acquisition cost binding/u],
     [f => { f.report.result.costObservation.knownProducerMilliseconds++; }, /Wrong accepted cost correspondence/u],
     [f => { f.report.result.costObservation.producerOwner.jobId++; }, /Wrong accepted cost correspondence/u],
     [f => { f.report.result.costObservation.actions[1].currentMilliseconds = null; }, /Wrong accepted cost correspondence/u],
     [f => { f.report.result.costObservation.actions[1].observation = 'reused-not-executed'; }, /Wrong accepted cost correspondence/u],
-    [f => { f.report.result.costObservation.netRunnerSavingsMilliseconds = 10; }, /Wrong accepted cost correspondence/u],
+    [f => {
+      // @ts-expect-error The archive can carry a value that the producer cannot issue.
+      f.report.result.costObservation.netRunnerSavingsMilliseconds = 10;
+    }, /Wrong accepted cost correspondence/u],
     [f => { f.report.result.costObservation.residual = []; }, /Wrong accepted cost correspondence/u],
     [f => { f.report.result.sourceArtifactBytes++; }, /Wrong accepted source archive byte observation/u],
   ];
@@ -171,13 +185,13 @@ test('main acceptance rejects missing or substituted costs and historical costs 
   }
   // Even resealing the outer certificate does not turn malformed source costs
   // into a valid current observation. This fixture does not execute mutations.
-  const f = fixture(), value = JSON.parse(f.members.get('collection-costs.json'));
+  const f = fixture(), value = JSON.parse(f.members.get('collection-costs.json')! as unknown as string);
   value.runtimeObservation.milliseconds = -1;
   f.members.set('collection-costs.json', jsonBytes(value));
-  const certificate = JSON.parse(f.members.get('checked.json'));
-  certificate.collectionCostsDigest = hash(f.members.get('collection-costs.json'));
+  const certificate = JSON.parse(f.members.get('checked.json')! as unknown as string);
+  certificate.collectionCostsDigest = hash(f.members.get('collection-costs.json')!);
   f.members.set('checked.json', jsonBytes(certificate));
-  f.report.certificateDigest = hash(f.members.get('checked.json'));
+  f.report.certificateDigest = hash(f.members.get('checked.json')!);
   await assert.rejects(checkAcceptance(f), /Invalid cost observation/u);
 });
 
@@ -189,7 +203,7 @@ test('only a fresh main comparison qualifies; recovered partial comparison and p
     report => report.result.applications[1].acquisition = 'reused',
     report => report.result.context.runHeadRevision = '9'.repeat(40),
     report => report.observations[1].status = 'counts-match',
-  ]) { const f = fixture(); change(f.report); assert.deepEqual(readyActions(f.report), []); }
+  ] satisfies ((report: Report) => unknown)[]) { const f = fixture(); change(f.report); assert.deepEqual(readyActions(f.report), []); }
 });
 
 for (const event of ['push', 'workflow_dispatch']) test(`actual ${event} acceptance ZIP rejects failed owners, wrong attempts, tampered bytes and missing archives`, async t => {
@@ -208,7 +222,8 @@ for (const event of ['push', 'workflow_dispatch']) test(`actual ${event} accepta
   const job = {id: 7, name: 'check', run_id: 3, run_attempt: 4, head_sha: f.context.runHeadRevision, status: 'completed', conclusion: 'success'};
   const artifact = {id: 8, name: acceptanceName(f.context), size_in_bytes: bytes.length, digest: `sha256:${hash(bytes)}`,
     expired: false, expires_at: '2050-01-01T00:00:00Z', workflow_run: {id: 3, head_sha: f.context.runHeadRevision, repository_id: 1, head_repository_id: 1}};
-  const request = (mutate = () => {}) => async path => {
+  type Metadata = {run: typeof run; job: typeof job; artifact: typeof artifact};
+  const request = (mutate: (metadata: Metadata) => unknown = () => {}) => async (path: string) => {
     const values = structuredClone({run, job, artifact}); mutate(values);
     if (path === '/actions/runs/3') return values.run;
     if (path === '/actions/runs/3/artifacts?per_page=100') return {total_count: 1, artifacts: [values.artifact]};
@@ -221,7 +236,7 @@ for (const event of ['push', 'workflow_dispatch']) test(`actual ${event} accepta
   let runReads = 0;
   await assert.rejects(readAcceptance({...options, request: async path => {
     const value = await request()(path);
-    if (path === '/actions/runs/3' && ++runReads > 1) value.event = event === 'push' ? 'workflow_dispatch' : 'push';
+    if (path === '/actions/runs/3' && ++runReads > 1) (value as typeof run).event = event === 'push' ? 'workflow_dispatch' : 'push';
     return value;
   }}), /trigger changed/u);
   assert.equal(runReads, 2);
@@ -232,7 +247,7 @@ for (const event of ['push', 'workflow_dispatch']) test(`actual ${event} accepta
     value => value.job.conclusion = 'failure', value => value.job.name = 'session-evidence',
     value => value.artifact.workflow_run.repository_id++, value => value.artifact.digest = `sha256:${'9'.repeat(64)}`,
     value => value.artifact.expired = true,
-  ]) await assert.rejects(readAcceptance({...options, request: request(mutate)}));
+  ] satisfies ((metadata: Metadata) => unknown)[]) await assert.rejects(readAcceptance({...options, request: request(mutate)}));
   await assert.rejects(readAcceptance({...options, artifactId: null, request: async path => path.endsWith('/artifacts?per_page=100') ?
     {total_count: 0, artifacts: []} : request()(path)}), /unavailable/u);
   await writeFile(archive, zip([['verified-family.json', jsonBytes({...f.report, ready: []})]]));

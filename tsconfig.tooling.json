@@ -50,6 +50,8 @@
     "proofs/ci-evidence/receipts.mts",
     "proofs/ci-evidence/applications.mts",
     "proofs/ci-evidence/applications.test.mts",
+    "proofs/ci-evidence/acceptance.mts",
+    "proofs/ci-evidence/acceptance.test.mts",
     "proofs/ci-evidence/costs-fixture.mts",
     "proofs/ci-evidence/costs.test.mts",
     "proofs/bounded-session/evidence.mts",
