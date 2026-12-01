@@ -1,29 +1,41 @@
 // The actual private harness supervisor with real owned child processes.
 // These mechanism cases import no Native/Host runtime and issue no cleanup ACK.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {fork} from 'node:child_process';
 import {EventEmitter, once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {parse} from 'acorn';
+import {parse, type Program} from 'acorn';
+
+type Statement = Program['body'][number];
+type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
+type Identifier = {name: string};
+type OriginalPhase = {phase: string; line: number};
+type WatchdogObservation = Partial<OriginalPhase> & {event: string; cleanup?: string};
+type WatchdogResult = {code: number; timedOut: boolean; signal: NodeJS.Signals | null;
+  lastPhase?: OriginalPhase};
+type WatchdogOptions = {phaseTimeoutMilliseconds?: number; killGraceMilliseconds?: number;
+  report(record: WatchdogObservation): void};
+type Watchdog = (script: string, options: WatchdogOptions) => Promise<WatchdogResult>;
+type PreparationTiming = {scope: string; phase: string; milliseconds: number; succeeded: boolean};
 
 const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
 const syntax = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 const declaration = syntax.body.find(node => node.type === 'VariableDeclaration' &&
-  node.declarations.some(value => value.id.name === 'residentPhaseKinds'));
-const initializer = declaration.declarations.find(value => value.id.name === 'residentPhaseKinds').init;
-const kinds = Function(`return (${source.slice(initializer.start, initializer.end)});`)();
+  node.declarations.some(value => (value.id as Identifier).name === 'residentPhaseKinds')) as VariableDeclaration;
+const initializer = declaration.declarations.find(value => (value.id as Identifier).name === 'residentPhaseKinds')!.init!;
+const kinds: Set<string> = Function(`return (${source.slice(initializer.start, initializer.end)});`)();
 const original = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-  node.id.name === 'runResidentPhaseWatchdog');
+  node.id!.name === 'runResidentPhaseWatchdog');
 assert(original);
-const supervise = Function('fork', 'residentPhaseKinds', `return (${source.slice(original.start, original.end)});`)(fork, kinds);
+const supervise: Watchdog = Function('fork', 'residentPhaseKinds', `return (${source.slice(original.start, original.end)});`)(fork, kinds);
 
 test('Resident consumer diagnostics preserve the original refusal under relay noise without private fields',()=>{
   const declaration=syntax.body.find(node=>node.type==='FunctionDeclaration' &&
-    node.id.name==='residentConsumerFailureSummary');
+    node.id!.name==='residentConsumerFailureSummary');
   assert(declaration);
   const summarize=Function(`return (${source.slice(declaration.start,declaration.end)});`)();
   const refused={kind:'consumer-refused',reason:'retained-input',boundary:'producer-route',request_cid:'private-request',
@@ -47,7 +59,7 @@ test('Resident consumer diagnostics preserve the original refusal under relay no
 
 test('First original Native allocation failure retains exact closed scalars without private stderr', () => {
   const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'residentAllocationFailureSummary');
+    node.id!.name === 'residentAllocationFailureSummary');
   assert(declaration);
   const summarize = Function(`return (${source.slice(declaration.start, declaration.end)});`)();
   const line = 'actql-scoped-allocation-failed requested=24 known=1 depth=1 active=1 current=1' +
@@ -72,19 +84,19 @@ test('First original Native allocation failure retains exact closed scalars with
 
 test('Original Resident failure artifact retains only closed observations and never overwrites evidence', async t => {
   const summary = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'residentConsumerFailureSummary');
+    node.id!.name === 'residentConsumerFailureSummary');
   const writer = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'retainResidentConsumerFailureSummary');
+    node.id!.name === 'retainResidentConsumerFailureSummary');
   assert(summary); assert(writer);
-  const reports = [];
+  const reports: string[] = [];
   const allocation = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'residentAllocationFailureSummary');
+    node.id!.name === 'residentAllocationFailureSummary');
   assert(allocation);
   const retain = Function('writeFile', 'join', 'residentConsumerFailureSummary', 'residentAllocationFailureSummary', 'console',
     `return (${source.slice(writer.start, writer.end)});`)(writeFile, join,
     Function(`return (${source.slice(summary.start, summary.end)});`)(),
     Function(`return (${source.slice(allocation.start, allocation.end)});`)(),
-    {error: value => reports.push(value)});
+    {error: (value: string) => reports.push(value)});
   const directory = await mkdtemp(join(tmpdir(), 'actql-resident-original-summary-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const lines = [{kind: 'consumer-refused', reason: 'retained-input', boundary: 'producer-route',
@@ -111,21 +123,21 @@ test('Original Resident failure artifact retains only closed observations and ne
   assert.equal(reports.at(-1), 'NativeResidentFailureSummaryUnavailable');
 });
 
-async function childFixture(t, body) {
+async function childFixture(t: TestContext, body: string) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-resident-watchdog-'));
   const script = join(directory, 'child.mjs');
   await writeFile(script, body);
   t.after(() => rm(directory, {recursive: true, force: true}));
   return {directory, script};
 }
-const phase = (name, line) => `process.send({kind:'native-resident-phase',phase:${JSON.stringify(name)},line:${line}});`;
+const phase = (name: string, line: number) => `process.send({kind:'native-resident-phase',phase:${JSON.stringify(name)},line:${line}});`;
 
 test('Native Resident watchdog fails a real stalled original group and preserves the last safe phase', {timeout: 5000}, async t => {
   const f = await childFixture(t, `import{writeFileSync}from'node:fs';
     writeFileSync(new URL('./original.txt',import.meta.url),'original failure evidence');
     process.on('SIGTERM',()=>{});setInterval(()=>{},1000);
     ${phase('bundle-activated', 1)}${phase('engine-contracts-enter', 2)}`);
-  const reports = [];
+  const reports: WatchdogObservation[] = [];
   const result = await supervise(f.script, {phaseTimeoutMilliseconds: 100,
     killGraceMilliseconds: 100, report: value => reports.push(value)});
   assert.equal(result.code, 124);
@@ -139,7 +151,7 @@ test('Native Resident watchdog fails a real stalled original group and preserves
 
 test('Native Resident watchdog retains an original nonzero child outcome without substituting timeout or cleanup', {timeout: 5000}, async t => {
   const f = await childFixture(t, `${phase('bundle-activated', 1)}${phase('run-materials-enter', 2)}process.exit(7);`);
-  const reports = [];
+  const reports: WatchdogObservation[] = [];
   const result = await supervise(f.script, {phaseTimeoutMilliseconds: 1000,
     report: value => reports.push(value)});
   assert.equal(result.code, 7);
@@ -150,7 +162,7 @@ test('Native Resident watchdog retains an original nonzero child outcome without
 
 test('Native Resident concurrent stop identifies the remaining control without confirming cleanup', {timeout: 5000}, async t => {
   const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'stopConcurrentResidentControls');
+    node.id!.name === 'stopConcurrentResidentControls');
   assert(declaration);
   const f = await childFixture(t, `import{fork}from'node:child_process';import{once}from'node:events';
     process.on('SIGTERM',()=>{});
@@ -164,7 +176,7 @@ test('Native Resident concurrent stop identifies the remaining control without c
   await writeFile(join(f.directory, 'control.mjs'), `
     if(process.argv[2]==='ignore-term')process.on('SIGTERM',()=>{});
     setInterval(()=>{},1000);process.send({ready:true});`);
-  const reports = [];
+  const reports: WatchdogObservation[] = [];
   const result = await supervise(f.script, {phaseTimeoutMilliseconds: 200,
     killGraceMilliseconds: 100, report: value => reports.push(value)});
   assert.equal(result.code, 124);
@@ -176,36 +188,36 @@ test('Native Resident concurrent stop identifies the remaining control without c
 });
 
 test('Native Resident watchdog settles after force stop precedes child close while the group remains observable', async () => {
-  const child = new EventEmitter();
+  const child = new EventEmitter() as EventEmitter & {pid: number};
   child.pid = 43123;
-  const supervisor = new EventEmitter();
+  const supervisor = new EventEmitter() as EventEmitter & {argv: string[]; kill(pid: number, signal: NodeJS.Signals): boolean};
   supervisor.argv = ['node', 'watchdog'];
-  const signals = [], timers = [], reports = [];
+  const signals: NodeJS.Signals[] = [], timers: (() => void)[] = [], reports: WatchdogObservation[] = [];
   supervisor.kill = (pid, signal) => {
     assert.equal(pid, -child.pid);
     signals.push(signal);
     return true; // The original group remains observable, not a cleanup ACK.
   };
-  const run = Function('fork', 'residentPhaseKinds', 'process', 'setTimeout', 'clearTimeout',
+  const run: Watchdog = Function('fork', 'residentPhaseKinds', 'process', 'setTimeout', 'clearTimeout',
     `return (${source.slice(original.start, original.end)});`)(() => child, kinds, supervisor,
-      callback => { timers.push(callback); return callback; }, () => {});
-  let completed;
+      (callback: () => void) => { timers.push(callback); return callback; }, () => {});
+  let completed: WatchdogResult | undefined;
   const outcome = run('original.mjs', {report: value => reports.push(value)});
   outcome.then(value => { completed = value; });
   child.emit('message', {kind: 'native-resident-phase', phase: 'bundle-activated', line: 7});
   assert.equal(timers.length, 1);
-  timers.shift()(); // Original phase timeout, then its original KILL grace.
+  timers.shift()!(); // Original phase timeout, then its original KILL grace.
   assert.equal(timers.length, 1);
-  timers.shift()(); // Direct child's close notification has not arrived yet.
+  timers.shift()!(); // Direct child's close notification has not arrived yet.
   assert.equal(completed, undefined);
   assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
   child.emit('close', null, 'SIGKILL');
   await new Promise(resolve => setImmediate(resolve));
   assert(completed, 'closed child must settle after its already-dispatched force stop');
-  assert.equal(completed.code, 124);
-  assert.equal(completed.timedOut, true);
-  assert.equal(completed.signal, 'SIGKILL');
-  assert.deepEqual(completed.lastPhase, {phase: 'bundle-activated', line: 7});
+  assert.equal((completed as WatchdogResult).code, 124);
+  assert.equal((completed as WatchdogResult).timedOut, true);
+  assert.equal((completed as WatchdogResult).signal, 'SIGKILL');
+  assert.deepEqual((completed as WatchdogResult).lastPhase, {phase: 'bundle-activated', line: 7});
   assert.deepEqual(reports.at(-1), {event: 'timeout', phase: 'bundle-activated',
     line: 7, cleanup: 'unconfirmed'});
   assert.equal(reports.some(value => value.cleanup === 'confirmed'), false);
@@ -215,7 +227,7 @@ test('Native Resident watchdog preserves natural success and ignores unselected 
   const f = await childFixture(t, `${phase('bundle-activated', 1)}
     process.send({kind:'native-resident-phase',phase:'unselected-payload',line:3,body:'never-forward'});
     ${phase('cleanup-calls-returned', 4)}process.exit(0);`);
-  const reports = [];
+  const reports: WatchdogObservation[] = [];
   const result = await supervise(f.script, {phaseTimeoutMilliseconds: 1000,
     report: value => reports.push(value)});
   assert.equal(result.code, 0);
@@ -248,7 +260,7 @@ test('Native Resident supervisor TERM stops only its owned group and remains non
 
 test('Native Resident reconciliation observer crash retains unknown evidence without a cleanup ACK', {timeout: 5000}, async t => {
   const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'crashResidentReconciliationObserver');
+    node.id!.name === 'crashResidentReconciliationObserver');
   assert(declaration);
   const crashObserver = Function('assert', `return (${source.slice(declaration.start, declaration.end)});`)(assert);
   const f = await childFixture(t, `import{writeFileSync}from'node:fs';
@@ -274,17 +286,17 @@ test('Native Resident reconciliation observer crash retains unknown evidence wit
 
 test('Resident preparation timings preserve the exact original six producer calls and return values', () => {
   const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'timedResidentPreparation');
+    node.id!.name === 'timedResidentPreparation');
   assert(declaration, 'Resident prerequisite time must be separated from test execution');
-  const records = []; let clock = 0;
+  const records: PreparationTiming[] = []; let clock = 0;
   const timed = Function('performance', 'console', `return (${source.slice(declaration.start, declaration.end)});`)(
-    {now: () => clock++}, {error: line => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)))});
+    {now: () => clock++}, {error: (line: string) => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)))});
   for (const retainedConsumerMode of [false, true]) {
-    const calls = [], originals = Array.from({length: 6}, () => ({}));
-    const record = name => (...args) => {calls.push({name, args}); return originals[calls.length - 1];};
+    const calls: {name: string; args: unknown[]}[] = [], originals = Array.from({length: 6}, () => ({}));
+    const record = (name: string) => (...args: unknown[]) => {calls.push({name, args}); return originals[calls.length - 1];};
     const begin = source.indexOf('  const httpLibrary = '), end = source.indexOf('  const moonModule = ', begin);
     assert(begin >= 0 && end > begin);
-    const values = Function('timedResidentPreparation', 'prepareNativeResidentHttpLibrary',
+    const values: readonly object[] = Function('timedResidentPreparation', 'prepareNativeResidentHttpLibrary',
       'prepareNativeResidentSite', 'execFileSync', 'prepareNativeRuntimeBundle',
       'prepareNativeRuntimeBundleLibraries', 'moon', 'repository', 'root', 'join', 'retainedConsumerMode',
       source.slice(begin, end) + '\nreturn [httpLibrary, executable, bundleTool, bundleLibraries];')(
@@ -311,10 +323,10 @@ test('Resident preparation timings preserve the exact original six producer call
 
 test('Resident preparation timing retains original failure and never turns observer failure into execution failure', () => {
   const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'timedResidentPreparation');
+    node.id!.name === 'timedResidentPreparation');
   assert(declaration);
-  const records = [], original = new Error('Original producer failure'); let calls = 0;
-  const create = observe => Function('performance', 'console', `return (${source.slice(declaration.start, declaration.end)});`)(
+  const records: PreparationTiming[] = [], original = new Error('Original producer failure'); let calls = 0;
+  const create = (observe: (line: string) => unknown): (<T>(phase: string, operation: () => T) => T) => Function('performance', 'console', `return (${source.slice(declaration.start, declaration.end)});`)(
     {now: () => 10}, {error: observe});
   const timed = create(line => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length))));
   assert.throws(() => timed('portable-core-build', () => {calls++; throw original;}), error => error === original);
