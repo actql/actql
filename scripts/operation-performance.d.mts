@@ -55,3 +55,18 @@ export function assessPriorityTransition(input: PriorityTransitionInput, ordinar
   gates: Partial<Record<'node' | 'python', Gate & PriorityCheck>>;
   releaseAccepted: false; fullPerformanceAccepted: false;
 };
+
+type LatencyComparison = {operation: string; environmentSha256: string; fixtureSha256: string;
+  executableSha256?: string; load?: string; expectedSha256?: string;
+  comparisonMatch?: unknown; comparisonSettings?: unknown; resultStorageMatch?: unknown};
+export function calibratedLatencyTarget(series: LatencyComparison, comparison?: unknown):
+  {target: OperationTarget; missing: string[]};
+export function assessLatency(series: LatencySeries, comparison?: unknown): ReturnType<typeof assessLatencyTarget>;
+export function recordOperationMeasurements(series: LatencySeries): ReturnType<typeof latencySummary> & {
+  operation: string; mode: 'record-only'; resources: ReturnType<typeof resourceSummary>; acceptanceAssessed: false;
+};
+export function collectOperationSamples<Identity extends {cohortSha256: string; fixtureSha256: string}>(
+  input: {operation: string; mode: 'diagnostic' | 'final' | 'record-only'; identity: Identity; stateId: string;
+    execute(iteration: number): unknown; emit(row: Sample & Identity): unknown; targetP95Ms?: number;
+    now?(): bigint; cpu?(): NodeJS.CpuUsage; pid?: number},
+): Promise<{samples: (Sample & Identity)[]; stoppedEarly: boolean; stopReason: string | null}>;

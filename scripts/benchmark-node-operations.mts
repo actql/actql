@@ -10,46 +10,67 @@ import {assessLatency, recordOperationMeasurements, calibratedLatencyTarget, col
   assessPriorityTransition, priorityTransitionTarget} from './operation-performance.mjs';
 
 import {hash, nodeBenchmarkFailure, nodeBenchmarkInstrumentation, verifyNodeBenchmarkPackages,
-  nodeWarmSmallQueryFixtures} from './node-benchmark-evidence.mjs';
-export {nodeBenchmarkFailure, verifyNodeBenchmarkPackages,
-  nodeWarmSmallQueryFixtures} from './node-benchmark-evidence.mjs';
+  nodeOperationProtocol, nodePriorityProtocol, nodeWarmProtocol, nodeWarmSmallQueryFixtures, type BenchmarkPackageManifest}
+  from './node-benchmark-evidence.mjs';
+export {nodeBenchmarkFailure, verifyNodeBenchmarkPackages, nodeWarmSmallQueryFixtures,
+  nodeOperationProtocol, nodePriorityProtocol, nodeUsedMaterialProtocol, nodeWarmProtocol}
+  from './node-benchmark-evidence.mjs';
 
-export function nodeWarmProtocol(mode) {
-  assert(['diagnostic', 'final', 'record-only'].includes(mode));
-  return {entry: 'ordinary open/stateDir', mode, priorState: 'new empty directory',
-    seed: {source: 'SELECT 1 AS id', format: 'sql', expected: [{id: 1}], successfulRuns: 1},
-    operationOrder: ['warm-select', 'warm-result', 'warm-status', ...nodeWarmSmallQueryFixtures.map(row => row.operation)],
-    smallQueries: nodeWarmSmallQueryFixtures, samplesPerOperation: mode === 'final' ? 100 : 3,
-    diagnosticContinuation: mode === 'diagnostic' ? 'verified success only; stop each slow family' : 'none',
-    newShortQueries: 'one per SELECT/JOIN/UNION/Decimal SUM/Parameters/Unicode sample', savedReads: 'same original seed Run',
-    status: 'same original revision after initial status observation', close: 'await original Client in finally'};
-}
-// One explicit experiment definition lets warm and process measurements share
-// the assessor's cohort/environment/history binding without accepting arbitrary
-// successful reports from different histories. Warm-only callers stay valid.
-export function nodeOperationProtocol(mode) {
-  return {warm: nodeWarmProtocol(mode), process: {
-    samplesPerOperation: mode === 'final' ? 30 : 3,
-    coldExisting: 'same candidate publicly initializes and closes state in a seed process; each distinct timed child submits a distinct NEW query/Run and materializes all rows, never Saved-only',
-    firstInit: 'distinct empty state and actual child per SELECT/Result/awaited close',
-    wall: 'parent launch to actual all-rows IPC notification separately from parent launch through natural child exit, including import/open/new-query/all-rows/first-close; child public spans nested, never added to parent totals',
-    cpu: 'actual child process; separate workers and subprocesses excluded',
-    failedOrUnknown: 'retain sample and stop; never replay the failed Run',
-  }, boundaries: {usedMaterial: nodeUsedMaterialProtocol()}};
-}
-export function nodeUsedMaterialProtocol() {
-  return {case: 'used-row-tamper', state: 'distinct empty directory',
-    seed: {source: 'SELECT 1 AS id', format: 'sql', result: 'main', expected: [{id: 1}]},
-    selection: 'original Run index -> single durable binding -> selected material generation',
-    mutation: 'one same-size byte change, preserving the original generation bytes',
-    observation: 'one later public Result.all must reject; no retry or restoration',
-    close: 'await the original Client; cleanup failure cannot qualify the boundary'};
-}
-export async function runNodeWarmBenchmark({manifestPath, consumer, output, controlsPath, mode = 'diagnostic'}) {
+import type {Execution, LocalSession, ResultReference, RunReference} from '@actql/node';
+import type {HostObservationConnection, ObservationContext, ObservationRecord,
+  createHostObservationConnection as createPublicObservationConnection} from '@actql/local-node/observation';
+
+type WarmMode = 'diagnostic' | 'final' | 'record-only';
+type BenchmarkOptions = {manifestPath: string; consumer: string; output: string; controlsPath: string};
+type WarmOptions = BenchmarkOptions & {mode?: WarmMode};
+type PriorityOptions = BenchmarkOptions & {mode?: 'diagnostic' | 'final'; resourceObservations?: string; rowObservations?: string};
+type CliOptions = WarmOptions & Partial<PriorityOptions> & {selection?: 'priority-transition'};
+type BenchmarkControls = {sourceSha: string; cohortSha256: string; environment: Record<string, unknown>;
+  historyProtocolSha256: string; load: string; comparison?: unknown; comparisonMatches?: Record<string, unknown>;
+  comparisonSettings?: unknown; resultStorageMatches?: Record<string, unknown>;
+  priorityConditions?: Partial<Record<'noCompetingLargeBuild' | 'guaranteesUnchanged', boolean>>};
+type Failure = ReturnType<typeof nodeBenchmarkFailure>;
+type BenchmarkSource = BenchmarkPackageManifest & {sourceSha: string};
+type FunctionalRow = {operation: string; completed: boolean; expectedSha256: string; actualSha256?: string; fixtureSha256?: string};
+type ReportIdentity = {sourceSha: string; cohortSha256: string; environmentSha256: string; historyProtocolSha256: string};
+type LatencyCase = Parameters<typeof assessLatency>[0];
+type ExchangeReport = ReportIdentity & {
+  mode: WarmMode; ordinaryPackageManifest: string; observedEnvironment: unknown; load: string; qualification: string;
+  latency: LatencyCase[]; functional: Omit<ReportIdentity, 'sourceSha'> & {rows: FunctionalRow[]};
+  cleanup: {closed: boolean; failure?: Failure; wallNs?: number};
+  firstFailure?: {operation: string} & Failure;
+  installedPayloadsUnchanged?: boolean; packageFailure?: string; stoppedAt?: string; fullAcceptance?: false;
+};
+type WarmReport = ExchangeReport & {
+  historyProtocol: ReturnType<typeof nodeWarmProtocol> | ReturnType<typeof nodeOperationProtocol>;
+  diagnosticFindings: string[]; comparison?: unknown; originalRun?: RunReference;
+  initialOpenAndResultNs?: number; initialLatencyExceeded?: boolean;
+  assessments?: ReturnType<typeof assessLatency>[]; measurements?: ReturnType<typeof recordOperationMeasurements>[];
+};
+type QueryFixture = {text: string; expected: readonly unknown[]};
+type QueryIdentity = {publicOperationId?: string; querySha256?: string; expectedSha256?: string; actualSha256?: string;
+  runRefSha256?: string; resultRefSha256?: string};
+type OriginalQuery = {execution: Execution; runRef: RunReference; resultRef: ResultReference; expected: readonly unknown[];
+  expectedSha256: string; runRefSha256: string; resultRefSha256: string};
+type SelectedOperation = {publicOperationId?: string; traceId: string; spanId: string; runDefinitionCid?: string;
+  runRefSha256?: string; completed?: boolean; observationSequence?: number};
+type Observer = HostObservationConnection & {close(): unknown};
+type ObserverStatus = ReturnType<Observer['status']>;
+type PriorityReport = ExchangeReport & {
+  executionPath: string; selection: string; historyProtocol: ReturnType<typeof nodePriorityProtocol>;
+  priorityConditions: Partial<Record<'noCompetingLargeBuild' | 'guaranteesUnchanged' | 'startedHost', boolean>>;
+  publicCallAttempts: {sql: number; savedResultAll: number};
+  moduleImportAndOpen?: NodeJS.CpuUsage & {wallNs: number; cpuScope: string};
+  firstQuery?: QueryIdentity; savedOriginals?: Pick<OriginalQuery, 'runRef' | 'resultRef' | 'expected'>[];
+  managedRunObservations?: object; selectedRowObservations?: object;
+  priorityAssessment?: ReturnType<typeof assessPriorityTransition>;
+};
+
+export async function runNodeWarmBenchmark({manifestPath, consumer, output, controlsPath, mode = 'diagnostic'}: WarmOptions) {
   assert(['diagnostic', 'final', 'record-only'].includes(mode));
   consumer = resolve(consumer); output = resolve(output);
-  const manifestBytes = await readFile(manifestPath), manifest = JSON.parse(manifestBytes);
-  const controls = JSON.parse(await readFile(controlsPath));
+  const manifestBytes = await readFile(manifestPath), manifest: BenchmarkSource = JSON.parse(manifestBytes as unknown as string);
+  const controls: BenchmarkControls = JSON.parse((await readFile(controlsPath)) as unknown as string);
   assert.match(manifest.sourceSha, /^[a-f0-9]{40}$/u);
   assert.equal(controls.sourceSha, manifest.sourceSha);
   assert.equal(controls.cohortSha256, hash(manifestBytes));
@@ -62,7 +83,7 @@ export async function runNodeWarmBenchmark({manifestPath, consumer, output, cont
   assert.equal(controls.historyProtocolSha256, hash(Buffer.from(JSON.stringify(protocol))));
   assert(['isolated', 'concurrent'].includes(controls.load));
   const executableSha256 = hash(await readFile(process.execPath));
-  const comparisonSeries = (operation, expected) => {
+  const comparisonSeries = (operation: string, expected: unknown) => {
     const query = nodeWarmSmallQueryFixtures.find(row => row.operation === operation);
     return {operation, environmentSha256: hash(Buffer.from(JSON.stringify(actualEnvironment))),
       executableSha256, load: controls.load,
@@ -88,7 +109,7 @@ export async function runNodeWarmBenchmark({manifestPath, consumer, output, cont
   const identity = {cohortSha256: hash(manifestBytes),
     fixtureSha256: hash(Buffer.from('SELECT 1 AS id\n[{"id":1}]\n')), hostId};
   const environmentSha256 = hash(Buffer.from(JSON.stringify(controls.environment)));
-  const report = {sourceSha: manifest.sourceSha, cohortSha256: identity.cohortSha256, environmentSha256,
+  const report: WarmReport = {sourceSha: manifest.sourceSha, cohortSha256: identity.cohortSha256, environmentSha256,
     historyProtocolSha256: controls.historyProtocolSha256, mode, ordinaryPackageManifest: manifestPath,
     observedEnvironment: actualEnvironment,
     ...(controls.comparison ? {comparison: controls.comparison} : {}),
@@ -97,10 +118,10 @@ export async function runNodeWarmBenchmark({manifestPath, consumer, output, cont
       environmentSha256, historyProtocolSha256: controls.historyProtocolSha256, rows: []}, cleanup: {closed: false},
     qualification: 'Selected warm public operations only. Other latency, structural, history, chunk and fault gates remain unmeasured.'};
   const save = () => writeFile(join(output, 'measurements.json'), JSON.stringify(report, null, 2) + '\n', {mode: 0o600});
-  let client, original, primary, hasPrimary = false, active = 'ordinary public open and initial Result';
+  let client: LocalSession | undefined, original: Execution | undefined, primary: unknown, hasPrimary = false, active = 'ordinary public open and initial Result';
   const initial = process.hrtime.bigint();
   try {
-    const {open} = await import(pathToFileURL(join(consumer, 'node_modules/@actql/node/index.mjs')).href);
+    const {open} = await import(pathToFileURL(join(consumer, 'node_modules/@actql/node/index.mjs')).href) as typeof import('@actql/node');
     client = await open({stateDir: stateId});
     original = await client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'benchmark-original'});
     assert.equal((await original.wait()).status, 'succeeded');
@@ -124,17 +145,17 @@ export async function runNodeWarmBenchmark({manifestPath, consumer, output, cont
           fixtureSha256: hash(Buffer.from(JSON.stringify(query)))} : identity;
         const comparison = comparisonSeries(operation, expected);
         const calibration = calibratedLatencyTarget(comparison, controls.comparison);
-        let observed, observedFailure;
+        let observed: unknown, observedFailure: unknown;
         const execute = async () => {
           try {
             if (query || operation === 'warm-select') {
-              observed = await client.sql(query?.text ?? 'SELECT 1 AS id',
+              observed = await client!.sql(query?.text ?? 'SELECT 1 AS id',
                 query?.parameters, query?.options).all();
               assert.deepEqual(observed, expected);
             } else if (operation === 'warm-result') {
-              observed = await original.result('main').all(); assert.deepEqual(observed, expected);
+              observed = await original!.result('main').all(); assert.deepEqual(observed, expected);
             } else {
-              const state = await original.status();
+              const state = await original!.status();
               observed = {status: state.status, revision: state.revision}; assert.deepEqual(observed, expected);
             }
           } catch (error) { observedFailure = error; throw error; }
@@ -198,7 +219,7 @@ const managedRunScalarFields = Object.freeze([
     'held_bytes', 'reserved_retention', 'reserved_execution', 'peak_retention']
     .map(key => `actql.resource.usage.${key}`),
 ]);
-export function nodeManagedRunObservation(record) {
+export function nodeManagedRunObservation(record: ObservationRecord) {
   assert.equal(record.version, 'actql-observation/0.1');
   assert.equal(record.operation, 'compute');
   assert.equal(record.event, 'resources_observed');
@@ -207,19 +228,19 @@ export function nodeManagedRunObservation(record) {
   assert.match(record.parent?.traceId ?? '', /^[a-f0-9]{32}$/u);
   assert.match(record.parent?.spanId ?? '', /^[a-f0-9]{16}$/u);
   const runDefinitionCid = record.attributes['actql.run.definition_cid'];
-  assert.match(runDefinitionCid ?? '', /^sha256:[a-f0-9]{64}$/u);
+  assert.match(runDefinitionCid as string ?? '', /^sha256:[a-f0-9]{64}$/u);
   const scalars = Object.fromEntries(Object.entries(record.attributes)
     .filter(([key]) => /^actql\.resource\.(?:limit|usage)\./u.test(key)));
   assert.deepEqual(Object.keys(scalars).sort(), [...managedRunScalarFields].sort());
   for (const value of Object.values(scalars)) {
-    assert.equal(typeof value, 'string'); assert.match(value, /^(?:0|[1-9][0-9]*)$/u);
-    assert(BigInt(value) <= 9223372036854775807n);
+    assert.equal(typeof value, 'string'); assert.match(value as string, /^(?:0|[1-9][0-9]*)$/u);
+    assert(BigInt(value as string) <= 9223372036854775807n);
   }
   return {version: record.version, operation: record.operation, event: record.event,
-    sequence: record.sequence, traceId: record.parent.traceId,
-    spanId: record.parent.spanId, runDefinitionCid, scalars};
+    sequence: record.sequence, traceId: record.parent!.traceId,
+    spanId: record.parent!.spanId, runDefinitionCid, scalars};
 }
-export function nodeSelectedRowObservation(record) {
+export function nodeSelectedRowObservation(record: ObservationRecord) {
   assert.equal(record.version, 'actql-observation/0.1');
   assert.equal(record.operation, 'run');
   assert.equal(record.event, 'selected_rows_observed');
@@ -228,56 +249,28 @@ export function nodeSelectedRowObservation(record) {
   assert.match(record.parent?.spanId ?? '', /^[a-f0-9]{16}$/u);
   const a = record.attributes;
   assert.equal(a?.['actql.rows.owner'], 'request-journal');
-  assert(['run-definition', 'request', 'mixed-selected'].includes(a['actql.rows.selection']));
+  assert(['run-definition', 'request', 'mixed-selected'].includes(a['actql.rows.selection'] as string));
   assert.equal(a['actql.rows.kind'], 'run');
   assert.equal(a['actql.rows.coverage'], 'selected-returned');
-  const returned = a['actql.rows.returned'], unrelated = a['actql.rows.unrelated'];
+  const returned = a['actql.rows.returned'] as number, unrelated = a['actql.rows.unrelated'] as number | undefined;
   assert(Number.isSafeInteger(returned) && returned >= 0);
   if (unrelated !== undefined) assert(Number.isSafeInteger(unrelated) && unrelated >= 0 && unrelated <= returned);
   const runDefinitionCid = a['actql.run.definition_cid'];
-  if (runDefinitionCid !== undefined) assert.match(runDefinitionCid, /^sha256:[a-f0-9]{64}$/u);
+  if (runDefinitionCid !== undefined) assert.match(runDefinitionCid as string, /^sha256:[a-f0-9]{64}$/u);
   return {version: record.version, operation: record.operation, event: record.event,
-    sequence: record.sequence, traceId: record.parent.traceId, spanId: record.parent.spanId,
+    sequence: record.sequence, traceId: record.parent!.traceId, spanId: record.parent!.spanId,
     owner: a['actql.rows.owner'], selection: a['actql.rows.selection'], kind: 'run',
     coverage: 'selected-returned', returned,
     ...(unrelated === undefined ? {} : {unrelated}),
     ...(runDefinitionCid === undefined ? {} : {runDefinitionCid})};
 }
-export function nodePriorityProtocol(mode, resourceObservations, rowObservations) {
-  assert(['diagnostic', 'final'].includes(mode));
-  assert(resourceObservations === undefined || resourceObservations === 'managed-run-ledger');
-  assert(rowObservations === undefined || rowObservations === 'selected-returned');
-  return {selection: 'priority-transition', mode, entry: 'ordinary open/stateDir',
-    ...(resourceObservations ? {resourceObservations: {
-      scope: resourceObservations, selection: 'compute/resources',
-      binding: 'one trace/span per public operation and exact original Run',
-      timing: 'resource observation enabled; not a whole-Host temporary population',
-    }} : {}),
-    ...(rowObservations ? {rowObservations: {
-      scope: rowObservations, selection: 'run/rows',
-      binding: 'actual trace/span per public operation; original Run correspondence when available',
-      timing: 'selected row observation enabled; compare only the same selected protocol',
-      coverage: 'partial selected returned Run rows; not all reads, unrelated history or a temporary population',
-    }} : {}),
-    state: 'new empty directory', firstQuery: {text: 'SELECT 0 AS id', expected: [{id: 0}]},
-    queries: Array.from({length: mode === 'final' ? priorityTransitionTarget.samples : 3}, (_, index) =>
-      ({text: `SELECT ${index + 1} AS id`, expected: [{id: index + 1}]})),
-    samplesPerOperation: mode === 'final' ? priorityTransitionTarget.samples : 3,
-    savedOriginals: 'first three successful new-query Results, read cyclically without resubmission',
-    order: ['first-query-separate', 'warm-select', 'warm-result'],
-    queryIdentity: 'SHA256 of JSON-encoded exact query string',
-    timing: 'public construction/all plus public original-reference capture and independent row oracle',
-    close: 'await the original Client once; no retry of failed or Unknown operations',
-    missing: 'scan/temporary/safety observations are not synthesized from timings or configuration'};
-}
-
 export async function runNodePriorityBenchmark({manifestPath, consumer, output, controlsPath,
-  mode = 'diagnostic', resourceObservations, rowObservations}) {
+  mode = 'diagnostic', resourceObservations, rowObservations}: PriorityOptions) {
   const protocol = nodePriorityProtocol(mode, resourceObservations, rowObservations);
   consumer = resolve(consumer); output = resolve(output);
-  const identify = value => hash(Buffer.from(JSON.stringify(value)));
-  const bytes = await readFile(manifestPath), manifest = JSON.parse(bytes);
-  const controls = JSON.parse(await readFile(controlsPath));
+  const identify = (value: unknown) => hash(Buffer.from(JSON.stringify(value)));
+  const bytes = await readFile(manifestPath), manifest: BenchmarkSource = JSON.parse(bytes as unknown as string);
+  const controls: BenchmarkControls = JSON.parse((await readFile(controlsPath)) as unknown as string);
   assert.match(manifest.sourceSha, /^[a-f0-9]{40}$/u);
   assert.equal(controls.sourceSha, manifest.sourceSha);
   assert.equal(controls.cohortSha256, hash(bytes));
@@ -291,7 +284,7 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
   const stateId = join(output, 'new-state'), hostId = randomUUID();
   const binding = {cohortSha256: hash(bytes), environmentSha256: identify(environment),
     historyProtocolSha256: controls.historyProtocolSha256};
-  const report = {sourceSha: manifest.sourceSha, ...binding, executionPath: 'node-sdk',
+  const report: PriorityReport = {sourceSha: manifest.sourceSha, ...binding, executionPath: 'node-sdk',
     selection: 'priority-transition', mode, historyProtocol: protocol, observedEnvironment: environment,
     ordinaryPackageManifest: resolve(manifestPath), load: controls.load, latency: [],
     functional: {...binding, rows: []}, cleanup: {closed: false}, publicCallAttempts: {sql: 0, savedResultAll: 0},
@@ -299,33 +292,35 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
     qualification: 'Raw Node checkpoint selection only. Missing actual population/safety observations remain incomplete; no full acceptance or comparator claim.'};
   // Explicit experiment facts stay explicit. A successful package check cannot
   // invent quiet-machine, unchanged-guarantee or managed-resource observations.
-  for (const key of ['noCompetingLargeBuild', 'guaranteesUnchanged']) {
+  for (const key of ['noCompetingLargeBuild', 'guaranteesUnchanged'] as const) {
     if (typeof controls.priorityConditions?.[key] === 'boolean') report.priorityConditions[key] = controls.priorityConditions[key];
   }
   const save = () => writeFile(join(output, 'measurements.json'), JSON.stringify(report, null, 2) + '\n', {mode: 0o600});
-  const originals = [], newRuns = new Set(), newResults = new Set();
-  let client, observation, active = 'ordinary public open', observedFailure, context;
-  const observedOperations = [], resourceRecords = [], rowRecords = [], resourceFailures = [];
+  const originals: OriginalQuery[] = [], newRuns = new Set<string>(), newResults = new Set<string>();
+  let client: LocalSession | undefined, observation: Observer | undefined, active = 'ordinary public open',
+    observedFailure: unknown, context: ObservationContext | undefined;
+  const observedOperations: SelectedOperation[] = [], resourceRecords: ReturnType<typeof nodeManagedRunObservation>[] = [],
+    rowRecords: ReturnType<typeof nodeSelectedRowObservation>[] = [], resourceFailures: Failure[] = [];
   const resourceLimit = 1 + 2 * protocol.samplesPerOperation;
-  const capture = (row, runRef, action) => {
+  const capture = <Result,>(row: QueryIdentity, runRef: RunReference | undefined, action: () => Promise<Result>) => {
     if (!resourceObservations && !rowObservations) return action();
-    const selected = {publicOperationId: row.publicOperationId,
+    const selected: SelectedOperation = {publicOperationId: row.publicOperationId,
       traceId: randomBytes(16).toString('hex'), spanId: randomBytes(8).toString('hex')};
     observedOperations.push(selected); context = {traceId: selected.traceId, spanId: selected.spanId, traceFlags: 1};
     return (async () => {
       try {
         const result = await action();
-        const ref = runRef ?? result.runRef;
+        const ref = runRef ?? (result as {runRef: RunReference}).runRef;
         selected.runDefinitionCid = ref.runDefinitionCid; selected.runRefSha256 = identify(ref);
         selected.completed = true; return result;
       } finally {context = undefined;}
     })();
   };
-  const attemptIdentity = fixture => ({publicOperationId: randomUUID(),
+  const attemptIdentity = (fixture: QueryFixture) => ({publicOperationId: randomUUID(),
     querySha256: identify(fixture.text), expectedSha256: identify(fixture.expected)});
-  const query = (fixture, row) => capture(row, undefined, async () => {
+  const query = (fixture: QueryFixture, row: QueryIdentity) => capture(row, undefined, async () => {
     report.publicCallAttempts.sql++;
-    const pending = client.sql(fixture.text), rows = await pending.all();
+    const pending = client!.sql(fixture.text), rows = await pending.all();
     row.actualSha256 = identify(rows);
     // Await the same ResultPromise for its public original; never submit again.
     const selected = await pending;
@@ -337,7 +332,7 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
       'New query reused an original Run or Result');
     newRuns.add(row.runRefSha256); newResults.add(row.resultRefSha256);
     return {execution: selected.execution, runRef: selected.execution.ref,
-      resultRef: selected.ref, expected: fixture.expected, expectedSha256: row.expectedSha256,
+      resultRef: selected.ref, expected: fixture.expected, expectedSha256: row.expectedSha256!,
       runRefSha256: row.runRefSha256, resultRefSha256: row.resultRefSha256};
   });
   try {
@@ -347,10 +342,12 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
       assert(manifest.packages.some(pkg => pkg.name === '@actql/local-node' &&
         pkg.files.some(row => row.path === file)), 'Verified installed observation module required');
       const {createHostObservationConnection} = await import(pathToFileURL(
-        join(consumer, 'node_modules/@actql/local-node', file)).href);
+        join(consumer, 'node_modules/@actql/local-node', file)).href) as {
+          createHostObservationConnection(options: Parameters<typeof createPublicObservationConnection>[0]): Observer;
+        };
       observation = createHostObservationConnection({
-        include: [...(resourceObservations ? ['compute'] : []), ...(rowObservations ? ['run'] : [])],
-        measurements: {include: [...(resourceObservations ? ['resources'] : []), ...(rowObservations ? ['rows'] : [])]},
+        include: [...(resourceObservations ? ['compute'] as const : []), ...(rowObservations ? ['run'] as const : [])],
+        measurements: {include: [...(resourceObservations ? ['resources'] as const : []), ...(rowObservations ? ['rows'] as const : [])]},
         ...(rowObservations ? {events: {level: 'diagnostic'}} : {}),
         currentContext: () => context, deliver: record => {
           try {
@@ -367,7 +364,7 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
           }
         }});
     }
-    const {open} = await import(pathToFileURL(join(consumer, 'node_modules/@actql/node/index.mjs')).href);
+    const {open} = await import(pathToFileURL(join(consumer, 'node_modules/@actql/node/index.mjs')).href) as typeof import('@actql/node');
     client = await open({stateDir: stateId, ...(observation ? {installation: {observation}} : {})});
     report.moduleImportAndOpen = {wallNs: Number(process.hrtime.bigint() - openStart),
       ...process.cpuUsage(openCpu), cpuScope: 'collector-process-only'};
@@ -390,11 +387,11 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
         ({querySha256: identify(fixture.text), expectedSha256: identify(fixture.expected)}))}
         : {kind: 'saved-original-result-rows', originals: originals.map(({runRefSha256, resultRefSha256, expectedSha256}) =>
           ({runRefSha256, resultRefSha256, expectedSha256}))};
-      const identity = {...binding, hostId, fixtureSha256: identify(publicWorkload)};
-      const execute = async iteration => {
+      const identity: typeof binding & QueryIdentity & {hostId: string; fixtureSha256: string} = {...binding, hostId, fixtureSha256: identify(publicWorkload)};
+      const execute = async (iteration: number) => {
         // A failed new attempt must not inherit the previous successful Run's
         // identities merely because the sampler uses the same private object.
-        for (const key of ['runRefSha256', 'resultRefSha256', 'actualSha256']) delete identity[key];
+        for (const key of ['runRefSha256', 'resultRefSha256', 'actualSha256'] as const) delete identity[key];
         if (!fresh) identity.publicOperationId = randomUUID();
         try {
           if (fresh) {
@@ -431,9 +428,9 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
   } catch (error) {
     report.firstFailure = {operation: active, ...nodeBenchmarkFailure(error)};
   } finally {
-    let beforeClose, afterClose;
+    let beforeClose: ObserverStatus, afterClose: ObserverStatus;
     if (observation) try {
-      for (let turn = 0; turn < 32 && (observation.status().queued || observation.status().active); turn++) {
+      for (let turn = 0; turn < 32 && (observation.status()!.queued || observation.status()!.active); turn++) {
         await new Promise(resolve => setImmediate(resolve));
       }
       beforeClose = observation.status();
@@ -449,13 +446,13 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
       afterClose = observation.status();
     } catch (error) {resourceFailures.push(nodeBenchmarkFailure(error));}
     try {assert.deepEqual(await verifyNodeBenchmarkPackages(manifest, manifestPath, consumer), before); report.installedPayloadsUnchanged = true;}
-    catch (error) {report.packageFailure = error.message;}
+    catch (error) {report.packageFailure = (error as Error).message;}
     if (!report.cleanup.closed || report.packageFailure) for (const row of report.functional.rows) {
       row.completed = false; delete row.actualSha256;
     }
     report.savedOriginals = originals.map(({runRef, resultRef, expected}) => ({runRef, resultRef, expected}));
     if (resourceObservations) {
-      const missing = [], failures = [...resourceFailures];
+      const missing: string[] = [], failures: {message: string}[] = [...resourceFailures];
       if (report.packageFailure || report.installedPayloadsUnchanged !== true) {
         failures.push({message: 'Installed-package correspondence failed'});
       }
@@ -468,11 +465,11 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
       }
       if (resourceRecords.some(row => !observedOperations.some(op =>
         op.traceId === row.traceId && op.spanId === row.spanId))) failures.push({message: 'Unmatched resource context'});
-      for (const [label, status] of [['beforeClose', beforeClose], ['afterClose', afterClose]]) {
+      for (const [label, status] of [['beforeClose', beforeClose], ['afterClose', afterClose]] as const) {
         if (!status) {missing.push(`${label}: actual observer status`); continue;}
         for (const key of ['dropped', 'deliveryFailed', 'budgetUnavailable', 'queueOverflow', 'limited',
           ...(!rowObservations ? ['repeated'] : []), 'queued', 'queuedBytes', 'active', 'activeSegments']) {
-          if (status[key] !== 0) missing.push(`${label}: ${key} must be observed zero`);
+          if (status[key as keyof NonNullable<ObserverStatus>] !== 0) missing.push(`${label}: ${key} must be observed zero`);
         }
         if (!status.loss || Object.keys(status.loss).length) missing.push(`${label}: complete loss observation`);
       }
@@ -484,7 +481,7 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
           + 'No earlier/global peak, whole-Host temporary holdings, physical ACK or unrelated-row inference.'};
     }
     if (rowObservations) {
-      const missing = [], failures = [...resourceFailures];
+      const missing: string[] = [], failures: {message: string}[] = [...resourceFailures];
       if (report.packageFailure || report.installedPayloadsUnchanged !== true) failures.push({message: 'Installed-package correspondence failed'});
       const operations = observedOperations.map(op => {
         const rows = rowRecords.filter(row => row.traceId === op.traceId && row.spanId === op.spanId);
@@ -499,11 +496,11 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
       if (rowRecords.some(row => !operations.some(op => op.traceId === row.traceId && op.spanId === row.spanId))) {
         failures.push({message: 'Unmatched row observation context'});
       }
-      for (const [label, status] of [['beforeClose', beforeClose], ['afterClose', afterClose]]) {
+      for (const [label, status] of [['beforeClose', beforeClose], ['afterClose', afterClose]] as const) {
         if (!status) {missing.push(`${label}: actual observer status`); continue;}
         for (const key of ['dropped', 'deliveryFailed', 'budgetUnavailable', 'queueOverflow', 'limited',
           'queued', 'queuedBytes', 'active', 'activeSegments']) {
-          if (status[key] !== 0) missing.push(`${label}: ${key} must be observed zero`);
+          if (status[key as keyof NonNullable<ObserverStatus>] !== 0) missing.push(`${label}: ${key} must be observed zero`);
         }
         if (!Number.isSafeInteger(status.repeated) || status.repeated < 0) missing.push(`${label}: actual deduplicated event count`);
         if (!status.loss || Object.keys(status.loss).length) missing.push(`${label}: complete selected loss observation`);
@@ -524,29 +521,29 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const args = process.argv.slice(2), options = {};
+    const args = process.argv.slice(2), options: Partial<Record<keyof CliOptions, string>> = {};
     assert(args.length % 2 === 0);
     for (let n = 0; n < args.length; n += 2) {
-      const key = {'--manifest': 'manifestPath', '--consumer': 'consumer', '--output': 'output',
+      const key = ({'--manifest': 'manifestPath', '--consumer': 'consumer', '--output': 'output',
         '--controls': 'controlsPath', '--mode': 'mode', '--selection': 'selection',
-        '--resource-observations': 'resourceObservations', '--row-observations': 'rowObservations'}[args[n]];
+        '--resource-observations': 'resourceObservations', '--row-observations': 'rowObservations'} as Partial<Record<string, keyof CliOptions>>)[args[n]];
       assert(key && !Object.hasOwn(options, key)); options[key] = args[n + 1];
     }
-    for (const key of ['manifestPath', 'consumer', 'output', 'controlsPath']) assert(options[key]);
+    for (const key of ['manifestPath', 'consumer', 'output', 'controlsPath'] as const) assert(options[key]);
     assert(options.selection === undefined || options.selection === 'priority-transition');
     assert(options.resourceObservations === undefined || options.selection === 'priority-transition');
     assert(options.rowObservations === undefined || options.selection === 'priority-transition');
     if (options.selection === 'priority-transition') {
-      const report = await runNodePriorityBenchmark(options);
+      const report = await runNodePriorityBenchmark(options as PriorityOptions);
       console.log(JSON.stringify({sourceSha: report.sourceSha, selection: report.selection,
-        assessment: report.priorityAssessment.gates.node, fullAcceptance: false}));
-      process.exitCode = report.priorityAssessment.gates.node?.status === 'passed' ? 0 : 1;
+        assessment: report.priorityAssessment!.gates.node, fullAcceptance: false}));
+      process.exitCode = report.priorityAssessment!.gates.node?.status === 'passed' ? 0 : 1;
     } else {
-      const report = await runNodeWarmBenchmark(options);
+      const report = await runNodeWarmBenchmark(options as WarmOptions);
       console.log(JSON.stringify({sourceSha: report.sourceSha, stoppedAt: report.stoppedAt ?? null,
         assessments: report.assessments, fullAcceptance: false}));
       process.exitCode = report.firstFailure || report.stoppedAt || report.cleanup.closed !== true || (options.mode !== 'record-only' &&
-        (report.initialLatencyExceeded || report.assessments.some(row => row.status !== 'passed'))) ? 1 : 0;
+        (report.initialLatencyExceeded || report.assessments!.some(row => row.status !== 'passed'))) ? 1 : 0;
     }
   } catch (error) { console.error(nodeBenchmarkFailure(error).message); process.exitCode = 2; }
 }
