@@ -7,7 +7,7 @@ import type { BinaryLike } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import type { TranspileOutput, TranspileOptions } from 'typescript';
-import {checkProofRunnerExtension} from './proof-runner-extension.mjs';
+import {checkProofRunnerExtension, proofRunnerFiles} from './proof-runner-extension.mjs';
 import type {ProofRunnerExtension} from './proof-runner-extension.mjs';
 
 type AuthoredInputs = { entries: { has(path: string): boolean }; read(path: string): Buffer };
@@ -36,11 +36,14 @@ export const resourceOriginal = 'adapters/host-node/ordinary-node-resource-runti
 const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
   'proofs/bounded-session/action-inputs',
+  'proofs/bounded-session/action-inputs.test',
   'proofs/bounded-session/mutation-command',
   'proofs/bounded-session/mutation-detection.test',
   'proofs/bounded-session/mutation-command.test',
   'proofs/bounded-session/native-command',
   'proofs/bounded-session/native-command.test',
+  'proofs/bounded-session/proof-command',
+  'proofs/bounded-session/proof-command.test',
 ];
 const pipelineTypeScriptStems = [
   'fixed-js-replay', 'fixed-js-replay.test', 'fixtures/fixed-js-original', 'fixed-js-tamper',
@@ -49,7 +52,7 @@ const pipelineTypeScriptStems = [
   'proof-parts', 'execution-names', 'execution-names.test',
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',
-  'inventory.test', 'current-source.test', 'proof-runner-extension.test', ...inventoryTypeScriptStems,
+  'inventory.test', 'current-source.test', 'proof-runner-extension.test', 'extension.test', ...inventoryTypeScriptStems,
   'capacity/backing/maps', 'capacity/backing/model', 'capacity/backing/native-array',
   'capacity/backing/native-extent', 'capacity/backing/parent-layout', 'capacity/backing/pipeline',
   'capacity/backing/source', 'capacity/census', 'capacity/check', 'capacity/model', 'engine',
@@ -98,11 +101,13 @@ const snapshotTypeScriptStems = [
   'proofs/relation-chain/mutation-retirement.test',
   'proofs/relation-chain/mutation-retirement',
   'proofs/relation-capacity/model',
+  'proofs/relation-capacity/check',
   'proofs/relation-capacity/model.test',
   'proofs/relation-capacity/proof-check.test',
   'proofs/relation-chain/proof-check.test',
   'proofs/relation-chain/retirement-proof-check.test',
   'proofs/relation-chain/retirement-evidence',
+  ...proofRunnerFiles.filter(path => path.startsWith('proofs/relation-chain/')).map(path => path.slice(0, -4)),
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
   const stems = scope === 'inventory'
@@ -290,9 +295,8 @@ export function checkBaseline(root: string, {read = path => readFileSync(join(ro
   assert.equal(hash(blob(baseline.revision, checker)), extension.priorDigest, 'Changed historical checker bytes');
   for (const [path, expected] of Object.entries(extension.files)) {
     assert.equal(hash(blob(extension.revision, path)), expected, 'Unrelated model extension history');
-    const currentExpected = path === checker && baseline.runnerExtension
-      ? baseline.runnerExtension.files[checker] : expected;
-    assert.equal(hash(read(path)), currentExpected, `Changed reviewed model extension: ${path}`);
+    if (path !== checker || !baseline.runnerExtension)
+      assert.equal(hash(read(path)), expected, `Changed reviewed model extension: ${path}`);
   }
   for (const [path, expected] of Object.entries(baseline.unchangedCommon)) {
     assert.equal(hash(blob(baseline.revision, path)), expected, `Changed original common model history: ${path}`);
