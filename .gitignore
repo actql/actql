@@ -7994,3 +7994,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/ci-evidence/isolated-runtime.mjs
 /proofs/ci-evidence/isolated-runtime.d.mts
+
+/proofs/ci-evidence/isolated-execution.mjs
+/proofs/ci-evidence/isolated-execution.d.mts
+/proofs/ci-evidence/isolated-pipeline-results.mjs
+/proofs/ci-evidence/isolated-pipeline-results.d.mts
+/proofs/ci-evidence/isolated-runtime.test.mjs
+/proofs/ci-evidence/isolated-runtime.test.d.mts

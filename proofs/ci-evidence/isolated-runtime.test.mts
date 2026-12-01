@@ -1,11 +1,11 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, rmSync, symlinkSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
-import {hash, gitTree, actionInputs, mutationSourceInputs, packageImports, pipelineInventoryBoundary} from './inputs.mjs';
+import {hash, gitTree, actionInputs, mutationSourceInputs, packageImports, pipelineInventoryBoundary, type SourceTree} from './inputs.mjs';
 import {readCatalog} from './actions.mjs';
 import {mutationIds} from './receipts.mjs';
 import {mutationContracts} from './mutation-inventory.mjs';
@@ -15,6 +15,9 @@ import {staticElf} from './isolated-execution.mjs';
 import {isolatedContract, matchesIsolatedContract, isolatedExperimentDigest, isolatedExperimentPaths} from './isolated-contract.mjs';
 import {snapshot} from '../bounded-session/evidence.mjs';
 import {resourceOriginal, resourceRuntime, runtimeEmit, pipelineTypeScriptEmits} from '../relation-pipeline/inventory.mjs';
+
+type FixtureManifest = ReturnType<typeof fixture>['manifest'];
+type FixturePayload = ReturnType<typeof fixture>['payload'];
 
 test('actual staged Session dependencies load and bind the ordinary CJS through restoration', t => {
   const repository = fileURLToPath(new URL('../../',import.meta.url));
@@ -44,7 +47,7 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
     console.log('PASS actual staged Session declarations; no operations invoked');
   `,sourceRoot],{cwd:sourceRoot,encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
   assert.match(output,/^PASS actual staged Session declarations; no operations invoked/u);
-  const action = readCatalog().actions.find(value => value.id === 'mutations-js');
+  const action = readCatalog().actions.find(value => value.id === 'mutations-js')!;
   const inputs = actionInputs({tree,revision,action,runtime:{profile:'source-correspondence-only',unresolved:['runtime not executed']}});
   const inventoryBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
   for (const path of [resourceOriginal, ...inventoryBoundaries.map(entry => entry.authoredPath)]) {
@@ -158,7 +161,7 @@ test('actual Git sources have the same keyed cohort, staged bytes/modes and orig
     for (const path of immediateMembers) assert(selected.paths.includes(path), `Missing integrated package member: ${path}`);
   }
   const staged = stageMutationSource({tree, destination});
-  const action = readCatalog().actions.find(value => value.id === 'mutations-js');
+  const action = readCatalog().actions.find(value => value.id === 'mutations-js')!;
   // This verifies physical source correspondence only, never a runtime claim.
   const inputs = actionInputs({tree, revision, action,
     runtime: {profile: 'source-correspondence-only', unresolved: ['runtime not executed']}});
@@ -168,7 +171,7 @@ test('actual Git sources have the same keyed cohort, staged bytes/modes and orig
   assert(inputs.inputs.files.some(entry => entry.path === helper &&
     entry.digest === hash(tree.read(helper))), 'Mutation helper must be a keyed authored input');
   const helperBytes = helper === interruptionHelper ? tree.read(helper) :
-    pipelineTypeScriptEmits(tree, 'inventory').find(entry => entry.path === interruptionHelper).bytes;
+    pipelineTypeScriptEmits(tree, 'inventory').find(entry => entry.path === interruptionHelper)!.bytes;
   assert(staged.files.some(entry => entry.path === `source/${interruptionHelper}` &&
     entry.digest === hash(helperBytes)), 'Mutation helper must be physically staged');
   const keyedSources = inputs.inputs.files.filter(entry => entry.path.startsWith('src/')).map(entry => entry.path).sort();
@@ -176,9 +179,9 @@ test('actual Git sources have the same keyed cohort, staged bytes/modes and orig
     .map(entry => entry.path.slice('source/'.length)).sort(), keyedSources);
   const actualFiles = observeImageRoot(destination).entries.filter(entry => entry.kind === 'file');
   assert.deepEqual(actualFiles.map(entry => entry.path).sort(), staged.files.map(entry => entry.path).sort());
-  const byPath = new Map(actualFiles.map(entry => [entry.path, entry]));
+  const byPath = new Map(actualFiles.map(entry => [entry.path, entry] as const));
   for (const entry of staged.files) {
-    const actual = byPath.get(entry.path);
+    const actual = byPath.get(entry.path)!;
     assert.deepEqual({mode: actual.mode, bytes: actual.bytes, digest: actual.digest},
       {mode: entry.mode, bytes: entry.bytes, digest: entry.digest});
   }
@@ -223,7 +226,7 @@ test(`an unreviewed ${manifest} retains full-source fallback and unresolved reus
   const repository = fileURLToPath(new URL('../../', import.meta.url));
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repository, encoding: 'utf8'}).trim();
   const tree = gitTree(repository, revision);
-  const changedTree = {...tree, read(path) {
+  const changedTree = {...tree, read(path: string) {
     const original = tree.read(path);
     return path === manifest ? Buffer.concat([original, Buffer.from('\n// Unreviewed configuration revision.\n')]) : original;
   }};
@@ -233,7 +236,7 @@ test(`an unreviewed ${manifest} retains full-source fallback and unresolved reus
   for (const path of tree.entries.keys()) if (path.startsWith('src/')) assert(selected.paths.includes(path));
 });
 
-function fixture(t, scoped = false) {
+function fixture(t: TestContext, scoped = false) {
   const root = mkdtempSync(join(tmpdir(), 'actql-image-correspondence-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const bodies = new Map([...isolatedSourceFiles, ...mutationSnapshotExtras, ...isolatedExperimentPaths,
@@ -245,7 +248,7 @@ function fixture(t, scoped = false) {
     bodies.set('src/example/moon.pkg', Buffer.from(''));
     bodies.set('src/unrelated/value.mbt', Buffer.from('outside physical scope'));
   }
-  const tree = {entries: new Map([...bodies.keys()].map(path => [path, {mode: '100644', kind: 'blob'}])), read: path => bodies.get(path)};
+  const tree: SourceTree = {entries: new Map([...bodies.keys()].map(path => [path, {mode: '100644', kind: 'blob'}])), read: path => bodies.get(path)!};
   stageMutationSource({tree, destination: root});
   const executables = ['runtime/node', ...['moon', 'moonc', 'moonrun'].map(name => `runtime/moonbit/bin/${name}`), 'bin/sh'];
   for (const path of [...executables, 'lib/libstdc++.so.6', 'runtime/moonbit/lib/core/README.md']) {
@@ -265,17 +268,17 @@ function fixture(t, scoped = false) {
   const payload = {version: 'actql-isolated-mutation-observation/0.1', root: manifest.root,
     platformInputs: manifest.platformInputs, environment: isolatedEnvironment, readOnlyConfirmed: true, shellStartupConfirmed: true, restored: true, report,
     logs: Object.fromEntries(mutationIds.map(id => [id, 'Total tests: 1, passed: 0, failed: 1.\n']))};
-  const state = {context: {candidateRevision: 'a'.repeat(40)}, origin: {runId: 1, runAttempt: 2, jobId: 3}, actionRuntimes: {'mutations-js': runtime}};
+  const state: Parameters<typeof readActionRuntimes>[0]['state'] = {context: {candidateRevision: 'a'.repeat(40)}, origin: {runId: 1, runAttempt: 2, jobId: 3}, actionRuntimes: {'mutations-js': runtime}};
   const imageId = `sha256:${'b'.repeat(64)}`, owner = '1:2:3';
   const execution = {imageId, owner, imageDefinition: {Id: imageId, Os: 'linux', Architecture: 'amd64', Config: {
     Labels: {'org.actql.ci.owner': owner}, Env: Object.entries(isolatedEnvironment).map(([name, value]) => `${name}=${value}`),
     User: '1000:1000', WorkingDir: '/workspace', Entrypoint: ['/runtime/node', '/source/proofs/ci-evidence/isolated-mutations.mjs']}},
     arguments: isolatedRunArguments({imageId, owner, cidFile: '/owned/container.id'}),
-    costs: {preparationMilliseconds: 1, buildMilliseconds: 2, executionMilliseconds: 3, inspectionMilliseconds: 4, closeMilliseconds: 5, inputInspectionMilliseconds: 0}};
+    costs: {preparationMilliseconds: 1, buildMilliseconds: 2, executionMilliseconds: 3, inspectionMilliseconds: 4, closeMilliseconds: 5, inputInspectionMilliseconds: 0} as Record<string,number>};
   const files = {'isolated-inputs.json': manifest, 'isolated-observation.json': payload, 'isolated-execution.json': execution,
     'receipts/mutations-js.json': {origin: state.origin, inputs: {inputs: {runtime}}, execution: {milliseconds: 15}},
     'results/mutations-js.json': {...report, sourceRestored: true, revision: state.context.candidateRevision}};
-  return {root, tree, manifest, runtime, before, payload, state, execution, files, zip: {json: async path => files[path]}};
+  return {root, tree, manifest, runtime, before, payload, state, execution, files, zip: {json: async (path: string) => files[path as keyof typeof files]}};
 }
 
 test('the child snapshot and independent Git snapshot bind the same physically narrowed cohort', t => {
@@ -321,13 +324,13 @@ test('six-phase isolated cost metadata retains nonzero input inspection exactly 
 
 test('six-phase isolated cost metadata refuses omitted extra invalid and unbound phases', async t => {
   for (const alter of [
-    f => delete f.execution.costs.inputInspectionMilliseconds,
-    f => f.execution.costs.unlistedMilliseconds = 0,
-    f => f.execution.costs.inputInspectionMilliseconds = -1,
-    f => f.execution.costs.inputInspectionMilliseconds = 0.5,
-    f => f.execution.costs.inputInspectionMilliseconds = NaN,
-    f => f.execution.costs.inputInspectionMilliseconds = Number.MAX_SAFE_INTEGER + 1,
-    f => f.files['receipts/mutations-js.json'].execution.milliseconds -= 7,
+    (f: ReturnType<typeof fixture>) => delete f.execution.costs.inputInspectionMilliseconds,
+    (f: ReturnType<typeof fixture>) => f.execution.costs.unlistedMilliseconds = 0,
+    (f: ReturnType<typeof fixture>) => f.execution.costs.inputInspectionMilliseconds = -1,
+    (f: ReturnType<typeof fixture>) => f.execution.costs.inputInspectionMilliseconds = 0.5,
+    (f: ReturnType<typeof fixture>) => f.execution.costs.inputInspectionMilliseconds = NaN,
+    (f: ReturnType<typeof fixture>) => f.execution.costs.inputInspectionMilliseconds = Number.MAX_SAFE_INTEGER + 1,
+    (f: ReturnType<typeof fixture>) => f.files['receipts/mutations-js.json'].execution.milliseconds -= 7,
   ]) {
     const f = fixture(t);
     f.execution.costs.inputInspectionMilliseconds = 7;
@@ -340,17 +343,17 @@ test('six-phase isolated cost metadata refuses omitted extra invalid and unbound
 test('missing source, false directory membership, changed environment/definition and missing loader inputs reject', t => {
   const f = fixture(t);
   for (const alter of [
-    manifest => manifest.root.entries.find(entry => entry.path === 'source/src/example/source.mbt').digest = 'f'.repeat(64),
-    manifest => manifest.root.entries.find(entry => entry.path === 'source/src/example').members = [],
-    manifest => manifest.root.entries = manifest.root.entries.filter(entry => entry.path !== 'runtime/node'),
-    manifest => manifest.root.entries = manifest.root.entries.filter(entry => entry.path !== 'bin/sh'),
-    manifest => manifest.loaderObservations.pop(),
-    manifest => manifest.loaderObservations.at(-1).digest = 'f'.repeat(64),
-    manifest => manifest.root.links[0].destination = 'absent',
-    manifest => manifest.environment = {...manifest.environment, SECRET: 'must not enter'},
-    manifest => manifest.dockerfile += 'ENV UNREVIEWED=true\n',
-    manifest => manifest.loaderObservations[0].paths = ['/outside/unbound.so'],
-    manifest => manifest.root.unresolved.push('runtime: byte limit: needed-file'),
+    (manifest: FixtureManifest) => (manifest.root.entries.find(entry => entry.path === 'source/src/example/source.mbt') as Extract<FixtureManifest['root']['entries'][number],{kind: 'file'}>).digest = 'f'.repeat(64),
+    (manifest: FixtureManifest) => (manifest.root.entries.find(entry => entry.path === 'source/src/example') as Extract<FixtureManifest['root']['entries'][number],{kind: 'directory'}>).members = [],
+    (manifest: FixtureManifest) => manifest.root.entries = manifest.root.entries.filter(entry => entry.path !== 'runtime/node'),
+    (manifest: FixtureManifest) => manifest.root.entries = manifest.root.entries.filter(entry => entry.path !== 'bin/sh'),
+    (manifest: FixtureManifest) => manifest.loaderObservations.pop(),
+    (manifest: FixtureManifest) => manifest.loaderObservations.at(-1)!.digest = 'f'.repeat(64),
+    (manifest: FixtureManifest) => manifest.root.links[0].destination = 'absent',
+    (manifest: FixtureManifest) => manifest.environment = {...manifest.environment, SECRET: 'must not enter'},
+    (manifest: FixtureManifest) => manifest.dockerfile += 'ENV UNREVIEWED=true\n',
+    (manifest: FixtureManifest) => manifest.loaderObservations[0].paths = ['/outside/unbound.so'],
+    (manifest: FixtureManifest) => manifest.root.unresolved.push('runtime: byte limit: needed-file'),
   ]) {
     const manifest = structuredClone(f.manifest); alter(manifest);
     assert.throws(() => checkIsolatedInputs({runtime: imageRuntime(manifest), manifest, tree: f.tree}));
@@ -373,16 +376,16 @@ test('independent image validation refuses reintroduced installed core build met
 test('restoration, runtime/kernel mismatch, missing mutation logs and compiler-only failure cannot seal success', t => {
   const f = fixture(t);
   for (const alter of [
-    payload => payload.restored = false,
-    payload => payload.readOnlyConfirmed = false,
-    payload => payload.shellStartupConfirmed = false,
-    payload => payload.platformInputs.kernelRelease = 'changed',
-    payload => payload.root.entries[0].mode = 0,
-    payload => payload.report.source.digest = 'f'.repeat(64),
-    payload => payload.report.results[0].suite = 'src/unrelated',
-    payload => delete payload.logs[mutationIds[0]],
-    payload => payload.logs[mutationIds[0]] = 'Compiler failed',
-    payload => payload.logs[mutationIds[0]] += 'Error: [1000] compile failed\n',
+    (payload: FixturePayload) => payload.restored = false,
+    (payload: FixturePayload) => payload.readOnlyConfirmed = false,
+    (payload: FixturePayload) => payload.shellStartupConfirmed = false,
+    (payload: FixturePayload) => payload.platformInputs.kernelRelease = 'changed',
+    (payload: FixturePayload) => payload.root.entries[0].mode = 0,
+    (payload: FixturePayload) => payload.report.source.digest = 'f'.repeat(64),
+    (payload: FixturePayload) => (payload.report.results[0] as {suite: string}).suite = 'src/unrelated',
+    (payload: FixturePayload) => delete payload.logs[mutationIds[0]],
+    (payload: FixturePayload) => payload.logs[mutationIds[0]] = 'Compiler failed',
+    (payload: FixturePayload) => payload.logs[mutationIds[0]] += 'Error: [1000] compile failed\n',
   ]) {
     const payload = structuredClone(f.payload); alter(payload); assert.throws(() => checkIsolatedResult({...f, payload}));
   }
@@ -390,11 +393,11 @@ test('restoration, runtime/kernel mismatch, missing mutation logs and compiler-o
 
 test('the actual archive entrance rejects another owner, widened scope or host mount', async t => {
   for (const alter of [
-    f => f.execution.owner = '1:2:4',
-    f => f.execution.arguments.splice(1, 0, '--mount=host'),
-    f => f.state.actionRuntimes['session-js'] = f.runtime,
-    f => f.files['results/mutations-js.json'].revision = 'c'.repeat(40),
-    f => f.files['receipts/mutations-js.json'].execution.milliseconds = 0,
+    (f: ReturnType<typeof fixture>) => f.execution.owner = '1:2:4',
+    (f: ReturnType<typeof fixture>) => f.execution.arguments.splice(1, 0, '--mount=host'),
+    (f: ReturnType<typeof fixture>) => f.state.actionRuntimes['session-js'] = f.runtime,
+    (f: ReturnType<typeof fixture>) => f.files['results/mutations-js.json'].revision = 'c'.repeat(40),
+    (f: ReturnType<typeof fixture>) => f.files['receipts/mutations-js.json'].execution.milliseconds = 0,
   ]) {
     const f = fixture(t); alter(f); await assert.rejects(readActionRuntimes(f));
   }
