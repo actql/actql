@@ -7859,3 +7859,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /examples/two-source-join/run-example.d.mts
 /proofs/ci-evidence/execution-recipes.mjs
 /proofs/ci-evidence/execution-recipes.d.mts
+
+/scripts/fixtures/project-file-store-progress-observation.mjs
+/scripts/fixtures/project-file-store-progress-observation.d.mts
+/scripts/project-file-store-progress-observation.test.mjs
+/scripts/project-file-store-progress-observation.test.d.mts

@@ -1,20 +1,32 @@
 // Diagnostic DATA for one fresh fixture app, never a write/receipt/cleanup ACK.
 // No provider, Core, permission, status call or executable payload is observed.
 import {opendir} from 'node:fs/promises';
+import type {Dir} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {performance} from 'node:perf_hooks';
 
+type Timing = {wallMs: number; userCpuUs: number; systemCpuUs: number};
+type LedgerCounts = {available: true; durableResponses: number; recordedOutcomes: number};
+type FileCounts = {available: true; complete: boolean; entries: number;
+  regularFiles: number; expectedFilesPresent: number};
+type Unavailable = {available: false};
+type Observation = {qualification: string; instrumentedProgress: boolean; performanceQualification: string;
+  wallUnits: string; cpuUnits: string; stages: (Timing & {stage: string})[]; milestones: (Timing & LedgerCounts)[];
+  errors: {operation: string; code: string}[];
+  failure?: Timing & {ledger: LedgerCounts | Unavailable; files: FileCounts | Unavailable}};
+
 export function projectFileStoreProgressObservation({stateDir, destinationRoot,
-  expectedFiles, instrumented = false}) {
-  const data = {qualification: 'Fresh fixture app only; durable counts are not physical write acknowledgements',
+  expectedFiles, instrumented = false}: {stateDir: string; destinationRoot: string;
+    expectedFiles: readonly {path: string}[]; instrumented?: boolean}) {
+  const data: Observation = {qualification: 'Fresh fixture app only; durable counts are not physical write acknowledgements',
     instrumentedProgress: instrumented,
     performanceQualification: instrumented ? 'Instrumented diagnosis, not formal performance' : 'Scalar phase observations',
     wallUnits: 'milliseconds', cpuUnits: 'microseconds', stages: [], milestones: [], errors: []};
-  let origin, cpuOrigin;
-  const issue = (operation, error) => {
+  let origin: number | undefined, cpuOrigin: NodeJS.CpuUsage | undefined;
+  const issue = (operation: string, error: unknown) => {
     if (data.errors.length < 4) data.errors.push({operation,
-      code: typeof error?.code === 'string' ? error.code : 'DiagnosticUnavailable'});
+      code: typeof (error as {code?: unknown} | null | undefined)?.code === 'string' ? (error as {code: string}).code : 'DiagnosticUnavailable'});
   };
   try {origin = performance.now(); cpuOrigin = process.cpuUsage();}
   catch (error) {issue('clock', error);}
@@ -24,12 +36,12 @@ export function projectFileStoreProgressObservation({stateDir, destinationRoot,
     return {wallMs: performance.now() - origin,
       userCpuUs: cpu.user, systemCpuUs: cpu.system};
   };
-  const stamp = stage => {
+  const stamp = (stage: string) => {
     try {if (data.stages.length < 20) data.stages.push({stage, ...clock()});}
     catch (error) {issue('stamp', error);}
   };
-  const counts = () => {
-    let database;
+  const counts = (): LedgerCounts | Unavailable => {
+    let database: DatabaseSync | undefined;
     try {
       // This fixture has exactly one fresh Run. A read-only connection cannot
       // create a missing Ledger, and the single SELECT observes one SQL cut.
@@ -38,7 +50,7 @@ export function projectFileStoreProgressObservation({stateDir, destinationRoot,
       const row = database.prepare(`SELECT
         (SELECT COUNT(*) FROM (SELECT 1 FROM effect_ledger_responses LIMIT ?)) AS responses,
         (SELECT COUNT(*) FROM (SELECT 1 FROM effect_ledger_outcomes LIMIT ?)) AS outcomes`)
-        .get(expectedFiles.length + 1, expectedFiles.length + 1);
+        .get(expectedFiles.length + 1, expectedFiles.length + 1) as {responses: number; outcomes: number};
       if (![row.responses, row.outcomes].every(value => Number.isSafeInteger(value) &&
           value >= 0 && value <= expectedFiles.length)) throw new Error('DiagnosticCountOutsideFixture');
       return {available: true, durableResponses: row.responses, recordedOutcomes: row.outcomes};
@@ -47,8 +59,8 @@ export function projectFileStoreProgressObservation({stateDir, destinationRoot,
       try {database?.close();} catch (error) {issue('ledger-close', error);}
     }
   };
-  const files = async () => {
-    let directory;
+  const files = async (): Promise<FileCounts | Unavailable> => {
+    let directory: Dir | undefined;
     try {
       // Both authored cases use flat destination paths. Keep an explicit
       // finite directory prefix even if an unrelated entry appears there.
