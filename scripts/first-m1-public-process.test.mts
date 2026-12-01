@@ -5,10 +5,12 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 
 const script = readFileSync(new URL('./fixtures/first-m1-public-process.mjs', import.meta.url));
-function fixture(t, options = {}) {
+type FixtureOptions = {noSigner?: boolean; wrongAnswer?: boolean; startUnknown?: boolean; resolutionUnknown?: boolean; closeUnknown?: boolean};
+
+function fixture(t: TestContext, options: FixtureOptions = {}) {
   const root = mkdtempSync(join(tmpdir(), 'actql-m1-public-flow-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const app = join(root, 'application.mjs'), state = join(root, 'state'), evidence = join(root, 'evidence');
@@ -58,8 +60,8 @@ export default {installation:{},program:{fixture:true},resultName:'answer',expec
   ${options.noSigner ? '' : 'signer:{sign(){throw new Error("Client double must not invoke signing");}},'}
 };
 `);
-  const events = () => existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n').map(JSON.parse) : [];
-  const child = (phase, selectedApp = app) => {
+  const events = () => existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => string) : [];
+  const child = (phase: string, selectedApp = app) => {
     const result = spawnSync(process.execPath, [entry, phase, selectedApp, state, evidence, '2000'], {
       cwd: root, env: {PATH: process.env.PATH}, timeout: 5000, maxBuffer: 65536, encoding: 'utf8',
     });

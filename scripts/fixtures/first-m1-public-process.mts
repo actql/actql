@@ -7,12 +7,21 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
+import type {open as openClient} from '@actql/node';
+
+type Client = Awaited<ReturnType<typeof openClient>>;
+type Run = Awaited<ReturnType<Client['start']>>;
+type Installation = NonNullable<Parameters<typeof openClient>[0]>['installation'];
+type Signer = NonNullable<Parameters<Client['resolveCheckpoints']>[1]>['signer'];
+type Application = {installation: Installation; program: Parameters<Client['start']>[0];
+  resultName: string; expectedRows: unknown[]; signer?: Signer};
+type ReportedError = {code?: string; name?: string};
 
 const [phase, applicationPath, selectedState, selectedEvidence, milliseconds] = process.argv.slice(2);
-const failure = code => Object.assign(new Error(code), {code});
-const report = value => process.stdout.write(`${JSON.stringify(value)}\n`);
-let client;
-let primary;
+const failure = (code: string) => Object.assign(new Error(code), {code});
+const report = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
+let client: Client | undefined;
+let primary: ReportedError | undefined;
 let completed;
 let originalFilesObserved = false;
 try {
@@ -25,10 +34,10 @@ try {
   const stateDir = resolve(selectedState);
   const evidence = resolve(selectedEvidence);
   const application = resolve(applicationPath);
-  const file = name => join(evidence, name + '.json');
-  const save = (name, value) => writeFileSync(file(name), JSON.stringify(value) + '\n',
+  const file = (name: string) => join(evidence, name + '.json');
+  const save = (name: string, value: unknown) => writeFileSync(file(name), JSON.stringify(value) + '\n',
     {flag: 'wx', mode: 0o600});
-  const read = name => JSON.parse(readFileSync(file(name), 'utf8'));
+  const read = (name: string) => JSON.parse(readFileSync(file(name), 'utf8'));
   const original = {stateDir, application,
     applicationSha256: createHash('sha256').update(readFileSync(application)).digest('hex')};
   if (phase === 'run') {
@@ -43,7 +52,7 @@ try {
     if (!existsSync(stateDir)) throw failure('M1OriginalStateRequired');
     originalFilesObserved = true;
   }
-  const app = (await import(pathToFileURL(application).href)).default;
+  const app = (await import(pathToFileURL(application).href)).default as Application;
   if (!app || typeof app.installation !== 'object' || !app.program ||
       typeof app.resultName !== 'string' || !app.resultName ||
       !Array.isArray(app.expectedRows) || app.expectedRows.length !== 1) {
@@ -56,7 +65,7 @@ try {
   const {open} = await import('@actql/node');
   const signal = AbortSignal.timeout(timeout);
   client = await open({stateDir, durability: 'durable', installation: app.installation});
-  const until = async observe => {
+  const until = async <T,>(observe: () => Promise<T | undefined>): Promise<T> => {
     for (;;) {
       signal.throwIfAborted();
       const value = await observe();
@@ -64,14 +73,14 @@ try {
       await delay(25, undefined, {signal});
     }
   };
-  let run;
+  let run: Run;
   if (phase === 'run') {
     const submissionRef = client.newSubmission();
     save('submission', submissionRef); // Before the one original submit.
     run = await client.start(app.program, {submissionRef, signal});
     save('run', run.ref);
     const checkpoint = await until(async () => {
-      const page = await client.checkpoints({signal});
+      const page = await client!.checkpoints({signal});
       return page.items.find(item => item.kind === 'model_invocation' &&
         item.subject?.runDefinitionCid === run.ref.runDefinitionCid);
     });
@@ -92,7 +101,7 @@ try {
     const state = await run.wait({until: 'terminal', signal});
     if (state.status !== 'succeeded') throw failure('M1OriginalRunNotSuccessful');
   } else {
-    const ref = read('run');
+    const ref: Parameters<Client['attach']>[0] = read('run');
     run = await client.attach(ref, {signal});
     assert.deepEqual(run.ref, ref);
     // A fresh process only attaches/reads; it never submits, resolves,
@@ -104,10 +113,10 @@ try {
   assert.deepEqual(rows, app.expectedRows);
   completed = {phase, outcome: 'original_named_result_matched'};
 } catch (error) {
-  primary = error;
+  primary = error as ReportedError;
 }
-let cleanup;
-try { await client?.close(); } catch (error) { cleanup = error; }
+let cleanup: ReportedError | undefined;
+try { await client?.close(); } catch (error) { cleanup = error as ReportedError; }
 // A method returning or a script exit is not a physical ACK/GC/funding proof.
 // Actual dispatch/Provider/Store evidence must accompany the installed run.
 if (primary || cleanup) {

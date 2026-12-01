@@ -6359,3 +6359,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 # TypeScript output for private effect catalog tests.
 /adapters/store-local/effect-catalog-private.test.mjs
 /adapters/store-local/effect-catalog-private.test.d.mts
+/scripts/first-m1-public-process.test.mjs
+/scripts/first-m1-public-process.test.d.mts
+/scripts/fixtures/first-m1-public-process.mjs
+/scripts/fixtures/first-m1-public-process.d.mts
