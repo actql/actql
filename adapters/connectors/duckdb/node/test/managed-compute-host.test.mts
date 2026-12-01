@@ -22,16 +22,29 @@ import {
 import {managedPhysicalRepresentation} from
   '../../../../store-local/managed-physical-representation.mjs';
 
+type Connection = Awaited<ReturnType<DuckDBInstance['connect']>>;
+type FixedResult = Awaited<ReturnType<typeof runFixedCompute>>;
+type FixedPort = Parameters<typeof runFixedCompute>[0];
+type Consume = Parameters<typeof runFixedCompute>[3];
+type Fields = Parameters<Consume>[0]['fields'];
+type PhysicalBody = Parameters<typeof registerManagedInput>[3];
+type HeldTake = {setup: unknown; output: unknown; representation: string; fields?: Fields; rows?: number;
+  body?: PhysicalBody; completed?: unknown};
+type InputFile = Parameters<Parameters<typeof withManagedInputFile>[4]>[0];
+type ManagedRow = {amount: string | null; copy: string | null; marker: number; occurrence: number | bigint};
+type FilterRow = {n: number; occurrence: number | bigint};
+
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 const limits = {maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
   maxSqlBytes: 10000, maxParameters: 10, maxColumns: 10,
   maxChunkRows: 2, maxChunkBytes: 4096, memoryBytes: 128 * 1024 * 1024, threads: 1};
 // SHA-256 of the independently canonicalized selected managed-profile contract.
 const profileCid = 'sha256:e4455df28905345fac2e853a84fc24bc3289b189ee97cb160acc287737fcc100';
-const fieldsFrame = fields => JSON.stringify(fields.map(({name, type}) =>
+const fieldsFrame = (fields: Fields) => JSON.stringify(fields.map(({name, type}) =>
   [name, type.id, type.precision == null ? null : String(type.precision),
     type.scale == null ? null : String(type.scale)]));
-const physicalManifest = (control, body, rows, codec, fields) =>
+const physicalManifest = (control: Parameters<typeof managedPhysicalRepresentation>[5],
+  body: Parameters<typeof managedPhysicalRepresentation>[0], rows: number, codec: string, fields: Fields) =>
   managedPhysicalRepresentation(
     body,
     rows,
@@ -41,7 +54,7 @@ const physicalManifest = (control, body, rows, codec, fields) =>
     control,
   ).manifest;
 
-async function importManagedFile(connection, sql, path) {
+async function importManagedFile(connection: Connection, sql: string, path: string) {
   const statement = await connection.prepare(sql);
   try {
     statement.bindVarchar(1, path);
@@ -55,8 +68,8 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
     'connectors/duckdb/conformance']) {
     await exec('moon', ['build', '--target', 'js', '--release', `src/${target}`], {cwd: root});
   }
-  const moon = await import(pathToFileURL(join(root, '_build/js/release/build/connectors/duckdb/host_node/host_node.js')));
-  const fixture = await import(pathToFileURL(join(root, '_build/js/release/build/connectors/duckdb/conformance/conformance.js')));
+  const moon = await import(pathToFileURL(join(root, '_build/js/release/build/connectors/duckdb/host_node/host_node.js')) as unknown as string);
+  const fixture = await import(pathToFileURL(join(root, '_build/js/release/build/connectors/duckdb/conformance/conformance.js')) as unknown as string);
   const contracts = await pinnedEngineContracts(root);
   const profile = checked(fixture.managedFileProfile(await readFile(join(root,
     'spec/contracts/actql-managed-retained-execution.json'), 'utf8')));
@@ -70,31 +83,32 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
     const configured = fixture.typedFixedCreate(pipeline, empty ? 'id > 9' : 'id > 2', ...contracts);
     const directory = await mkdtemp(join(tmpdir(), 'actql-managed-compute-'));
     const store = await createLocalRetainedStore({parentDirectory: directory, capacityBytes: 65536, maxFrameBytes: 4096});
-    let result, output, run, attempt, port, consume, completed, downstreamOutput, downstreamCompleted;
-    const heldTakes = [];
+    let result: FixedResult | undefined, output: unknown, run: unknown, attempt: unknown,
+      port: FixedPort, consume: Consume, completed: unknown, downstreamOutput: unknown, downstreamCompleted: unknown;
+    const heldTakes: HeldTake[] = [];
     try {
       run = checked(moon.computeHostOpen(fixture.ownedFixedConfiguration(configured),
-        current => current === attempt && matchesFixedCompute(result, port, consume)));
+        (current: unknown) => current === attempt && matchesFixedCompute(result, port, consume)));
       attempt = moon.computeHostAttempt(run);
       // Installed test Host policy: this invocation asks only for managed
       // retained reading, not legacy publication or another demanded identity.
       let authorized = true;
       assert.throws(() => checked(moon.computeHostManagedPrepare(run, profile, () => false)));
       const completion = checked(moon.computeHostManagedPrepare(run, profile, () => authorized));
-      port = Object.freeze({
+      port = Object.freeze<FixedPort>({
         importCount: () => moon.computeHostImportCount(run),
         rowCount: index => Number(checked(moon.computeHostCount(run, index, false))),
         columnCount: index => Number(checked(moon.computeHostCount(run, index, true))),
-        createSql: index => checked(moon.computeHostSql(run, 0, index)),
-        insertSql: index => checked(moon.computeHostSql(run, 1, index)),
-        parameter: (index, row, column) => JSON.parse(checked(moon.computeHostParameter(run, row, column, false, index))),
-        querySql: () => checked(moon.computeHostSql(run, 2, 0)),
+        createSql: index => checked(moon.computeHostSql(run, 0, index)) as string,
+        insertSql: index => checked(moon.computeHostSql(run, 1, index)) as string,
+        parameter: (index, row, column) => JSON.parse(checked(moon.computeHostParameter(run, row, column, false, index)) as string),
+        querySql: () => checked(moon.computeHostSql(run, 2, 0)) as string,
         queryParameters: () => Array.from({length: moon.computeHostQueryParameterCount(run)},
-          (_, index) => JSON.parse(checked(moon.computeHostParameter(run, 0, index, true, 0)))),
+          (_, index) => JSON.parse(checked(moon.computeHostParameter(run, 0, index, true, 0)) as string)),
       });
       const writer = store.reserve(65536);
       await writer.start();
-      const begin = fields => {
+      const begin = (fields: Fields) => {
         if (!output) {
           output = checked(moon.computeHostManagedOutputBegin(run, fieldsFrame(fields)));
           // Explicit fixture entry cap, not a physical byte reservation.
@@ -103,7 +117,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
         }
         return output;
       };
-      const observed = [];
+      const observed: unknown[] = [];
       consume = async chunk => {
         begin(chunk.fields);
         checked(moon.managedOutputAccept(output, chunk.rowCount, JSON.stringify(chunk.columns)));
@@ -128,7 +142,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
       } else {
         checked(moon.managedOutputVerifyCompute(output));
         assert.equal(moon.managedOutputComputeVerified(output), true);
-        assert.equal(checked(moon.managedOutputMeasurements(output))[0], empty ? 0 : 3);
+        assert.equal((checked(moon.managedOutputMeasurements(output)) as number[])[0], empty ? 0 : 3);
         assert.throws(() => checked(moon.computeHostComplete(run)), 'old completion cannot consume managed output');
         const foreignRun = checked(moon.computeHostOpen(fixture.ownedFixedConfiguration(configured), () => false));
         try {
@@ -155,7 +169,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
         releaseFixedCompute(result);
         assert.equal(moon.managedOutputComputeVerified(output), false);
         assert.equal(moon.managedCompletedAvailable(completed), true, 'sealed independent output is not a live input verification');
-        const material = moon.managedOutputMaterial(output);
+        const material: object = moon.managedOutputMaterial(output);
         const codec = managedColumnCodecContractCid;
         registerManagedInput(material,
           input => moon.managedInputMatchesMaterial(input, material),
@@ -200,7 +214,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
             : checked(moon.managedOutputOpen(fixture.managedTakeValues(setup),
               JSON.stringify([['amount', 'VARCHAR', null, null]]), fixture.managedFilePhysicalLimits(),
               fixture.managedFileTransportLimits(), 100));
-          const held = {setup, output: taken, representation};
+          const held: HeldTake = {setup, output: taken, representation};
           heldTakes.push(held);
           if (representation === 'chained') {
             assert.deepEqual(fixture.managedTakeStageRanges(setup),
@@ -210,7 +224,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
           const connection = await db.connect();
           try {
             await connection.run('CREATE TABLE take_source(amount VARCHAR)');
-            const rows = await withManagedInputFile(material, fixture.managedTakeInput(setup), codec, () => true, async file => {
+            const rows = await withManagedInputFile<Promise<ManagedRow[]>>(material, fixture.managedTakeInput(setup), codec, () => true, async file => {
               const path = `'${file.path.replaceAll("'", "''")}'`;
               await connection.run(`INSERT INTO take_source SELECT unnest(c0)
                 FROM read_json(${path}, format='newline_delimited',
@@ -222,14 +236,14 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                   [2n, 9007199254740991n, [], []],
                 ]) {
                   const [sql, ...selected] = checked(fixture.managedTakeCompileFixture(configured, completed,
-                    count, offset, 'take_source', 'rowid', 'occurrence', 10000, false));
+                    count, offset, 'take_source', 'rowid', 'occurrence', 10000, false)) as string[];
                   assert.deepEqual(selected, empty ? [] : occurrences);
-                  const actual = (await connection.runAndReadAll(sql)).getRowObjects();
-                  assert.deepEqual(actual.map(row => row.occurrence.toString()), selected);
+                  const actual = (await connection.runAndReadAll(sql)).getRowObjects() as unknown as ManagedRow[];
+                  assert.deepEqual(actual.map(row => row.occurrence!.toString()), selected);
                   assert.deepEqual(actual.map(row => row.amount), empty ? [] : expected);
                 }
-                const compile = (table, ordinal, alias, bytes = 10000) => checked(fixture.managedTakeCompileFixture(
-                  configured, completed, 2n, 0n, table, ordinal, alias, bytes, false));
+                const compile = (table: string, ordinal: string, alias: string, bytes = 10000) => checked(fixture.managedTakeCompileFixture(
+                  configured, completed, 2n, 0n, table, ordinal, alias, bytes, false)) as string[];
                 assert.throws(() => compile('take_source', 'amount', 'occurrence'), 'authored field cannot masquerade as hidden ordinal');
                 assert.throws(() => compile('take_source', 'rowid', 'amount'), 'occurrence alias cannot shadow output');
                 assert.throws(() => compile('take_source', 'AMOUNT', 'occurrence'));
@@ -239,7 +253,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                 assert.equal(compile('quoted"table', 'rowid', 'occurrence')[0],
                   'SELECT "__actql_input"."rowid" AS "occurrence", "__actql_input"."amount" AS "amount" FROM "main"."quoted""table" AS "__actql_input" ORDER BY "__actql_input"."rowid" ASC LIMIT 2 OFFSET 0');
                 const [renamedSql] = checked(fixture.managedTakeCompileFixture(configured, completed,
-                  2n, 0n, 'take_source', 'rowid', 'occurrence', 10000, true));
+                  2n, 0n, 'take_source', 'rowid', 'occurrence', 10000, true)) as string[];
                 const renamed = (await connection.runAndReadAll(renamedSql)).getRowObjects();
                 assert.deepEqual(renamed.map(row => row.rowid), empty ? [] : ['日本語', null],
                   'projection alias must not redirect ORDER BY from the bound physical ordinal');
@@ -255,39 +269,39 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                   [[{take: {count: 9007199254740991, offset: 9007199254740991}},
                     {take: {count: 9007199254740991, offset: 9007199254740991}}, {select: ['amount']}], [], []],
                 ]) {
-                  let compiled;
+                  let compiled: string[];
                   try {
                     compiled = checked(fixture.managedTakeChainCompileFixture(configured, completed,
-                      JSON.stringify(steps)));
+                      JSON.stringify(steps))) as string[];
                   } catch (cause) {
                     throw new Error(`managed chain failed: ${JSON.stringify(steps)}`, {cause});
                   }
                   const [sql, ...selected] = compiled;
                   assert.deepEqual(selected, empty ? [] : occurrences);
-                  const actual = (await connection.runAndReadAll(sql)).getRowObjects();
-                  assert.deepEqual(actual.map(row => row.occurrence.toString()), selected);
+                  const actual = (await connection.runAndReadAll(sql)).getRowObjects() as unknown as ManagedRow[];
+                  assert.deepEqual(actual.map(row => row.occurrence!.toString()), selected);
                   assert.deepEqual(actual.map(row => row.amount), empty ? [] : expected);
                 }
                 const [sortedSql] = checked(fixture.managedTakeChainCompileFixture(
                   configured, completed, JSON.stringify([
                     {sort: [{amount: 'asc'}]}, {take: 2}, {select: ['amount']},
-                  ])));
-                const sorted = (await connection.runAndReadAll(sortedSql)).getRowObjects();
-                assert.deepEqual(sorted.map(row => row.occurrence.toString()),
+                  ]))) as string[];
+                const sorted = (await connection.runAndReadAll(sortedSql)).getRowObjects() as unknown as ManagedRow[];
+                assert.deepEqual(sorted.map(row => row.occurrence!.toString()),
                   empty ? [] : ['0', '2']);
                 assert.deepEqual(sorted.map(row => row.amount),
                   empty ? [] : ['日本語', '日本語']);
                 if (!empty) {
-                  const sortCorpus = async (values, steps, expectedValues,
-                    expectedOccurrences) => {
+                  const sortCorpus = async (values: string, steps: readonly unknown[], expectedValues: readonly unknown[],
+                    expectedOccurrences: readonly string[]) => {
                     await connection.run('DROP TABLE take_source');
                     await connection.run('CREATE TABLE take_source(amount VARCHAR)');
                     await connection.run(`INSERT INTO take_source VALUES ${values}`);
                     const [sql] = checked(fixture.managedTakeChainCompileFixture(
-                      configured, completed, JSON.stringify(steps)));
-                    const actual = (await connection.runAndReadAll(sql)).getRowObjects();
+                      configured, completed, JSON.stringify(steps))) as string[];
+                    const actual = (await connection.runAndReadAll(sql)).getRowObjects() as unknown as ManagedRow[];
                     assert.deepEqual(actual.map(row => row.amount), expectedValues);
-                    assert.deepEqual(actual.map(row => row.occurrence.toString()),
+                    assert.deepEqual(actual.map(row => row.occurrence!.toString()),
                       expectedOccurrences);
                   };
                   await sortCorpus(
@@ -322,19 +336,19 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                   [{take: 2}, {sort: [{amount: 'asc'}]}],
                   [{select: [{a: 'amount'}]}, {sort: [{a: 'asc'}]}, {take: 1}]]) {
                   assert.throws(() => checked(fixture.managedTakeChainCompileFixture(configured, completed,
-                    JSON.stringify(unsupported))));
+                    JSON.stringify(unsupported))) as string[]);
                 }
               }
               return (await connection.runAndReadAll(deriving
                 ? 'SELECT rowid AS occurrence, amount, amount AS copy, CAST(1 + 1 AS DOUBLE) AS marker FROM take_source ORDER BY rowid LIMIT 2'
-                : fixture.managedTakeSql(setup))).getRowObjects();
+                : fixture.managedTakeSql(setup))).getRowObjects() as unknown as ManagedRow[];
             });
             assert.deepEqual(rows.map(row => row.amount), empty ? [] : ['日本語', null]);
             for (let i = 0; i < rows.length; i++) {
               assert.equal(Number(rows[i].occurrence), fixture.managedTakeOccurrence(setup, i),
                 'the actual selected occurrence must match the checked transfer');
             }
-            const columns = [rows.map(row => row.amount)];
+            const columns: Parameters<typeof encodeManagedColumnFrame>[1][number][] = [rows.map(row => row.amount)];
             if (deriving) {
               assert.deepEqual(rows.map(row => row.copy), empty ? [] : ['日本語', null]);
               assert.deepEqual(rows.map(row => row.marker), empty ? [] : [2, 2]);
@@ -399,11 +413,11 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
               assert.deepEqual(checked(moon.managedOutputAdmissionUsage(taken)), [0, 0, 0]);
               assert.equal(checked(moon.managedOutputMeasurementIndexCells(taken)), rows.length);
             } else if (!empty) {
-              assert.ok(checked(moon.managedOutputAdmissionUsage(taken))[0] > 0);
+              assert.ok((checked(moon.managedOutputAdmissionUsage(taken)) as number[])[0] > 0);
             }
             assert.deepEqual(checked(moon.managedOutputReusedMeasurements(taken)), empty ? [0, 0, 0]
               : deriving ? [14, 58, 9] : [10, 41, 5]);
-            checked(moon.managedOutputRetain(taken, BigInt(held.body.bytes), () => held.body.available()));
+            checked(moon.managedOutputRetain(taken, BigInt(held.body!.bytes), () => held.body!.available()));
             held.completed = checked(moon.managedOutputCompleteView(taken, fixture.managedTakeCompletion(setup)));
             assert.equal(moon.managedCompletedProfileCid(held.completed), profileCid);
             assert.throws(() => checked(moon.managedOutputCompleteView(taken, fixture.managedTakeCompletion(setup))));
@@ -415,14 +429,14 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
         const foreign = fixture.typedFixedCreate(pipeline, empty ? 'id > 9' : 'id > 2', ...contracts);
         assert.equal(fixture.ownedFixedManagedInput(foreign, completed), undefined);
         for (let consumer = 0; consumer < 2; consumer++) {
-          const input = fixture.ownedFixedManagedInput(configured, completed);
+          const input: unknown = fixture.ownedFixedManagedInput(configured, completed);
           assert.ok(input);
           // Two separate consumer ledgers both charge the full logical input.
           // This call consumes stored metadata, not cells or physical bytes.
           assert.deepEqual(fixture.ownedFixedManagedInputUsage(configured, input),
             empty ? [0, 0, 0, 0] : [3, 6, 26, 3]);
           let reads = 0;
-          const use = async file => {
+          const use = async (file: InputFile) => {
             reads++;
             assert.equal(store.status().activeReaders, 1);
             const frames = (await readFile(file.path, 'utf8')).trim();
@@ -453,7 +467,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
         const duplicate = fixture.ownedFixedManagedInput(configured, completed);
         const authorizedPorts = new Set();
         let physicalPasses = 0;
-        const duplicateResult = await withManagedInputFiles([
+        const duplicateResult: unknown = await withManagedInputFiles([
           {material, input: duplicate, codecContractCid: codec},
           {material, input: duplicate, codecContractCid: codec},
         ], (_input, index) => {
@@ -469,7 +483,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
           assert.deepEqual(indices, [0, 1]);
           assert.equal(bytes, body.bytes);
         });
-        assert.equal(duplicateResult[0], duplicateResult[1]);
+        assert.equal((duplicateResult as unknown[])[0], (duplicateResult as unknown[])[1]);
         assert.deepEqual([...authorizedPorts], [0, 1]);
         assert.equal(physicalPasses, 1);
         assert.equal(store.status().activeReaders, 0);
@@ -571,7 +585,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
           checked(moon.managedOutputRetain(downstreamOutput, BigInt(downstreamBody.bytes),
             () => downstreamBody.available()));
           for (const failure of ['transport', 'policy', 'cancel', 'reentrant']) {
-            let allowed = true, settled = false, rejectPort;
+            let allowed = true, settled = false, rejectPort: unknown;
             rejectPort = checked(fixture.managedQueryCompletion(nativeQuery, profile, ...contracts, 10000,
               () => allowed, () => {
                 if (failure === 'reentrant') moon.managedInputCompletionCancel(rejectPort);
@@ -613,7 +627,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
           body.close();
           await store.cleanup();
           assert.equal(body.available(), false);
-          assert.equal(store.status().reservedBytes, downstreamBody.bytes + heldTakes.reduce((sum, held) => sum + held.body.bytes, 0),
+          assert.equal(store.status().reservedBytes, downstreamBody.bytes + heldTakes.reduce((sum, held) => sum + held.body!.bytes, 0),
             'ancestor bytes are physically reclaimed before downstream use ends');
           for (const held of heldTakes) {
             assert.equal(moon.managedCompletedAvailable(held.completed), true);
@@ -625,9 +639,9 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
             const takeCodec = managedColumnCodecContractCid;
             registerManagedInput(takeMaterial,
               input => moon.managedInputMatchesMaterial(input, takeMaterial),
-              store, held.body, takeCodec,
+              store, held.body!, takeCodec,
               physicalManifest(
-                moon, held.body, held.rows, takeCodec, held.fields,
+                moon, held.body!, held.rows!, takeCodec, held.fields!,
               ));
             for (let use = 0; use < 2; use++) {
               const input = fixture.managedTakeNextInput(held.setup, held.completed);
@@ -659,13 +673,13 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
               [{name: 'n', type: {id: 'DOUBLE'}}]));
           if (revoke === 'none') for (const derived of [undefined, heldTakes.find(held => held.representation === 'computed')])
           for (const representation of ['validated', 'preserved']) for (const ceiling of derived ? [10000] : [10000, 4]) {
-            const filterInput = derived
+            const filterInput: unknown = derived
               ? fixture.managedDeriveFilterInput(derived.setup, derived.completed)
               : fixture.ownedFixedManagedFilterInput(nativeQuery, downstreamCompleted);
             const inputRows = derived ? (empty ? 0 : 2) : 1;
             const expectedOccurrences = empty ? [] : derived ? [0, 1] : [0];
             const expectedRows = expectedOccurrences.map(() => ({n: derived ? 2 : 3}));
-            const filterQuery = fixture.managedFixedQuery(filterInput);
+            const filterQuery: unknown = fixture.managedFixedQuery(filterInput);
             if (derived && !empty) assert.throws(() => checked(fixture.managedQueryCompletion(
               filterQuery, profile, ...contracts, 4, () => true, () => true)),
               'unused text columns remain input-admission obligations before the numeric filter');
@@ -679,7 +693,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                 fixture.managedFileTransportLimits(), 100));
             const db = await DuckDBInstance.create(':memory:', {threads: '1', memory_limit: '128MB'});
             const connection = await db.connect();
-            let filterBody;
+            let filterBody: PhysicalBody | undefined;
             try {
               const [create, ordinarySql] = fixture.managedFixedQuerySql(filterQuery);
               const sql = representation === 'preserved'
@@ -690,13 +704,13 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
               await connection.run(create);
               const material = derived ? moon.managedOutputMaterial(derived.output) : countMaterial;
               const codec = managedColumnCodecContractCid;
-              const rows = await withManagedInputFile(material, filterInput, codec, () => true, async file => {
+              const rows = await withManagedInputFile<Promise<FilterRow[]>>(material, filterInput, codec, () => true, async file => {
                 await importManagedFile(connection,
                   fixture.managedFixedQueryInputFileSql(filterQuery), file.path);
                 const statement = await connection.prepare(sql);
                 try {
-                  bindPhysicalValue(statement, 1, JSON.parse(checked(fixture.managedFixedQueryParameter(filterQuery))));
-                  return (await statement.runAndReadAll()).getRowObjects();
+                  bindPhysicalValue(statement, 1, JSON.parse(checked(fixture.managedFixedQueryParameter(filterQuery)) as string));
+                  return (await statement.runAndReadAll()).getRowObjects() as unknown as FilterRow[];
                 } finally { statement.destroySync(); }
               });
               assert.deepEqual(rows.map(row => ({n: row.n})), expectedRows);
@@ -724,7 +738,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                 let polls = 0;
                 try {
                   await assert.rejects(finishManagedOutputReceipt(() => {
-                    const poll = checked(moon.managedSelectionAdvance(cancelled, 1));
+                    const poll = checked(moon.managedSelectionAdvance(cancelled, 1)) as {_0: boolean};
                     polls++;
                     assert.equal(poll._0, false);
                     setImmediate(() => abort.abort(new Error('selection cancellation')));
@@ -739,11 +753,11 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                 assert.equal(fixture.managedFixedQueryMatches(filterQuery, filterInput), true);
                 const preparation = checked(moon.managedQuerySelectionBegin(
                   filterQuery, occurrences, 100, 1000));
-                let selection;
+                let selection: readonly number[] | undefined;
                 try {
                   await finishManagedOutputReceipt(() => checked(
                     moon.managedSelectionAdvance(preparation, 1)));
-                  selection = checked(moon.managedSelectionTake(preparation));
+                  selection = checked(moon.managedSelectionTake(preparation)) as readonly number[];
                   assert.throws(() => checked(moon.managedSelectionTake(preparation)));
                 } finally {
                   assert.equal(moon.managedSelectionCancel(preparation), false);
@@ -759,14 +773,14 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
               }
               await finishManagedOutputReceipt(quantum => checked(
                 moon.managedOutputAdvanceFinish(filterOutput, quantum)));
-              const admission = checked(moon.managedOutputAdmissionUsage(filterOutput));
+              const admission = checked(moon.managedOutputAdmissionUsage(filterOutput)) as number[];
               if (representation === 'preserved') {
                 assert.deepEqual(admission, [0, 0, 0], 'unchanged selected values must not be readmitted in Core');
                 assert.equal(checked(moon.managedOutputMeasurementIndexCells(filterOutput)), rows.length);
               } else if (!empty) {
                 assert.ok(admission[0] > 0 && admission[1] > 0, 'ordinary admission remains a real control');
               }
-              checked(moon.managedOutputRetain(filterOutput, BigInt(filterBody.bytes), () => filterBody.available()));
+              checked(moon.managedOutputRetain(filterOutput, BigInt(filterBody.bytes), () => filterBody!.available()));
               if (!derived && empty && ceiling === 4) {
                 assert.throws(() => checked(moon.managedOutputCompleteInput(filterOutput, filterPort)),
                   'false predicate is five logical bytes even with an empty result');
@@ -774,7 +788,7 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
                 continue;
               }
               const filtered = checked(moon.managedOutputCompleteInput(filterOutput, filterPort));
-              const comparison = checked(moon.managedInputComparisonUsage(filterPort));
+              const comparison = checked(moon.managedInputComparisonUsage(filterPort)) as string[];
               if (derived) {
                 // Two comparisons of one-byte marker values against the
                 // one-byte literal; each true predicate is four logical bytes.
@@ -806,8 +820,8 @@ test('managed selected Compute verifies actual DuckDB transport and exact physic
             }
           }
           for (let reader = 0; reader < 2; reader++) {
-            const countRead = fixture.managedCountRead(nativeQuery, downstreamCompleted);
-            const frame = await withManagedInputFile(countMaterial, countRead, countCodec, () => true,
+            const countRead: unknown = fixture.managedCountRead(nativeQuery, downstreamCompleted);
+            const frame = await withManagedInputFile<unknown>(countMaterial, countRead, countCodec, () => true,
               async file => JSON.parse(await readFile(file.path, 'utf8')));
             assert.deepEqual(frame, {c0: [countValue], o: [0]});
             assert.equal(store.status().activeReaders, 0);

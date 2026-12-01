@@ -1,7 +1,7 @@
 // Private continuation evidence of the real Local Host: encrypted in the
 // Local Store, read back through it after restart, bound to the installation
 // key, held per continuation and retired only when no continuation needs it.
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -26,7 +26,35 @@ const PARAMETERS = `{"minimum":${SECRET}}`;
 // Kinds that occur only inside the private records themselves.
 const PRIVATE_MARKERS = [SECRET, 'local-example-review', 'local-example-continuation',
   'local-example-prepared-invocation', 'local-example-invocation-request'];
-let built;
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+type CliPayload = {
+  config: string;
+  privateEvidenceKey: string;
+  signer: string;
+  status: string;
+  run_id: string;
+  prepare_attempt_id: string;
+  result_cid: string;
+  checkpoint: {checkpoint_cid: string; checkpoint_id: string; expires_at: string; continuation_state_cid: string};
+  counters: {continuation_starts: number; provider_sessions: number};
+  outcome: string;
+  pending: {checkpoint_cid: string; checkpoint_id: string}[];
+  results: {status: string; action: string; checkpoint_cid: string}[];
+  preparation: {status: string; endReason: string};
+  retention: {pending: unknown[]; cleanup_pending: boolean; cleanup_error: string};
+  run: {status: string};
+  run_created: boolean;
+  tasks_completed: number;
+  code: string;
+  runtime_code: string;
+  terminal_error_code: string;
+  boundary: string;
+  acquisition_receipts: unknown[];
+};
+type Holding = {name: string; holding_cid: string; state: string; semantic_cid: string; manifest_cid?: string; cleanup_error?: string};
+type Ledger = {key_id: string; holdings: Holding[]};
+type CliReply = {code: number | null; json: CliPayload; stdout: string; stderr: string};
+let built: Promise<void> | undefined;
 
 async function build() {
   built ??= (async () => {
@@ -38,8 +66,8 @@ async function build() {
   return built;
 }
 
-function cli(args) {
-  return new Promise((resolve, reject) => {
+function cli(args: string[]) {
+  return new Promise<CliReply>((resolve, reject) => {
     const child = spawn(process.execPath, ['--no-warnings', cliPath, ...args],
       { stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
@@ -49,14 +77,14 @@ function cli(args) {
     child.stdin.end();
     child.on('error', reject);
     child.on('close', code => {
-      let json;
+      let json: CliPayload;
       try { json = JSON.parse(stdout); } catch {}
-      resolve({ code, json, stdout, stderr });
+      resolve({ code, json: json!, stdout, stderr });
     });
   });
 }
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   await build();
   const catalogs = await readFile(join(root, 'src/query_integration/query_amount_catalog_wbtest.mbt'), 'utf8');
   const catalog = catalogs.slice(catalogs.indexOf('fn query_amount_nullable_catalog'))
@@ -106,10 +134,10 @@ async function fixture(t) {
       '--program', files.program, '--parameters', files.parameters],
     options: { database, environment: files.environment, environmentCid: catalog[2],
       program: files.program, parameters: files.parameters },
-    approve: reference => cli(['approve', reference, '--config', config,
+    approve: (reference: string) => cli(['approve', reference, '--config', config,
       '--signer', init.json.signer]),
     // Reads only through the encrypted Store with the installation key.
-    async read(attempt, name, cid) {
+    async read(attempt: string, name: Parameters<Awaited<ReturnType<ReturnType<typeof openContinuationEvidence>['open']>>['bytes']>[0], cid: string) {
       const host = await openLocalHost(config);
       try {
         const port = openContinuationEvidence({ stateDirectory: state,
@@ -121,13 +149,13 @@ async function fixture(t) {
         finally { await port.close(); }
       } finally { await host.close(); }
     },
-    ledger: async attempt =>
-      JSON.parse(await readFile(join(state, 'attempts', `${attempt}.json`), 'utf8')),
-    async holding(cid) {
+    ledger: async (attempt: string) =>
+      JSON.parse(await readFile(join(state, 'attempts', `${attempt}.json`), 'utf8')) as Ledger,
+    async holding(cid: string) {
       try {
         return JSON.parse(await readFile(join(store, 'physical-holdings',
           `${cid.slice('sha256:'.length)}.json`), 'utf8'));
-      } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+      } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; }
     },
     objects: async () => (await readdir(join(store, 'objects'))).sort(),
     objectsDirectory: join(store, 'objects'),
@@ -141,8 +169,8 @@ async function fixture(t) {
   };
 }
 
-async function filesUnder(directory) {
-  const found = [];
+async function filesUnder(directory: string): Promise<string[]> {
+  const found: string[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) found.push(...await filesUnder(path));
@@ -152,7 +180,7 @@ async function filesUnder(directory) {
 }
 
 // Every byte under the state directory, including the SQLite journal and WAL.
-async function assertNoPlaintext(state) {
+async function assertNoPlaintext(state: string) {
   const files = await filesUnder(state);
   assert(files.length > 0);
   for (const path of files) {
@@ -163,7 +191,7 @@ async function assertNoPlaintext(state) {
   }
 }
 
-async function waiting(input) {
+async function waiting(input: Fixture) {
   const run = await cli(input.runArgs);
   assert.equal(run.code, 0, run.stderr);
   assert.equal(run.json.status, 'waiting_checkpoint');
@@ -171,19 +199,19 @@ async function waiting(input) {
 }
 
 // The parameters holding of one continuation, found through its record.
-async function parametersOf(input, attempt, checkpoint) {
+async function parametersOf(input: Fixture, attempt: string, checkpoint: string) {
   const sqlite = new DatabaseSync(join(input.state, 'journal/checkpoint-journal.sqlite3'),
     { readOnly: true });
   let wire;
   try {
     wire = sqlite.prepare('SELECT checkpoint_wire FROM checkpoints WHERE checkpoint_cid = ?')
-      .get(checkpoint).checkpoint_wire;
+      .get(checkpoint)!.checkpoint_wire as string;
   } finally { sqlite.close(); }
   const continuation = JSON.parse(await input.read(attempt, 'continuation_record',
     JSON.parse(wire).continuation_state_cid));
   const invocation = JSON.parse(await input.read(attempt, 'prepared_invocation',
     continuation.invocation_cid));
-  const reference = continuation.evidence.find(item => item.name === 'captured_input' &&
+  const reference = continuation.evidence.find((item: {name: string; semantic_cid: string}) => item.name === 'captured_input' &&
     item.semantic_cid === invocation.parameters_cid);
   assert(reference);
   return { continuation, invocation, reference };
@@ -286,7 +314,7 @@ test('continuations hold shared evidence independently', async t => {
   assert.equal(cancelled.json.retention, undefined);
   assert.equal(await input.holding(a.reference.holding_cid), undefined);
   assert.equal((await input.ledger(first.prepare_attempt_id)).holdings
-    .find(item => item.holding_cid === a.reference.holding_cid).state, 'retired');
+    .find(item => item.holding_cid === a.reference.holding_cid)!.state, 'retired');
   const [object] = (await input.holding(b.reference.holding_cid)).objects;
   assert((await input.objects()).includes(object.cid.slice('sha256:'.length)));
   assert.equal(await input.read(second.prepare_attempt_id, 'captured_input',
@@ -304,20 +332,20 @@ test('a failed deletion keeps cleanup ownership and a retry completes it', async
   const input = await fixture(t);
   // In process: the same Host retries its own pending deletion.
   const host = await openLocalHost(input.config);
-  let run;
+  let run: CliPayload;
   let reference;
   try {
-    run = await host.run(input.options);
+    run = await host.run(input.options) as unknown as CliPayload;
     assert.equal(run.status, 'waiting_checkpoint');
     assert.equal(host.cancel(run.prepare_attempt_id).outcome, 'cancelled');
     await chmod(input.objectsDirectory, 0o500);
     const failed = await host.retire();
     await chmod(input.objectsDirectory, 0o700);
     assert.equal(failed.pending.length > 0, true);
-    assert(failed.pending.every(item => item.prepare_attempt_id === run.prepare_attempt_id &&
+    assert(failed.pending.every(item => item.prepare_attempt_id === run!.prepare_attempt_id &&
       item.code === 'EACCES'));
     const ledger = await input.ledger(run.prepare_attempt_id);
-    reference = ledger.holdings.find(item => item.name === 'captured_input');
+    reference = ledger.holdings.find(item => item.name === 'captured_input')!;
     assert.equal(reference.state, 'retiring');
     assert.equal(reference.cleanup_error, 'EACCES');
     const retried = await host.retire();
@@ -325,7 +353,7 @@ test('a failed deletion keeps cleanup ownership and a retry completes it', async
     assert(retried.retired.includes(reference.holding_cid));
   } finally { await host.close(); }
   assert.equal((await input.ledger(run.prepare_attempt_id)).holdings
-    .find(item => item.holding_cid === reference.holding_cid).state, 'retired');
+    .find(item => item.holding_cid === reference.holding_cid)!.state, 'retired');
   assert.equal((await input.objects()).length, 1);
 
   // Across processes: a failed deletion reported by one command is retried by

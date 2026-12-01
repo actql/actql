@@ -6,9 +6,33 @@ import { runFixedCompute, matchesFixedCompute, releaseFixedCompute } from '../fi
 import { runFixedHostCompute, runRetainedFixedHostCompute, consumeRetainedComputeInput,
   importRetainedComputeInput } from '../host.mjs';
 
-const hash = value => `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+type Runtime = {
+  ownedFixedCreate(producer: string, output: string, ...contracts: string[]): unknown;
+  ownedFixedConfiguration(fixed: unknown): unknown;
+  ownedFixedRetainedCid(fixed: unknown, output: unknown): string;
+  ownedFixedRetainedInput(fixed: unknown, output: unknown): Parameters<typeof consumeRetainedComputeInput>[1];
+  ownedFixedConsumeOutput(fixed: unknown, output: unknown): string;
+  ownedFixedRowCount(fixed: unknown): number;
+  ownedFixedColumnCount(fixed: unknown): number;
+  ownedFixedSql(fixed: unknown, role: number): string;
+  ownedFixedParameter(fixed: unknown, row: number, column: number, query: boolean): string;
+  ownedFixedBegin(fixed: unknown, fields: string, rows: number): boolean;
+  ownedFixedAccept(fixed: unknown, rows: number, columns: string): boolean;
+  ownedFixedFinish(fixed: unknown): boolean;
+  ownedFixedRows(fixed: unknown): string;
+  ownedFixedLocalCid(fixed: unknown): string;
+  ownedFixedAbort(fixed: unknown): unknown;
+};
+type Limits = Parameters<typeof runFixedHostCompute>[1];
+type FixedPort = Parameters<typeof runFixedCompute>[0];
+type Consume = Parameters<typeof runFixedCompute>[3];
+type Result = Awaited<ReturnType<typeof runFixedCompute>>;
+type Cleanup = {cleanupHandle?: {retry(): unknown}};
 
-export async function exerciseOwnedFixedTransport(moon, producer, output, contracts, limits, expectedIds) {
+const hash = (value: unknown) => `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+
+export async function exerciseOwnedFixedTransport(moon: Runtime, producer: string, output: string, contracts: readonly string[],
+  limits: Limits, expectedIds: readonly number[]) {
   const create = () => moon.ownedFixedCreate(producer, output, ...contracts);
   const configured = create();
   const setup = moon.ownedFixedConfiguration(configured);
@@ -17,20 +41,20 @@ export async function exerciseOwnedFixedTransport(moon, producer, output, contra
   const retained = await runRetainedFixedHostCompute(setup, limits, hostLimits, {
     parentDirectory: tmpdir(), maxFrameBytes: 4096,
     wire: { max_bytes: 100000, max_nodes: 10000, max_depth: 100, max_columns: 10, max_order_work: 10000 },
-  }).catch(async error => { await error?.cleanupHandle?.retry(); throw error; });
-  const retainedOutput = retained.output();
+  }).catch(async error => { await (error as Cleanup)?.cleanupHandle?.retry(); throw error; });
+  const retainedOutput = retained.output() as object;
   try {
     assert.equal(moon.ownedFixedRetainedCid(configured, retainedOutput), expectedCid);
     assert.equal(moon.ownedFixedRetainedCid(create(), retainedOutput), 'null');
     // Local requires an explicit conversion; no hidden all-row fallback.
     assert.equal(moon.ownedFixedConsumeOutput(configured, retainedOutput), 'null');
-    assert.equal(retained.storageUsage().holdings, 1);
-    assert.equal(retained.storageUsage().admittedWriteBytes,
+    assert.equal((retained.storageUsage() as {holdings: number}).holdings, 1);
+    assert.equal((retained.storageUsage() as {admittedWriteBytes: number}).admittedWriteBytes,
       Buffer.byteLength(JSON.stringify(expectedIds.map(id => ({ id })))));
     const read = moon.ownedFixedRetainedInput(configured, retainedOutput);
     assert.ok(read);
     let text = '';
-    await consumeRetainedComputeInput(retainedOutput, read, bytes => { text += bytes.toString('utf8'); });
+    await consumeRetainedComputeInput(retainedOutput, read, bytes => { text += (bytes as Buffer).toString('utf8'); });
     assert.equal(text, JSON.stringify(expectedIds.map(id => ({ id }))));
     await assert.rejects(consumeRetainedComputeInput(retainedOutput, null, () => {}), {
       code: 'RetainedInputUnavailable',
@@ -54,17 +78,17 @@ export async function exerciseOwnedFixedTransport(moon, producer, output, contra
     await assert.rejects(importRetainedComputeInput(retainedOutput, read, conversionLimits, cancelledImport.signal));
   } finally {
     retained.close();
-    assert.equal(retained.cleanupHandle.status().pending, true);
-    await retained.cleanupHandle.retry();
+    assert.equal(retained.cleanupHandle!.status().pending, true);
+    await retained.cleanupHandle!.retry();
   }
-  assert.equal(retained.cleanupHandle.status().pending, false);
-  assert.equal(retained.storageUsage().reservedBytes, 0);
+  assert.equal(retained.cleanupHandle!.status().pending, false);
+  assert.equal(retained.storageUsage()!.reservedBytes, 0);
   assert.equal(moon.ownedFixedRetainedCid(configured, retainedOutput), 'null');
   const forbidden = () => assert.fail('fixed Host used caller replacement');
   const actual = await runFixedHostCompute(setup, { ...limits,
     verifier: forbidden, verify: forbidden, sql: forbidden,
     runtime: { computeHostOpen: forbidden },
-  }, hostLimits);
+  } as unknown as Limits, hostLimits);
   const actualOutput = actual.output();
   assert.equal(moon.ownedFixedConsumeOutput(configured, actualOutput), expectedCid);
   assert.equal(actual.usage.statements, actual.importedRows + 2);
@@ -86,13 +110,13 @@ export async function exerciseOwnedFixedTransport(moon, producer, output, contra
   const retried = await runFixedHostCompute(setup, limits, hostLimits);
   assert.equal(moon.ownedFixedConsumeOutput(configured, retried.output()), expectedCid);
   retried.close();
-  const accepted = value => { if (!value) throw new Error('OwnedFixedReceiverRejected'); };
-  async function receive(maxRows, signal, onChunk) {
+  const accepted = (value: unknown) => { if (!value) throw new Error('OwnedFixedReceiverRejected'); };
+  async function receive(maxRows: number, signal?: AbortSignal, onChunk?: () => void) {
     const fixed = create();
-    let result;
+    let result: Result | undefined;
     let begun = false;
     let parameterReads = 0;
-    const port = Object.freeze({
+    const port = Object.freeze<FixedPort>({
       importCount: () => 1,
       rowCount: () => moon.ownedFixedRowCount(fixed),
       columnCount: () => moon.ownedFixedColumnCount(fixed),
@@ -105,11 +129,11 @@ export async function exerciseOwnedFixedTransport(moon, producer, output, contra
       querySql: () => moon.ownedFixedSql(fixed, 2),
       queryParameters: () => [JSON.parse(moon.ownedFixedParameter(fixed, 0, 0, true))],
     });
-    const begin = fields => {
+    const begin = (fields: Parameters<Consume>[0]['fields']) => {
       accepted(moon.ownedFixedBegin(fixed, JSON.stringify(fields), maxRows));
       begun = true;
     };
-    const consume = chunk => {
+    const consume: Consume = chunk => {
       assert.equal(matchesFixedCompute(result, port, consume), false);
       if (!begun) begin(chunk.fields);
       accepted(moon.ownedFixedAccept(fixed, chunk.rowCount, JSON.stringify(chunk.columns)));
@@ -129,7 +153,7 @@ export async function exerciseOwnedFixedTransport(moon, producer, output, contra
       assert.deepEqual(JSON.parse(moon.ownedFixedRows(fixed)), expectedIds);
       assert.equal(moon.ownedFixedLocalCid(fixed), hash(expectedIds.map(id => ({ id }))));
       return { fixed, close() {
-        releaseFixedCompute(result);
+        releaseFixedCompute(result!);
         moon.ownedFixedAbort(fixed);
         assert.equal(matchesFixedCompute(result, port, consume), false);
         assert.equal(moon.ownedFixedRows(fixed), 'null');

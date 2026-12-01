@@ -3,9 +3,9 @@
 // journal and a real DuckDB source. Provider I/O is the number of source
 // sessions the example opened (each follows one acquisition dispatch
 // decision) and the acquisition receipts it produced.
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { promisify } from 'node:util';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -27,7 +27,42 @@ import { loadPrivateEvidenceKey, openContinuationEvidence } from
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 const cliPath = fileURLToPath(new URL('../examples/local-host-cli.mjs', import.meta.url));
 const exec = promisify(execFile);
-let built;
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+type CliPayload = {
+  config: string;
+  signer: string;
+  status: string;
+  run_id: string;
+  prepare_attempt_id: string;
+  result_cid: string;
+  checkpoint: {checkpoint_cid: string; checkpoint_id: string; expires_at: string; continuation_state_cid: string; kind: string; boundary: string};
+  counters: {continuation_starts: number; provider_sessions: number};
+  outcome: string;
+  pending: {checkpoint_cid: string; checkpoint_id: string; checkpointCid: string}[];
+  results: {status: string; action: string; checkpoint_cid: string; resumeIntentId: string | null; resolutionCid: string; reason: string}[];
+  preparation: {status: string; endReason: string};
+  retention: {pending: unknown[]; cleanup_pending: boolean; cleanup_error: string};
+  run: {status: string};
+  run_created: boolean;
+  tasks_completed: number;
+  code: string;
+  runtime_code: string;
+  terminal_error_code: string;
+  boundary: string;
+  acquisition_receipts: number;
+  end_reason: string;
+  reason: string;
+  prior_generation: number;
+};
+type Host = Awaited<ReturnType<typeof openLocalHost>>;
+type Decision = NonNullable<NonNullable<Parameters<Host['run']>[1]>['decide']>;
+type EntryOutcome = Parameters<typeof exampleAccountConfiguration>[0]['outcome'];
+type RefusalCase = readonly [label: string, outcome: EntryOutcome, decide: Decision | undefined, code: string];
+type SqliteFailure = {code?: string; errcode: number};
+type Continuation = {invocation_cid: string; delegated_subject: Parameters<typeof decisionSubjectCid>[0]};
+type Invocation = {program_cid: string; parameters_cid: string; request_cid: string};
+type CliReply = {code: number | null; json: CliPayload; stdout: string; stderr: string; signal: NodeJS.Signals | null; pid: number | undefined};
+let built: Promise<void> | undefined;
 
 async function build() {
   built ??= (async () => {
@@ -40,8 +75,9 @@ async function build() {
 }
 
 // One CLI process. stdin is a pipe closed at once: EOF never answers.
-function cli(args, { env = {} } = {}) {
-  return new Promise((resolve, reject) => {
+type CliOptions = {env?: NodeJS.ProcessEnv};
+function cli(args: string[], { env = {} }: CliOptions = {}) {
+  return new Promise<CliReply>((resolve, reject) => {
     const child = spawn(process.execPath, ['--no-warnings', cliPath, ...args], {
       env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -52,21 +88,23 @@ function cli(args, { env = {} } = {}) {
     child.stdin.end();
     child.on('error', reject);
     child.on('close', (code, signal) => {
-      let json;
+      let json: CliPayload;
       try { json = JSON.parse(stdout); } catch {}
-      resolve({ code, signal, json, stdout, stderr, pid: child.pid });
+      resolve({ code, signal, json: json!, stdout, stderr, pid: child.pid });
     });
     cli.last = child;
   });
 }
 
+declare namespace cli { let last: ChildProcessWithoutNullStreams | undefined; }
+
 // Start a CLI process and return its handle together with its completion.
-function start(args, options) {
+function start(args: string[], options?: CliOptions) {
   const done = cli(args, options);
-  return { child: cli.last, done };
+  return { child: cli.last as ChildProcessWithoutNullStreams, done };
 }
 
-async function fixture(t, { outcome = 'delegate' } = {}) {
+async function fixture(t: TestContext, { outcome = 'delegate' }: {outcome?: Parameters<typeof exampleAccountConfiguration>[0]['outcome']} = {}) {
   await build();
   const catalogs = await readFile(join(root, 'src/query_integration/query_amount_catalog_wbtest.mbt'), 'utf8');
   const catalog = catalogs.slice(catalogs.indexOf('fn query_amount_nullable_catalog'))
@@ -107,7 +145,7 @@ async function fixture(t, { outcome = 'delegate' } = {}) {
   const journalPath = join(state, 'journal/checkpoint-journal.sqlite3');
   const holdings = join(state, 'private-store/physical-holdings');
   // Private evidence is read back only through the encrypted Store.
-  const evidence = async attempt => {
+  const evidence = async (attempt: string) => {
     const moon = await import(join(root,
       '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'));
     const host = await openLocalHost(config);
@@ -123,24 +161,24 @@ async function fixture(t, { outcome = 'delegate' } = {}) {
   const onlyAttempt = () => {
     const sqlite = new DatabaseSync(journalPath, { readOnly: true });
     try {
-      return sqlite.prepare('SELECT prepare_attempt_id FROM checkpoints').get().prepare_attempt_id;
+      return sqlite.prepare('SELECT prepare_attempt_id FROM checkpoints').get()!.prepare_attempt_id as string;
     } finally { sqlite.close(); }
   };
   return { directory, database, files, config, signer: init.json.signer, runArgs, journalPath,
     environmentCid: catalog[2], state, evidence,
     // Captured bytes of the only prepare attempt, and how many private
     // evidence holdings the Host Store keeps.
-    stored: async cid => (await (await evidence(onlyAttempt()))
+    stored: async (cid: string) => (await (await evidence(onlyAttempt()))
       .bytes('captured_input', cid)).toString('utf8'),
     async captured() {
       try { return (await readdir(holdings)).length; }
-      catch (error) { if (error.code === 'ENOENT') return 0; throw error; }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw error; }
     },
     // Committed journal rows, read independently of the Host processes.
     rows() {
       const sqlite = new DatabaseSync(journalPath, { readOnly: true });
       try {
-        const count = table => sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get().n;
+        const count = (table: string) => sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n;
         return {
           runs: count('runs'), checkpoints: count('checkpoints'),
           resolutions: count('resolutions'), intents: count('resume_intents'),
@@ -165,20 +203,20 @@ async function fixture(t, { outcome = 'delegate' } = {}) {
           .get();
         resolution = sqlite.prepare('SELECT verified_resolution_wire FROM resolutions').get();
       } finally { sqlite.close(); }
-      const held = await evidence(row.prepare_attempt_id);
-      const checkpoint = JSON.parse(row.checkpoint_wire);
+      const held = await evidence(row!.prepare_attempt_id as string);
+      const checkpoint = JSON.parse(row!.checkpoint_wire as string);
       const continuation = await held.record('continuation_record',
-        checkpoint.continuation_state_cid);
-      return { checkpoint, decisionSubjectCid: row.decision_subject_cid,
-        verified: resolution && JSON.parse(resolution.verified_resolution_wire),
+        checkpoint.continuation_state_cid) as Continuation;
+      return { checkpoint, decisionSubjectCid: row!.decision_subject_cid as string,
+        verified: resolution && JSON.parse(resolution.verified_resolution_wire as string),
         continuation, invocation: await held.record('prepared_invocation',
-          continuation.invocation_cid) };
+          continuation.invocation_cid) as Invocation };
     } };
 }
 
 // The approval binds the sealed subject artifact of the boundary itself, and
 // the exact decision subject is a separate binding next to the Checkpoint.
-function assertRealArtifact(sealed) {
+function assertRealArtifact(sealed: Awaited<ReturnType<Fixture['sealed']>>) {
   const required = sealed.checkpoint.required_artifact.artifact_cid;
   assert.match(sealed.decisionSubjectCid, /^sha256:[0-9a-f]{64}$/);
   assert.notEqual(sealed.decisionSubjectCid, required);
@@ -188,7 +226,7 @@ function assertRealArtifact(sealed) {
   return required;
 }
 
-async function waitingRun(input) {
+async function waitingRun(input: Fixture) {
   const run = await cli(input.runArgs);
   assert.equal(run.code, 0, run.stderr);
   assert.equal(run.json.status, 'waiting_checkpoint');
@@ -196,11 +234,11 @@ async function waitingRun(input) {
   return run.json;
 }
 
-const approveArgs = (input, references, extra = []) =>
+const approveArgs = (input: Fixture, references: string[], extra: string[] = []) =>
   ['approve', ...references, '--config', input.config, '--signer', input.signer, ...extra];
 
-let allowResultCid;
-async function allowResult(t) {
+let allowResultCid: string | undefined;
+async function allowResult(t: TestContext) {
   if (allowResultCid !== undefined) return allowResultCid;
   const input = await fixture(t, { outcome: 'allow' });
   const run = await cli(input.runArgs);
@@ -335,14 +373,14 @@ test('a conflicting approve/reject race has exactly one winner', async t => {
   assert.equal(input.rows().runs, 0);
 });
 
-function claimPollRead(read) {
+function claimPollRead<R>(read: () => R) {
   try {
     return read();
   } catch (error) {
     // Node's SQLite wrapper uses ERR_SQLITE_ERROR for both contention and
     // real SQL errors. Extended SQLite codes carry the primary code in the low byte.
-    if (error?.code !== 'ERR_SQLITE_ERROR' || !Number.isInteger(error.errcode) ||
-        ![5, 6].includes(error.errcode & 0xff)) throw error; // SQLITE_BUSY / SQLITE_LOCKED
+    if ((error as SqliteFailure)?.code !== 'ERR_SQLITE_ERROR' || !Number.isInteger((error as SqliteFailure).errcode) ||
+        ![5, 6].includes((error as SqliteFailure).errcode & 0xff)) throw error; // SQLITE_BUSY / SQLITE_LOCKED
     return undefined;
   }
 }
@@ -354,26 +392,26 @@ test('the claim poll treats only native SQLite contention as an absent observati
   const writer = new DatabaseSync(path);
   const read = () => {
     const observer = new DatabaseSync(path, { readOnly: true });
-    try { return observer.prepare('SELECT claimant FROM resume_intents').get().claimant; }
+    try { return observer.prepare('SELECT claimant FROM resume_intents').get()!.claimant; }
     finally { observer.close(); }
   };
   try {
     writer.exec("CREATE TABLE resume_intents (claimant TEXT); INSERT INTO resume_intents VALUES ('original')");
     writer.exec('BEGIN EXCLUSIVE');
     try {
-      assert.throws(read, error => error?.code === 'ERR_SQLITE_ERROR' && (error.errcode & 0xff) === 5);
+      assert.throws(read, error => (error as SqliteFailure)?.code === 'ERR_SQLITE_ERROR' && ((error as SqliteFailure).errcode & 0xff) === 5);
       assert.equal(claimPollRead(read), undefined);
     } finally { writer.exec('ROLLBACK'); }
     const iterator = writer.prepare('SELECT claimant FROM resume_intents').iterate();
     assert.equal(iterator.next().value.claimant, 'original');
     try {
       const drop = () => writer.exec('DROP TABLE resume_intents');
-      assert.throws(drop, error => error?.code === 'ERR_SQLITE_ERROR' && (error.errcode & 0xff) === 6);
+      assert.throws(drop, error => (error as SqliteFailure)?.code === 'ERR_SQLITE_ERROR' && ((error as SqliteFailure).errcode & 0xff) === 6);
       assert.equal(claimPollRead(drop), undefined);
-    } finally { iterator.return(); }
+    } finally { iterator.return!(); }
     assert.equal(claimPollRead(read), 'original');
     assert.throws(() => claimPollRead(() => writer.prepare('SELECT invalid FROM resume_intents').get()),
-      error => error?.code === 'ERR_SQLITE_ERROR' && (error.errcode & 0xff) === 1);
+      error => (error as SqliteFailure)?.code === 'ERR_SQLITE_ERROR' && ((error as SqliteFailure).errcode & 0xff) === 1);
     const other = new Error('database is locked');
     assert.throws(() => claimPollRead(() => { throw other; }), error => error === other);
   } finally { writer.close(); }
@@ -384,7 +422,7 @@ test('a superseded claimant cannot complete; a killed one leaves the intent to t
   const input = await fixture(t);
   const waiting = await waitingRun(input);
   await cli(approveArgs(input, [waiting.checkpoint.checkpoint_id]));
-  const claimedBy = async claimant => {
+  const claimedBy = async (claimant: string) => {
     for (let attempt = 0; attempt < 200; attempt++) {
       const row = claimPollRead(() => input.rows().intentRows[0]);
       if (row?.state === 'claimed' && row.claimant === claimant) return row;
@@ -429,7 +467,7 @@ test('a superseded claimant cannot complete; a killed one leaves the intent to t
     claimant: 'claimant-e', outcome_status: 'run_created' }]);
 });
 
-for (const outcome of ['deny', 'allow']) {
+for (const outcome of ['deny', 'allow'] as const) {
   // D-R5: a configuration now allowing the tuple is still a changed
   // configuration; it does not resume the waiting continuation.
   test(`a configuration changed to ${outcome} while waiting fails resume revalidation`, async t => {
@@ -534,7 +572,7 @@ test('an acquisition deferral after a Host permit resumes past the crossed bound
       decide: view => view.boundary === 'preparation'
         ? { decision: 'permit', subject: view.subject, authority: 'application-policy' }
         : { decision: 'defer', subject: view.subject },
-    });
+    }) as unknown as CliPayload;
   } finally { await host.close(); }
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(waiting.checkpoint.kind, 'read_access');
@@ -571,14 +609,14 @@ test('an earlier immediate permit is not reused over a current Host answer', asy
       decide: view => view.boundary === 'preparation'
         ? { decision: 'permit', subject: view.subject, authority: 'application-policy' }
         : { decision: 'defer', subject: view.subject },
-    });
+    }) as unknown as CliPayload;
   } finally { await host.close(); }
   assert.equal(waiting.status, 'waiting_checkpoint');
   await cli(approveArgs(input, [waiting.checkpoint.checkpoint_id]));
   // At resume the application's decision function is present and now
   // rejects preparation: the earlier one-time permit authorizes no new
   // provider I/O, even though the read itself was approved.
-  const asked = [];
+  const asked: string[] = [];
   const resuming = await openLocalHost(input.config);
   let resumed;
   try {
@@ -587,7 +625,7 @@ test('an earlier immediate permit is not reused over a current Host answer', asy
         asked.push(view.boundary);
         return { decision: 'reject', subject: view.subject, authority: 'application-policy' };
       },
-    });
+    }) as unknown as CliPayload;
   } finally { await resuming.close(); }
   assert.deepEqual(asked, ['preparation']);
   assert.equal(resumed.status, 'ended');
@@ -600,12 +638,12 @@ test('an earlier immediate permit is not reused over a current Host answer', asy
 
 test('a preparation denial reads and captures no path-backed input', async t => {
   // Every operator-supplied input path is missing: any read would fail.
-  const inputs = input => ({ database: input.database,
+  const inputs = (input: Fixture) => ({ database: input.database,
     environment: join(input.directory, 'missing-environment.json'),
     environmentCid: input.environmentCid,
     program: join(input.directory, 'missing-program.json'),
     parameters: join(input.directory, 'missing-parameters.json') });
-  const cases = [
+  const cases: RefusalCase[] = [
     ['account deny', 'deny', undefined, 'ACTQL_E_ACCOUNT_DENIED'],
     ['immediate Host reject', 'delegate', view => ({ decision: 'reject',
       subject: view.subject, authority: 'application-policy' }),
@@ -617,7 +655,7 @@ test('a preparation denial reads and captures no path-backed input', async t => 
     let refused;
     try {
       refused = await host.run(inputs(input), { decide,
-        answeringAuthorities: decide === undefined ? undefined : ['application-policy'] });
+        answeringAuthorities: decide === undefined ? undefined : ['application-policy'] }) as unknown as CliPayload;
     } finally { await host.close(); }
     assert.equal(refused.status, 'refused', label);
     assert.equal(refused.runtime_code, code, label);
@@ -632,7 +670,7 @@ test('a preparation denial reads and captures no path-backed input', async t => 
   const input = await fixture(t);
   const host = await openLocalHost(input.config);
   let failed;
-  try { failed = await host.run(inputs(input)); } finally { await host.close(); }
+  try { failed = await host.run(inputs(input)) as unknown as CliPayload; } finally { await host.close(); }
   assert.equal(failed.status, 'refused');
   assert.equal(failed.runtime_code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
   assert.equal(failed.reason, 'adapter_error');
@@ -646,7 +684,7 @@ test('an approval whose permission lapsed resumes no provider session', async t 
   t.after(() => host.close());
   const waiting = await host.run({ database: input.database,
     environment: input.files.environment, environmentCid: input.environmentCid,
-    program: input.files.program, parameters: input.files.parameters });
+    program: input.files.program, parameters: input.files.parameters }) as unknown as CliPayload;
   assert.equal(waiting.status, 'waiting_checkpoint');
   const [answered] = await host.answer([waiting.checkpoint.checkpoint_id], 'approved',
     { signer: await readSigner(input.signer) });
@@ -655,7 +693,7 @@ test('an approval whose permission lapsed resumes no provider session', async t 
   // comes after it. The claim itself succeeds (the lease is fresh), but the
   // resume port admits nothing and opens no source.
   clock.ms = Date.parse(waiting.checkpoint.expires_at);
-  const resumed = await host.resume(waiting.prepare_attempt_id);
+  const resumed = await host.resume(waiting.prepare_attempt_id) as unknown as CliPayload;
   assert.equal(resumed.status, 'ended');
   assert.equal(resumed.run_created, false);
   assert.equal(resumed.code, 'ApprovalExpired');
@@ -669,12 +707,12 @@ test('an approval whose permission lapsed resumes no provider session', async t 
 });
 
 // The resume binding stored with a Checkpoint, as the Host claims with it.
-function checkpointBinding(input, checkpointCid) {
+function checkpointBinding(input: Fixture, checkpointCid: string) {
   const sqlite = new DatabaseSync(input.journalPath, { readOnly: true });
   try {
     const bound = JSON.parse(sqlite.prepare(
-      'SELECT binding_json FROM checkpoints WHERE checkpoint_cid = ?').get(checkpointCid)
-      .binding_json);
+      'SELECT binding_json FROM checkpoints WHERE checkpoint_cid = ?').get(checkpointCid)!
+      .binding_json as string);
     return { authorizationContextCid: bound.authorization_context_cid,
       environmentBindingCid: bound.environment_binding_cid };
   } finally { sqlite.close(); }
@@ -687,7 +725,7 @@ test('a later claimant after an entered provider session starts no second one', 
   t.after(() => host.close());
   const waiting = await host.run({ database: input.database,
     environment: input.files.environment, environmentCid: input.environmentCid,
-    program: input.files.program, parameters: input.files.parameters });
+    program: input.files.program, parameters: input.files.parameters }) as unknown as CliPayload;
   assert.equal(waiting.status, 'waiting_checkpoint');
   await host.answer([waiting.checkpoint.checkpoint_id], 'approved',
     { signer: await readSigner(input.signer) });
@@ -702,7 +740,7 @@ test('a later claimant after an entered provider session starts no second one', 
   clock.ms += 1000;
   // Generation 2 is refused a fresh start before any provider session and
   // leaves the intent unresolved for reconciliation or a later completion.
-  const second = await host.resume(waiting.prepare_attempt_id, { claimant: 'claimant-2' });
+  const second = await host.resume(waiting.prepare_attempt_id, { claimant: 'claimant-2' }) as unknown as CliPayload;
   assert.equal(second.status, 'reconciliation_required');
   assert.equal(second.code, 'PriorAdmissionUnresolved');
   assert.equal(second.prior_generation, 1);
@@ -712,13 +750,13 @@ test('a later claimant after an entered provider session starts no second one', 
   assert.equal(rows.runs, 0);
   assert.deepEqual(rows.intentRows, [{ state: 'claimed', generation: 2,
     claimant: 'claimant-2', outcome_status: '' }]);
-  assert.equal(host.journal.getPreparation(waiting.prepare_attempt_id).status, 'resuming');
+  assert.equal(host.journal.getPreparation(waiting.prepare_attempt_id)!.status, 'resuming');
 });
 
 test('an earlier approval of the attempt that lapsed resumes no provider session', async t => {
   // A Host whose policy answers only exactly approved subjects: the
   // preparation approval does not cover the acquisition, which defers again.
-  const scenario = async (t, resumeAt) => {
+  const scenario = async (t: TestContext, resumeAt: (expiry: number) => number) => {
     const input = await fixture(t);
     const clock = { ms: Date.now() };
     const host = await openLocalHost(input.config, { now: () => clock.ms,
@@ -727,12 +765,12 @@ test('an earlier approval of the attempt that lapsed resumes no provider session
     const signer = await readSigner(input.signer);
     const waiting = await host.run({ database: input.database,
       environment: input.files.environment, environmentCid: input.environmentCid,
-      program: input.files.program, parameters: input.files.parameters });
+      program: input.files.program, parameters: input.files.parameters }) as unknown as CliPayload;
     assert.equal(waiting.checkpoint.boundary, 'preparation');
     await host.answer([waiting.checkpoint.checkpoint_id], 'approved', { signer });
     // Later, the preparation resumes and its acquisition defers again.
     clock.ms += 60_000;
-    const read = await host.resume(waiting.prepare_attempt_id);
+    const read = await host.resume(waiting.prepare_attempt_id) as unknown as CliPayload;
     assert.equal(read.status, 'waiting_checkpoint');
     assert.equal(read.checkpoint.boundary, 'acquisition');
     assert.equal(read.counters.provider_sessions, 0);
@@ -740,7 +778,7 @@ test('an earlier approval of the attempt that lapsed resumes no provider session
       Date.parse(waiting.checkpoint.expires_at));
     await host.answer([read.checkpoint.checkpoint_id], 'approved', { signer });
     clock.ms = resumeAt(Date.parse(waiting.checkpoint.expires_at));
-    return { input, resumed: await host.resume(waiting.prepare_attempt_id) };
+    return { input, resumed: await host.resume(waiting.prepare_attempt_id) as unknown as CliPayload };
   };
   // The claimed acquisition approval is current but the earlier preparation
   // approval's own permission lapsed: nothing is admitted.
@@ -762,9 +800,9 @@ test('an earlier approval of the attempt that lapsed resumes no provider session
 const originalWire = '{"version":"actql-execution-account-config/0.1","account_id":"local:operator","entries":[{"entry_id":"files","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["local-files"]},"resource":{"all":true},"operation":{"all":true},"exclusions":[]}]}';
 const originalCid = 'sha256:e240525257340428cc9117b0b0e84a000996791f43b230abdb553e55223bec12';
 const deniedCid = 'sha256:8511f88f45fbdd0c2e1d9cd474819ccc9d5b638bf467bbc578bc938da47f76ab';
-const hash = text => 'sha256:' + createHash('sha256').update(text).digest('hex');
+const hash = (text: string) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 const contextCid = hash('{"account_id":"local:operator","host":"actql-local-host","principal":"operator"}');
-const bindingCid = cid => hash(`{"configuration_cid":"${cid}","context_cid":"${contextCid}","principal":"operator"}`);
+const bindingCid = (cid: string) => hash(`{"configuration_cid":"${cid}","context_cid":"${contextCid}","principal":"operator"}`);
 
 test('DuckDB Host current context binds the original Common Account identity', async t => {
   await build();
@@ -774,8 +812,8 @@ test('DuckDB Host current context binds the original Common Account identity', a
   await writeFile(path, originalWire);
   const moon = await loadExecutionAuthorizationRuntime();
   const current = await localHostAccountContext({accountConfig: path, principal: 'operator'}, moon);
-  assert.equal(current.configuration.configurationCid, originalCid);
-  assert.equal(current.configuration.text, originalWire);
+  assert.equal(current.configuration!.configurationCid, originalCid);
+  assert.equal(current.configuration!.text, originalWire);
   assert.equal(current.context.contextCid, contextCid);
   assert.equal(current.authorizationContextCid, bindingCid(originalCid));
 });
@@ -789,31 +827,31 @@ test('changed entries under the same account name change the Host binding and ga
   const moon = await loadExecutionAuthorizationRuntime();
   await writeFile(path, originalWire);
   const first = await localHostAccountContext(config, moon);
-  const account = first.configuration.admitConfiguration(moon, originalWire);
-  assert.strictEqual(first.configuration.admitConfiguration(moon, originalWire), account);
+  const account = first.configuration!.admitConfiguration(moon, originalWire);
+  assert.strictEqual(first.configuration!.admitConfiguration(moon, originalWire), account);
   const deniedWire = originalWire.replace('"allow"', '"deny"');
   await writeFile(path, deniedWire);
   const second = await localHostAccountContext(config, moon);
-  assert.equal(first.configuration.accountId, second.configuration.accountId);
+  assert.equal(first.configuration!.accountId, second.configuration!.accountId);
   assert.equal(first.context.contextCid, second.context.contextCid);
-  assert.equal(second.configuration.configurationCid, deniedCid);
+  assert.equal(second.configuration!.configurationCid, deniedCid);
   assert.equal(second.authorizationContextCid, bindingCid(deniedCid));
   assert.notEqual(first.authorizationContextCid, second.authorizationContextCid);
   assert.equal(JSON.parse(moon.executionAuthorizationAccountJson(
-    first.configuration.admitConfiguration(moon, deniedWire))).configuration_cid, deniedCid);
-  for (const [current, action] of [[first, 'dispatch'], [second, 'deny']]) {
-    const gate = await createLocalAuthorizationGate({accountConfiguration: current.configuration.text,
-      configurationCid: current.configuration.configurationCid,
-      admitConfiguration: current.configuration.admitConfiguration, context: current.context});
+    first.configuration!.admitConfiguration(moon, deniedWire))).configuration_cid, deniedCid);
+  for (const [current, action] of [[first, 'dispatch'], [second, 'deny']] as const) {
+    const gate = await createLocalAuthorizationGate({accountConfiguration: current.configuration!.text,
+      configurationCid: current.configuration!.configurationCid,
+      admitConfiguration: current.configuration!.admitConfiguration, context: current.context});
     try {
-      assert.equal(gate.configurationCid, current.configuration.configurationCid);
+      assert.equal(gate.configurationCid, current.configuration!.configurationCid);
       const decision = await gate.authorize('preparation', {
         connection: 'local-files', resource: 'records', operation: 'read',
       }, {subjectCid: 'sha256:' + 'a'.repeat(64)});
       assert.equal(decision.action, action);
     } finally {gate.close();}
   }
-  assert.throws(() => first.configuration.admitConfiguration({...moon}, originalWire),
+  assert.throws(() => first.configuration!.admitConfiguration({...moon}, originalWire),
     /ForeignLocalHostAccountRuntime/);
 });
 
@@ -832,10 +870,10 @@ test('missing unreadable and rejected Account configurations remain distinct and
   await writeFile(path, '{"account_id":"local:operator"}');
   const rejected = await localHostAccountContext({principal: 'operator', accountConfig: path}, moon);
   assert.equal(rejected.unreadable, false);
-  assert.equal(rejected.configuration.configurationCid, undefined);
+  assert.equal(rejected.configuration!.configurationCid, undefined);
   assert.notEqual(rejected.authorizationContextCid, missing.authorizationContextCid);
-  await assert.rejects(createLocalAuthorizationGate({accountConfiguration: rejected.configuration.text,
-    configurationCid: rejected.configuration.configurationCid,
-    admitConfiguration: rejected.configuration.admitConfiguration, context: rejected.context}),
+  await assert.rejects(createLocalAuthorizationGate({accountConfiguration: rejected.configuration!.text,
+    configurationCid: rejected.configuration!.configurationCid,
+    admitConfiguration: rejected.configuration!.admitConfiguration, context: rejected.context}),
   {code: 'ExecutionAuthorizationConfigurationRejected'});
 });

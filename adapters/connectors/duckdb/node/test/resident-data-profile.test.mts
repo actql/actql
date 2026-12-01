@@ -9,10 +9,18 @@ import {fileURLToPath} from 'node:url';
 import {retainedCase, workloads} from '../../../../../benchmarks/retained-results/fixtures.mjs';
 import {managedCaseConfiguration} from '../../../../../benchmarks/retained-results/managed-configuration.mjs';
 import {createManagedExampleHost} from '../examples/managed-host.mjs';
-import {prepareExampleText} from '../examples/physical-strategy.mjs';
+import {prepareExampleText, type runExample} from '../examples/physical-strategy.mjs';
 import {runCapturedStrategy} from '../../../../host-node/entry.mjs';
 import {inspect} from 'node:util';
 import {closeManagedFixtureExecution} from './managed-fixture-cleanup.mjs';
+
+type Report = Awaited<ReturnType<typeof runExample>>['report'];
+type ResidentPhases = {directInputScans: number; reusedInputValues: number; reusedInputIdentities: number;
+  demandColumnScans: number; reusedDemandMeasurements: number; nativeSemanticCells: number};
+type ExampleReport = Omit<Report, 'completed' | 'explanation'> & {
+  completed: readonly (Report['completed'][number] & {phases: ResidentPhases})[];
+  explanation: {ledger: {attempts: string}};
+};
 
 test('explicit data profiles select resident reuse with independent retained output', async () => {
   const root = new URL('../../../../../', import.meta.url);
@@ -22,7 +30,7 @@ test('explicit data profiles select resident reuse with independent retained out
     await promisify(execFile)('moon', ['build', '--target', 'js', '--release', `src/${target}`],
       {cwd: fileURLToPath(root)});
   }
-  const text = path => readFile(new URL(path, root), 'utf8');
+  const text = (path: string) => readFile(new URL(path, root), 'utf8');
   const contracts = {adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
@@ -54,12 +62,12 @@ test('explicit data profiles select resident reuse with independent retained out
           assert.equal(execution.status, 'host-tasks-completed', inspect(execution.failure, {depth: 12}));
         } finally {
           try {
-            if (execution) await closeManagedFixtureExecution(execution, fixture.limits.cleanupTimeoutMs);
+            if (execution) await closeManagedFixtureExecution(execution as Parameters<typeof closeManagedFixtureExecution>[0], fixture.limits.cleanupTimeoutMs);
           } finally { await opened.close(); }
           if (execution) {
             assert.equal(execution.cleanupPending(), false);
-            assert.equal(execution.usage().heldBytes, 0n);
-            assert.equal(execution.usage().reservedExecutionBytes, 0n);
+            assert.equal((execution.usage() as {heldBytes: bigint}).heldBytes, 0n);
+            assert.equal((execution.usage() as {reservedExecutionBytes: bigint}).reservedExecutionBytes, 0n);
           }
         }
       }
@@ -67,22 +75,22 @@ test('explicit data profiles select resident reuse with independent retained out
       try {
         result = await host.run({...config.input, resident: true, nativeMilliseconds: '20'},
           {run: fixture.id, childLimits: config.childLimits}, AbortSignal.timeout(config.timeoutMs));
-        assert.equal(result.report.status, 'host-tasks-completed', JSON.stringify(result.report));
-        assert.deepEqual(result.report.completed.map(task => task.realization),
+        assert.equal((result.report as unknown as ExampleReport).status, 'host-tasks-completed', JSON.stringify(result.report));
+        assert.deepEqual((result.report as unknown as ExampleReport).completed.map(task => task.realization),
           Array(config.finalTask).fill('duckdb-resident'), fixture.id);
-        assert.equal(result.completion(config.finalTask).descriptor.rows_cid, fixture.identity().rowsCid);
+        assert.equal(result.completion(config.finalTask)!.descriptor.rows_cid, fixture.identity().rowsCid);
         assert.equal(result.process().exited, true);
-        assert.equal(result.completion(config.finalTask).retained, true);
-        assert.deepEqual(result.report.completed.map(task => task.preparation.imports.length),
+        assert.equal(result.completion(config.finalTask)!.retained, true);
+        assert.deepEqual((result.report as unknown as ExampleReport).completed.map(task => (task.preparation as {imports: readonly unknown[]}).imports.length),
           [1, ...Array(config.finalTask - 1).fill(0)]);
-        assert(result.report.completed.every(task => task.outputRepresentation === 'retained-file'));
-        assert(result.report.completed.every(task =>
+        assert((result.report as unknown as ExampleReport).completed.every(task => task.outputRepresentation === 'retained-file'));
+        assert((result.report as unknown as ExampleReport).completed.every(task =>
           task.phases.directInputScans + task.phases.reusedInputValues >= 1));
-        assert(result.report.completed.every(task =>
+        assert((result.report as unknown as ExampleReport).completed.every(task =>
           task.phases.reusedInputIdentities ===
             task.phases.directInputScans + task.phases.reusedInputValues));
         if (fixture.workload === workloads[2] && fixture.layout === 'numeric-64') {
-          const filtered = result.report.completed[1].phases;
+          const filtered = (result.report as unknown as ExampleReport).completed[1].phases;
           assert.equal(filtered.reusedInputValues, 1);
           assert.equal(filtered.demandColumnScans, 0,
             'the filter demand is discharged from the reused generation\'s column facts');
@@ -105,9 +113,9 @@ test('explicit data profiles select resident reuse with independent retained out
           rejected = await limited.run({...config.input, resident: true, nativeMilliseconds: '20'},
             {run: `${fixture.id}/attempt-limit`, childLimits: {...config.childLimits, attempts: 2}},
             AbortSignal.timeout(config.timeoutMs));
-          assert.equal(rejected.report.status, 'host-tasks-failed');
-          assert.deepEqual(rejected.report.completed, []);
-          assert(BigInt(rejected.report.explanation.ledger.attempts) <= 2n);
+          assert.equal((rejected.report as unknown as ExampleReport).status, 'host-tasks-failed');
+          assert.deepEqual((rejected.report as unknown as ExampleReport).completed, []);
+          assert(BigInt((rejected.report as unknown as ExampleReport).explanation.ledger.attempts) <= 2n);
           assert.equal(rejected.completion(1), undefined);
           assert.equal(rejected.process().exited, true);
           assert.equal(limited.usage().reserved_execution_bytes, 0n);
@@ -115,7 +123,7 @@ test('explicit data profiles select resident reuse with independent retained out
           await rejected?.close();
           if (rejected) {
             assert.equal(rejected.cleanupHandle.status().pending, false);
-            assert.equal(rejected.storageUsage().holdings, 0);
+            assert.equal(rejected.storageUsage()!.holdings, 0);
           }
         }
         assert((await readdir(directory)).every(name => /^source-\d\.duckdb$/.test(name)));

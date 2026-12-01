@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -19,10 +19,20 @@ import {
   sqliteDeferral,
 } from '../../../../host-node/authorization-fixture.mjs';
 
+type Input = Awaited<ReturnType<typeof exampleInput>>;
+type Gate = Awaited<ReturnType<typeof fixtureAuthorization>>;
+type GateOptions = NonNullable<Parameters<typeof fixtureAuthorization>[1]>;
+type Decide = NonNullable<GateOptions['decide']>;
+type Entry = ReturnType<typeof accountEntry>;
+type ActivationCase = readonly [label: string, entries: Entry[], options: GateOptions, code: string];
+type ActivationFailure = Error & {code: string; runtimeCode: string;
+  authorization: {boundary: string; reason: string}};
+type Raised = {_0?: Raised; constructor?: {name?: string}};
+
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 // The MoonBit start boundary's own refusal, found in the raised cause chain.
-const activationRefused = cause => {
-  for (let value = cause, depth = 0; value != null && depth < 8; value = value._0, depth++) {
+const activationRefused = (cause: unknown) => {
+  for (let value = cause as Raised | undefined, depth = 0; value != null && depth < 8; value = value._0, depth++) {
     if (value.constructor?.name?.endsWith('RunIssue23ActivationNotAuthorized')) return true;
   }
   return false;
@@ -30,7 +40,7 @@ const activationRefused = cause => {
 // The standard Host's default single in-process Site.
 const SITE = 'in-process-default';
 
-async function exampleInput(t) {
+async function exampleInput(t: TestContext) {
   const exec = promisify(execFile);
   for (const target of ['src/connectors/duckdb/host_node', 'src/connectors_builtin_node',
     'src/physical_strategy_example']) {
@@ -67,7 +77,7 @@ async function exampleInput(t) {
 // Account entries for this example Host: read the source (preparation
 // capture and acquisition are both reads); the activation entry decides
 // protected-Site compute activation, a write of captured inputs to that Site.
-const entries = (input, activation) => [
+const entries = (input: Input, activation?: Parameters<typeof accountEntry>[1]) => [
   accountEntry('example-source', 'allow', {
     connection: input.database, resource: 'main.records', operation: 'read',
   }),
@@ -76,10 +86,10 @@ const entries = (input, activation) => [
   })]),
 ];
 
-async function run(input, gate) {
+async function run(input: Input, gate: Gate) {
   const result = await runExample({ ...input, authorization: gate });
   const report = result.report;
-  const usage = result.execution.usage();
+  const usage = result.execution.usage() as {attempts: number};
   await result.close();
   return { report, usage };
 }
@@ -114,7 +124,7 @@ test('protected Site activation: allow and delegate permit dispatch under the Mo
   assert.equal(allow.counters().hostDecisionCalls, 0);
   assert.equal(allow.counters().checkpointsPersisted, 0);
 
-  const seen = [];
+  const seen: string[] = [];
   const delegate = await fixtureAuthorization(entries(input, 'delegate'), {
     protectedSites: [SITE],
     decide: view => {
@@ -138,8 +148,8 @@ test('protected Site activation refusals start no task and keep prior facts', as
   const input = await exampleInput(t);
   const deferral = await sqliteDeferral(join(input.directory, 'journal'));
   t.after(() => deferral.journal.close());
-  const permit = view => ({ decision: 'permit', subject: view.subject, authority: 'reviewer' });
-  const cases = [
+  const permit = (view: Parameters<Decide>[0]) => ({ decision: 'permit', subject: view.subject, authority: 'reviewer' } as const);
+  const cases: ActivationCase[] = [
     ['explicit deny', entries(input, 'deny'), {}, 'ExecutionAuthorizationDenied'],
     ['no-match deny', entries(input), {}, 'ExecutionAuthorizationDenied'],
     ['reject', entries(input, 'delegate'), {
@@ -161,8 +171,8 @@ test('protected Site activation refusals start no task and keep prior facts', as
   const baseline = await run(input, await fixtureAuthorization(entries(input)));
   for (const [label, configured, options, code] of cases) {
     let hostCalls = 0;
-    const decide = options.decide === undefined ? undefined
-      : view => { hostCalls++; return options.decide(view); };
+    const decide: Decide | undefined = options.decide === undefined ? undefined
+      : view => { hostCalls++; return (options.decide as (view: Parameters<Decide>[0]) => ReturnType<Decide>)(view); };
     const gate = await fixtureAuthorization(configured, {
       ...options, decide, answeringAuthorities: ['reviewer'], protectedSites: [SITE],
     });
@@ -207,14 +217,14 @@ test('the captured Run refuses every realization start that the Host did not gra
     const opened = await plan.open();
     try {
       assert.equal(moon.strategyHostConfigureManagedIdentity(opened.setup, true, false, false, false), true);
-      const installed = await installStrategyContributions(moon, opened.setup, checked,
+      const installed = await installStrategyContributions(moon, opened.setup, checked as Parameters<typeof installStrategyContributions>[2],
         opened.configurations);
       let starts = 0;
       // A Host loop that claims coverage without installing the MoonBit grant.
       const core = { ...runtimeCore(moon), coverActivation: () => { starts++; return true; } };
-      const result = await runInstalledStrategy({setup: opened.setup, runtime: {core, contributions: installed}});
+      const result = await runInstalledStrategy({setup: opened.setup, runtime: {core, contributions: installed}} as unknown as Parameters<typeof runInstalledStrategy>[0]);
       assert.equal(result.status, 'host-tasks-failed', nativeMilliseconds);
-      assert(activationRefused(result.failure?.cause), nativeMilliseconds);
+      assert(activationRefused((result.failure as {cause?: unknown} | undefined)?.cause), nativeMilliseconds);
       assert.equal(result.completed.length, 0, nativeMilliseconds);
       assert.equal(starts, 1, nativeMilliseconds);
       assert.equal(moon.strategyHostTaskCompleted(opened.setup, 1), false);
@@ -231,9 +241,9 @@ test('preparation is authorized before any Program path read or source access', 
     connection: input.database, resource: 'main.other', operation: 'read',
   })], { decide: () => { hostCalls++; }, answeringAuthorities: ['reviewer'] });
   await assert.rejects(runExample({ ...input, program: join(input.directory, 'absent.json'),
-    authorization: gate }), error => error.code === 'ExecutionAuthorizationDenied' &&
-    error.authorization.boundary === 'preparation' &&
-    error.authorization.reason === 'no_match');
+    authorization: gate }), error => (error as ActivationFailure).code === 'ExecutionAuthorizationDenied' &&
+    (error as ActivationFailure).authorization.boundary === 'preparation' &&
+    (error as ActivationFailure).authorization.reason === 'no_match');
   assert.equal(hostCalls, 0);
   assert.equal(gate.counters().evaluations, 1);
 });
@@ -242,13 +252,13 @@ test('without an explicit account the example denies before any path read', asyn
   const input = await exampleInput(t);
   // No gate and no configuration file: the Missing gate denies at preparation.
   await assert.rejects(runExample({ ...input, program: join(input.directory, 'absent.json') }),
-    error => error.code === 'ExecutionAuthorizationDenied' &&
-      error.runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' &&
-      error.authorization.boundary === 'preparation' &&
-      error.authorization.reason === 'configuration_missing');
+    error => (error as ActivationFailure).code === 'ExecutionAuthorizationDenied' &&
+      (error as ActivationFailure).runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' &&
+      (error as ActivationFailure).authorization.boundary === 'preparation' &&
+      (error as ActivationFailure).authorization.reason === 'configuration_missing');
   // A selected but unreadable file fails installation with the same code.
   await assert.rejects(runExample({ ...input, accountConfig: join(input.directory, 'absent.json') }),
-    error => error.code === 'ACTQL_E_ACCOUNT_CONFIG_INVALID');
+    error => (error as ActivationFailure).code === 'ACTQL_E_ACCOUNT_CONFIG_INVALID');
   // A plan opened without an account never opens the source.
   const plan = await prepareExampleText({ database: input.database,
     environmentCid: input.environmentCid,
@@ -259,8 +269,8 @@ test('without an explicit account the example denies before any path read', asyn
     query: await readFile(join(root, 'spec/contracts/actql-query-acquisition.json'), 'utf8'),
     evidence: await readFile(join(root, 'spec/contracts/actql-query-process-evidence.json'), 'utf8'),
     receipts: await readFile(join(root, 'spec/contracts/actql-query-two-receipt.json'), 'utf8') });
-  await assert.rejects(plan.open(), error => error.runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' &&
-    error.authorization.boundary === 'acquisition');
+  await assert.rejects(plan.open(), error => (error as ActivationFailure).runtimeCode === 'ACTQL_E_ACCOUNT_CONFIG_INVALID' &&
+    (error as ActivationFailure).authorization.boundary === 'acquisition');
   // An explicit file allowing the source read runs the example.
   const accountConfig = join(input.directory, 'account-config.json');
   await writeFile(accountConfig, exampleAccountConfiguration({ database: input.database }));

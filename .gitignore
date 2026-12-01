@@ -475,6 +475,22 @@ target/
 /adapters/connectors/duckdb/node/examples/reader-policy.d.mts
 /adapters/connectors/duckdb/node/test/data-profile.test.mjs
 /adapters/connectors/duckdb/node/test/data-profile.test.d.mts
+/adapters/connectors/duckdb/node/test/activation-authorization.test.mjs
+/adapters/connectors/duckdb/node/test/activation-authorization.test.d.mts
+/adapters/connectors/duckdb/node/test/local-host-evidence.test.mjs
+/adapters/connectors/duckdb/node/test/local-host-evidence.test.d.mts
+/adapters/connectors/duckdb/node/test/local-host-resume.test.mjs
+/adapters/connectors/duckdb/node/test/local-host-resume.test.d.mts
+/adapters/connectors/duckdb/node/test/managed-compute-host.test.mjs
+/adapters/connectors/duckdb/node/test/managed-compute-host.test.d.mts
+/adapters/connectors/duckdb/node/test/managed-example.mjs
+/adapters/connectors/duckdb/node/test/managed-example.d.mts
+/adapters/connectors/duckdb/node/test/native-query.test.mjs
+/adapters/connectors/duckdb/node/test/native-query.test.d.mts
+/adapters/connectors/duckdb/node/test/owned-fixed-transport.mjs
+/adapters/connectors/duckdb/node/test/owned-fixed-transport.d.mts
+/adapters/connectors/duckdb/node/test/resident-data-profile.test.mjs
+/adapters/connectors/duckdb/node/test/resident-data-profile.test.d.mts
 
 # Generated bounded private Host diagnostics; callback delivery remains optional.
 /adapters/host-common/diagnostic-observer.mjs
