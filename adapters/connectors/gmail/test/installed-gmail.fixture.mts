@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import type * as CommonExports from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 const common=await import(process.env.ACTQL_TEST_GMAIL_COMMON_MODULE ??
-  new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href);
+  new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href) as Common;
 const provider=await import(process.env.ACTQL_TEST_GMAIL_PROVIDER_MODULE ??
-  new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js',import.meta.url).href);
+  new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js',import.meta.url).href) as LoadOptions['providerMoon'];
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {loadInstalledGmailSource} from '../host/installed-gmail-source.mjs';
 import {labelListFixture,labelListReadLimits} from './gmail-label-list.fixture.mjs';
@@ -18,9 +19,21 @@ import {installedSourceFixtureLifetime} from '../../../host-node/fixtures/instal
 // ports. This component is not public Request backing or ordinary acceptance.
 // Retained observations and their original state/keys stay in the fixture.
 import {threadReadLimits} from './gmail-thread-read.fixture.mjs';
+type LoadOptions = NonNullable<Parameters<typeof loadInstalledGmailSource>[1]>;
+type Source = Awaited<ReturnType<typeof loadInstalledGmailSource>>;
+type FixtureOptions = {account?: string; resource?: string; accountResource?: string};
+type PreparationOptions = {format?: string; selection?: string};
+type Environment = {evidence_bundle_cid: string; schema_snapshots: readonly {
+  source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
+}[]};
+type Common = typeof CommonExports & LoadOptions['moon'] & Readonly<{
+  clientProgramExportSourceCapture(source: unknown, requirement: unknown, fixture: string): unknown;
+  clientProgramSourceCaptureExportRows(exported: unknown): string[];
+}>;
 const pending=new Set();
 const repo=new URL('../../../../',import.meta.url);
-export async function installedGmailFixture(t,{account='allow',resource='labels',accountResource=resource}={}){
+export async function installedGmailFixture(t: Parameters<typeof installedSourceFixtureLifetime>[0],
+  {account='allow',resource='labels',accountResource=resource}: FixtureOptions={}){
   const lifetime=installedSourceFixtureLifetime(t);
   const f=await labelListFixture(lifetime.transportContext,{accounted:false});
   const site={version:'actql-installed-gmail-site/0.1',apiOrigin:f.scope.resourceOrigin,
@@ -45,9 +58,9 @@ export async function installedGmailFixture(t,{account='allow',resource='labels'
     resolveSecret:async()=>{f.state.resolutions++;await f.state.resolved?.();return f.state.secret;}};
   const table=createInstalledConnectorTable(installedConnectors),installation=installedConnectorForTable(table,'source',profile);
   const initial=lifetime.open({...options,installation});
-  const load=async(overrides={})=>initial.load(loadInstalledGmailSource,profile,{...options,...overrides});
-  const prepare=async(source,{format='sql',selection=resource==='threads'?'id, labels, last_message_date, message_count, subject':'id, name, type'}={})=>{
-    const env=JSON.parse(source.environmentWire);
+  const load=async(overrides: Partial<LoadOptions>={})=>initial.load(loadInstalledGmailSource,profile,{...options,...overrides});
+  const prepare=async(source: Source,{format='sql',selection=resource==='threads'?'id, labels, last_message_date, message_count, subject':'id, name, type'}: PreparationOptions={})=>{
+    const env=JSON.parse(source.environmentWire) as Environment;
     const check=common.clientProgramCheckEnvironment(source.environmentWire,env.evidence_bundle_cid,
       false,false,true,false,false,false,false);assert.ok(check);
     const view=env.schema_snapshots.find(v=>v.source_ref===source.sourceReadAccesses[0].sourceRef);assert.ok(view);
@@ -63,7 +76,8 @@ export async function installedGmailFixture(t,{account='allow',resource='labels'
     const values=JSON.stringify(aoa.execution_contracts['REL.values']),
       fragment=JSON.stringify(aoa.execution_contracts['ACTQL.expression_fragment/0.1']),
       ordered=JSON.stringify(aoa.execution_contracts['REL.derive.ordered']);
-    const contracts=checked(common.clientPrepareInstalledSequenceContracts(registry,values,fragment,ordered));
+    const contracts=checked(common.clientPrepareInstalledSequenceContracts(registry,values,fragment,ordered)) as
+      Parameters<Source['prepare']>[0]['registry'];
     const preparation={preparedProgram,registry:contracts,values,fragment,ordered};
     const preparedSource=await source.prepare(preparation),planned=source.ledgerCapacity(preparedSource);
     const ledger=common.clientProgramPrepareSingleCapturedLocalInstalledLedger(preparedProgram,
@@ -72,11 +86,11 @@ export async function installedGmailFixture(t,{account='allow',resource='labels'
     assert.ok(ledger,`original ${format} Source graph must prepare its same installed Ledger; tasks=${common.clientProgramTaskCount(preparedProgram)}`);
     return{...preparation,preparedSource,ledger};
   };
-  const retain=async(capture,ledger)=>{
+  const retain=async(capture: unknown,ledger: unknown)=>{
     pending.add({capture,ledger,sources,f});
     await writeFile(join(f.root,'pending-reader-custody.json'),JSON.stringify({cleanupConfirmed:false,
       reason:'Raw/Promise/callback aliases not transferred or retired; original RowRun reservation retained',
-      usage:common.clientProgramMultiCapturedLedgerUsage(ledger).map(v=>typeof v==='bigint'?v.toString():v)}));
+      usage:(common.clientProgramMultiCapturedLedgerUsage(ledger) as readonly unknown[]).map(v=>typeof v==='bigint'?v.toString():v)}));
   };
   return{...f,profile,site,options,load,prepare,retain,common,initial};
 }

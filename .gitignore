@@ -7795,3 +7795,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/real-cross-connector-observation.d.mts
 /scripts/real-cross-connector-observation.test.mjs
 /scripts/real-cross-connector-observation.test.d.mts
+
+/adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs
+/adapters/connectors/gmail/test/installed-gmail-thread-capture.test.d.mts
+/adapters/connectors/gmail/test/installed-gmail.fixture.mjs
+/adapters/connectors/gmail/test/installed-gmail.fixture.d.mts
