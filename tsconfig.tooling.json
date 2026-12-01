@@ -264,6 +264,7 @@
     "proofs/ci-evidence/runtime.mts",
     "proofs/ci-evidence/runtime.test.mts",
     "proofs/ci-evidence/isolated-contract.mts",
+    "proofs/ci-evidence/isolated-runtime.mts",
     "proofs/ci-evidence/package-configurations.mts",
     "proofs/ci-evidence/current-package-configurations.test.mts",
     "proofs/ci-evidence/package-configurations.test.mts",

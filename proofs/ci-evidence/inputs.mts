@@ -140,6 +140,7 @@ export const proofEvidenceTypeScript = Object.freeze([
   'proofs/ci-evidence/inputs',
   'proofs/ci-evidence/isolation',
   'proofs/ci-evidence/isolated-contract',
+  'proofs/ci-evidence/isolated-runtime',
   'proofs/ci-evidence/package-configurations',
   'proofs/ci-evidence/runtime',
 ].map(stem => Object.freeze({path: stem + '.mjs', authoredPath: stem + '.mts'})));
