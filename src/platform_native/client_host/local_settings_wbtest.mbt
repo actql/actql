@@ -341,6 +341,7 @@ test "Native Local selection rejects duplicate escape and over-budget originals 
       ["../settings"],
       ["same.json", "same.json"],
       ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+      ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
     ] {
     assert_true(
       begin_native_local_host_adoption(

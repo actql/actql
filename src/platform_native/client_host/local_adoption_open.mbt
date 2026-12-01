@@ -161,6 +161,37 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
+  let configuration_files = match borrowed {
+    Some((original, _)) if original.settings
+      is Some((_, @host.SdkEffectProduct(names))) => names
+    _ => configuration_files
+  }
+  fn select_settings(managed_path : String?) {
+    select_native_local_configuration(
+      source_root,
+      source_name,
+      configuration_files,
+      managed_path,
+      crypto,
+      custody~,
+      root_opening~,
+      operator_host~,
+      model_configurations~,
+      construction~,
+    )
+  }
+  // Fresh legacy adoption can select settings and open any supplied managed
+  // root before creating state.
+  let fresh_legacy_settings = if !canonical_journal &&
+    original is None &&
+    !existing_only {
+    match select_settings(managed_root_path) {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
   let created = match original {
     Some(_) if staged_product is Some(_) => return Err(AmbiguousInitialization)
     Some(value) => value
@@ -214,26 +245,13 @@ fn begin_native_local_host_adoption_original(
   } else {
     managed_root_path
   }
-  let configuration_files = match borrowed {
-    Some((original, _)) if original.settings
-      is Some((_, @host.SdkEffectProduct(names))) => names
-    _ => configuration_files
-  }
-  let settings = match
-    select_native_local_configuration(
-      source_root,
-      source_name,
-      configuration_files,
-      managed_path,
-      crypto,
-      custody~,
-      root_opening~,
-      operator_host~,
-      model_configurations~,
-      construction~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let settings = match fresh_legacy_settings {
+    Some(value) => value
+    None =>
+      match select_settings(managed_path) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   if borrowed is Some((original, _)) &&
     !(original.settings is Some((body, _)) && body == settings.manifest) {
