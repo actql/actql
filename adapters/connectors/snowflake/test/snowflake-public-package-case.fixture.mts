@@ -6,7 +6,7 @@ import * as httpHost from '@actql/local-node/http-host';
 import {publicSnowflakePackageFixture} from './snowflake-public-package.fixture.mjs';
 import {assertSnowflakePublicRead} from './snowflake-public-read-case.fixture.mjs';
 
-for (const entrance of ['Local', 'HTTPS']) test(
+for (const entrance of ['Local', 'HTTPS'] as const) test(
   `installed public ${entrance} Snowflake SQL preserves decimal38 and NULL through Named Result and attach`, async t => {
     const f = await publicSnowflakePackageFixture(t, entrance, node, httpHost);
     await assertSnowflakePublicRead(t, f, entrance);

@@ -10,8 +10,9 @@ import type {createInstalledRowSource} from '../../../host-node/installed-row-so
 import {snowflakeFixture, metadataBody, readLimits} from './snowflake-read.fixture.mjs';
 type TestScope = Parameters<typeof snowflakeFixture>[0];
 type AccountOutcome = NonNullable<Parameters<typeof snowflakeFixture>[1]>['accountOutcome'];
-type Source = NonNullable<Awaited<ReturnType<typeof loadInstalledSource>>>;
-type RowPreparation = Pick<Awaited<ReturnType<typeof createInstalledRowSource>>, 'prepare'>;
+type RowSource = Awaited<ReturnType<typeof createInstalledRowSource>>;
+type Source = NonNullable<Awaited<ReturnType<typeof loadInstalledSource>>> &
+  Required<Pick<RowSource, 'prepare' | 'openCapture' | 'connectorRegistration' | 'connectorRevision' | 'sourceReadAccesses'>>;
 type LoadOptions = Omit<Parameters<typeof loadInstalledSource>[1], 'installationServices'>;
 
 const runtimeUrl = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -63,13 +64,13 @@ export async function installedSnowflakeFixture(t: TestScope) {
       maxDescriptionBytes: 4096, maxDeclarationBytes: 200000, maxDeclarationNodes: 20000}};
   const path = join(f.root, 'installed-source.json');
   await writeFile(path, JSON.stringify(profile));
-  const load = (overrides: Partial<LoadOptions> = {}) => parent!.load<string, LoadOptions, Source>(loadInstalledSource, path,
+  const load = (overrides: Partial<LoadOptions> = {}) =>
+    parent!.load<string, LoadOptions, NonNullable<Awaited<ReturnType<typeof loadInstalledSource>>>>(loadInstalledSource, path,
     {root: f.root, principalId: 'operator', moon: f.moon, runtimeUrl, baseEnvironmentWire,
-      resolveSecret: f.options.credential.resolveSecret, ...overrides});
+      resolveSecret: f.options.credential.resolveSecret, ...overrides}) as Promise<Source>;
   const preparation = {preparedProgram: f.row.originals.program,
-    ...Object.fromEntries((['registry', 'values', 'fragment', 'ordered'] as const).map(k => [k, f.row.originals[k]]))};
-  const prepare = (source: Source | undefined) => (source as Source & RowPreparation).prepare(
-    preparation as Parameters<RowPreparation['prepare']>[0]);
+    ...Object.fromEntries((['registry', 'values', 'fragment', 'ordered'] as const).map(k => [k, f.row.originals[k]]))} as Parameters<Source['prepare']>[0];
+  const prepare = (source: Source) => source.prepare(preparation);
   return {...f, site, siteProfilePath, metadata, metadataPath, account, profile, path,
     load, prepare, preparation, captures, installationServices: parent.services};
 }

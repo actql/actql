@@ -1007,7 +1007,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               },
               {
@@ -1015,7 +1015,7 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               }
             ]
@@ -4800,7 +4800,7 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               },
               {
@@ -4974,7 +4974,7 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               },
               {
@@ -10620,11 +10620,11 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-outcome.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-outcome.test.mts",
                 "anchor": "row Effect DELETE response uses the retained target and exact approved Preview after restore"
               }
             ]

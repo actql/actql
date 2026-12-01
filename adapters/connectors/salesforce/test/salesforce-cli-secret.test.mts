@@ -3,6 +3,10 @@ import test from 'node:test';
 import {createSalesforceCliSecretResolver,
   inspectSalesforceCliConnection} from '../site/salesforce-cli-secret.mjs';
 
+type InspectSettings = NonNullable<Parameters<typeof inspectSalesforceCliConnection>[1]>;
+type Invoke = NonNullable<InspectSettings['invoke']>;
+type ResolverSettings = Parameters<typeof createSalesforceCliSecretResolver>[0];
+
 const binding = Object.freeze({alias: 'actql-test', orgId: '00D-ONE',
   username: 'user@example.test', instanceOrigin: 'https://sf.example.test'});
 const scope = Object.freeze({principal: 'principal-a', namespaceId: 'namespace-a',
@@ -13,11 +17,11 @@ const serialized = (result = {}, status = 0) => JSON.stringify({status,
   result: {alias: binding.alias, id: binding.orgId,
     username: binding.username, instanceUrl: binding.instanceOrigin,
     accessToken: '(redacted)', ...result}});
-const tokenJson = accessToken => JSON.stringify({status: 0,
+const tokenJson = (accessToken: string) => JSON.stringify({status: 0,
   result: {accessToken}});
-const settings = invoke => ({invoke, executable: 'sf',
+const settings = (invoke: Invoke) => ({invoke, executable: 'sf',
   maxOutputBytes: 8192, timeoutMs: 1000});
-const resolver = (invoke, overrides = {}) =>
+const resolver = (invoke: Invoke, overrides: Partial<ResolverSettings> = {}) =>
   createSalesforceCliSecretResolver({connection: binding,
     principal: scope.principal, namespaceId: scope.namespaceId,
     environment: scope.environment, siteKey: scope.siteKey,
@@ -25,7 +29,7 @@ const resolver = (invoke, overrides = {}) =>
 
 test('CLI connection inspection exposes no secret and uses public arguments',
   async () => {
-    const calls = [];
+    const calls: Parameters<Invoke>[] = [];
     const connection = await inspectSalesforceCliConnection(binding.alias, {
       ...settings(async (...args) => {
         calls.push(args);
@@ -68,10 +72,10 @@ test('Site session reuses its exact binding and refreshes after expiry',
 
 test('concurrent uses share refresh and cancellation cannot cancel peers',
   async () => {
-    let release;
-    const pending = new Promise(resolve => { release = resolve; });
-    let entered;
-    const started = new Promise(resolve => { entered = resolve; });
+    let release: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let entered: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
     let tokenCalls = 0;
     const resolveSecret = resolver(async (_executable, args) => {
       if (args[1] === 'auth') {
@@ -88,7 +92,7 @@ test('concurrent uses share refresh and cancellation cannot cancel peers',
     await started;
     cancellation.abort();
     await assert.rejects(cancelled, {code: 'SalesforceCliCancelled'});
-    release();
+    release!();
     assert.equal(await active, 'session-token');
     assert.equal(tokenCalls, 1);
     assert.equal(await resolveSecret(scope), 'session-token');
@@ -112,7 +116,7 @@ test('credential invalidation is token-specific and refreshes on next use',
 
 test('alias retarget affects refresh, not the active pinned session',
   async () => {
-    let orgId = binding.orgId;
+    let orgId: string = binding.orgId;
     let currentTime = 0;
     const resolveSecret = resolver(async (_executable, args) => ({
       stdout: args[1] === 'auth' ? tokenJson('session-token')
@@ -161,7 +165,7 @@ test('alias change after token resolution still denies credential use',
 
 test('CLI failures are bounded, typed, and redact token-bearing output',
   async () => {
-    const cases = [
+    const cases: [Invoke, string][] = [
       [async () => { throw Object.assign(new Error('secret'),
         {code: 'ENOENT'}); }, 'SalesforceCliUnavailable'],
       [async () => { throw Object.assign(new Error('secret'),
@@ -184,9 +188,9 @@ test('CLI failures are bounded, typed, and redact token-bearing output',
     for (const [invoke, code] of cases) {
       const resolveSecret = resolver(invoke);
       await assert.rejects(resolveSecret(scope), error => {
-        assert.equal(error.code, code);
+        assert.equal((error as {code?: unknown}).code, code);
         assert.doesNotMatch(String(error), /sensitive-access-token/u);
-        assert.equal(error.cause, undefined);
+        assert.equal((error as Error).cause, undefined);
         return true;
       });
     }

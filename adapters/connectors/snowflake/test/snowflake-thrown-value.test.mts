@@ -2,11 +2,16 @@ import {ledgerUsageSnapshot} from '../../../host-common/runtime-core.mjs';
 import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
 import {snowflakeFixture, pending} from './snowflake-read.fixture.mjs';
+
+type RecordedFailure = AcquisitionOpenError & {cause: {code?: unknown}; originalStatement: {requestId: string};
+  observation: {body: Uint8Array}; recordingFailure?: unknown; cleanupFailure?: unknown};
 
 test('undefined preflight rejection remains a failure before credentials or SQL API I/O', async t => {
   const f = await snowflakeFixture(t);
-  await assert.rejects(f.read({verifyRead: async () => { throw undefined; }}), error => {
+  await assert.rejects(f.read({verifyRead: async () => { throw undefined; }}), failure => {
+    const error = failure as RecordedFailure;
     assert.equal(error.code, 'AcquisitionFailed');
     assert.equal(error.outcome, 'not_started');
     assert.ok(Object.hasOwn(error, 'cause'));
@@ -21,7 +26,8 @@ test('undefined rejection after original POST202 preserves charge and Unknown wi
   const body = pending('original-pending');
   f.state.onRequest = () => ({status: 202, body});
   f.state.beforeCurrent = async () => { if (f.state.requests.length) throw undefined; };
-  await assert.rejects(f.read(), error => {
+  await assert.rejects(f.read(), failure => {
+    const error = failure as RecordedFailure;
     assert.equal(error.code, 'AcquisitionFailed');
     assert.equal(error.outcome, 'unknown');
     assert.ok(Object.hasOwn(error, 'cause'));
@@ -38,7 +44,8 @@ test('undefined rejection after original POST202 preserves charge and Unknown wi
 test('undefined secret resolver rejection cannot fulfill the original acquisition or resend', async t => {
   const f = await snowflakeFixture(t);
   f.state.resolve = async () => { throw undefined; };
-  await assert.rejects(f.read(), error => {
+  await assert.rejects(f.read(), failure => {
+    const error = failure as RecordedFailure;
     assert.equal(error.code, 'AcquisitionFailed');
     assert.ok(Object.hasOwn(error, 'cause'));
     assert.equal(error.cause, undefined);
@@ -55,7 +62,8 @@ test('other JavaScript rejection reasons and Error identity remain unchanged', a
   for (const reason of [null, false, 0, '', Object.freeze({original: true}),
     Object.freeze(new Error('OriginalCurrentRefusal'))]) {
     const f = await snowflakeFixture(t);
-    await assert.rejects(f.read({verifyRead: async () => { throw reason; }}), error => {
+    await assert.rejects(f.read({verifyRead: async () => { throw reason; }}), failure => {
+    const error = failure as RecordedFailure;
       assert.equal(error.cause, reason); assert.equal(error.outcome, 'not_started'); return true;
     });
     assert.equal(f.state.requests.length, 0); assert.equal(f.state.resolutions, 0);
@@ -68,7 +76,8 @@ test('undefined refusal-recording fault remains distinct from the real gzip fail
   // This is an explicit Core-port fault; all RowRun values remain original.
   const moon = {...f.moon, clientProgramSnowflakeRecordDecoderRefusal() { throw undefined; }};
   f.state.onRequest = () => ({body: 'not-gzip', headers: {'content-encoding': 'gzip'}});
-  await assert.rejects(f.read({moon}), error => {
+  await assert.rejects(f.read({moon}), failure => {
+    const error = failure as RecordedFailure;
     assert.equal(error.code, 'Z_DATA_ERROR');
     assert.equal(error.cause.code, 'Z_DATA_ERROR');
     assert.ok(Object.hasOwn(error, 'recordingFailure'));
@@ -84,13 +93,14 @@ test('an injected cleanup refusal cannot replace an original undefined rejection
   for (const secondary of [undefined, Object.freeze(new Error('OriginalCleanupPending'))]) {
     const f = await snowflakeFixture(t);
     let first = true;
-    const moon = {...f.moon, clientProgramSnowflakeRetireManagedRead(read) {
+    const moon = {...f.moon, clientProgramSnowflakeRetireManagedRead(read: unknown) {
       if (first) {first = false; throw secondary;}
       return f.moon.clientProgramSnowflakeRetireManagedRead(read);
     }};
     f.state.onRequest = () => ({status: 202, body: pending('original-pending')});
     f.state.beforeCurrent = async () => { if (f.state.requests.length) throw undefined; };
-    await assert.rejects(f.read({moon}), error => {
+    await assert.rejects(f.read({moon}), failure => {
+    const error = failure as RecordedFailure;
       assert.equal(error.code, 'AcquisitionFailed');
       assert.ok(Object.hasOwn(error, 'cause'));
       assert.equal(error.cause, undefined);

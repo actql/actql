@@ -10,13 +10,14 @@ import {fixtureWrites, openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 import {capabilityRequest, capabilitySite} from './effect-capability.fixture.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type SiteOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 test('Salesforce capability requires the exact execution Mapping before any use',
   async t => {
     const {site, options} = await capabilitySite(t);
     const other = await openSalesforceEffectSiteFixture(t, {
-      commonMoon: moon, salesforceMoon, runInvocationCid: cid('b'),
+      commonMoon: moon as SiteOptions['commonMoon'], salesforceMoon: salesforceMoon as unknown as SiteOptions['salesforceMoon'], runInvocationCid: cid('b'),
       dispatchRequestCid: cid('c'), writeOperation: 'create',
       orgId: '00D000000000002EAA'});
     // A later declaration that no longer allows creating Name cannot even
@@ -24,7 +25,7 @@ test('Salesforce capability requires the exact execution Mapping before any use'
     site.setNameCreateable(false);
     const narrowed = await site.refreshDeclaration();
     site.setNameCreateable(true);
-    assert.equal(narrowed.writables[0].create_fields.includes('Name'), false);
+    assert.equal((narrowed as typeof narrowed & {writables: ReadonlyArray<{create_fields: readonly string[]}>}).writables[0].create_fields.includes('Name'), false);
     assert.throws(() => site.executionMapping(fixtureWrites.create,
       narrowed.declaration), {code: 'MoonBitHostFailure'});
     // The schema changes under the same Site binding: a request projected
@@ -92,4 +93,3 @@ test('Salesforce capability requires current signed authority without a use',
     assert.throws(() => inspectSalesforceEffectCapability(capability, [request]));
     assert.equal(site.journal.recover().length, beforeRevoke);
   });
-

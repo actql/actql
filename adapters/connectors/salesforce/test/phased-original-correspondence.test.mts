@@ -4,11 +4,16 @@ import * as commonMoon from '../../../../_build/js/release/build/connectors_buil
 import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const fixture = t => openSalesforceEffectSiteFixture(t, {
-  commonMoon, salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
+import type {SalesforceDeclarationConstruction} from '../host/installed-salesforce-site.mjs';
+type OpenSite = typeof openSalesforceEffectSiteFixture;
+type SiteOptions = Parameters<OpenSite>[1];
+type Projection<Value> = Omit<Parameters<SalesforceDeclarationConstruction['prepareNativeInput']>[0], 'project'> &
+  {project(): Value};
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+const fixture = (t: Parameters<OpenSite>[0]) => openSalesforceEffectSiteFixture(t, {
+  commonMoon: commonMoon as SiteOptions['commonMoon'], salesforceMoon: salesforceMoon as unknown as SiteOptions['salesforceMoon'], runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
 });
-const input = f => ({connectorId: 'crm-main', resources: ['Test_Record__c'],
+const input = (f: Awaited<ReturnType<typeof fixture>>) => ({connectorId: 'crm-main', resources: ['Test_Record__c'],
   evidence: f.declared.evidence, observationCid: f.declared.observationCid,
   catalogCid: f.declared.catalog_cid});
 
@@ -26,9 +31,9 @@ test('Salesforce staged caller cannot replace either actual original constructor
   const f = await fixture(t);
   for (const replace of [1, 2]) {
     let calls = 0;
-    const construction = {prepareNativeInput(projection) {
+    const construction = {prepareNativeInput<Value>(projection: Projection<Value>) {
       calls++;
-      if (calls === replace) return Object.freeze({});
+      if (calls === replace) return Object.freeze({}) as Value;
       return projection.project();
     }};
     assert.throws(() => f.site.restoreDeclaration({...input(f), construction}),
@@ -39,12 +44,12 @@ test('Salesforce staged caller cannot replace either actual original constructor
 
 test('Salesforce staged caller retains actual Site lifetime and one-shot producer boundaries', async t => {
   const f = await fixture(t);
-  const repeated = {prepareNativeInput(projection) {
+  const repeated = {prepareNativeInput<Value>(projection: Projection<Value>) {
     projection.project(); return projection.project();
   }};
   assert.throws(() => f.site.restoreDeclaration({...input(f), construction: repeated}),
     {code: 'InvalidSalesforceDeclaration'});
-  const closed = {prepareNativeInput(projection) {
+  const closed = {prepareNativeInput<Value>(projection: Projection<Value>) {
     const value = projection.project(); f.site.close(); return value;
   }};
   assert.throws(() => f.site.restoreDeclaration({...input(f), construction: closed}),
@@ -54,7 +59,7 @@ test('Salesforce staged caller retains actual Site lifetime and one-shot produce
 test('Salesforce phased dimensions never replace original Site binding or final Catalog identity checks', async t => {
   const f = await fixture(t);
   let calls = 0;
-  const construction = {prepareNativeInput(projection) {calls++; return projection.project();}};
+  const construction = {prepareNativeInput<Value>(projection: Projection<Value>) {calls++; return projection.project();}};
   const evidence = f.declared.evidence;
   const observation = JSON.parse(evidence.observationJson);
   observation.binding.principal = 'another-operator';

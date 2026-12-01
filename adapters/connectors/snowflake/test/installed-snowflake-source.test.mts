@@ -10,6 +10,12 @@ import {metadataBody, pending, resultBody, decimal38} from './snowflake-read.fix
 import {installedSnowflakeFixture as fixture} from './installed-snowflake.fixture.mjs';
 import {installedFailureCode} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+type AcquisitionSize = Parameters<Fixture['moon']['clientProgramAcquisitionLedger']>[2];
+type StatementFailure = {
+  code?: string; outcome: string; originalStatement: {requestId: string; statementHandle: string};
+};
+
 test('standard Snowflake table selects its real installation without credential or Provider I/O', async t => {
   const f = await fixture(t), source = await f.load();
   assert.equal(source.connectorRegistration, 'snowflake');
@@ -31,16 +37,16 @@ test('standard installed Host drives the original 202, gzip status and partition
     return {status: n === 0 ? 202 : 200, body: bodies[n],
       headers: n === 0 ? {} : {'content-encoding': 'gzip'}};
   };
-  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n, 100000000n, 100000000n, 0));
+  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
   const opened = await source.openCapture({...f.preparation,
     preparedSource: await f.prepare(source), ledger});
   f.captures.push(opened);
   const exported = checked(f.moon.clientProgramExportSourceCapture(opened.capture.source(),
-    opened.requirement, 'installed-snowflake-read-test'));
+    (opened as typeof opened & {requirement: unknown}).requirement, 'installed-snowflake-read-test'));
   const rows = f.moon.clientProgramSourceCaptureExportRows(exported);
   assert.equal(rows.length, 2); assert.ok(rows[0].includes(decimal38)); assert.ok(rows[1].includes('null'));
   assert.deepEqual(f.state.requests.map(r => r.method), ['POST', 'GET', 'GET']);
-  assert.match(f.state.requests[0].path, /^\/api\/v2\/statements\?requestId=[0-9a-f-]{36}$/u);
+  assert.match(f.state.requests[0].path!, /^\/api\/v2\/statements\?requestId=[0-9a-f-]{36}$/u);
   assert.equal(f.state.requests[1].path, `/api/v2/statements/${handle}`);
   assert.equal(f.state.requests[2].path, `/api/v2/statements/${handle}?partition=1`);
   assert.equal(JSON.parse(f.state.requests[0].body).statement,
@@ -80,11 +86,12 @@ test('standard installed status refusal after 202 retains Unknown and the origin
   f.state.onRequest = () => f.state.requests.length === 1
     ? {status: 202, body: pending('installed-pending-original')}
     : {status: 403, body: '{"message":"denied status"}'};
-  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n, 100000000n, 100000000n, 0));
-  await assert.rejects(source.openCapture({...f.preparation, ledger}), error => {
+  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
+  await assert.rejects(source.openCapture({...f.preparation, ledger}), failure => {
+    const error = failure as StatementFailure;
     assert.equal(error.outcome, 'unknown');
     assert.equal(error.originalStatement.statementHandle, 'installed-pending-original');
-    assert.equal(new URL(f.state.requests[0].path, f.site.apiOrigin).searchParams.get('requestId'),
+    assert.equal(new URL(f.state.requests[0].path!, f.site.apiOrigin).searchParams.get('requestId'),
       error.originalStatement.requestId);
     return true;
   });

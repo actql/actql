@@ -6,9 +6,9 @@ import {createKintoneUpdateRequestAdapter} from '../host/kintone-update-request.
 import {form} from './kintone-update-form.fixture.mjs';
 export {form} from './kintone-update-form.fixture.mjs';
 
-export const cid = mark => 'sha256:' + mark.repeat(64);
-export const encode = value => canonicalJson(value, {dataKeys: true});
-export const bytes = value => Buffer.from(JSON.stringify(value));
+export const cid = (mark: string) => 'sha256:' + mark.repeat(64);
+export const encode = (value: unknown) => canonicalJson(value, {dataKeys: true});
+export const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 export const identity = '9007199254740993', revision = '9007199254740994';
 export const value = {Subject: 'next 東京', Tags: ['red', 'red']};
 export const policy = {maxInputBytes: 2048, maxRequestBytes: 2048, maxResponseBytes: 16384,
@@ -23,7 +23,7 @@ export function observation({id = identity, rev = revision, subject = 'before'} 
     Computed: {type: 'SINGLE_LINE_TEXT', value: 'server'},
   }], totalCount: null})};
 }
-export function fixture(changes = {}) {
+export function fixture(changes: Partial<Parameters<typeof createKintoneUpdateRequestAdapter>[0]> = {}) {
   const formLimits = common.clientProgramKintoneFormLimits(16384, 8000, 32, 16, 512);
   const catalog = checked(common.clientProgramKintoneProjectForm(bytes(form), '12', formLimits));
   const declarationLimits = common.clientProgramKintoneDeclarationLimits(65536, 8000, 32, 4, 16);
@@ -35,8 +35,8 @@ export function fixture(changes = {}) {
       {target: 'Tags', field: 'tags', null_behavior: 'reject'}], 'required', declarationLimits));
   // Count only these external port entries, while invoking the actual native
   // implementation with its original runtime. Entries are not validation work.
-  const calls = {}, moon = {};
-  for (const [name, fn] of Object.entries(common)) moon[name] = typeof fn !== 'function' ? fn : function(...args) {
+  const calls: Record<string, number | undefined> = {}, moon: Record<string, unknown> = {};
+  for (const [name, fn] of Object.entries(common)) moon[name] = typeof fn !== 'function' ? fn : function(this: typeof moon, ...args: unknown[]) {
     assert.strictEqual(this, moon); calls[name] = (calls[name] ?? 0) + 1;
     return Reflect.apply(fn, common, args);
   };

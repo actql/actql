@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync, randomUUID} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {IncomingMessage, OutgoingHttpHeaders, ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {Duplex} from 'node:stream';
 import type {TestContext} from 'node:test';
@@ -45,7 +45,7 @@ const moon = runtime as FixtureRuntime;
 type FixtureTestContext = Pick<TestContext, 'after' | 'diagnostic'>;
 type AccountOutcome = 'allow' | 'deny';
 type SnowflakeRequest = {method: string | undefined; path: string | undefined; headers: IncomingMessage['headers']; body: string};
-type SnowflakeResponse = {body: string | Buffer; status?: number; headers?: Record<string,string>};
+type SnowflakeResponse = {body: string | Buffer; status?: number; headers?: OutgoingHttpHeaders};
 type FixtureState = {requests: SnowflakeRequest[]; sockets: Set<Duplex>; secret: string;
   resolutions: number; currentCalls: number; responseBytes: number;
   onRequest?: (entry: SnowflakeRequest, request: IncomingMessage, response: ServerResponse) => SnowflakeResponse | void | Promise<SnowflakeResponse | void>;
@@ -231,7 +231,7 @@ export async function snowflakeFixture(t: FixtureTestContext, {accountOutcome = 
     authorizationFor: async (sequence: number) => ({grant, scope, useId: `statement-${sequence}`}),
     credential: {control, journal, resolveSecret, ca}, verifyRead};
   const originalAuthorization = Object.freeze({grant, scope});
-  async function read(overrides: Partial<typeof options> & {
+  async function read(overrides?: Partial<typeof options> & {
     callResource?: typeof callHttpsCredentialResource; signal?: AbortSignal;
   }) {
     const selected = {...options, ...overrides};

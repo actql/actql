@@ -1,9 +1,9 @@
 // Actual same-runtime Connector/Common projection. Private authored Preview
 // DATA is neither captured publication, approval, response custody nor a claim.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import test from 'node:test';
-import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as runtime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
@@ -13,18 +13,36 @@ import {sendMappedKintoneDelete, projectMappedKintoneDeleteOutcome} from '../sit
 import {projectKintoneDeleteObservation} from '../site/kintone-record-delete.mjs';
 import {deleteFixture} from './kintone-record-delete.fixture.mjs';
 import {originalForm} from './installed-kintone.fixture.mjs';
+type OutcomeOptions = Parameters<typeof projectMappedKintoneDeleteOutcome>[0];
+type SendOptions = Parameters<typeof sendMappedKintoneDelete>[0];
+type Runtime = typeof runtime & OutcomeOptions['moon'] & SendOptions['moon'] & {
+  clientProgramKintoneDeclareRecords(catalog: unknown, scope: undefined, fields: readonly string[],
+    connector: string, revision: string, resource: string, values: unknown, limits: unknown): unknown;
+  clientProgramKintoneDeclarationLimits(bytes: number, nodes: number, depth: number,
+    fields: number, rows: number): unknown;
+  clientProgramKintonePrepareDeleteMapping(declaration: unknown, target: string,
+    approval: string, limits: unknown): unknown;
+  clientProgramKintoneDeleteMappingBody(mapping: unknown): string;
+  clientProgramKintoneDeleteRequest(targets: readonly unknown[], limits: unknown): unknown;
+  clientProgramAuthorEffectPreview(wire: string, runCid: string, authoringCid: string, scope: unknown,
+    bytes: number, nodes: number, depth: number, members: number, rows: number, scopeBytes: number,
+    permissions: number, tags: number): unknown;
+  strategyEffectPreviewOrderedRowCid(preview: unknown, memberIndex: number, rowIndex: number): string;
+};
+type PreviewChanges = {mappingCid?: string; mappingRef?: string; target?: string; version?: string; twoRows?: boolean};
+const moon = runtime as Runtime;
 const template = {"authoring_context":{"annotations":[],"authoring_context_cid":"sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a","program_definition_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","version":"actql-authoring-context/0.1"},"barrier_provenance_cids":[],"check_environment_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","compiled_plan_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","effect_preview_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","effects":[{"approval":"required","authority_scope_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","capability_evidence_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changes":[{"after":{"state":"absent"},"before":{"state":"present","value":{"$id":"9007199254740993","Subject":"original"}},"intended_changes":{"state":"not_applicable"},"row_idempotency_key":"sha256:4444444444444444444444444444444444444444444444444444444444444444","row_preview_cid":"sha256:3333333333333333333333333333333333333333333333333333333333333333","target_guard":{"state":"version","version_cid":"sha256:99944ac0d4a7f14be6fac31131cccd767d5149ae8e8c65daeb50bdeee0c087cd"},"target_row_identity":"9007199254740993"}],"count":1,"effect_id":"DeleteOne","effect_identity_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","effect_kind":"delete","effect_member_preview_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","executed":false,"mapping":"mapping:fixture","max_items":1,"on_item_failure":"halt","preview_strength":"full_diff","required_permissions":["kintone:records:delete"],"resolved_mapping_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","row_order":["sha256:3333333333333333333333333333333333333333333333333333333333333333"],"source_binding_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","target":"inquiries","write_footprint":{"kind":"opaque","provider_boundary_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","provider_namespace":"kintone","provider_object_identity_cids":[],"resource_identity_scheme_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resource_kind":"inquiries"}}],"encryption_required":true,"executed":false,"invocation_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","model_derived":false,"model_invocation_evidence_cids":[],"model_response_artifact_cids":[],"model_task_contract_cids":[],"program_definition_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","program_semantics_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retention_class":"authority-evidence","run_identity_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sensitivity":"private","version":"actql-effect-preview/0.1"};
-const cid = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
-const bytes = value => Buffer.from(JSON.stringify(value));
+const cid = (value: BinaryLike) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const limits = Object.freeze({maxRequestBytes: 16384, maxResponseBytes: 16384,
   maxNodes: 2000, maxDepth: 24, maxRows: 100, maxIdentityBytes: 1000,
   maxComparisonWork: 10000, maxColumns: 8, maxNameUnits: 512,
   maxValueNodes: 2000, maxValueDepth: 24, maxValueTextBytes: 16384});
-const declaration = (common, catalog, fields = ['Subject']) => checked(common.clientProgramKintoneDeclareRecords(
+const declaration = (common: Pick<Runtime, 'clientProgramKintoneDeclareRecords' | 'clientProgramKintoneValueLimits' | 'clientProgramKintoneDeclarationLimits'>, catalog: unknown, fields = ['Subject']) => checked(common.clientProgramKintoneDeclareRecords(
   catalog, undefined, fields, 'kintone', 'kintone/0.1', 'inquiries',
   common.clientProgramKintoneValueLimits(8, 512, 2000, 24, 16384),
   common.clientProgramKintoneDeclarationLimits(200000, 20000, 32, 16, 16)));
-const mapping = (common, original) => checked(common.clientProgramKintonePrepareDeleteMapping(original,
+const mapping = (common: Pick<Runtime, 'clientProgramKintonePrepareDeleteMapping' | 'clientProgramKintoneDeclarationLimits'>, original: unknown) => checked(common.clientProgramKintonePrepareDeleteMapping(original,
   'inquiries', 'required', common.clientProgramKintoneDeclarationLimits(200000, 20000, 32, 16, 16)));
 function fixture() {
   const catalog = checked(moon.clientProgramKintoneProjectForm(bytes({revision: '7',
@@ -44,7 +62,7 @@ function fixture() {
   const request = prepare();
   const response = checked(moon.clientProgramKintoneDeleteResponse(request, 200, Buffer.from('{}'), 16384, 2000, 24));
   const control = runtimeCore(moon).effectApplicationControl;
-  const previewOf = (changes = {}) => {
+  const previewOf = (changes: PreviewChanges = {}) => {
     const body = structuredClone(template), member = body.effects[0];
     const selected = JSON.parse(moon.clientProgramKintoneDeleteMappingBody(owned));
     member.mapping = selected.mapping_ref;
@@ -68,14 +86,14 @@ function fixture() {
       member.row_order.push(other.row_preview_cid);
     }
     const scope = control.logicalRequestScope(member.authority_scope_cid, 'delete-outcome-component', 128);
-    const authored = checked(moon.clientProgramAuthorEffectPreview(canonicalJson(body, {dataKeys: true}),
+    const authored = checked(moon.clientProgramAuthorEffectPreview((canonicalJson as (value: unknown, options: {dataKeys: boolean}) => string)(body, {dataKeys: true}),
       body.run_identity_cid, body.authoring_context.authoring_context_cid,
       scope, 16384, 2000, 24, 1, 2, 128, 8, 3));
-    return control.admitPreviewIdentity(runtimeField(authored, 0), body.run_identity_cid,
+    return control.admitPreviewIdentity(runtimeField(authored, 0) as string, body.run_identity_cid,
       body.authoring_context.authoring_context_cid, scope, runtimeField(authored, 1), 16384, 2000, 24);
   };
   const preview = previewOf();
-  const project = options => projectMappedKintoneDeleteOutcome({moon, mapping: owned, declaration: declared,
+  const project = (options?: Partial<OutcomeOptions>) => projectMappedKintoneDeleteOutcome({moon, mapping: owned, declaration: declared,
     request, response, preview, memberIndex: 0, rowIndex: 0, limits, ...options});
   return {catalog, declaration: declared, mapping: owned, request, response, preview, prepare, previewOf, project};
 }
@@ -115,16 +133,17 @@ test('row Effect DELETE response uses the retained target and exact approved Pre
   const restored = cold.restore({wire: active.savedWire(finalized.request), requestTag});
   const response = {statusCode: 200, body: Buffer.from('{}')};
   const facts = {preview: f.preview, memberIndex: 0, rowIndex: 0, observation: response};
-  for (const [adapter, physical] of [[active, finalized], [cold, restored]]) {
+  for (const [adapter, physical] of [[active, finalized], [cold, restored]] as const) {
     const original = {...facts, request: physical.request};
-    const projected = adapter.projectResponse(original);
+    const projected = adapter.projectResponse(original) as ReturnType<typeof projectMappedKintoneDeleteOutcome>;
     assert.equal(projected.kind, 'typed-success-response');
     assert.deepEqual(projected.outcome, {result: {}, state: 'applied'});
     assert.equal(projected.rowPreviewCid, moon.strategyEffectPreviewOrderedRowCid(f.preview, 0, 0));
     assert.equal(projected.responseSha256, createHash('sha256').update('{}').digest('hex'));
     for (const observation of [{statusCode: 409, body: Buffer.from('{}')},
       {statusCode: 200, body: Buffer.from('{"accepted":true}')}]) {
-      const ambiguous = adapter.projectResponse({...original, observation});
+      const ambiguous = adapter.projectResponse({...original, observation}) as
+        {kind: string; observation: typeof observation; outcome?: undefined};
       assert.equal(ambiguous.kind, 'unclassified-response');
       assert.strictEqual(ambiguous.observation, observation);
       assert.equal(ambiguous.outcome, undefined);
@@ -150,9 +169,9 @@ test('DELETE outcome refuses another approved target guard Mapping or row', () =
 
 test('DELETE projection refuses copied native request response and Mapping and missing actual runtime ports', () => {
   const f = fixture();
-  for (const changes of [{request: {...f.request}}, {response: {...f.response}}, {mapping: {...f.mapping}},
-    {declaration: {...f.declaration}}]) assert.throws(() => f.project(changes));
-  assert.throws(() => f.project({moon: {...moon, clientProgramKintoneDeletePreviewOutcome: undefined}}),
+  for (const changes of [{request: {...f.request as object}}, {response: {...f.response as object}}, {mapping: {...f.mapping as object}},
+    {declaration: {...f.declaration as object}}]) assert.throws(() => f.project(changes));
+  assert.throws(() => f.project({moon: {...moon, clientProgramKintoneDeletePreviewOutcome: undefined}} as unknown as Partial<OutcomeOptions>),
     {code: 'KintoneDeleteOutcomeRuntimeUnavailable'});
   assert.throws(() => f.project({limits: {...limits, maxValueNodes: 0}}), {code: 'InvalidKintoneDeleteOutcome'});
   assert.throws(() => f.project({limits: {...limits, maxRequestBytes: 1}}), {code: 'InvalidKintoneDeleteOutcome'});
@@ -163,7 +182,7 @@ test('mapped DELETE retains real original Account Site response custody and raw 
   const declared = declaration(f.common, f.catalog, ['RecordNumber', 'Subject', 'Tags']);
   const owned = mapping(f.common, declared);
   const raw = await f.send({mapping: owned, declaration: declared,
-    send: sendMappedKintoneDelete});
+    send: sendMappedKintoneDelete} as Parameters<typeof f.send>[0] & {mapping: unknown; declaration: unknown});
   // Exercise the actual thin caller, with the same original nominal use and
   // binding held by the raw fixture. It is a fresh fixture, never a retry.
   assert.equal(raw.observation.statusCode, 200);
@@ -174,8 +193,8 @@ test('mapped DELETE retains real original Account Site response custody and raw 
   assert.equal(response.kind, 'typed-delete-response');
   // A provider batch cannot stand for an individual Effect row.
   const one = fixture();
-  assert.throws(() => projectMappedKintoneDeleteOutcome({moon: f.common, mapping: owned,
-    declaration: declared, request: f.request, response: response.response,
+  assert.throws(() => projectMappedKintoneDeleteOutcome({moon: f.common as typeof f.common & OutcomeOptions['moon'], mapping: owned,
+    declaration: declared, request: f.request, response: (response as {response: unknown}).response,
     preview: one.preview, memberIndex: 0, rowIndex: 0, limits}));
   f.row.assertNoCapture();
 });

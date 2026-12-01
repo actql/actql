@@ -12,14 +12,22 @@ import {installedSnowflakeFixture as fixture} from './installed-snowflake.fixtur
 import {installedFailureCode} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {pending, resultBody, decimal38} from './snowflake-read.fixture.mjs';
 import {publicSnowflakeInstallation} from './public-snowflake.fixture.mjs';
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+type AcquisitionSize = Parameters<Fixture['moon']['clientProgramAcquisitionLedger']>[2];
+type StatementFailure = {
+  code?: string; outcome: string; originalStatement: {requestId: string; statementHandle: string};
+};
+
 const runtimeUrl = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const baseEnvironmentWire = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
 const rsa = generateKeyPairSync('rsa', {modulusLength: 2048});
 const rotated = generateKeyPairSync('rsa', {modulusLength: 2048});
-const pem = key => key.privateKey.export({type: 'pkcs8', format: 'pem'});
+const pem = (key: typeof rsa) => key.privateKey.export({type: 'pkcs8', format: 'pem'});
 
-async function keyPairFixture(t) {
-  const f = await fixture(t), lookups = [];
+async function keyPairFixture(t: Parameters<typeof fixture>[0]) {
+  type Lookup = {materialEnvironment: string; operation: string; resourceOrigin: string;
+    namespaceId: string; siteGeneration: number; grantCid: string};
+  const f = await fixture(t), lookups: Lookup[] = [];
   const {tokenEnvironment, ...originalSite} = f.site;
   const keyPair = {accountIdentifier: 'testorg-testaccount', user: 'operator',
     privateKeyEnvironment: 'SNOWFLAKE_PRIVATE_KEY'};
@@ -29,15 +37,15 @@ async function keyPairFixture(t) {
   const profile = {...f.profile, limits: {...f.profile.limits, maxSecretBytes: 4096}};
   await writeFile(f.siteProfilePath, JSON.stringify(site)); await writeFile(f.path, JSON.stringify(profile));
   let current = rsa;
-  const source = await f.load({resolveSecret: async value => {lookups.push(value); return pem(current);}});
+  const source = await f.load({resolveSecret: async (value: Lookup) => {lookups.push(value); return pem(current);}});
   return {...f, source, site, profile, lookups, rotate: () => {current = rotated;}};
 }
-function acceptJwt(entry) {
+function acceptJwt(entry: Fixture['state']['requests'][number]) {
   assert.equal(entry.headers['x-snowflake-authorization-token-type'], 'KEYPAIR_JWT');
-  const raw = entry.headers.authorization; assert.match(raw, /^Bearer /u);
+  const raw = entry.headers.authorization!; assert.match(raw, /^Bearer /u);
   const token = raw.slice(7), parts = token.split('.'); assert.equal(parts.length, 3);
   assert(verify('RSA-SHA256', Buffer.from(parts.slice(0, 2).join('.')), rsa.publicKey, Buffer.from(parts[2], 'base64url')));
-  const body = JSON.parse(Buffer.from(parts[1], 'base64url'));
+  const body = JSON.parse(Buffer.from(parts[1], 'base64url') as unknown as string);
   const fp = createHash('sha256').update(rsa.publicKey.export({type: 'spki', format: 'der'})).digest('base64');
   assert.equal(body.iss, 'TESTORG-TESTACCOUNT.OPERATOR.SHA256:' + fp);
   assert.equal(body.sub, 'TESTORG-TESTACCOUNT.OPERATOR'); assert.equal(body.exp - body.iat, 3540);
@@ -48,13 +56,13 @@ function acceptJwt(entry) {
 test('installed key-pair profile is lazy, scope-bound and uses one token for original POST/status/capture', async t => {
   const f = await keyPairFixture(t);
   assert.equal(f.lookups.length, 0); assert.equal(f.state.requests.length, 0);
-  const tokens = [];
+  const tokens: string[] = [];
   f.state.onRequest = entry => {tokens.push(acceptJwt(entry)); return f.state.requests.length === 1
     ? {status: 202, body: pending('keypair-original')} : {body: resultBody({handle: 'keypair-original'})};};
-  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n, 100000000n, 100000000n, 0));
+  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
   const opened = await f.source.openCapture({...f.preparation, preparedSource: await f.prepare(f.source), ledger});
   f.captures.push(opened);
-  const exported = checked(f.moon.clientProgramExportSourceCapture(opened.capture.source(), opened.requirement, 'keypair-original'));
+  const exported = checked(f.moon.clientProgramExportSourceCapture(opened.capture.source(), (opened as typeof opened & {requirement: unknown}).requirement, 'keypair-original'));
   assert(f.moon.clientProgramSourceCaptureExportRows(exported)[0].includes(decimal38));
   assert.deepEqual(f.state.requests.map(r => r.method), ['POST', 'GET']); assert.equal(tokens[0], tokens[1]);
   assert.equal(f.lookups.length, 2);
@@ -76,8 +84,9 @@ test('installed key-pair profile is lazy, scope-bound and uses one token for ori
 test('actual key rotation after 202 cannot replace original token or resend the statement', async t => {
   const f = await keyPairFixture(t);
   f.state.onRequest = entry => {acceptJwt(entry); f.rotate(); return {status: 202, body: pending('rotated-original')};};
-  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n, 100000000n, 100000000n, 0));
-  await assert.rejects(f.source.openCapture({...f.preparation, ledger}), error => {
+  const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 65536n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
+  await assert.rejects(f.source.openCapture({...f.preparation, ledger}), failure => {
+    const error = failure as StatementFailure;
     assert.equal(error.code, 'RemoteCredentialBindingChanged');
     assert.equal(error.outcome, 'unknown'); assert.equal(error.originalStatement.statementHandle, 'rotated-original'); return true;
   });
@@ -116,7 +125,7 @@ test('public Local SQL reaches the original key-pair Site and Named Result witho
     limits: {...originalProfile.limits, maxSecretBytes: 4096}}));
   let lookups = 0;
   const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {...f.installation, resolveSourceSecret: async value => {
+    installation: {...f.installation, resolveSourceSecret: async (value: {materialEnvironment: string}) => {
       assert.equal(value.materialEnvironment, 'KEY'); lookups++; return pem(rsa);
     }}});
   t.after(() => client.close());
@@ -127,7 +136,7 @@ test('public Local SQL reaches the original key-pair Site and Named Result witho
   const text = 'SELECT ACCOUNT_ID AS account_id, ACTIVE_USERS AS active_users, TREND AS trend ' +
     'FROM snowflake.usage_30d |> RESULT usage';
   const report = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
-  assert.equal(report.report.verdict, 'verified'); assert.equal(lookups, 0);
+  assert.equal((report as Extract<typeof report, {outcome: 'completed'}>).report.verdict, 'verified'); assert.equal(lookups, 0);
   const submissionRef = client.newSubmission({nonce: 'keypair-public-original'});
   const run = await client.startSource(text, {format: 'sql', submissionRef});
   assert.equal((await run.wait({signal: AbortSignal.timeout(20000)})).status, 'succeeded');
@@ -142,8 +151,8 @@ test('public Local SQL reaches the original key-pair Site and Named Result witho
   const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
   assert.equal(cleanup.length, 1);
   for (const name of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
-    'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(cleanup[0][1].resourceUsage[name], '0');
+    'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal((cleanup[0][1] as {resourceUsage: Record<string, string>}).resourceUsage[name], '0');
   t.diagnostic(JSON.stringify({entrance: 'repository public Local, retained Core',
     physicalExchanges: 2, materialLookups: lookups, originalNamedResult: true,
-    sameRunAttachAndSubmission: true, originalCleanup: 1, usage: cleanup[0][1].resourceUsage}));
+    sameRunAttachAndSubmission: true, originalCleanup: 1, usage: (cleanup[0][1] as {resourceUsage: Record<string, string>}).resourceUsage}));
 });

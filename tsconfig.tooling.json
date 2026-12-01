@@ -156,6 +156,8 @@
     "benchmarks/retained-results/node-owner-observations.mts",
     "benchmarks/retained-results/release-artifacts.mts",
     "benchmarks/retained-results/release-artifacts.test.mts",
+    "adapters/connectors/kintone/test/kintone-request-debug-runtime.d.mts",
+    "adapters/connectors/salesforce/test/salesforce-effect-test-runtime.d.mts",
     "proofs/ci-evidence/archive-fixture.mts",
     "proofs/ci-evidence/historical-isolated-fixture.mts",
     "proofs/ci-evidence/historical-pipeline-fixture.mts",

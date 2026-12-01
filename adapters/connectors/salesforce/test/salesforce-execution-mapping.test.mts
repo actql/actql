@@ -16,11 +16,12 @@ import {openSalesforceEffectSiteFixture} from
 import {declarationEnvironment} from
   './salesforce-declaration-environment.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type SiteOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const target = 'connector://crm-main/Test_Record__c';
 
 // A Named Result of source rows; every Effect reads it.
-function program(effect) {
+function program(effect: unknown) {
   return JSON.stringify({version: 'actql/0.1', id: 'declared-writes',
     stages: [{id: 'source', inputs: {},
       steps: [{values: {schema: {
@@ -34,7 +35,7 @@ function program(effect) {
     results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 }
 
-function prepare(environment, document) {
+function prepare(environment: unknown, document: string) {
   const outcome = commonMoon.clientProgramPrepareEffectComputationWithParameters(
     document, 'json', environment, undefined, []);
   return {prepared: commonMoon.clientProgramEffectPreparationReady(outcome),
@@ -42,8 +43,8 @@ function prepare(environment, document) {
 }
 
 test('generated execution Mappings pass Effect Check and compile', async t => {
-  const site = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
+  const site = await openSalesforceEffectSiteFixture(t, {commonMoon: commonMoon as SiteOptions['commonMoon'],
+    salesforceMoon: salesforceMoon as unknown as SiteOptions['salesforceMoon'], runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
   const writes = {
     update: site.executionMapping({kind: 'update', fields: ['Name']}),
     upsert: site.executionMapping({kind: 'upsert', key: 'External_Key__c',

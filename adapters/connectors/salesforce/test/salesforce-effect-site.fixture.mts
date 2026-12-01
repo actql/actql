@@ -3,6 +3,9 @@ import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import type {OutgoingHttpHeaders} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import type {TestContext} from 'node:test';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -11,7 +14,36 @@ import {openSqliteCredentialJournal} from
 import {INSTALLED_SALESFORCE_SITE_VERSION, installSalesforceAuthorization,
   loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type SiteOptions = NonNullable<Parameters<typeof loadInstalledSalesforceSite>[1]>;
+type FixtureAuthorization = Awaited<ReturnType<typeof installSalesforceAuthorization>>;
+type ProviderRecord = {Id: string; Name?: string; External_Key__c?: string} & Record<string, unknown>;
+type RecordedExchange = {method: string | undefined; path: string | undefined; authorization: string | undefined;
+  accept?: string; acceptEncoding?: string; body?: string};
+type QueryReply = {totalSize: number; done: boolean; nextRecordsUrl?: string; records: Record<string, unknown>[]};
+type WriteReply = {status: number; raw?: string; body?: unknown; applied?: boolean};
+type CollectionOutcome = {apply: boolean; result?: unknown};
+type TestScope = Pick<TestContext, 'after'>;
+type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resolveSecret' |
+  'openCredentialJournal' | 'runAcquisitionLimits'> & {
+  runInvocationCid: string; dispatchRequestCid: string; orgId?: string;
+  loseWriteReplyOnce?: boolean; rateLimitWriteOnce?: boolean; collectionPartial?: boolean;
+  writeOperation?: string; authorization?: FixtureAuthorization; extraObjects?: string[];
+  idSortable?: boolean; storedOrder?: number[]; optionalText?: boolean; temporalFields?: boolean;
+  patchFields?: string[]; numberFields?: boolean; numberNativeType?: string;
+  multiPicklistFields?: boolean; geolocationFields?: boolean; addressFields?: boolean;
+  addressCodes?: boolean; addressCustom?: boolean; connectorId?: string;
+  queryFailureStatus?: number; queryFailureOnRequest?: number; storedRecords?: ProviderRecord[];
+  queryPageSize?: number; queryResponse?: (body: QueryReply) => unknown;
+  recordsByResource?: Record<string, ProviderRecord[]>; writableObjects?: string[];
+  rejectWrites?: number[]; writeReplies?: Record<number, WriteReply>; statefulRecords?: boolean;
+  loseReplyAfterApply?: number[]; collectionOutcomes?: CollectionOutcome[];
+  onQuery?: (records: ProviderRecord[] | undefined) => unknown;
+  holdWrites?: number[]; onHeldWrite?: (sequence: number) => unknown;
+  certificateDirectory?: string; port?: number; certificateDays?: number;
+  accountTargetHeaders?: OutgoingHttpHeaders;
+};
+
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 // The execution request of each fixture write kind.
 export const fixtureWrites = Object.freeze({
   create: {kind: 'create', fields: ['External_Key__c', 'Name']},
@@ -22,11 +54,11 @@ export const fixtureWrites = Object.freeze({
     {target: 'External_Key__c', field: 'id', nullBehavior: 'reject'},
     {target: 'Name', field: 'id', nullBehavior: 'reject'},
     {target: 'Optional_Text__c', field: 'label', nullBehavior: 'omit'}]},
-});
+} as const);
 
 // The Host account configuration for the local orgs: Test_Record__c reads
 // and Effects are allowed; nothing else is configured.
-export function salesforceSiteAccountConfiguration(orgIds) {
+export function salesforceSiteAccountConfiguration(orgIds: readonly string[]) {
   return canonicalJson({
     version: 'actql-execution-account-config/0.1',
     account_id: 'salesforce-test-account',
@@ -43,14 +75,14 @@ export function salesforceSiteAccountConfiguration(orgIds) {
 // A JSON number spelled exactly as `text` in a reply, never through a JS
 // number.
 const rawNumber = Symbol('rawNumber');
-export const numberText = text => Object.freeze({[rawNumber]: text});
-const replyJson = value => {
-  const texts = [];
+export const numberText = (text: string) => Object.freeze({[rawNumber]: text});
+const replyJson = (value: unknown) => {
+  const texts: string[] = [];
   const json = JSON.stringify(value, (_key, item) =>
     item !== null && typeof item === 'object' && rawNumber in item
       ? `\u0000${texts.push(item[rawNumber]) - 1}\u0000` : item);
   return json.replace(/"\\u0000([0-9]+)\\u0000"/gu,
-    (_match, index) => texts[Number(index)]);
+    (_match, index) => texts[Number(index)]!);
 };
 
 // The stored Number(15,2) `Amount__c` by record, in the provider's own
@@ -68,7 +100,7 @@ export const temporalValues = Object.freeze({
   3: {Due_Date__c: '1700-01-01', Due_At__c: '4000-12-31T00:00:00.000+0000'},
 });
 
-export async function openSalesforceEffectSiteFixture(t, {
+export async function openSalesforceEffectSiteFixture(t: TestScope, {
   commonMoon, salesforceMoon, runInvocationCid, dispatchRequestCid,
   orgId = '00D000000000001EAA',
   loseWriteReplyOnce = false,
@@ -160,10 +192,10 @@ export async function openSalesforceEffectSiteFixture(t, {
   // Exact Account target response headers for conditional-read tests only.
   // No conditional behavior is added to the fixture's write implementation.
   accountTargetHeaders,
-}) {
+}: FixtureOptions) {
   const writable = ['Test_Record__c', ...extraWritable];
   const root = await mkdtemp(join(tmpdir(), 'actql-effect-site-'));
-  const openssl = (...args) => execFileSync('openssl', args,
+  const openssl = (...args: string[]) => execFileSync('openssl', args,
     {cwd: root, stdio: 'ignore'});
   const certificates = certificateDirectory ?? root;
   if (certificateDirectory === undefined) {
@@ -185,7 +217,7 @@ export async function openSalesforceEffectSiteFixture(t, {
     readFile(join(certificates, 'resource.crt')),
     readFile(join(certificates, 'resource.key')),
   ]);
-  const seen = [];
+  const seen: RecordedExchange[] = [];
   const orgRecords = () => state === undefined ? undefined
     : [...state.values()].map(record => ({...record}))
       .sort((a, b) => a.Id < b.Id ? -1 : 1);
@@ -194,25 +226,25 @@ export async function openSalesforceEffectSiteFixture(t, {
   let rateLimitReply = rateLimitWriteOnce;
   let observedName = 'before';
   // Target names of single objects, over the org-wide name.
-  const observedNames = new Map();
+  const observedNames = new Map<string,string>();
   let nameUpdateable = true;
   let describeStatus = 200;
   let loseNextDescribe = false;
   // The stateful org's records by Id.
-  const defaultRecords = () => storedOrder.map(index => ({
+  const defaultRecords = (): ProviderRecord[] => storedOrder.map(index => ({
     Id: `a0000000000000${index}`,
     Name: `record-${index}`, External_Key__c: `key-${index}`,
-    ...(temporalFields ? temporalValues[index] : {}),
-    ...(numberFields ? numberValues[index] : {})}));
+    ...(temporalFields ? temporalValues[index as keyof typeof temporalValues] : {}),
+    ...(numberFields ? numberValues[index as keyof typeof numberValues] : {})}));
   const state = statefulRecords ? new Map((storedRecords ?? defaultRecords())
     .map(record => [record.Id, {...record}])) : undefined;
   const singleWriteSequence = () => seen.filter(item =>
     item.method === 'POST' || (item.method === 'PATCH' && item.path !==
       '/services/data/v62.0/composite/sobjects')).length;
   let nameCreateable = true;
-  const queryPages = new Map();
+  const queryPages = new Map<number,QueryReply>();
   const server = createServer({cert, key}, (request, response) => {
-    const observed = {method: request.method, path: request.url,
+    const observed: RecordedExchange = {method: request.method, path: request.url,
       authorization: request.headers.authorization};
     if (accountTargetHeaders !== undefined) {
       observed.accept = request.headers.accept;
@@ -255,7 +287,7 @@ export async function openSalesforceEffectSiteFixture(t, {
         response.end('[{"errorCode":"MALFORMED_QUERY"}]');
         return;
       }
-      const stored = state !== undefined ? (match[3] === undefined
+      const stored: ProviderRecord[] = state !== undefined ? (match[3] === undefined
         ? [...state.values()]
         : [...state.values()].sort((a, b) => a.Id < b.Id ? -1 : 1))
         : recordsByResource?.[match[2]] ?? storedRecords ??
@@ -263,15 +295,15 @@ export async function openSalesforceEffectSiteFixture(t, {
         : [...storedOrder].sort()).map(index => ({
         Id: `a0000000000000${index}`,
         Name: `record-${index}`, External_Key__c: `key-${index}`,
-        ...(temporalFields ? temporalValues[index] : {}),
-        ...(numberFields ? numberValues[index] : {})}));
+        ...(temporalFields ? temporalValues[index as keyof typeof temporalValues] : {}),
+        ...(numberFields ? numberValues[index as keyof typeof numberValues] : {})}));
       const records = stored.slice(0, match[4] === undefined
         ? stored.length : Number(match[4])).map(record =>
         Object.fromEntries([['attributes', {type: match[2]}],
           ...match[1].split(',').map(name => [name, record[name] ?? null])]));
       response.writeHead(200, {'content-type': 'application/json'});
       const size = queryPageSize ?? records.length;
-      const page = offset => {
+      const page = (offset: number): QueryReply => {
         const end = Math.min(records.length, offset + size);
         return {totalSize: records.length, done: end === records.length,
           ...(end < records.length ? {nextRecordsUrl: `${prefix}query/01gFIXTURE${end}`} : {}),
@@ -396,8 +428,8 @@ export async function openSalesforceEffectSiteFixture(t, {
       return true;
     };
     if (request.method === 'GET' && record !== undefined) {
-      const target = decodeURIComponent(request.url.slice(
-        `${prefix}sobjects/${record}/`.length).split('/').at(-1));
+      const target = decodeURIComponent(request.url!.slice(
+        `${prefix}sobjects/${record}/`.length).split('/').at(-1)!);
       if (state !== undefined && record === 'Test_Record__c') {
         const current = state.get(target);
         if (current === undefined) {
@@ -427,7 +459,7 @@ export async function openSalesforceEffectSiteFixture(t, {
     }
     if (request.method === 'POST' && record !== undefined &&
         request.url === `${prefix}sobjects/${record}/`) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.on('end', () => {
         observed.body = Buffer.concat(chunks).toString('utf8');
@@ -437,7 +469,7 @@ export async function openSalesforceEffectSiteFixture(t, {
           return;
         }
         const {Optional_Text__c: optional, ...required} =
-          JSON.parse(observed.body);
+          JSON.parse(observed.body!);
         assert.deepEqual(required, {External_Key__c: required.Name,
           Name: required.Name});
         assert.ok(optional === undefined || optionalText);
@@ -464,17 +496,17 @@ export async function openSalesforceEffectSiteFixture(t, {
       return;
     }
     if (request.method === 'PATCH' && record !== undefined) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.on('end', () => {
         observed.body = Buffer.concat(chunks).toString('utf8');
-        assert.deepEqual(Object.keys(JSON.parse(observed.body)), patchFields);
-        const target = decodeURIComponent(request.url.split('/').at(-1));
+        assert.deepEqual(Object.keys(JSON.parse(observed.body!)), patchFields);
+        const target = decodeURIComponent(request.url!.split('/').at(-1)!);
         if (state !== undefined && record === 'Test_Record__c') {
           apply = () => {
             const current = state.get(target);
             if (current !== undefined) {
-              Object.assign(current, JSON.parse(observed.body));
+              Object.assign(current, JSON.parse(observed.body!));
             }
           };
           if (holdWrites.includes(singleWriteSequence())) {
@@ -516,11 +548,11 @@ export async function openSalesforceEffectSiteFixture(t, {
     }
     if (request.method === 'PATCH' && request.url ===
         `${prefix}composite/sobjects`) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.on('end', () => {
         observed.body = Buffer.concat(chunks).toString('utf8');
-        const batch = JSON.parse(observed.body);
+        const batch = JSON.parse(observed.body!) as {allOrNone: boolean; records: ProviderRecord[]};
         assert.equal(batch.allOrNone, false);
         if (state !== undefined && collectionOutcomes !== undefined) {
           assert.equal(batch.records.length, collectionOutcomes.length);
@@ -528,7 +560,7 @@ export async function openSalesforceEffectSiteFixture(t, {
           for (const [index, row] of batch.records.entries()) {
             const outcome = collectionOutcomes[index];
             const {attributes: _type, Id: id, ...fields} = row;
-            if (outcome.apply) Object.assign(state.get(id), fields);
+            if (outcome.apply) Object.assign(state.get(id)!, fields);
             if (outcome.result !== undefined) results.push(outcome.result);
           }
           response.writeHead(200, {'content-type': 'application/json'});
@@ -549,11 +581,11 @@ export async function openSalesforceEffectSiteFixture(t, {
     }
     response.writeHead(404).end();
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
-  const origin = `https://127.0.0.1:${server.address().port}`;
+  const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
   // The Site is installed from a Host profile and the Host's account gate;
   // the test supplies only the local org and its secret.
   const authority = generateKeyPairSync('ed25519');
@@ -584,7 +616,7 @@ export async function openSalesforceEffectSiteFixture(t, {
   const journal = installed.credential.journal;
   t.after(async () => {
     installed.close();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<Error | undefined>(resolve => server.close(resolve));
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
       console.error(`Salesforce Effect fixture custody retained: ${root}`);
     } else {
@@ -595,7 +627,8 @@ export async function openSalesforceEffectSiteFixture(t, {
   const dispatch = {runInvocationCid, taskAttempt: 2, dispatchRequestCid};
   // Record grants follow the Host gate's own dispatch for this org's
   // Test_Record__c; the gate still decides each commit separately.
-  const recordGrant = async (operation, boundary, operationClass) => {
+  const recordGrant = async (operation: string, boundary: Parameters<FixtureAuthorization['authorize']>[0],
+    operationClass: string) => {
     const decision = await hostAuthorization.authorize(boundary, {
       connection: installed.connection, resource: 'Test_Record__c',
       operation: operationClass}, {subjectCid: runInvocationCid});
@@ -616,7 +649,7 @@ export async function openSalesforceEffectSiteFixture(t, {
       maxFields: 20, maxNameUnits: 1000},
     maxObservationBytes: 10000,
   };
-  const refreshCatalog = async ({signal} = {}) => {
+  const refreshCatalog = async ({signal}: {signal?: AbortSignal} = {}) => {
     const sequence = catalogSequence++;
     return await installed.refreshCatalog({...dispatch,
       occurrence: sequence === 0 ? 'catalog-sync-a' :
@@ -632,7 +665,7 @@ export async function openSalesforceEffectSiteFixture(t, {
   // publication step that gates its write capability.
   const declared = await installed.declareCatalog({connectorId,
     resources: ['Test_Record__c']});
-  const recoveryGrant = authorization => Object.freeze({
+  const recoveryGrant = (authorization: {grant: unknown}) => Object.freeze({
     cid: control.identity(authorization.grant),
     wire: control.json(authorization.grant),
   });
@@ -653,33 +686,34 @@ export async function openSalesforceEffectSiteFixture(t, {
     refreshCatalog, recoveryConnection, declared,
     declaration: declared.declaration,
     // The execution Mapping of one write under this Site's declaration.
-    executionMapping: (write, declaration = declared.declaration) =>
+    executionMapping: (write: NonNullable<Parameters<typeof installed.prepareExecutionMapping>[0]>['write'], declaration = declared.declaration) =>
       installed.prepareExecutionMapping({declaration,
         resource: 'Test_Record__c', write}),
     refreshDeclaration: () => installed.declareCatalog({
       connectorId, resources: ['Test_Record__c']}),
     // Every object's target name, or only `resource`'s.
-    setTargetName(name, resource) {
+    setTargetName(name: string, resource?: string) {
       if (resource === undefined) observedName = name;
       else observedNames.set(resource, name);
     },
-    setNameUpdateable(value) { nameUpdateable = value; },
-    setDescribeStatus(value) { describeStatus = value; },
+    setNameUpdateable(value: boolean) { nameUpdateable = value; },
+    setDescribeStatus(value: number) { describeStatus = value; },
     loseNextDescribeReply() { loseNextDescribe = true; },
-    setNameCreateable(value) { nameCreateable = value; },
-    setOptionalText(value) { optionalText = value; },
+    setNameCreateable(value: boolean) { nameCreateable = value; },
+    setOptionalText(value: boolean) { optionalText = value; },
     // The stateful org's current records, and a change to one of them made
     // outside ActQL.
     records: () => orgRecords(),
-    setRecord(id, fields) { Object.assign(state.get(id), fields); },
-    deleteRecord(id) { state.delete(id); }};
+    setRecord(id: string, fields: Record<string,unknown>) { Object.assign(state!.get(id)!, fields); },
+    deleteRecord(id: string) { state!.delete(id); }};
 }
 
 // The real SQLite credential journal whose close fails the first `failures`
 // times, counting every close attempt.
-export function closeFailingJournal(failures) {
+export function closeFailingJournal(failures: number) {
   const calls = {close: 0};
-  const open = (root, options) => {
+  const open = (root: Parameters<typeof openSqliteCredentialJournal>[0],
+    options: Parameters<typeof openSqliteCredentialJournal>[1]) => {
     const real = openSqliteCredentialJournal(root, options);
     return Object.freeze({...real, close() {
       calls.close++;

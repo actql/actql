@@ -9,7 +9,8 @@ import {KINTONE_TARGET_READ_OPERATION} from '../site/kintone-record-delete.mjs';
 import {KintoneLookupFailure} from '../site/kintone-key-lookup.mjs';
 import {lookupFixture, lookupForm, lookupRecord} from './kintone-key-lookup.fixture.mjs';
 
-const present = record => ({body: {records: [record], totalCount: '1'}});
+type LookupError = Pick<KintoneLookupFailure, 'code' | 'phase' | 'observations'>;
+const present = (record: ReturnType<typeof lookupRecord>) => ({body: {records: [record], totalCount: '1'}});
 
 test('original unique Text lookup retains API ID and revision through real Account Site SQLite TLS', async t => {
   const f = await lookupFixture(t);
@@ -75,9 +76,9 @@ test('actual unique metadata and revision must still match at initial and final 
     const f = await lookupFixture(t);
     f.state.form = () => ({body: f.state.forms === at ? form : lookupForm});
     await assert.rejects(f.send(), error => {
-      assert.equal(error.code, 'MoonBitHostFailure');
-      assert.equal(error.phase, at === 1 ? 'initial-form' : 'final-form');
-      assert.equal(error.observations.length, at === 1 ? 1 : 3); return true;
+      assert.equal((error as LookupError).code, 'MoonBitHostFailure');
+      assert.equal((error as LookupError).phase, at === 1 ? 'initial-form' : 'final-form');
+      assert.equal((error as LookupError).observations.length, at === 1 ? 1 : 3); return true;
     });
     assert.equal(f.state.targets, at === 1 ? 0 : 1);
     assert.equal(f.state.consumed, at === 1 ? 0 : 2);
@@ -108,8 +109,8 @@ test('current loss after awaited lookup response retains its charged bytes witho
   const f = await lookupFixture(t);
   f.state.records = async () => {await f.writeAccount('deny'); return present(lookupRecord());};
   await assert.rejects(f.send(), error => {
-    assert.equal(error.code, 'AuthorizationCurrentAccountChanged');
-    assert.equal(error.observations.length, 2); return true;
+    assert.equal((error as LookupError).code, 'AuthorizationCurrentAccountChanged');
+    assert.equal((error as LookupError).observations.length, 2); return true;
   });
   assert.equal(f.state.charges, 2); assert.equal(f.state.consumed, 1);
   assert.equal(f.state.forms, 1); f.row.assertNoCapture();
@@ -130,7 +131,7 @@ test('lost lookup reply preserves nominal Unknown and cannot resend the same acq
   const f = await lookupFixture(t, {faults: [{method: 'POST', pathname: '/k/v1/records.json',
     kind: 'apply-then-lose-reply'}]});
   await assert.rejects(f.send(), error => {
-    assert.equal(error.code, 'ECONNRESET'); assert.equal(error.observations.length, 1); return true;
+    assert.equal((error as LookupError).code, 'ECONNRESET'); assert.equal((error as LookupError).observations.length, 1); return true;
   });
   assert.equal(f.state.targets, 1); assert.equal(f.tls.seen().length, 2);
   assert.equal(f.journal.recover().filter(row => row.outcome === 'unknown').length, 1);
@@ -141,12 +142,13 @@ test('lost lookup reply preserves nominal Unknown and cannot resend the same acq
 test('required entry, App, all generated scope fields and original operation refuse before I/O', async t => {
   const f = await lookupFixture(t);
   await assert.rejects(f.send({originalAppId: '13'}), {code: 'ForeignKintoneLookupInstallation'});
-  await assert.rejects(f.send({moon: {...f.common, clientProgramKintoneLookupResponse: undefined}}),
+  await assert.rejects(f.send({moon: {...f.common, clientProgramKintoneLookupResponse: undefined}} as
+    unknown as Parameters<typeof f.send>[0]),
     {code: 'InvalidKintoneLookup'});
   await assert.rejects(f.send({current: undefined}), {code: 'InvalidKintoneLookup'});
   for (const key of [...credentialInvocationBindingKeys, 'operation']) {
     await assert.rejects(f.send({authorizationFor: async spec => {
-      const original = await f.authorizationFor(spec), value = original.scope[key];
+      const original = await f.authorizationFor(spec), value = (original.scope as Record<string, string | number>)[key];
       return {...original, scope: {...original.scope, [key]: typeof value === 'number' ? value + 1 : value + '/foreign'}};
     }}), {code: 'ForeignKintoneLookupAuthorization'}, key);
   }
@@ -155,14 +157,14 @@ test('required entry, App, all generated scope fields and original operation ref
 
 test('physical response and async frame retain original binding and reservation until confirmed retirement', async t => {
   const f = await lookupFixture(t);
-  let pending, refused;
+  let pending: unknown, refused: unknown;
   f.state.records = () => {
     pending = closeHttpsCredentialBinding(f.binding);
     try {f.closeRoot();} catch (cause) {refused = cause;}
     return present(lookupRecord());
   };
   await assert.rejects(f.send(), {code: 'RemoteCredentialBindingRetiring'});
-  assert.equal(pending, 'pending'); assert.equal(refused?.code, 'MoonBitHostFailure');
+  assert.equal(pending, 'pending'); assert.equal((refused as {code?: unknown} | undefined)?.code, 'MoonBitHostFailure');
   assert.ok(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]).some(value => value > 0n));
   assert.equal(closeHttpsCredentialBinding(f.binding), 'closed');
   f.closeRoot(); assert.deepEqual(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
@@ -172,14 +174,14 @@ test('physical response and async frame retain original binding and reservation 
 
 test('root retirement during final Form current cannot dispatch the final physical request', async t => {
   const f = await lookupFixture(t);
-  let refused;
+  let refused: unknown;
   f.state.current = operation => {
     if (operation === KINTONE_FORM_READ_OPERATION && f.state.targets === 1) {
       try {f.closeRoot();} catch (cause) {refused = cause;}
     }
   };
   await assert.rejects(f.send(), {code: 'OriginalAcquisitionRetiring'});
-  assert.equal(refused?.code, 'MoonBitHostFailure');
+  assert.equal((refused as {code?: unknown} | undefined)?.code, 'MoonBitHostFailure');
   assert.equal(f.state.forms, 1); assert.equal(f.state.targets, 1);
   f.closeRoot(); assert.deepEqual(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
 });

@@ -3,10 +3,16 @@ import assert from 'node:assert/strict';
 import {inspect} from 'node:util';
 import {decimal38, pending, resultBody} from './snowflake-response.fixture.mjs';
 import type {publicSnowflakeFixture} from './public-snowflake.fixture.mjs';
+import type {publicSnowflakePackageFixture} from './snowflake-public-package.fixture.mjs';
 
 type PublicFixture = Awaited<ReturnType<typeof publicSnowflakeFixture>>;
-type ReadFixture = Pick<PublicFixture, 'state' | 'client' | 'observations'> &
-  {assertOriginalCredential?: (entry: PublicFixture['state']['requests'][number]) => void};
+type PackageFixture = Awaited<ReturnType<typeof publicSnowflakePackageFixture>>;
+type ReadState = Pick<PublicFixture['state'] | PackageFixture['state'], 'requests' | 'resolutions' | 'onRequest'>;
+type ReadFixture = Pick<PublicFixture, 'observations'> & {
+  state: ReadState;
+  client: Pick<PublicFixture['client'], 'check' | 'newSubmission' | 'startSource' | 'attach' | 'close'>;
+  assertOriginalCredential?: (entry: PublicFixture['state']['requests'][number]) => void;
+};
 type Usage = Record<string,string>;
 type CompletedCheck = Extract<Awaited<ReturnType<PublicFixture['client']['check']>>, {outcome: 'completed'}>;
 

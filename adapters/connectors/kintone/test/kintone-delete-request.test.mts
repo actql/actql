@@ -64,7 +64,7 @@ test('DELETE recovery reprojects only the original bounded target bytes and cond
     {...original, targetBodyBase64: observation({subject: 'foreign'}).body.toString('base64')},
     {...original, binding: {...original.binding, appId: {value: '12'}}},
   ]) assert.throws(() => cold.restore({wire: encode(changed), requestTag: tag}), {code: 'ForeignKintoneDeleteRecovery'});
-  assert.throws(() => createKintoneDeleteRequestAdapter({...options, declaration: {...options.declaration}}),
+  assert.throws(() => createKintoneDeleteRequestAdapter({...options, declaration: {...(options.declaration as object)}}),
     {code: 'ForeignKintoneDeleteMapping'});
   const changedForm = structuredClone(form);
   changedForm.revision = '8';

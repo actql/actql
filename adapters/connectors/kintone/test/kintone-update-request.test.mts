@@ -6,7 +6,7 @@ import * as common from '../../../../_build/js/debug/build/connectors_builtin_no
 import {createKintoneUpdateRequestAdapter} from '../host/kintone-update-request.mjs';
 
 import {cid, encode, bytes, identity, revision, form, value, observation, fixture} from './kintone-update.fixture.mjs';
-function finalized(f, target = observation()) {
+function finalized(f: ReturnType<typeof fixture>, target = observation()) {
   const prepared = f.adapter.prepare({value, selector: identity});
   f.adapter.projectTarget(prepared.request, target);
   return f.adapter.finalize({request: prepared.request, requestTag: cid('c')});
@@ -62,7 +62,7 @@ test('UPDATE adapter keeps complete Form and fresh target drift refusals without
   assert.throws(() => a.projectTarget(final.request, observation({rev: '9007199254740995'})), {code: 'KintoneUpdateTargetChanged'});
   assert.throws(() => a.projectTarget(final.request, observation({id: '9007199254740992'})), {code: 'MoonBitHostFailure'});
   assert.throws(() => a.projectTarget(final.request, {statusCode: 404, body: bytes({})}), {code: 'InvalidKintoneTargetObservation'});
-  const partial = JSON.parse(observation().body); delete partial.records[0].Computed;
+  const partial = JSON.parse(observation().body as unknown as string); delete partial.records[0].Computed;
   assert.throws(() => a.projectTarget(final.request, {statusCode: 200, body: bytes(partial)}), {code: 'MoonBitHostFailure'});
   assert.equal(JSON.parse(common.clientProgramKintoneUpdateBody(a.nativeRequest(final.request))).records[0].revision, revision);
 });
@@ -85,7 +85,7 @@ test('UPDATE adapter rejects changed saved request fields and preserves captured
 
 test('UPDATE saved binding refuses nested foreign material before canonical recursion or native restoration', () => {
   const f = fixture(), final = finalized(f), original = JSON.parse(f.adapter.savedWire(final.request));
-  let nested = 'foreign';
+  let nested: string | {nested: unknown} = 'foreign';
   for (let index = 0; index < 200; index++) nested = {nested};
   const bad = {...original, binding: {...original.binding, appId: nested}};
   const cold = createKintoneUpdateRequestAdapter(f.options), before = f.calls.clientProgramKintoneRestoreUpdateExecution ?? 0;
