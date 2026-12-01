@@ -112,6 +112,6 @@ const facilityFields = record({
 });
 // Preserve the direct assignment for Node's CommonJS named-export detection.
 const recipe = module.exports = {declareHostResultServiceRecipe, facilityFields, validOriginalResultPublicationExtent,
-  hostResultStorePolicy: store} as const;
+  hostResultStorePolicy: store, hostResultReadPolicy: result} as const;
 freeze(module.exports);
 export = recipe;

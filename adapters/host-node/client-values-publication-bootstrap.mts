@@ -1,4 +1,4 @@
-import {lstatSync, mkdirSync} from 'node:fs';
+import {lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
@@ -22,7 +22,7 @@ type CleanupFailure = Readonly<{cleanupHandle?: Readonly<{retry(): Readonly<{pen
 // The actual Publisher takes its close duty only after acquisition returns.
 export function prepareNodeValuesPublicationDatabase(root: string, kind: 'fresh' | 'retained',
   readInstallationRoot: () => LocalSqliteFileIdentity, assertOriginal: () => void,
-  readSelectedResults: () => LocalSqliteFileIdentity | undefined = () => undefined) {
+  readSelectedResults: () => LocalSqliteFileIdentity) {
   const directory = join(root, location.resultsDirectory);
   const path = join(directory, location.publicationDatabaseFile);
   let primary: Primary | undefined, attempted = false;
@@ -50,10 +50,9 @@ export function prepareNodeValuesPublicationDatabase(root: string, kind: 'fresh'
     }
     const fresh = kind === 'fresh';
     const selectedResults = readSelectedResults();
-    if (fresh && selectedResults === undefined) mkdirSync(directory, {mode: 0o700});
     const originalDirectory = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-    if (originalDirectory?.isDirectory() !== true || (selectedResults !== undefined &&
-        (originalDirectory.dev !== selectedResults.device || originalDirectory.ino !== selectedResults.inode))) {
+    if (originalDirectory?.isDirectory() !== true || originalDirectory.dev !== selectedResults.device ||
+        originalDirectory.ino !== selectedResults.inode) {
       return fail('UnknownPublicationStoreFormat');
     }
     const directoryMatches = () => {

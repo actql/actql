@@ -116,6 +116,9 @@ type StoredPublicationPayload = StoredPayload & Readonly<{
   physicalPrepared: PhysicalPreparedOwner;
   prepared: PreparedOwner;
 }>;
+export type RetainPublicationPayload<Retained extends object> = (
+  exportHandle: ExportHandle, orderedRows: PayloadIdentity,
+) => Awaitable<Readonly<{binding: CommonObject; retained: Retained}>>;
 
 export class DurableResultPayloadError extends Error {
   declare code: string;
@@ -403,6 +406,66 @@ export async function storeCompletedResultPublicationPayload(
     publication.runDefinition.identity,
     readBatch,
   );
+}
+
+// The canonical Store persists the exact completed export through its own
+// paid replay. The first traversal supplies the original digest and receipts.
+export async function retainCompletedResultPublicationPayload<Retained extends object>(
+  control: PublicationResultControl,
+  host: object,
+  result: number,
+  limits: ResultLimits,
+  publication: PublicationOptions,
+  retain: RetainPublicationPayload<Retained>,
+  signal?: AbortSignal,
+  beginResult?: BeginResult,
+  publicationResource?: unknown,
+) {
+  if (!validResultControl(control) || typeof control.issueResultEvidence !== 'function' ||
+      typeof publication.control?.issueResultArtifact !== 'function' ||
+      typeof publication.control?.admitCompletedResultSnapshot !== 'function' ||
+      !/^sha256:[0-9a-f]{64}$/u.test(publication.runDefinition?.identity!) ||
+      !Number.isSafeInteger(result) || result < 0) {
+    fail('InvalidDurableResultPayloadAdapter');
+  }
+  signal?.throwIfAborted();
+  const original = await (beginResult === undefined
+    ? control.beginResult(host, result, limits, undefined, undefined, signal)
+    : beginResult(host, result, limits));
+  let failure: Readonly<{reason: unknown}> | undefined;
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const part = control.next(original);
+      if (part === undefined) break;
+      if (typeof part !== 'string') fail('InvalidDurableResultPayloadBatch');
+    }
+    if (typeof control.finish(original) !== 'string') fail('InvalidDurableResultPayloadBatch');
+    const orderedRows = control.identity(original);
+    if (!validIdentity(orderedRows)) fail('InvalidDurableResultPayloadIdentity');
+    const evidence = control.issueResultEvidence(original, publication.evidenceContext, publication.limits);
+    const artifact = publication.control.issueResultArtifact(original,
+      publication.invocation, publication.retention, publication.limits);
+    const snapshot = await publication.control.admitCompletedResultSnapshot(original, limits, signal,
+      publicationResource);
+    signal?.throwIfAborted();
+    const {binding, retained} = await retain(original, orderedRows);
+    return Object.freeze({orderedRows, publication: Object.freeze({...evidence, artifact, snapshot,
+      durableBinding: binding}), retained});
+  } catch (cause) {
+    failure = {reason: cause};
+    throw cause;
+  } finally {
+    try {control.cancel(original);}
+    catch (cleanup) {
+      let released = false;
+      const owner = Object.freeze({pending: () => !released, retry() {
+        control.cancel(original);
+        released = true;
+      }});
+      throw payloadFailure(failure === undefined ? cleanup : failure.reason, [cleanup], [owner], control);
+    }
+  }
 }
 
 async function storeCompletedPayload(

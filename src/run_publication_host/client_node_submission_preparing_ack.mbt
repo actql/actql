@@ -59,6 +59,13 @@ pub fn[E] confirm_client_node_submission_preparing(
     original.body == group.append.body else {
     return Err(custody_lost)
   }
+  if value.attempt is Some(attempt) {
+    match original_point(attempt.target, attempt.body.length().to_int64()) {
+      Ok(row) if row.revision == 0L && row.body == attempt.body => ()
+      Err(issue) => return Err(issue)
+      _ => return Err(custody_lost)
+    }
+  }
   let issued = match original_point(issued_key, issued_bound) {
     Ok(value) => value
     Err(issue) => return Err(issue)

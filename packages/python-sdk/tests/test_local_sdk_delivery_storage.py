@@ -129,7 +129,7 @@ class SDKDeliveryStorageTests(unittest.TestCase):
         core._journal_mutation_offer = None
         core._invoking = False
         state = {'cleanup': True, 'current': True, 'retire': True, 'retired': set(),
-                 'first_outcomes': [], 'first_ack_status': 0}
+                 'first_outcomes': [], 'first_ack_status': 0, 'first_observed_at_ms': 0}
         observation._projection._cleanup = lambda: state['cleanup']
         rows = self.rows(revision)
         group = mutation_group(store, rows, 4)
@@ -175,7 +175,7 @@ class SDKDeliveryStorageTests(unittest.TestCase):
                         return -41
                     if state.get('offer_refused', False):
                         return -41
-                    self.assertEqual(args[4], store._max_records)
+                    self.assertEqual(args[4:], (state['first_observed_at_ms'], store._max_records))
                     staged_serial = bind_first_offer(self, core, frame, args[0], group)
                     return 0
                 self.assertEqual(len(observation._projection.pending_outputs), 1)
@@ -195,7 +195,8 @@ class SDKDeliveryStorageTests(unittest.TestCase):
             holder, store, core, observation, request, _, state, calls, rows = self.bridge(root, helper.transfer_ready(root, final))
             sql = []
             store._connection.set_trace_callback(sql.append)
-            self.assertEqual(holder.persist(request, 37), (0,) * 7)
+            state['first_observed_at_ms'] = 1234
+            self.assertEqual(holder.persist(request, 37, observed_at_ms=1234), (0,) * 7)
             self.assertEqual(sql.count('COMMIT'), 1)
             self.assertEqual(state['first_outcomes'], [0])
             for row in rows:
@@ -203,7 +204,7 @@ class SDKDeliveryStorageTests(unittest.TestCase):
             self.assertEqual([name for name, _ in calls], [
                 'prepare_sdk_read_delivery_storage',
                 'validate_sdk_read_delivery_storage'])
-            self.assertEqual(calls[0][1], (*calls[1][1], store._max_records))
+            self.assertEqual(calls[0][1], (*calls[1][1], 1234, store._max_records))
             self.assertFalse(observation._projection.pending_outputs)
             self.assertIs(core._loans[request.ticket], request)
             first = holder.original_first_output(request)
@@ -384,8 +385,8 @@ class SDKDeliveryStorageTests(unittest.TestCase):
                 trace = []
                 store._connection.set_trace_callback(trace.append)
 
-                def lose_reader(*args):
-                    result = original(*args)
+                def lose_reader(*args, **kwargs):
+                    result = original(*args, **kwargs)
                     _, callbacks = core._mutation_receiver(binding, publication=True)
                     if phase == 'prepare':
                         callbacks.reader = None

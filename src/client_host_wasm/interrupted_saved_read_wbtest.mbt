@@ -16,6 +16,7 @@ fn interrupted_saved_export(
     sdk_read_request: None,
     sdk_read_request_capacity: None,
     sdk_first_delivery_workspace: None,
+    sdk_saved_driver: None,
     sdk_delivery_first: None,
     sdk_delivery_write: (0L, None),
     sdk_payload_outcome: None,

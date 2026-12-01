@@ -2719,6 +2719,7 @@ test('Python original observation fixture selects its same-source wheel consumer
 test('Draft normal Python and CI changes automatically select real wheel acceptance without Ready', () => {
   for (const path of ['.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
     'scripts/ci-targets.mjs', 'scripts/ci-preflight.mts', 'scripts/ci-focused-tests.mts',
+    'scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts',
     'scripts/ci-python-wheels.py', 'scripts/test_ci_python_wheels.py',
     'scripts/ci-python-file-mock.py', 'scripts/prepare-python-model-crypto.py',
     'scripts/fixtures/python-file-mock-acceptance/originals.json',

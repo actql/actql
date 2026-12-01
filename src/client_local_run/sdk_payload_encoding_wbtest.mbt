@@ -278,3 +278,24 @@ test "SDK payload empty outputs retain cumulative progress through independent 4
     encoding.observe_empty_output() is Err(Frames(DurableRowFrameClosed)),
   )
 }
+
+///|
+test "SDK staged payload retains the original lexical row until encoding" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let encoding = sdk_payload_encoding_fixture(fixture)
+  let first = encoding.stage_chunk(b"[{\"n\":", false).unwrap()
+  assert_true(first.rows().is_empty())
+  assert_true(
+    encoding.stage_chunk(b"1}]", true)
+    is Err(Sink(DeliverySinkChunkOutstanding)),
+  )
+  assert_eq(first.encode(), Ok(b""))
+  assert_eq(encoding.observe_empty_output(), Ok(0L))
+  let last = encoding.stage_chunk(b"1}]", true).unwrap()
+  assert_eq(last.rows(), ["{\"n\":1}"])
+  assert_true(first.encode() is Err(Sink(DeliverySinkChunkOutstanding)))
+  assert_eq(last.encode(), Ok(b"{\"n\":1}\n"))
+  assert_eq(encoding.confirm_chunk(), Ok(8L))
+  assert_true(encoding.confirm_finished() is Ok(_))
+}

@@ -70,7 +70,12 @@ fn validate_original_payload_record_snapshot(
       // already proved before the bounded transfer.
       if prepared_reader > 0L {
         match
-          saved_result_read_current(value, parent, current, saved.result_name) {
+          saved_result_read_current(
+            value,
+            parent,
+            current,
+            saved.request.result_name,
+          ) {
           Err(code) => return code
           Ok(_) => ()
         }

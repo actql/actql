@@ -42,6 +42,7 @@ BOUNDARY_DIAGNOSTICS = {
     'warm-result': ('saved-continuation', 'python-local-saved-continuation.py'),
 }
 TRANSPORT_DIAGNOSTICS = ('journal-row-transport', 'public-saved-stream')
+PYTHON_HISTORY_SIZES = (1, 10, 100, 1000)
 SMALL_QUERIES = {
     'warm-join': dict(operation='warm-join',
         text="WITH lhs AS (SELECT 1 AS id), rhs AS (SELECT 1 AS id, 'joined' AS label) "
@@ -1781,6 +1782,48 @@ def collect_python_transport(args, manifest_path, consumer, output, original):
     return 0
 
 
+def collect_python_saved_run_history(args, manifest_path, consumer, output, original):
+    assert (args.adapter, args.operation, args.mode, args.load) == ('python','warm-result','diagnostic','isolated') and (
+        output.name == 'diagnostic-saved-run-history' and not args.release_preflight and args.after_sqlite_freeze_ns is None), (
+        'Saved Run history requires its own isolated installed Result diagnostic outside timing')
+    manifest, cohort, installed = original
+    executable = original_diagnostic_venv(args, manifest, consumer) / 'bin/python'
+    runtime = python_measurement_runtime(manifest, installed, consumer)
+    source = Path(__file__).resolve().parent
+    cases = json.loads((source / 'fixtures/python-ordinary-operation-cases.json').read_bytes())
+    case = dict(operation='warm-result', text=cases['seed']['text'], resultName=cases['resultName'],
+                options={}, expected=cases['seed']['expected'])
+    levels = [depth for depth in PYTHON_HISTORY_SIZES if args.history_through is None or depth <= args.history_through]
+    output.mkdir(mode=0o700)
+    environment = ordinary_process_environment()
+    binding = dict(sourceSha=args.source, cohortSha256=cohort, environment=environment,
+                   environmentSha256=digest(wire(environment)), operation='warm-result', fixture=case)
+    write(output / 'history-attempt.json', dict(**binding, kind='ordinary-python-saved-history-attempt',
+          interpreter=str(executable), **runtime, levels=levels))
+    fixture = source / 'fixtures/python-local-saved-run-history.py'
+    receipt = command(executable, ['-I','-B',str(fixture),str(output / 'state'),args.source,*map(str,levels)],
+                      output, output, 'saved-run-history')
+    if receipt['code'] != 0:
+        assert verify_packages('python', manifest_path, consumer, args.source) == original, (
+            'Installed Python history payloads changed after failed observation')
+        print(receipt['stderr'], file=sys.stderr, end='')
+        return 1
+    assert receipt['stdout'].endswith('\n'), 'Missing complete original Python Saved Run history output'
+    process, *events, cleanup = [json.loads(line) for line in receipt['stdout'].splitlines()]
+    verify_diagnostic_identity(args, manifest_path, consumer, original, runtime, receipt, process)
+    assert (process['phase'], process['levels'], process['query'], process['resultName']) == (
+        'installed', levels, case['text'], case['resultName'])
+    assert cleanup == {'phase': 'closed', 'firstClose': True}, 'Missing original Python Saved Run history first close'
+    rows = [event for event in events if event['phase'] == 'observed']
+    assert [row['size'] for row in rows] == levels, 'Incomplete original Python Saved Run history'
+    target = rows[0]
+    assert all(row['targetRun'] == target['targetRun'] and row['targetRow'] == target['targetRow']
+               and row['retainedRuns'] == row['size'] + 1 and wire(row['rows']) == wire(case['expected']) for row in rows), (
+        'Original Saved Run history changed with unrelated Runs')
+    write(output / 'history-observation.json', dict(**binding, process=process, measurements=rows, cleanup=cleanup))
+    return 0
+
+
 def collect(args):
     if args.selection == 'native-operations':
         return collect_native_operations(args)
@@ -1794,6 +1837,8 @@ def collect(args):
         return collect_python_boundary(args, manifest_path, consumer, output, original_packages)
     if args.transport_diagnostic:
         return collect_python_transport(args, manifest_path, consumer, output, original_packages)
+    if args.observe_saved_run_history:
+        return collect_python_saved_run_history(args, manifest_path, consumer, output, original_packages)
     manifest, cohort, before = original_packages
     reopen = args.observe_reopen
     if reopen:
@@ -1845,7 +1890,7 @@ def collect(args):
                                      if new_cold_run else 'One closed original seed, then Saved reads of that Run')
     if measure_process_wait:
         protocol['processClock'] = 'Immediately before process spawn through actual wait4 exit'
-    if read_cold_custody or release_warm:
+    if read_cold_custody or release_warm or release_preflight:
         protocol['resultName'] = SEEDED_COLD_RESULT_NAME
     environment = ordinary_process_environment()
     binding = dict(cohortSha256=cohort, fixtureSha256=digest(wire(fixture)) if fixture else digest(FIXTURE),
@@ -1897,7 +1942,7 @@ def collect(args):
             if read_cold_custody:
                 config.update(resultName=SEEDED_COLD_RESULT_NAME, seededCold=True)
             if release_preflight:
-                config['releasePreflight'] = True
+                config.update(releasePreflight=True, resultName=SEEDED_COLD_RESULT_NAME)
             if release_warm:
                 config['resultName'] = SEEDED_COLD_RESULT_NAME
                 config['warmStreamBinding'] = dict(**binding, operation=operation, mode=args.mode, sourceSha=args.source)
@@ -2082,6 +2127,8 @@ def main():
     parser.add_argument('--boundary-diagnostic', action='store_true')
     parser.add_argument('--observe-reopen', action='store_true')
     parser.add_argument('--transport-diagnostic', choices=TRANSPORT_DIAGNOSTICS)
+    parser.add_argument('--observe-saved-run-history', action='store_true')
+    parser.add_argument('--history-through', type=int, choices=PYTHON_HISTORY_SIZES)
     parser.add_argument('--after-sqlite-freeze-ns', type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.sample:
@@ -2098,6 +2145,10 @@ def main():
         'Saved reopen requires ordinary collection outside other diagnostics')
     assert not args.transport_diagnostic or args.selection == 'ordinary' and not args.boundary_diagnostic and not args.observe_reopen, (
         'Transport diagnostics require ordinary collection outside other diagnostics')
+    assert args.history_through is None or args.observe_saved_run_history, 'History depth requires Saved Run history collection'
+    assert not args.observe_saved_run_history or args.selection == 'ordinary' and not (
+        args.boundary_diagnostic or args.observe_reopen or args.transport_diagnostic), (
+        'Saved Run history requires ordinary collection outside other diagnostics')
     return collect(args)
 
 
