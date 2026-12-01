@@ -64,10 +64,22 @@ pub fn prepare_client_local_node_values_admission(
   captured_task_materials? : ClientCapturedTaskRunMaterials? = None,
   compiled_plan_view? : String? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
+  if !client_compiled_run_matches_pure_compilation(
+      compiled, prepared, original_compilation,
+    ) ||
+    !client_compiled_run_has_original_definition(compiled, definition) {
+    return Err(ForeignValues)
+  }
   let matches_materials = match (infer_materials, captured_task_materials) {
     (None, None) =>
-      original_compilation is Values(_) &&
-      client_request_input_cid(request) == source_free_caller_input_intent_cid()
+      client_request_input_cid(request) == source_free_caller_input_intent_cid() &&
+      (
+        original_compilation is Values(_) ||
+        (
+          original_compilation is Tasks(_) &&
+          client_compiled_local_execution_owner(compiled, definition)
+        )
+      )
     (Some(material), None) =>
       original_compilation is Tasks(_) &&
       physical_equal(material.request, request) &&
@@ -82,10 +94,6 @@ pub fn prepare_client_local_node_values_admission(
     (Some(_), Some(_)) => false
   }
   if !matches_materials ||
-    !client_compiled_run_matches_pure_compilation(
-      compiled, prepared, original_compilation,
-    ) ||
-    !client_compiled_run_has_original_definition(compiled, definition) ||
     validate_client_run_binding(request, prepared, compiled, definition)
     is Err(_) {
     return Err(ForeignValues)

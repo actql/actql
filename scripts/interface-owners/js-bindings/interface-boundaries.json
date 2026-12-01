@@ -129677,7 +129677,7 @@
             "extension": [
               {
                 "path": "adapters/host-node/local-source-free-plan.mts",
-                "anchor": "originalPlans.set(plan, originalPlans.get(acquired));"
+                "anchor": "originalPlans.set(plan, valuesPolicy === undefined ? retained : Object.freeze({...retained, valuesPolicy}));"
               }
             ],
             "verification": [

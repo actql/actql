@@ -3535,7 +3535,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined, undefined);
         const compilation = preparation.managedComputeCompilationOriginal(moon, prepared);
         if (managedRun == null || compilation == null) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
-        const plan = sourceFreeValuesPlan({moon, control, preparedProgram: prepared, installedValuesPolicy,
+        const planForCompilation = moon.clientProgramRequiresTaskCompilation(prepared)
+          ? sourceFreeTaskPlan : sourceFreeValuesPlan;
+        const plan = planForCompilation({moon, control, preparedProgram: prepared, installedValuesPolicy,
           requestIdentity: requested, ...scope, storeAuthorityCid: authorityCid(), now, compilationOriginal: compilation,
           publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
           publicationPreparation: preparation.managedComputePublicationPreparation(moon, prepared),
