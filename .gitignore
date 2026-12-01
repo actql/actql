@@ -7821,6 +7821,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-cli-local-runtime.test.d.mts
 /scripts/native-cli-interface-check.test.mjs
 /scripts/native-cli-interface-check.test.d.mts
+/scripts/test-native-client-wire.test.mjs
+/scripts/test-native-client-wire.test.d.mts
 
 /adapters/connectors/gmail/test/installed-gmail-source.test.mjs
 /adapters/connectors/gmail/test/installed-gmail-source.test.d.mts

@@ -14,11 +14,22 @@ import {chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile}
   from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
+import type {AddressInfo} from 'node:net';
+
+type CorpusCase = (typeof clientWireCorpus)[number] & {
+  source?: string; declarations?: unknown; program?: unknown;
+};
+type WireConnection = Parameters<typeof validClientProfile>[1];
+type SubmissionResponse = {kind: string; admission?: unknown; unresolvedHistory?: unknown;
+  intentCid?: string; problem: {code: string}};
+type RequestBody = Record<string, unknown> & {submissionRef?: {nonce?: string}};
+type CapturedRequest = {url?: string; method?: string; authorization?: string; body: RequestBody};
+type CommandResult = {code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string};
 
 // An optional, independently authored JSON array can add authority-evolution
 // probes without rewriting this harness or deriving expectations from a product.
 // Select named probes with the ordinary --test-name-pattern and nonzero wrapper.
-const corpus = [...clientWireCorpus, ...[...submissionCheckWireCorpus, ...submissionProgramCheckWireCorpus].map(entry =>
+const corpus: CorpusCase[] = [...clientWireCorpus, ...[...submissionCheckWireCorpus, ...submissionProgramCheckWireCorpus].map(entry =>
   ({...entry, requestId: 'independent-check'}))];
 const extraCorpusFile = process.env.ACTQL_TEST_CLIENT_WIRE_EXTRA_CORPUS;
 if (extraCorpusFile) {
@@ -38,16 +49,16 @@ for (const entry of corpus) {
     .includes(entry.kind), `unknown corpus kind: ${entry.kind}`);
   if (entry.kind === 'lookup' || entry.kind === 'held') {
     assert.equal(typeof entry.requestId, 'string');
-    assert.ok(!entry.requestId.includes('\0'),
+    assert.ok(!entry.requestId!.includes('\0'),
       'NUL belongs in response JSON, never a process argument');
-    assert.ok(['lookup-request', 'start'].includes(entry.operation));
+    assert.ok(['lookup-request', 'start'].includes(entry.operation!));
     assert.equal(entry.failureCode, entry.operation === 'start'
       ? 'SubmissionUnknown' : 'InvalidHostRequestLookup');
   }
 }
 
 const root = await mkdtemp(join(tmpdir(), 'actql-native-client-'));
-const openssl = (...args) => execFileSync('openssl', args,
+const openssl = (...args: string[]) => execFileSync('openssl', args,
   {cwd: root, stdio: 'ignore'});
 openssl('genrsa', '-out', 'ca.key', '2048');
 openssl('req', '-x509', '-new', '-key', 'ca.key', '-out', 'ca.crt',
@@ -67,16 +78,17 @@ for (const [name, extension] of [['server', 'server.ext'],
 
 await writeFile(join(root, 'connection.json'), JSON.stringify(connection));
 await writeFile(join(root, 'token.txt'), 'scoped-token');
-let reply = profile;
-let active;
-const requests = [];
-function responseValue(entry, body) {
+let reply: unknown = profile;
+let active: CorpusCase;
+const requests: CapturedRequest[] = [];
+function responseValue(entry: CorpusCase, body: RequestBody) {
+  const submitted = entry.value as SubmissionResponse;
   if (entry.kind === 'submission' && entry.operation === 'start' &&
-      ['not_accepted', 'preparation_failed'].includes(entry.value.kind)) return {...entry.value,
+      ['not_accepted', 'preparation_failed'].includes(submitted.kind)) return {...submitted,
     submissionRef: body.submissionRef, intentCid: body.intentCid};
   if (entry.kind === 'submission' && entry.operation === 'start') return {
-    ...readySubmission(body, entry.value.admission), unresolvedHistory: entry.value.unresolvedHistory};
-  if (entry.kind === 'submission' && entry.operation === 'aql') return {...entry.value,
+    ...readySubmission(body, submitted.admission), unresolvedHistory: submitted.unresolvedHistory};
+  if (entry.kind === 'submission' && entry.operation === 'aql') return {...submitted,
     submissionRef: body.submissionRef, intentCid: body.intentCid};
   if (entry.kind === 'admission') return readySubmission(body, entry.value);
   if (entry.operation === 'start' && entry.kind === 'held') return heldSubmission(body, entry.value);
@@ -97,8 +109,8 @@ const server = createServer({
     authorization: request.headers.authorization, body: JSON.parse(raw)});
   response.writeHead(200, {'content-type': 'application/json'});
   const body = JSON.parse(raw);
-  const original = request.url.endsWith('/connect') ? reply : responseValue(active, body);
-  response.end(JSON.stringify(request.url.endsWith('/submit-intent')
+  const original = request.url!.endsWith('/connect') ? reply : responseValue(active, body);
+  response.end(JSON.stringify(request.url!.endsWith('/submit-intent')
     ? submissionAttempt(body, original) : original));
 });
 const builtExecutable = process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY ?? new URL(
@@ -110,8 +122,8 @@ await copyFile(builtExecutable, executable);
 await chmod(executable, 0o755);
 const emptyPath = join(root, 'empty-path');
 await mkdir(emptyPath);
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const endpoint = `https://127.0.0.1:${server.address().port}/`;
+await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const library = process.env.ACTQL_TEST_NATIVE_HTTP_LIBRARY ??
   (process.platform === 'darwin' ? '/usr/lib/libcurl.4.dylib' : 'libcurl.so.4');
 const common = ['--endpoint', endpoint,
@@ -120,8 +132,8 @@ const common = ['--endpoint', endpoint,
   '--http-library', library, '--ca', join(root, 'ca.crt'),
   '--cert', join(root, 'client.crt'), '--key', join(root, 'client.key')];
 
-function runProcess(command, commandArgs) {
-  return new Promise((resolve, reject) => {
+function runProcess(command: string, commandArgs: string[]) {
+  return new Promise<CommandResult>((resolve, reject) => {
     // The installed binary must not rely on a repository cwd or find Node,
     // MoonBit, curl's CLI, or another build tool through PATH.
     const child = spawn(command, commandArgs, {cwd: root,
@@ -133,7 +145,7 @@ function runProcess(command, commandArgs) {
     child.once('close', (code, signal) => resolve({code, signal, stdout, stderr}));
   });
 }
-const run = async (...args) => {
+const run = async (...args: string[]) => {
   if (args[0] === 'start' || args[0] === 'aql') {
     const nonce = args[args.indexOf('--request-id') + 1];
     await writeFile(join(root, 'submission.json'), JSON.stringify(originalSubmission(nonce)));
@@ -142,14 +154,14 @@ const run = async (...args) => {
   return runProcess(executable, [...common, ...args]);
 };
 
-function jsOutcomes(entry, selected) {
+function jsOutcomes(entry: CorpusCase, selected: WireConnection): [string, boolean][] {
   const {value, requestId} = entry;
   switch (entry.kind) {
     case 'submission': return [[entry.operation === 'lookup-submission'
       ? 'validSubmissionLookup' : 'validSubmissionOutcome', entry.operation === 'lookup-submission'
-      ? validSubmissionLookup(value, selected, originalSubmission(requestId))
-      : validSubmissionOutcome(value, selected, originalSubmission(requestId),
-        entry.operation === 'aql' ? value.intentCid : undefined, undefined)]];
+      ? validSubmissionLookup(value, selected, originalSubmission(requestId!))
+      : validSubmissionOutcome(value, selected, originalSubmission(requestId!),
+        entry.operation === 'aql' ? (value as SubmissionResponse).intentCid : undefined, undefined)]];
     case 'profile': return [['validClientProfile',
       validClientProfile(value, selected)]];
     case 'admission': return [['validClientAdmission',
@@ -158,17 +170,17 @@ function jsOutcomes(entry, selected) {
     case 'connection': return [['validClientConnection',
       validClientConnection(value)]];
     case 'lookup': return [['validRequestLookup',
-      validRequestLookup(value, requestId)]];
+      validRequestLookup(value, requestId!)]];
     case 'held': return [
-      ['validHeldRequest', validHeldRequest(value, requestId)],
+      ['validHeldRequest', validHeldRequest(value, requestId!)],
       entry.operation === 'start'
-        ? ['validSubmitReply', validSubmitReply(value, selected, requestId)]
-        : ['validRequestLookup', validRequestLookup(value, requestId)],
+        ? ['validSubmitReply', validSubmitReply(value, selected, requestId!)]
+        : ['validRequestLookup', validRequestLookup(value, requestId!)],
     ];
     default: throw new Error(`unknown corpus kind: ${entry.kind}`);
   }
 }
-function commandArgs(entry) {
+function commandArgs(entry: CorpusCase) {
   const requestId = entry.requestId ?? 'fixed-request';
   if (entry.operation === 'lookup-submission') return ['lookup-submission', '--submission-ref-file', 'submission.json'];
   if (entry.operation === 'aql') return ['aql', '--program-file', 'source.sql', '--format', 'sql',
@@ -182,8 +194,8 @@ function commandArgs(entry) {
   }
   return ['connect'];
 }
-function assertResponseBoundary(entry, selected, actual) {
-  const route = ['start', 'aql'].includes(entry.operation) ? 'submit-intent'
+function assertResponseBoundary(entry: CorpusCase, selected: WireConnection, actual: CommandResult) {
+  const route = ['start', 'aql'].includes(entry.operation!) ? 'submit-intent'
     : entry.operation === 'lookup-submission' ? 'lookup-submission' : 'lookup-request';
   assert.equal(actual.signal, null, 'Native must finish normally');
   assert.deepEqual(requests.map(request => request.url),
@@ -195,7 +207,7 @@ function assertResponseBoundary(entry, selected, actual) {
     assert.deepEqual(request.body.connection, selected);
   }
   assert.equal(route === 'submit-intent' || route === 'lookup-submission'
-    ? requests[1].body.submissionRef.nonce : requests[1].body.requestId, entry.requestId,
+    ? requests[1].body.submissionRef!.nonce : requests[1].body.requestId, entry.requestId,
     'the requested identity must reach the response endpoint unchanged');
   if (route === 'submit-intent') {
     assert.equal(requests[1].body.kind, entry.operation === 'aql' ? 'aql' : 'program');
@@ -203,9 +215,10 @@ function assertResponseBoundary(entry, selected, actual) {
       {operation:'submit', attemptId:'wire-corpus-invocation'});
   }
   if (entry.expected) {
-    if (entry.kind === 'submission' && ['not_accepted', 'preparation_failed'].includes(entry.value.kind)) {
+    const submitted = entry.value as SubmissionResponse;
+    if (entry.kind === 'submission' && ['not_accepted', 'preparation_failed'].includes(submitted.kind)) {
       assert.equal(actual.code, 1);
-      assert.equal(actual.stderr, `actql-native-client: ${entry.value.problem.code}\n`,
+      assert.equal(actual.stderr, `actql-native-client: ${submitted.problem.code}\n`,
         'A valid negative submission must retain its original Owner problem, not transport uncertainty');
       assert.equal(actual.stdout, '');
       return;
@@ -219,7 +232,7 @@ function assertResponseBoundary(entry, selected, actual) {
   } else {
     assert.equal(actual.code, 1,
       `[check-mutation:submission-semantic-native] Native must reject at response validation: ${actual.stderr}`);
-    const diagnostic = ['SubmissionUnknown', 'InvalidHostSubmissionLookup'].includes(entry.failureCode)
+    const diagnostic = ['SubmissionUnknown', 'InvalidHostSubmissionLookup'].includes(entry.failureCode!)
       ? `${entry.failureCode} submission-ref-file=submission.json` : entry.failureCode;
     assert.equal(actual.stderr, `actql-native-client: ${diagnostic}\n`,
       '[check-mutation:submission-semantic-refusal] Argument, profile, transport, and spawn failures are not rejections');
@@ -232,8 +245,8 @@ try {
   for (const entry of corpus) await test(entry.name, async () => {
     active = entry;
     requests.length = 0;
-    const selected = entry.kind === 'connection'
-      ? entry.value : entry.selected ?? connection;
+    const selected = (entry.kind === 'connection'
+      ? entry.value : entry.selected ?? connection) as WireConnection;
     reply = entry.kind === 'profile' ? entry.value
       : {...profile, mode: selected?.mode, owner: selected?.owner};
     await writeFile(join(root, 'connection.json'), JSON.stringify(selected));
@@ -241,7 +254,7 @@ try {
       JSON.stringify(entry.kind === 'run_ref' ? entry.value : ref));
     if (entry.program) await writeFile(join(root, 'program.json'), JSON.stringify(entry.program));
     if (entry.operation === 'aql') {
-      await writeFile(join(root, 'source.sql'), entry.source);
+      await writeFile(join(root, 'source.sql'), entry.source!);
       if (entry.declarations) await writeFile(join(root, 'declarations.json'), JSON.stringify(entry.declarations));
     }
     if (entry.operation === 'lookup-submission') await writeFile(join(root, 'submission.json'),
@@ -277,6 +290,6 @@ try {
     }
   });
 } finally {
-  await new Promise(resolve => server.close(resolve));
+  await new Promise<Error | undefined>(resolve => server.close(resolve));
   await rm(root, {recursive: true, force: true});
 }
