@@ -106,7 +106,8 @@ test('shared shape caller preserves the failed input and stops before any result
   t.after(() => rm(root, {recursive: true, force: true}));
   const fixture = nativeResourceShapeFixtures().find(value => value.id === 'small-input-large-output')!;
   const original = new Error('OriginalNativeFailure'); let calls = 0;
-  await assert.rejects(observeNativeResourceOperatorShape({project: root, outputDirectory: root,
+  await assert.rejects(observeNativeResourceOperatorShape<Parameters<typeof verifyNativeResourceRows>[1]>({
+    project: root, outputDirectory: root,
     configuration: [], fixture, verifyRows: () => assert.fail('No failed result read'),
     async cli() {calls++; throw original;}}), error => error === original);
   assert.equal(calls, 1);

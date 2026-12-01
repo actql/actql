@@ -21,6 +21,8 @@ type OriginalModules = {
   'scripts/native-cli-mock-scenario.mjs': typeof import('./native-cli-mock-scenario.mjs');
   'scripts/test-native-cli-source-free-install.mjs': typeof import('./test-native-cli-source-free-install.mjs');
 };
+type OperatorOptions = Parameters<
+  OriginalModules['scripts/test-native-cli-source-free-install.mjs']['prepareNativeNumericOperator']>[0];
 type LauncherEnvelope = OriginalModules['scripts/native-cli-mock-scenario.mjs']['nativeLauncherEnvelope'];
 type Metadata = {pid: number; overflow: boolean; initializing_drops: number; invalid_tags: number;
   invalid_amounts: number; clock_failures: number; stack_overflows: number};
@@ -169,7 +171,9 @@ export async function nativeSourceFreeShapeDiagnostic({root, normal, binding, ou
     for (const asset of localRuntime.assets) assets[asset.role] = await readFile(join(platformRoot, asset.path), 'utf8');
     const libraries = Object.fromEntries(localRuntime.libraries.map(item => [item.role, join(platformRoot, item.path)]));
     const project = join(output, report.privateStateDirectory);
-    const selected = await prepareNativeNumericOperator({project, assets, libraries,
+    // Admission already proved these required roles exist in the original runtime.
+    const selected = await prepareNativeNumericOperator({project,
+      assets: assets as OperatorOptions['assets'], libraries: libraries as OperatorOptions['libraries'],
       runtimeWire: await readFile(join(platformRoot, expected.localRuntime.path), 'utf8'), maxRows: 1024});
     const launcher = join(installed, 'bin/actql.mjs');
     const cli = async (args: string[], cwd: string) => {
