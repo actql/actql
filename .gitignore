@@ -8324,3 +8324,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/rust-interface-sources.d.mts
 /scripts/check-consumer-condition.test.mjs
 /scripts/check-consumer-condition.test.d.mts
+
+/scripts/fixtures/node-wait-cpu.actor.mjs
+/scripts/fixtures/node-wait-cpu.actor.d.mts
+/scripts/fixtures/output-report-receiver-crash.mjs
+/scripts/fixtures/output-report-receiver-crash.d.mts
+/scripts/packed-table-private-input.test.mjs
+/scripts/packed-table-private-input.test.d.mts
+/scripts/test-native-start-claim-process.test.mjs
+/scripts/test-native-start-claim-process.test.d.mts

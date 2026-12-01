@@ -20,6 +20,6 @@ const receiver = createRemoteSiteCoordinator({control,
   transferControl: core.remoteTransferControl});
 const input = JSON.parse(await readFile(inputPath, 'utf8'));
 const receipt = receiver.receiveObservation(input);
-assert.equal(typeof receipt.outputAckWire, 'string');
-assert.equal(store.inspectOutput(receiver.recoveredOutputs[0].record, control).progress, 2);
+assert.equal(typeof (receipt as {outputAckWire?: string}).outputAckWire, 'string');
+assert.equal(store.inspectOutput(receiver.recoveredOutputs[0]!.record, control)!.progress, 2);
 process.kill(process.pid, 'SIGKILL');

@@ -2,7 +2,7 @@
 // are copied; Host, SDK, MoonBit and Python worker come from installed packages.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
@@ -15,9 +15,11 @@ import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {admitCompositionRelease, compositionReleaseDirectory} from './composition-release-input.mjs';
 import {tablePublicTestGroups, tablePublicFixturePaths} from './table-public-acceptance-cases.mjs';
 
+type Counts = NonNullable<ReturnType<typeof assertTestExecution>['counts']>;
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const fixtures = tablePublicFixturePaths;
-const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 
 test('packed Table commits preserve original operations and sparse inputs through public clients', async () => {
   const state = checkoutState(repository);
@@ -35,14 +37,14 @@ test('packed Table commits preserve original operations and sparse inputs throug
     digests: () => CLIENT_PACKAGES.map(name => `actql-${name}-0.0.0-development.tgz`)});
   const application = join(scratch.path, 'application');
   await mkdir(application);
-  const environment = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
+  const environment: NodeJS.ProcessEnv = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
   // This is a separate Node test process, not recursive discovery inside the
   // producer test worker. Keep its normal reporter/nonzero guard intact.
   delete environment.NODE_TEST_CONTEXT;
   delete environment.NODE_PATH;
   delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
   delete environment.ACTQL_LOCAL_EFFECT_PROFILE;
-  const run = (command, args, cwd, timeout = 120000) => {
+  const run = (command: string, args: readonly string[], cwd: string, timeout = 120000) => {
     const result = spawnSync(command, args, {cwd, env: environment, encoding: 'utf8',
       timeout, maxBuffer: 64 * 1024 * 1024});
     assert.ifError(result.error);
@@ -53,7 +55,7 @@ test('packed Table commits preserve original operations and sparse inputs throug
     'import json,platform,pyarrow,pyiceberg; print(json.dumps({"python":platform.python_version(),"pyiceberg":pyiceberg.__version__,"pyarrow":pyarrow.__version__}))'], application));
   assert.equal(python.pyiceberg, '0.10.0');
   assert.equal(python.pyarrow, '21.0.0');
-  const pack = name => run('npm', ['pack', '--json', '--pack-destination', scratch.path],
+  const pack = (name: string) => run('npm', ['pack', '--json', '--pack-destination', scratch.path],
     join(repository, 'packages', name), 180000);
   // Normal mode never packs, rewrites metadata, or falls back to development.
   if (normalRelease === undefined) {
@@ -86,7 +88,7 @@ test('packed Table commits preserve original operations and sparse inputs throug
   // the existing per-child budget/nonzero guard; do not omit slow recovery
   // cases or turn a timed-out partial run into acceptance.
   const groups = selection;
-  const executed = [];
+  const executed: {name: string; pattern: string; counts: Counts}[] = [];
   for (const group of groups) {
     const args = nodeTestArguments(['--test-concurrency=1',
       '--test-name-pattern', group.pattern, 'adapters/host-node/table-public-commit.test.mjs']);
@@ -95,11 +97,11 @@ test('packed Table commits preserve original operations and sparse inputs throug
     process.stdout.write(result.stdout ?? '');
     process.stderr.write(result.stderr ?? '');
     const checked = assertTestExecution('node', process.execPath, args, result);
-    assert.equal(checked.counts.passed, group.expected, `${group.name}: all selected cases must execute`);
-    executed.push({name: group.name, pattern: group.pattern, counts: checked.counts});
+    assert.equal(checked.counts!.passed, group.expected, `${group.name}: all selected cases must execute`);
+    executed.push({name: group.name, pattern: group.pattern, counts: checked.counts!});
   }
-  const counts = Object.fromEntries(Object.keys(executed[0].counts).map(field =>
-    [field, executed.reduce((sum, group) => sum + group.counts[field], 0)]));
+  const counts = Object.fromEntries((Object.keys(executed[0].counts) as (keyof Counts)[]).map(field =>
+    [field, executed.reduce((sum, group) => sum + group.counts[field]!, 0)]));
   assert.equal(counts.passed, groups.reduce((sum, group) => sum + group.expected, 0),
     'Every case in the closed physical selection must execute');
   assert.deepEqual(checkoutState(repository), state, 'Source changed during packed acceptance');

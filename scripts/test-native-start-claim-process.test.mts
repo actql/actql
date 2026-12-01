@@ -10,6 +10,10 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
+type TestEntry = {name: string; attrs: readonly unknown[]; index: number};
+type NativeLine = {type: string; file: string; index: number; message: string};
+type ClaimPhase = 'seed' | 'claim-a' | 'claim-b';
+
 const execute = promisify(execFile);
 const filename = 'journal_native_wbtest.mbt';
 const testName = 'native competing processes authorize one physical start for the same revision';
@@ -19,7 +23,7 @@ test('separate Native processes contend for one durable start revision', async (
   const metadataPath = process.env.ACTQL_TEST_NATIVE_START_CLAIM_METADATA;
   assert.ok(binary && isAbsolute(binary) && metadataPath && isAbsolute(metadataPath),
     'Use the executable and test metadata from the original Native Core build');
-  const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
+  const metadata: {tests: Record<string, TestEntry[]>} = JSON.parse(readFileSync(metadataPath, 'utf8'));
   const selected = metadata.tests[filename].filter(item => item.name === testName);
   assert.equal(selected.length, 1);
   const {attrs, index} = selected[0];
@@ -31,22 +35,22 @@ test('separate Native processes contend for one durable start revision', async (
   const root = await createOwnedScratch({
     parent: realpathSync(process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT ?? tmpdir()),
     prefix: 'actql-native-start-claim-', label: testName});
-  const run = phase => execute(binary, args, {cwd: root.path, timeout: 15000,
+  const run = (phase: ClaimPhase) => execute(binary, args, {cwd: root.path, timeout: 15000,
     maxBuffer: 1024 * 1024, env: {...process.env,
       ACTQL_TEST_NATIVE_SQLITE_ROOT: root.path,
       ACTQL_TEST_NATIVE_START_CLAIM_PHASE: phase}});
   const snapshot = () => {
     const db = new DatabaseSync(join(root.path, 'start-claim.sqlite3'), {readOnly: true});
     try {
-      const rows = kind => db.prepare(
+      const rows = (kind: 'site_dispatch' | 'site_start_claim') => db.prepare(
         'SELECT record_key, revision, body FROM actql_records WHERE namespace = ?'
       ).all(kind);
       return {dispatch: rows('site_dispatch'), claims: rows('site_start_claim')};
     } finally { db.close(); }
   };
-  const output = ({stdout}) => {
+  const output = ({stdout}: {stdout: string}) => {
     const results = stdout.split('\n').filter(line => line.startsWith('\x7b'))
-      .map(line => JSON.parse(line)).filter(line => line.type === 'result');
+      .map((line): NativeLine => JSON.parse(line)).filter(line => line.type === 'result');
     assert.equal(results.length, 1, stdout);
     assert.deepEqual([results[0].file, results[0].index, results[0].message], [filename, index, '']);
     return stdout.split('\n').find(line => line.startsWith('NativeStartClaim: '));
@@ -58,7 +62,7 @@ test('separate Native processes contend for one durable start revision', async (
   assert.equal(initial.dispatch.length, 1);
   assert.equal(initial.dispatch[0].revision, 0);
   assert.deepEqual(initial.claims, []);
-  const phases = ['claim-a', 'claim-b'];
+  const phases = ['claim-a', 'claim-b'] as const;
   const workers = phases.map(run);
   try {
     const bothReady = (async () => {
@@ -71,7 +75,10 @@ test('separate Native processes contend for one durable start revision', async (
     await Promise.race([bothReady, ...workers.map(worker =>
       worker.then(() => assert.fail('A contender exited before the start barrier')))]);
     assert.deepEqual(snapshot(), initial);
-    for (const worker of workers) worker.child.stdin.end('\n');
+    for (const worker of workers) {
+      assert(worker.child.stdin);
+      worker.child.stdin.end('\n');
+    }
     const outcomes = (await Promise.all(workers)).map(output);
     assert.equal(new Set([seed, ...workers].map(worker => worker.child.pid)).size, 3);
     const winner = phases.find(phase => outcomes.includes('NativeStartClaim: ' + phase + ' won'));

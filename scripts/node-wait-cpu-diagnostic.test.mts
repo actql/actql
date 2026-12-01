@@ -150,9 +150,9 @@ test('one wait is profiled with existing budgets while original all EOF and firs
   assert(actor.indexOf("span('profiler-stop'") < actor.indexOf("span('all-100000'"));
   assert(actor.includes('sourceFreeMaxWork: 30000000'));
   assert(actor.includes('retainedBytes: 1073741824, executionBytes: 1073741824'));
-  assert(actor.includes('report.stream = {rows, eof: true, exact: true}'));
+  assert.match(actor, /report\.stream = \{\s*rows, eof: true, exact: true\s*\}/u);
   assert(actor.includes("span('FIRST-close', () => client.close())"));
-  assert(actor.includes('report.aliveScopedFD, {before: 0, after: 0}'));
+  assert.match(actor, /report\.aliveScopedFD, \{\s*before: 0, after: 0\s*\}/u);
   assert.doesNotMatch(actor, /client\.attach|client\.approve|client\.cancel|startSource.*retry/u);
 });
 
