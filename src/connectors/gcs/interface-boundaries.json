@@ -2,7 +2,7 @@
   "qualification": "Explicit GCS semantics, typed bridge and physical transport reference supply; not installed capability, funded admission, genuine Effect/Store recovery or service acceptance",
   "declarations": [
     {
-      "module": "adapters/connectors/gcs/host/gcs-collection-target.mts",
+      "module": "adapters/connectors/gcs/host/gcs-collection-target.mjs",
       "role": "physical-io",
       "owner": "Existing GCS original collection DATA projection and checked invocation of the actual installed Host ReferenceIssuer; no new authority or physical send",
       "responsibilityFacet": "primary",
@@ -10,28 +10,14 @@
         {
           "operations": [
             "<module>",
-            "<call>",
             "checkGcsCollectionTarget",
-            "collectionResult",
-            "fail",
-            "gcsCollectionBinding",
-            "gcsCollectionCheckBinding",
-            "gcsCollectionFailureCode",
-            "gcsCollectionIdentityCid",
-            "gcsCollectionIdentityJson",
-            "gcsCollectionIssueReference",
-            "gcsCollectionReferenceFailureCode",
-            "gcsCollectionResourceJson",
             "gcsCollectionUploadMapping",
-            "gcsUploadBinding",
-            "gcsUploadDeclarationFailureCode",
-            "gcsUploadMappingJson",
-            "integer",
+            "integer/integer",
             "issueGcsCollectionReference",
             "prepareGcsCollectionTarget",
-            "prepareGcsCollectionTarget/<call>",
+            "prepareGcsCollectionTarget/prepareGcsCollectionTarget",
             "prepareGcsCollectionUploadBinding",
-            "prepareGcsCollectionUploadBinding/<call>"
+            "prepareGcsCollectionUploadBinding/prepareGcsCollectionUploadBinding"
           ],
           "exports": [
             "checkGcsCollectionTarget",
@@ -401,207 +387,93 @@
       ],
       "operations": [
         {
-          "name": "<call>",
-          "parameters": [
-            "code: string"
-          ],
-          "result": "never"
-        },
-        {
           "name": "checkGcsCollectionTarget",
           "parameters": [
-            "original: unknown",
-            "selected: unknown",
-            "installationCid: unknown",
-            "targetRef: unknown"
+            "original",
+            "selected",
+            "installationCid",
+            "targetRef"
           ],
-          "result": null
-        },
-        {
-          "name": "collectionResult",
-          "parameters": [
-            "moon: Core",
-            "result: unknown"
-          ],
-          "result": null
-        },
-        {
-          "name": "fail",
-          "parameters": [
-            "code"
-          ],
-          "result": null
-        },
-        {
-          "name": "gcsCollectionBinding",
-          "parameters": [
-            "project: string",
-            "bucket: string",
-            "prefix: string",
-            "targetRef: string",
-            "resourceKind: string",
-            "catalogCid: string",
-            "installationCid: string",
-            "maxBytes: number",
-            "maxNodes: number",
-            "maxDepth: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsCollectionCheckBinding",
-          "parameters": [
-            "original: unknown",
-            "selected: unknown",
-            "installationCid: string",
-            "targetRef: string"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsCollectionFailureCode",
-          "parameters": [
-            "cause: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsCollectionIdentityCid",
-          "parameters": [
-            "binding: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsCollectionIdentityJson",
-          "parameters": [
-            "binding: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsCollectionIssueReference",
-          "parameters": [
-            "binding: unknown",
-            "pair: unknown",
-            "declaredWire: string",
-            "connectorId: string",
-            "issuer: unknown",
-            "maxBytes: number",
-            "maxNodes: number",
-            "maxDepth: number",
-            "maxWork: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsCollectionReferenceFailureCode",
-          "parameters": [
-            "cause: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsCollectionResourceJson",
-          "parameters": [
-            "binding: unknown"
-          ],
-          "result": "string"
+          "async": false
         },
         {
           "name": "gcsCollectionUploadMapping",
           "parameters": [
-            "original: unknown",
-            "declaredWire: unknown",
-            "connectorId: unknown",
-            "{maxBytes, maxNodes, maxDepth}: Limits"
+            "original",
+            "declaredWire",
+            "connectorId",
+            "maxBytes",
+            "maxNodes",
+            "maxDepth"
           ],
-          "result": "string"
+          "async": false
         },
         {
-          "name": "gcsUploadBinding",
+          "name": "integer/integer",
           "parameters": [
-            "binding: unknown",
-            "commandCid: string",
-            "permissions: readonly string[]",
-            "maxBytes: number",
-            "maxNodes: number",
-            "maxDepth: number",
-            "maxEntries: number",
-            "maxContentBytes: number",
-            "maxBodyBytes: number",
-            "maxPathBytes: number",
-            "maxIdentityBytes: number"
+            "value"
           ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadDeclarationFailureCode",
-          "parameters": [
-            "cause: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsUploadMappingJson",
-          "parameters": [
-            "binding: unknown",
-            "declaredWire: string",
-            "connectorId: string",
-            "maxBytes: number",
-            "maxNodes: number",
-            "maxDepth: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "integer",
-          "parameters": [
-            "value: unknown"
-          ],
-          "result": "value is number"
+          "async": false
         },
         {
           "name": "issueGcsCollectionReference",
           "parameters": [
-            "original: unknown",
-            "pair: unknown",
-            "declaredWire: unknown",
-            "connectorId: unknown",
-            "issuer: unknown",
-            "{maxBytes, maxNodes, maxDepth, maxWork}: Limits & Readonly<{maxWork: number}>"
+            "original",
+            "pair",
+            "declaredWire",
+            "connectorId",
+            "issuer",
+            "maxBytes",
+            "maxNodes",
+            "maxDepth",
+            "maxWork"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "prepareGcsCollectionTarget",
           "parameters": [
-            "moon: Core",
-            "{project, bucket, prefix, targetRef,\n  resourceKind, catalogCid, installationCid, maxBytes, maxNodes, maxDepth}: CollectionInput"
+            "moon",
+            "project",
+            "bucket",
+            "prefix",
+            "targetRef",
+            "resourceKind",
+            "catalogCid",
+            "installationCid",
+            "maxBytes",
+            "maxNodes",
+            "maxDepth"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "prepareGcsCollectionTarget/<call>",
+          "name": "prepareGcsCollectionTarget/prepareGcsCollectionTarget",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "prepareGcsCollectionUploadBinding",
           "parameters": [
-            "original: unknown",
-            "{commandCid, permissions,\n  metadata, maxContentBytes, maxBodyBytes, maxPathBytes, maxIdentityBytes}: UploadInput"
+            "original",
+            "commandCid",
+            "permissions",
+            "metadata",
+            "maxContentBytes",
+            "maxBodyBytes",
+            "maxPathBytes",
+            "maxIdentityBytes"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "prepareGcsCollectionUploadBinding/<call>",
+          "name": "prepareGcsCollectionUploadBinding/prepareGcsCollectionUploadBinding",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         }
       ],
       "imports": [
@@ -610,10 +482,10 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "0c073ccc699257c6905a46156b7439375ef172d1d5fc344f959eca85953da440"
+      "sha256": "e1adb54f38bd5b24102d891543e150b602c7d23622b95575f1b899ffd8f8a123"
     },
     {
-      "module": "adapters/connectors/gcs/host/gcs-upload-declaration.mts",
+      "module": "adapters/connectors/gcs/host/gcs-upload-declaration.mjs",
       "role": "physical-io",
       "owner": "Existing GCS checked typed DATA projection; compiler representation remains under the existing generated binding",
       "responsibilityFacet": "primary",
@@ -621,16 +493,9 @@
         {
           "operations": [
             "<module>",
-            "<call>",
-            "argumentsFor",
-            "declarationResult",
-            "fail",
             "gcsUploadCatalogDeclaration",
-            "gcsUploadCatalogJson",
             "gcsUploadCommandDeclaration",
-            "gcsUploadCommandJson",
-            "gcsUploadDeclarationFailureCode",
-            "integer"
+            "integer/integer"
           ],
           "exports": [
             "gcsUploadCatalogDeclaration",
@@ -747,82 +612,30 @@
       ],
       "operations": [
         {
-          "name": "<call>",
-          "parameters": [
-            "code: string"
-          ],
-          "result": "never"
-        },
-        {
-          "name": "argumentsFor",
-          "parameters": [
-            "connectorId: unknown",
-            "{maxBytes, maxNodes, maxDepth}: UploadLimits"
-          ],
-          "result": "UploadArguments"
-        },
-        {
-          "name": "declarationResult",
-          "parameters": [
-            "moon: UploadCore",
-            "result: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "fail",
-          "parameters": [
-            "code"
-          ],
-          "result": null
-        },
-        {
           "name": "gcsUploadCatalogDeclaration",
           "parameters": [
-            "moon: UploadCore",
-            "declaredWire: unknown",
-            "connectorId: unknown",
-            "limits: UploadLimits"
+            "moon",
+            "declaredWire",
+            "connectorId",
+            "limits"
           ],
-          "result": null
-        },
-        {
-          "name": "gcsUploadCatalogJson",
-          "parameters": [
-            "declaredWire: string",
-            "...args: UploadArguments"
-          ],
-          "result": "unknown"
+          "async": false
         },
         {
           "name": "gcsUploadCommandDeclaration",
           "parameters": [
-            "moon: UploadCore",
-            "connectorId: unknown",
-            "limits: UploadLimits"
+            "moon",
+            "connectorId",
+            "limits"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "gcsUploadCommandJson",
+          "name": "integer/integer",
           "parameters": [
-            "...args: UploadArguments"
+            "value"
           ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadDeclarationFailureCode",
-          "parameters": [
-            "cause: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "integer",
-          "parameters": [
-            "value: unknown"
-          ],
-          "result": "value is number"
+          "async": false
         }
       ],
       "imports": [
@@ -830,7 +643,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "abb08af2394b600e049a799cd2710a5abfbdaa5f23532726b4ba069ac36dc4bf"
+      "sha256": "665ba4c42de5e63f53b806169bc2465c746658ac8d115ac6c9e7164eb7617ab4"
     },
     {
       "module": "adapters/connectors/gcs/site/gcs-credential-site.mts",
@@ -940,202 +753,69 @@
       ]
     },
     {
-      "module": "adapters/connectors/gcs/site/gcs-object-listing.mts",
-      "sha256": "d0abadefcfb7ea64412056c01fa4eff84d7f996d8a6175f09481bb6538c2e8d8",
+      "module": "adapters/connectors/gcs/site/gcs-object-listing.mjs",
+      "sha256": "3fc341931145d39b6c9d3b8c3f4fb1d472c3bbd90794237fc2f0f6c857bec042",
       "exports": [
         "readGcsObjects"
       ],
       "operations": [
         {
-          "name": "<call>",
-          "parameters": [
-            "...args: never[]"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "<call>#2",
-          "parameters": [
-            "code: string"
-          ],
-          "result": "never"
-        },
-        {
-          "name": "authorizationFor",
-          "parameters": [
-            "index: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "chargePage",
-          "parameters": [
-            "body: Buffer"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "consumePage",
-          "parameters": [
-            "rows: readonly (Row & Readonly<{resource: object}>)[]",
-            "original: Readonly<{charge: unknown}>"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "encode",
-          "parameters": [
-            "value: string"
-          ],
-          "result": null
-        },
-        {
-          "name": "encode/<call>",
+          "name": "encode/encode/encode",
           "parameters": [
             "character"
           ],
-          "result": null
-        },
-        {
-          "name": "exact",
-          "parameters": [
-            "value: unknown",
-            "maximum: number",
-            "empty = false"
-          ],
-          "result": "value is string"
-        },
-        {
-          "name": "fail",
-          "parameters": [
-            "code"
-          ],
-          "result": null
-        },
-        {
-          "name": "gcsObjectFailureCode",
-          "parameters": [
-            "issue: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsObjectListingPrefix",
-          "parameters": [
-            "prefix: string",
-            "request: Buffer",
-            "bytes: number",
-            "nodes: number",
-            "depth: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsObjectMetadataPage",
-          "parameters": [
-            "body: Buffer",
-            "bucket: string",
-            "prefix: string",
-            "maximum: number",
-            "bytes: number",
-            "nodes: number",
-            "depth: number",
-            "metadataBytes: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsObjectMetadataPageCount",
-          "parameters": [
-            "page: unknown"
-          ],
-          "result": "number"
-        },
-        {
-          "name": "gcsObjectMetadataPageNextToken",
-          "parameters": [
-            "page: unknown"
-          ],
-          "result": "string | undefined"
-        },
-        {
-          "name": "gcsObjectMetadataPageRowJson",
-          "parameters": [
-            "page: unknown",
-            "position: number",
-            "bytes: number",
-            "nodes: number",
-            "depth: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "positive",
-          "parameters": [
-            "value: number"
-          ],
-          "result": null
+          "async": false
         },
         {
           "name": "readGcsObjects",
           "parameters": [
-            "{moon, target, limits, credential,\n  authorizationFor, chargePage, consumePage, resourceFor, callResource,\n  verifyRead, requestWire, signal: parentSignal}: ListingOptions"
+            "moon",
+            "target",
+            "limits",
+            "credential",
+            "authorizationFor",
+            "chargePage",
+            "consumePage",
+            "resourceFor",
+            "callResource",
+            "verifyRead",
+            "requestWire",
+            "parentSignal"
           ],
-          "result": null
+          "async": true
         },
         {
-          "name": "readGcsObjects/<call>",
+          "name": "readGcsObjects/readGcsObjects",
           "parameters": [
             "name"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "readGcsObjects/<call>#2",
+          "name": "readGcsObjects/readGcsObjects#2",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "readGcsObjects/<call>#3",
+          "name": "readGcsObjects/readGcsObjects#3",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "readGcsObjects/<call>#4",
+          "name": "readGcsObjects/readGcsObjects#4",
           "parameters": [
             "pair"
           ],
-          "result": null
-        },
-        {
-          "name": "resourceFor",
-          "parameters": [
-            "target: Readonly<{bucket: string; objectName: string}>"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "result",
-          "parameters": [
-            "moon: Pick<ObjectRuntime, 'gcsObjectFailureCode'>",
-            "value: unknown"
-          ],
-          "result": null
-        },
-        {
-          "name": "verifyRead",
-          "parameters": [],
-          "result": "unknown"
+          "async": false
         }
       ],
       "imports": [
         "../../../host-common/owned-invocation-context.mjs",
         "../../../host-common/runtime-result.mjs",
-        "../../../site-node/https-credential-resource.mjs",
         "./gcs-file-listing.mjs",
         "node:timers/promises"
       ],
@@ -1148,30 +828,12 @@
         {
           "operations": [
             "<module>",
-            "<call>",
-            "<call>#2",
-            "authorizationFor",
-            "chargePage",
-            "consumePage",
-            "encode",
-            "encode/<call>",
-            "exact",
-            "fail",
-            "gcsObjectFailureCode",
-            "gcsObjectListingPrefix",
-            "gcsObjectMetadataPage",
-            "gcsObjectMetadataPageCount",
-            "gcsObjectMetadataPageNextToken",
-            "gcsObjectMetadataPageRowJson",
-            "positive",
+            "encode/encode/encode",
             "readGcsObjects",
-            "readGcsObjects/<call>",
-            "readGcsObjects/<call>#2",
-            "readGcsObjects/<call>#3",
-            "readGcsObjects/<call>#4",
-            "resourceFor",
-            "result",
-            "verifyRead"
+            "readGcsObjects/readGcsObjects",
+            "readGcsObjects/readGcsObjects#2",
+            "readGcsObjects/readGcsObjects#3",
+            "readGcsObjects/readGcsObjects#4"
           ],
           "exports": [
             "readGcsObjects"
@@ -2490,8 +2152,8 @@
       "sha256": "393369e9ae18fcfc7906ac71c6dd31ef97fac2be6d8745cd57bb191e289c56d7"
     },
     {
-      "module": "adapters/connectors/gcs/site/gcs-owned-upload-request.mts",
-      "sha256": "3b639e44a2b5b5d34c12141af071b80a302c78cbed83c07cc860d7729686e3f7",
+      "module": "adapters/connectors/gcs/site/gcs-owned-upload-request.mjs",
+      "sha256": "a5da11c38919bb6af8558f8f6543f1b4d553cfde9d2b7ac6643cb46b36d08de6",
       "exports": [
         "admitGcsUploadObservation",
         "admitGcsUploadTargetObservation",
@@ -2506,247 +2168,133 @@
       ],
       "operations": [
         {
-          "name": "<call>",
-          "parameters": [
-            "code: string"
-          ],
-          "result": "never"
-        },
-        {
           "name": "admitGcsUploadObservation",
           "parameters": [
-            "moon: UploadObservationCore",
-            "binding: unknown",
-            "{name, statusCode, body}: {name: unknown; statusCode: number; body: unknown}"
+            "moon",
+            "binding",
+            "name",
+            "statusCode",
+            "body"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "admitGcsUploadTargetObservation",
           "parameters": [
-            "moon: UploadObservationCore",
-            "binding: unknown",
-            "name: unknown",
-            "response: TargetObservation | null | undefined"
+            "moon",
+            "binding",
+            "name",
+            "response"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "admitGcsUploadTargetObservation/<call>",
+          "name": "admitGcsUploadTargetObservation/admitGcsUploadTargetObservation",
           "parameters": [
             "pair"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "admitGcsUploadTargetObservation/<call>#2",
+          "name": "admitGcsUploadTargetObservation/admitGcsUploadTargetObservation#2",
           "parameters": [
-            "[key, value]"
+            "key",
+            "value"
           ],
-          "result": null
-        },
-        {
-          "name": "bytes",
-          "parameters": [
-            "value: unknown"
-          ],
-          "result": "Uint8Array"
-        },
-        {
-          "name": "fail",
-          "parameters": [
-            "code"
-          ],
-          "result": null
-        },
-        {
-          "name": "gcsUploadBody",
-          "parameters": [
-            "binding: unknown",
-            "request: unknown"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadFailureCode",
-          "parameters": [
-            "cause: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "gcsUploadMetadataMaxBytes",
-          "parameters": [
-            "binding: unknown"
-          ],
-          "result": "number"
-        },
-        {
-          "name": "gcsUploadMetadataPath",
-          "parameters": [
-            "binding: unknown",
-            "name: string"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadObservation",
-          "parameters": [
-            "binding: unknown",
-            "name: string",
-            "statusCode: number",
-            "body: Uint8Array"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadPrepareMultipart",
-          "parameters": [
-            "binding: unknown",
-            "before: unknown",
-            "body: Uint8Array",
-            "contentRefCid: string",
-            "contentCid: string",
-            "mediaType: string",
-            "overwrite: string",
-            "marker: string"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadProjection",
-          "parameters": [
-            "binding: unknown",
-            "request: unknown",
-            "maxProjectionBytes: number"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadRecheck",
-          "parameters": [
-            "binding: unknown",
-            "request: unknown",
-            "current: unknown"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "gcsUploadResponseMatches",
-          "parameters": [
-            "binding: unknown",
-            "request: unknown",
-            "metadata: unknown"
-          ],
-          "result": "boolean"
-        },
-        {
-          "name": "gcsUploadResponseProjection",
-          "parameters": [
-            "binding: unknown",
-            "request: unknown",
-            "status: number",
-            "body: Uint8Array",
-            "maxProjectionBytes: number"
-          ],
-          "result": "unknown"
+          "async": false
         },
         {
           "name": "gcsUploadResult",
           "parameters": [
-            "moon: UploadFailureCore",
-            "result: unknown"
+            "moon",
+            "result"
           ],
-          "result": null
-        },
-        {
-          "name": "gcsUploadTargetObservation",
-          "parameters": [
-            "binding: unknown",
-            "name: string",
-            "statusCode: number",
-            "body: Uint8Array",
-            "headers: UploadedHeaders"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "integer",
-          "parameters": [
-            "value: unknown"
-          ],
-          "result": "value is number"
-        },
-        {
-          "name": "original",
-          "parameters": [
-            "request: unknown",
-            "binding?: unknown"
-          ],
-          "result": null
+          "async": false
         },
         {
           "name": "ownedGcsUploadBody",
           "parameters": [
-            "request: unknown",
-            "binding?: unknown"
+            "request",
+            "binding"
           ],
-          "result": "Uint8Array"
+          "async": false
         },
         {
           "name": "ownedGcsUploadResponseMatches",
           "parameters": [
-            "request: unknown",
-            "metadata: unknown",
-            "binding?: unknown"
+            "request",
+            "metadata",
+            "binding"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "prepareOwnedGcsMultipartUpload",
           "parameters": [
-            "{moon, binding, before, contentBytes,\n  contentRefCid, contentCid, mediaType, overwrite, marker, maxProjectionBytes}: PrepareUploadInput"
+            "moon",
+            "binding",
+            "before",
+            "contentBytes",
+            "contentRefCid",
+            "contentCid",
+            "mediaType",
+            "overwrite",
+            "marker",
+            "maxProjectionBytes"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "prepareOwnedGcsMultipartUpload/<call>",
+          "name": "prepareOwnedGcsMultipartUpload/prepareOwnedGcsMultipartUpload",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "projectOwnedGcsUploadResponse",
           "parameters": [
-            "request: unknown",
-            "observation: ResponseObservation | null | undefined",
-            "maxProjectionBytes: unknown"
+            "request",
+            "observation",
+            "maxProjectionBytes"
           ],
-          "result": "UploadOutcome"
+          "async": false
         },
         {
           "name": "readGcsUploadTarget",
           "parameters": [
-            "{moon, binding, name, authorization,\n  credential, callResource, maxRequestBytes, signal}: ReadTargetInput"
+            "moon",
+            "binding",
+            "name",
+            "authorization",
+            "credential",
+            "callResource",
+            "maxRequestBytes",
+            "signal"
           ],
-          "result": null
+          "async": true
         },
         {
           "name": "recheckOwnedGcsUpload",
           "parameters": [
-            "request: unknown",
-            "current: unknown",
-            "binding?: unknown"
+            "request",
+            "current",
+            "binding"
           ],
-          "result": "undefined"
+          "async": false
         },
         {
           "name": "sendOwnedGcsUpload",
           "parameters": [
-            "{request, authorization, credential,\n  callResource, maxRequestBytes, maxResponseBytes, signal}: SendUploadInput"
+            "request",
+            "authorization",
+            "credential",
+            "callResource",
+            "maxRequestBytes",
+            "maxResponseBytes",
+            "signal"
           ],
-          "result": null
+          "async": true
         }
       ],
       "imports": [
@@ -2763,31 +2311,15 @@
         {
           "operations": [
             "<module>",
-            "<call>",
             "admitGcsUploadObservation",
             "admitGcsUploadTargetObservation",
-            "admitGcsUploadTargetObservation/<call>",
-            "admitGcsUploadTargetObservation/<call>#2",
-            "bytes",
-            "fail",
-            "gcsUploadBody",
-            "gcsUploadFailureCode",
-            "gcsUploadMetadataMaxBytes",
-            "gcsUploadMetadataPath",
-            "gcsUploadObservation",
-            "gcsUploadPrepareMultipart",
-            "gcsUploadProjection",
-            "gcsUploadRecheck",
-            "gcsUploadResponseMatches",
-            "gcsUploadResponseProjection",
+            "admitGcsUploadTargetObservation/admitGcsUploadTargetObservation",
+            "admitGcsUploadTargetObservation/admitGcsUploadTargetObservation#2",
             "gcsUploadResult",
-            "gcsUploadTargetObservation",
-            "integer",
-            "original",
             "ownedGcsUploadBody",
             "ownedGcsUploadResponseMatches",
             "prepareOwnedGcsMultipartUpload",
-            "prepareOwnedGcsMultipartUpload/<call>",
+            "prepareOwnedGcsMultipartUpload/prepareOwnedGcsMultipartUpload",
             "projectOwnedGcsUploadResponse",
             "readGcsUploadTarget",
             "recheckOwnedGcsUpload",

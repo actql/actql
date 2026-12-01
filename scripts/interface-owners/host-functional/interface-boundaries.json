@@ -28672,9 +28672,9 @@
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/host-node/client-program-preparation.mts",
+      "module": "adapters/host-node/client-program-preparation.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "3da0d22a48db388ba171b619db4ee63873653859d5eba335ebfe46552d431c28",
+      "sha256": "0dc6196f1472e239ae1f1d5c79853e440c01e9bc66403a58e13db10bf37ec331",
       "role": "physical-io",
       "owner": "Existing static checker/Frontend/compiled preparation Owners; no Run permission",
       "exports": [
@@ -28688,282 +28688,182 @@
       ],
       "operations": [
         {
-          "name": "<call>",
-          "parameters": [
-            "result: unknown"
-          ],
-          "result": "string | undefined"
-        },
-        {
-          "name": "<call>#2",
-          "parameters": [
-            "result: unknown"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "<call>#3",
-          "parameters": [
-            "original: unknown"
-          ],
-          "result": "Readonly<{prepared?: object; compilation?: unknown}> | null | undefined"
-        },
-        {
-          "name": "<call>#4",
-          "parameters": [
-            "original: unknown",
-            "definition: unknown",
-            "request: unknown",
-            "evidence: unknown",
-            "restorationRequest: unknown"
-          ],
-          "result": "RestoredInfer | null | undefined"
-        },
-        {
-          "name": "<call>#5",
-          "parameters": [
-            "request: Request",
-            "environment: unknown",
-            "verifier: Policy | undefined",
-            "signal: AbortSignal | undefined"
-          ],
-          "result": "FundedOriginal | null | undefined | Promise<FundedOriginal | null | undefined>"
-        },
-        {
-          "name": "<call>#6",
-          "parameters": [
-            "phase: 'preparation_failed'",
-            "record: Readonly<{\n  boundary: 'request_admission'; available: boolean;\n  primaryDiagnostic?: Readonly<Record<string, unknown>>; capacity?: CapacityRefusal;\n}>"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "<call>#7",
+          "name": "<anonymous>",
           "parameters": [
             "code"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "capacityRefusalValue",
-          "parameters": [
-            "value: unknown",
-            "expectedPhase: CapacityPhase"
-          ],
-          "result": "CapacityRefusal"
-        },
-        {
-          "name": "capacityRefusalValue/<call>",
+          "name": "capacityRefusalValue/amounts/amounts",
           "parameters": [
             "index"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "capacityRefusalValue/<call>#2",
+          "name": "capacityRefusalValue/capacityRefusalValue",
           "parameters": [
             "amount"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "checkedRequestProgramPreparation",
           "parameters": [
-            "moon: PreparationRuntime",
-            "result: unknown",
-            "projectIssue: IssueProjection | undefined = moon.clientProgramRequestPreparationIssueCode"
+            "moon",
+            "result",
+            "projectIssue"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "checkedRequestSnapshotPreparation",
           "parameters": [
-            "moon: SnapshotRuntime",
-            "result: unknown"
+            "moon",
+            "result"
           ],
-          "result": null
-        },
-        {
-          "name": "clientProgramValuesMaxRows",
-          "parameters": [
-            "prepared: object"
-          ],
-          "result": "number"
-        },
-        {
-          "name": "clientSubmittedIntentEffectCompatible",
-          "parameters": [
-            "intent: unknown",
-            "prepared: object"
-          ],
-          "result": "boolean"
-        },
-        {
-          "name": "fail",
-          "parameters": [
-            "code: string",
-            "cause?: unknown"
-          ],
-          "result": "never"
+          "async": false
         },
         {
           "name": "installNodeClientProgramPreparation",
           "parameters": [
-            "{moon, environment,\n  allowEffects = false, valuesMaxRows, verifyRequestValuePolicy,\n  restoreEffectOriginal, restoreInferOriginal, getFundedPreparation}: Installation<Request, Policy>"
+            "moon",
+            "environment",
+            "allowEffects",
+            "valuesMaxRows",
+            "verifyRequestValuePolicy",
+            "restoreEffectOriginal",
+            "restoreInferOriginal",
+            "getFundedPreparation"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/assertOwned",
+          "name": "installNodeClientProgramPreparation/init:assertOwned/init:assertOwned",
           "parameters": [
-            "prepared: object"
+            "prepared"
           ],
-          "result": "undefined"
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/assertSubmittedIntent",
+          "name": "installNodeClientProgramPreparation/init:assertSubmittedIntent/init:assertSubmittedIntent",
           "parameters": [
-            "prepared: object",
-            "intent: unknown"
+            "prepared",
+            "intent"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/kindOf",
+          "name": "installNodeClientProgramPreparation/init:kindOf/init:kindOf",
           "parameters": [
-            "prepared: object"
+            "prepared"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/originalInferRun",
+          "name": "installNodeClientProgramPreparation/init:originalInferRun/init:originalInferRun",
           "parameters": [
-            "prepared: object"
+            "prepared"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/originalInputs",
+          "name": "installNodeClientProgramPreparation/init:originalInputs/init:originalInputs",
           "parameters": [
-            "prepared: object"
+            "prepared"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/prepare",
+          "name": "installNodeClientProgramPreparation/init:restoreInferOriginal/init:restoreInferOriginal",
           "parameters": [
-            "request: Request",
-            "selectedEnvironment = environment"
+            "original",
+            "definition",
+            "request",
+            "evidence",
+            "restorationRequest"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/restoreInferOriginal",
-          "parameters": [
-            "original: unknown",
-            "definition: unknown",
-            "request: unknown",
-            "evidence: unknown",
-            "restorationRequest: unknown"
-          ],
-          "result": null
-        },
-        {
-          "name": "installNodeClientProgramPreparation/restoreInferOriginal/<call>",
+          "name": "installNodeClientProgramPreparation/init:restoreInferOriginal/init:restoreInferOriginal/init:restoreInferOriginal",
           "parameters": [],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/restoreOriginal",
+          "name": "installNodeClientProgramPreparation/init:restoreOriginal/init:restoreOriginal",
           "parameters": [
-            "original: unknown"
+            "original"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/retireOriginal",
+          "name": "installNodeClientProgramPreparation/init:retireOriginal/init:retireOriginal",
           "parameters": [
-            "prepared: object"
+            "prepared"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "installNodeClientProgramPreparation/retireReferences",
+          "name": "installNodeClientProgramPreparation/init:retireReferences/init:retireReferences",
           "parameters": [],
-          "result": null
+          "async": false
         },
         {
-          "name": "originalPreparationRefusal",
+          "name": "installNodeClientProgramPreparation/prepare/prepare",
           "parameters": [
-            "error: unknown"
+            "request",
+            "selectedEnvironment"
           ],
-          "result": null
-        },
-        {
-          "name": "projectCapacityRefusal",
-          "parameters": [
-            "moon: PreparationRuntime",
-            "result: unknown"
-          ],
-          "result": null
+          "async": true
         },
         {
           "name": "requestProgramCapacityRefusal",
           "parameters": [
-            "error: unknown"
+            "error"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "requestProgramPreparationProblemCode",
           "parameters": [
-            "error: unknown"
+            "error"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "requestProgramPreparationRefusalCode",
           "parameters": [
-            "error: unknown"
+            "error"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "retainPreparedSubmissionFailure",
           "parameters": [
-            "failures: Pick<WeakMap<Submission, FailedPreparation<Requested, Refusal>>, 'set'>",
-            "submission: Submission",
-            "error: unknown",
-            "requested: Requested",
-            "sourceRefusal: Refusal",
-            "observe?: ObserveFailure"
+            "failures",
+            "submission",
+            "error",
+            "requested",
+            "sourceRefusal",
+            "observe"
           ],
-          "result": null
+          "async": false
         }
       ],
       "contracts": [
         {
           "operations": [
-            "<call>",
-            "<call>#2",
-            "<call>#3",
-            "<call>#4",
-            "<call>#5",
-            "<call>#6",
-            "<call>#7",
-            "checkedRequestProgramPreparation",
-            "clientProgramValuesMaxRows",
-            "clientSubmittedIntentEffectCompatible",
-            "fail",
+            "<anonymous>",
             "installNodeClientProgramPreparation",
-            "installNodeClientProgramPreparation/assertOwned",
-            "installNodeClientProgramPreparation/assertSubmittedIntent",
-            "installNodeClientProgramPreparation/kindOf",
-            "installNodeClientProgramPreparation/prepare",
-            "installNodeClientProgramPreparation/restoreOriginal",
-            "installNodeClientProgramPreparation/retireReferences",
-            "originalPreparationRefusal",
-            "projectCapacityRefusal"
+            "installNodeClientProgramPreparation/init:assertOwned/init:assertOwned",
+            "installNodeClientProgramPreparation/init:assertSubmittedIntent/init:assertSubmittedIntent",
+            "installNodeClientProgramPreparation/init:kindOf/init:kindOf",
+            "installNodeClientProgramPreparation/init:restoreOriginal/init:restoreOriginal",
+            "installNodeClientProgramPreparation/init:retireReferences/init:retireReferences",
+            "installNodeClientProgramPreparation/prepare/prepare",
+            "checkedRequestProgramPreparation"
           ],
           "exports": [
             "installNodeClientProgramPreparation",
@@ -29470,10 +29370,10 @@
         },
         {
           "operations": [
-            "installNodeClientProgramPreparation/originalInferRun",
-            "installNodeClientProgramPreparation/originalInputs",
-            "installNodeClientProgramPreparation/restoreInferOriginal",
-            "installNodeClientProgramPreparation/restoreInferOriginal/<call>"
+            "installNodeClientProgramPreparation/init:originalInferRun/init:originalInferRun",
+            "installNodeClientProgramPreparation/init:originalInputs/init:originalInputs",
+            "installNodeClientProgramPreparation/init:restoreInferOriginal/init:restoreInferOriginal",
+            "installNodeClientProgramPreparation/init:restoreInferOriginal/init:restoreInferOriginal/init:restoreInferOriginal"
           ],
           "exports": [],
           "attributes": {
@@ -29617,7 +29517,7 @@
         },
         {
           "operations": [
-            "installNodeClientProgramPreparation/retireOriginal"
+            "installNodeClientProgramPreparation/init:retireOriginal/init:retireOriginal"
           ],
           "exports": [],
           "attributes": {
@@ -30265,11 +30165,10 @@
         },
         {
           "operations": [
-            "capacityRefusalValue",
-            "capacityRefusalValue/<call>",
-            "capacityRefusalValue/<call>#2",
-            "checkedRequestSnapshotPreparation",
             "requestProgramCapacityRefusal",
+            "capacityRefusalValue/amounts/amounts",
+            "capacityRefusalValue/capacityRefusalValue",
+            "checkedRequestSnapshotPreparation",
             "retainPreparedSubmissionFailure"
           ],
           "exports": [
@@ -103756,9 +103655,9 @@
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/host-node/source-alias-publication.mts",
+      "module": "adapters/host-node/source-alias-publication.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "8af45032446b8dd05f0b418ead8407cc33c4874d5efdadaf6569679561534cfe",
+      "sha256": "436e0c8f9b8eb981e1c48be2d7b133622cfb41d3e0d3e4d6de3009b495120ab3",
       "role": "physical-io",
       "owner": "Existing static checker/Frontend/compiled preparation Owners; no Run permission",
       "exports": [
@@ -103773,505 +103672,332 @@
       ],
       "operations": [
         {
-          "name": "<call>",
-          "parameters": [
-            "geometry: PublicationGeometry",
-            "project: () => Result"
-          ],
-          "result": "Result"
-        },
-        {
-          "name": "<call>/<call>",
+          "name": "admitNamespace/admitNamespace",
           "parameters": [],
-          "result": "Result"
+          "async": false
         },
         {
-          "name": "<call>#2",
-          "parameters": [
-            "source: SourceEnvironmentOriginal | string"
-          ],
-          "result": "Readonly<{admitted: unknown}>"
-        },
-        {
-          "name": "admitNamespace",
-          "parameters": [
-            "declaration: NamespaceDeclaration",
-            "sources: readonly InstalledSource[]",
-            "aliases: readonly SourceAlias[]",
-            "environmentCid: string",
-            "construct: Construct"
-          ],
-          "result": null
-        },
-        {
-          "name": "admitNamespace/<call>",
+          "name": "admitRegistrationRange/admitRegistrationRange",
           "parameters": [],
-          "result": null
+          "async": false
         },
         {
-          "name": "admitRegistrationRange",
-          "parameters": [
-            "declaration: NamespaceDeclaration",
-            "sources: readonly InstalledSource[]",
-            "construct: Construct"
-          ],
-          "result": null
-        },
-        {
-          "name": "admitRegistrationRange/<call>",
+          "name": "admitSelectorNamespace/admitSelectorNamespace",
           "parameters": [],
-          "result": null
+          "async": false
         },
         {
-          "name": "admitSelectorNamespace",
-          "parameters": [
-            "declaration: NamespaceDeclaration",
-            "sources: readonly InstalledSource[]",
-            "moon: Runtime",
-            "environment: unknown",
-            "environmentCid: string",
-            "preparedEnvironment: unknown",
-            "construct: Construct",
-            "readEnvironment: ReadEnvironment | undefined"
-          ],
-          "result": null
-        },
-        {
-          "name": "admitSelectorNamespace/<call>",
+          "name": "admitSelectorNamespace/admitSelectorNamespace#2",
           "parameters": [],
-          "result": null
+          "async": false
         },
         {
-          "name": "admitSelectorNamespace/<call>#2",
-          "parameters": [],
-          "result": null
-        },
-        {
-          "name": "cid",
-          "parameters": [
-            "value: unknown"
-          ],
-          "result": "value is string"
-        },
-        {
-          "name": "clientProgramCheckEnvironment",
-          "parameters": [
-            "body: string",
-            "evidenceBundleCid: string",
-            "textTime: boolean",
-            "veca: boolean",
-            "rela: boolean",
-            "sga: boolean",
-            "tea: boolean",
-            "calendar: boolean",
-            "textRank: boolean"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "clientProgramCheckingEnvironmentCid",
-          "parameters": [
-            "environment: unknown"
-          ],
-          "result": "string"
-        },
-        {
-          "name": "clientProgramCheckPreparedSourceSelectorRange",
-          "parameters": [
-            "environment: unknown",
-            "prepared: unknown",
-            "registrations: readonly unknown[]"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "clientProgramPreparePublicSourceEnvironment",
-          "parameters": [
-            "environment: unknown",
-            "publication: string"
-          ],
-          "result": "unknown"
-        },
-        {
-          "name": "digest",
-          "parameters": [
-            "value: unknown"
-          ],
-          "result": null
-        },
-        {
-          "name": "namespaceFromRange",
-          "parameters": [
-            "declaration: NamespaceDeclaration",
-            "range: readonly Registration[]",
-            "aliases: readonly SourceAlias[]",
-            "environmentCid: string"
-          ],
-          "result": null
-        },
-        {
-          "name": "namespaceFromRange/<call>",
+          "name": "digest/digest",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "namespaceFromRange/<call>#2",
+          "name": "namespaceFromRange/allAliases/allAliases",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "namespaceFromRange/namespaceFromRange",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "namespaceFromRange/ordered/ordered",
           "parameters": [
             "left",
             "right"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "namespaceFromRange/<call>#3",
+          "name": "namespaceFromRange/retained/retained",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "namespaceFromRange/<call>#4",
-          "parameters": [
-            "value"
-          ],
-          "result": null
-        },
-        {
-          "name": "namespaceFromRange/rows",
-          "parameters": [
-            "entries: readonly SourceAlias[]"
-          ],
-          "result": null
-        },
-        {
-          "name": "namespaceFromRange/rows/<call>",
+          "name": "namespaceFromRange/rows/rows/rows",
           "parameters": [
             "left",
             "right"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "observeNamespace",
-          "parameters": [
-            "publication: object | undefined",
-            "authorization: Gate | undefined",
-            "binding: ObservationBinding",
-            "domain: NamespaceDomain",
-            "signal: AbortSignal | undefined"
-          ],
-          "result": null
-        },
-        {
-          "name": "observeNamespace/<call>",
+          "name": "observeNamespace/observeNamespace",
           "parameters": [
             "input"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "observeSourceAliasNamespace",
           "parameters": [
-            "publication: object | undefined",
-            "authorization: Gate | undefined",
-            "binding: ObservationBinding",
-            "{signal}: Readonly<{signal?: AbortSignal}> = {}"
+            "publication",
+            "authorization",
+            "binding",
+            "signal"
           ],
-          "result": null
+          "async": true
         },
         {
           "name": "observeSourceSelectorNamespace",
           "parameters": [
-            "publication: object | undefined",
-            "authorization: Gate | undefined",
-            "binding: ObservationBinding",
-            "{signal}: Readonly<{signal?: AbortSignal}> = {}"
+            "publication",
+            "authorization",
+            "binding",
+            "signal"
           ],
-          "result": null
+          "async": true
         },
         {
-          "name": "registrationRange",
-          "parameters": [
-            "declaration: NamespaceDeclaration",
-            "sources: readonly InstalledSource[]"
-          ],
-          "result": null
-        },
-        {
-          "name": "registrationRange/<call>",
+          "name": "registrationRange/registrationRange",
           "parameters": [
             "path"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "registrationRange/<call>#2",
-          "parameters": [
-            "source: InstalledSource"
-          ],
-          "result": null
-        },
-        {
-          "name": "registrationRange/<call>#3",
+          "name": "registrationRange/registrationRange#2",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "registrationRange/<call>#4",
+          "name": "registrationRange/registrationRange#3",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "registrationRange/<call>#5",
+          "name": "registrationRange/registrationRange#4",
           "parameters": [
             "path",
             "index"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "registrationRange/<call>#6",
+          "name": "registrationRange/registrationRange#5",
           "parameters": [
             "left",
             "right"
           ],
-          "result": null
+          "async": false
+        },
+        {
+          "name": "registrationRange/retained/retained",
+          "parameters": [
+            "source"
+          ],
+          "async": false
         },
         {
           "name": "retireSourceAliasPublicationOriginal",
           "parameters": [
-            "moon: Runtime",
-            "environment: unknown",
-            "publication: object"
+            "moon",
+            "environment",
+            "publication"
           ],
-          "result": null
-        },
-        {
-          "name": "selectorNamespaceFromRange",
-          "parameters": [
-            "declaration: NamespaceDeclaration",
-            "moon: Runtime",
-            "environment: unknown",
-            "environmentCid: string",
-            "preparedEnvironment: unknown",
-            "registrations: readonly unknown[]",
-            "identities: readonly RegistrationIdentity[]"
-          ],
-          "result": null
+          "async": false
         },
         {
           "name": "sourceAliasNamespaceObservationFacts",
           "parameters": [
-            "publication: object | undefined",
-            "observation: object",
-            "binding: ObservationBinding"
+            "publication",
+            "observation",
+            "binding"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "sourceAliasPublication",
           "parameters": [
-            "moon: Runtime",
-            "environment: unknown",
-            "aliases: readonly SourceAlias[] = []",
-            "tableWrites: readonly TableWrite[] = []",
-            "{namespace, selectorNamespace, installedSources = [], updateTargets = [], storeTargets = [],\n    construct = standaloneConstruction, readEnvironment}: PublicationOptions = {}"
+            "moon",
+            "environment",
+            "aliases",
+            "tableWrites",
+            "namespace",
+            "selectorNamespace",
+            "installedSources",
+            "updateTargets",
+            "storeTargets",
+            "construct",
+            "readEnvironment"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "sourceAliasPublication/<call>",
+          "name": "sourceAliasPublication/publication/publication",
           "parameters": [
-            "entry: Target"
+            "binding"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "sourceAliasPublication/<call>#2",
+          "name": "sourceAliasPublication/sourceAliasPublication",
           "parameters": [
-            "entry: Target"
+            "entry"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "sourceAliasPublication/<call>#3",
+          "name": "sourceAliasPublication/sourceAliasPublication#2",
           "parameters": [
-            "binding: TableWrite"
+            "entry"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "sourceAliasPublicationOriginal",
           "parameters": [
-            "moon: Runtime",
-            "environment: unknown",
-            "publication: object"
+            "moon",
+            "environment",
+            "publication"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "sourceSelectorNamespaceObservationFacts",
           "parameters": [
-            "publication: object | undefined",
-            "observation: object",
-            "binding: ObservationBinding"
+            "publication",
+            "observation",
+            "binding"
           ],
-          "result": null
+          "async": false
         },
         {
           "name": "splitSourceAliasProfile",
           "parameters": [
-            "profile: unknown"
+            "profile"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "splitSourceAliasProfile/<call>",
+          "name": "splitSourceAliasProfile/aliases/aliases",
           "parameters": [
-            "entry: SourceAlias"
+            "entry"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "splitSourceAliasProfile/<call>/<call>",
-          "parameters": [
-            "key"
-          ],
-          "result": null
-        },
-        {
-          "name": "splitSourceAliasProfile/<call>/<call>#2",
+          "name": "splitSourceAliasProfile/aliases/aliases/aliases",
           "parameters": [
             "key"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "splitSourceAliasProfile/<call>/<call>#3",
+          "name": "splitSourceAliasProfile/aliases/aliases/aliases#2",
+          "parameters": [
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "splitSourceAliasProfile/aliases/aliases/aliases#3",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "standaloneConstruction",
+          "name": "standaloneConstruction/standaloneConstruction",
           "parameters": [
             "_geometry",
             "project"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "unresolved",
-          "parameters": [],
-          "result": null
-        },
-        {
-          "name": "validBinding",
-          "parameters": [
-            "binding: ObservationBinding | null | undefined"
-          ],
-          "result": "binding is ObservationBinding"
-        },
-        {
-          "name": "validBinding/<call>",
+          "name": "validBinding/validBinding/validBinding",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "validBinding/<call>#2",
+          "name": "validBinding/validBinding/validBinding#2",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "validBinding/<call>#3",
+          "name": "validBinding/validBinding/validBinding#3",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "validBinding/<call>#4",
+          "name": "validBinding/validBinding/validBinding#4",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         },
         {
-          "name": "validBinding/<call>#5",
+          "name": "validBinding/validBinding/validBinding#5",
           "parameters": [
             "value"
           ],
-          "result": null
+          "async": false
         }
       ],
       "contracts": [
         {
           "operations": [
-            "<call>",
-            "<call>/<call>",
-            "<call>#2",
-            "admitNamespace",
-            "admitNamespace/<call>",
-            "admitRegistrationRange",
-            "admitRegistrationRange/<call>",
-            "admitSelectorNamespace",
-            "admitSelectorNamespace/<call>",
-            "admitSelectorNamespace/<call>#2",
-            "cid",
-            "clientProgramCheckEnvironment",
-            "clientProgramCheckingEnvironmentCid",
-            "clientProgramCheckPreparedSourceSelectorRange",
-            "clientProgramPreparePublicSourceEnvironment",
-            "digest",
-            "namespaceFromRange",
-            "namespaceFromRange/<call>",
-            "namespaceFromRange/<call>#2",
-            "namespaceFromRange/<call>#3",
-            "namespaceFromRange/<call>#4",
-            "namespaceFromRange/rows",
-            "namespaceFromRange/rows/<call>",
-            "observeNamespace",
-            "observeNamespace/<call>",
+            "admitNamespace/admitNamespace",
+            "admitRegistrationRange/admitRegistrationRange",
+            "admitSelectorNamespace/admitSelectorNamespace",
+            "admitSelectorNamespace/admitSelectorNamespace#2",
+            "digest/digest",
+            "namespaceFromRange/allAliases/allAliases",
+            "namespaceFromRange/namespaceFromRange",
+            "namespaceFromRange/ordered/ordered",
+            "namespaceFromRange/retained/retained",
+            "namespaceFromRange/rows/rows/rows",
+            "observeNamespace/observeNamespace",
             "observeSourceAliasNamespace",
             "observeSourceSelectorNamespace",
-            "registrationRange",
-            "registrationRange/<call>",
-            "registrationRange/<call>#2",
-            "registrationRange/<call>#3",
-            "registrationRange/<call>#4",
-            "registrationRange/<call>#5",
-            "registrationRange/<call>#6",
+            "registrationRange/registrationRange",
+            "registrationRange/registrationRange#2",
+            "registrationRange/registrationRange#3",
+            "registrationRange/registrationRange#4",
+            "registrationRange/registrationRange#5",
+            "registrationRange/retained/retained",
             "retireSourceAliasPublicationOriginal",
-            "selectorNamespaceFromRange",
             "sourceAliasNamespaceObservationFacts",
             "sourceAliasPublication",
-            "sourceAliasPublication/<call>",
-            "sourceAliasPublication/<call>#3",
+            "sourceAliasPublication/publication/publication",
+            "sourceAliasPublication/sourceAliasPublication",
             "sourceAliasPublicationOriginal",
             "sourceSelectorNamespaceObservationFacts",
             "splitSourceAliasProfile",
-            "splitSourceAliasProfile/<call>",
-            "splitSourceAliasProfile/<call>/<call>",
-            "splitSourceAliasProfile/<call>/<call>#2",
-            "standaloneConstruction",
-            "unresolved",
-            "validBinding",
-            "validBinding/<call>",
-            "validBinding/<call>#2",
-            "validBinding/<call>#3",
-            "validBinding/<call>#4",
-            "validBinding/<call>#5"
+            "splitSourceAliasProfile/aliases/aliases",
+            "splitSourceAliasProfile/aliases/aliases/aliases",
+            "splitSourceAliasProfile/aliases/aliases/aliases#2",
+            "standaloneConstruction/standaloneConstruction",
+            "validBinding/validBinding/validBinding",
+            "validBinding/validBinding/validBinding#2",
+            "validBinding/validBinding/validBinding#3",
+            "validBinding/validBinding/validBinding#4",
+            "validBinding/validBinding/validBinding#5"
           ],
           "exports": [
             "observeSourceAliasNamespace",
@@ -104580,7 +104306,7 @@
         },
         {
           "operations": [
-            "sourceAliasPublication/<call>#2"
+            "sourceAliasPublication/sourceAliasPublication#2"
           ],
           "exports": [],
           "attributes": {
@@ -104972,7 +104698,7 @@
         },
         {
           "operations": [
-            "splitSourceAliasProfile/<call>/<call>#3"
+            "splitSourceAliasProfile/aliases/aliases/aliases#3"
           ],
           "exports": [],
           "attributes": {
@@ -105042,7 +104768,6 @@
       "referenceQualification": "Existing functional facet only. References are not copied contracts or evidence that these tests ran; no new Owner or runtime support is inferred.",
       "imports": [
         "../host-common/authorization-gate.mjs",
-        "../host-common/runtime-result.mjs",
         "./installed-source.mjs",
         "./source-alias-construction.mjs",
         "./source-alias-request.mjs",
