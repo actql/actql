@@ -39,7 +39,7 @@ test('installed HubSpot keeps identity, schema and pages on the original account
   const opened = await source.openCapture({...preparation, ledger}); f.captures.push(opened);
   const exported = checked(common.clientProgramExportSourceCapture(opened.capture.source(),
     opened.requirement, 'installed-hubspot-read-test'));
-  const rows = common.clientProgramSourceCaptureExportRows(exported).map(row => JSON.parse(row));
+  const rows = common.clientProgramSourceCaptureExportRows(exported).map((row: string) => JSON.parse(row));
   assert.deepEqual(rows, [expected]);
   assert.deepEqual(f.state.requests.map(value => value.path!.split('?')[0]),
     ['/account-info/v3/details', '/crm/v3/properties/companies',

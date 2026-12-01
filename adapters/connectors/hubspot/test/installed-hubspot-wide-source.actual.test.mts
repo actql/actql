@@ -71,7 +71,7 @@ test('wide Source reads the complete declared schema through its original funded
   const exported = checked(common.clientProgramExportSourceCapture(opened.capture.source(), opened.requirement, 'wide-source-read'));
   // Acquisition capture is the complete Source port. The authored SQL SELECT
   // is a separate downstream Program result; this component does not execute it.
-  assert.deepEqual(common.clientProgramSourceCaptureExportRows(exported).map(row => JSON.parse(row)),
+  assert.deepEqual(common.clientProgramSourceCaptureExportRows(exported).map((row: string) => JSON.parse(row)),
     [{...expected, ...additionalProperties}]);
   assert.equal(f.state.requests.length, 4); assert.equal(f.state.resolutions, 4);
   const saved = Object.freeze({requirement: opened.requirement,
