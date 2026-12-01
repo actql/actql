@@ -74,7 +74,8 @@ test('explicit Node OpenAI candidate stages the provider with its original shrin
   assert.equal(metadata.version, candidate.packageVersion);
   assert.deepEqual(metadata.exports, original.exports);
   assert.deepEqual(metadata.dependencies, original.dependencies);
-  assert.deepEqual(metadata.peerDependencies, original.peerDependencies);
+  assert.deepEqual(metadata.peerDependencies, {...original.peerDependencies,
+    '@actql/local-node': candidate.packageVersion});
   assert.deepEqual(readMember('npm-shrinkwrap.json'), await readFile(new URL('npm-shrinkwrap.json', provider)));
 });
 
