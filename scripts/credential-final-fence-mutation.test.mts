@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-function mutation(transform, pattern, expected) {
+function mutation(transform: (source: string) => string, pattern: string, expected: RegExp) {
   const scratch = mkdtempSync(join(tmpdir(), 'credential-final-fence-'));
   try {
     mkdirSync(join(scratch, 'adapters/site-node'), {recursive: true});
