@@ -8252,6 +8252,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/effect-run.integration.test.d.mts
 /adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mjs
 /adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.d.mts
+/adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.mjs
+/adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.d.mts
+/adapters/connectors/salesforce/test/update-effect.acceptance.test.mjs
+/adapters/connectors/salesforce/test/update-effect.acceptance.test.d.mts
 /adapters/connectors/salesforce/test/fixtures/resume-client-effect-run.mjs
 /adapters/connectors/salesforce/test/fixtures/resume-client-effect-run.d.mts
 /adapters/connectors/salesforce/test/read-compute-effect.embedded-child.mjs

@@ -7,15 +7,26 @@
 // after it.
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {RunReference, RunState, SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
 import {getSubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
 import {numberText} from './salesforce-effect-site.fixture.mjs';
 import {approveHeldSet, readComputeEffectInstallation, waitFor} from
   './read-compute-effect.fixture.mjs';
 
+type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
+type Host = Awaited<ReturnType<Setup['openHost']>>;
+type Run = {ref: RunReference};
+type RecordedWrite = ReturnType<Setup['writes']>[number];
+type CloseCounts = {attempts: number; failed: number};
+type CleanupStatus = ReturnType<ReturnType<typeof createInstalledHostShutdown>['status']>;
+type ShutdownError = {code: string; cleanupErrors: readonly {error: unknown}[];
+  cleanupHandle: {status(): CleanupStatus; retry(): Promise<unknown>}};
+
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
-const targetOf = write => decodeURIComponent(write.path.split('/').at(-1));
+const targetOf = (write: RecordedWrite) => decodeURIComponent(write.path!.split('/').at(-1)!);
 
 // Two stored records with a Number(15,2), a datetime and a text value.
 const typedRecords = Object.freeze([
@@ -34,19 +45,19 @@ const typedSchema = (nameNullable = false) => ({
   at: {type: 'timestamp', nullable: true},
   name: {type: 'string', nullable: nameNullable}});
 
-const typedProgram = (setup, rows, nameNullable) => JSON.stringify(effectProgram({save:
+const typedProgram = (setup: Setup, rows: Parameters<typeof effectProgram>[1], nameNullable?: boolean) => JSON.stringify(effectProgram({save:
   {update: {target: 'connector://crm-main/Test_Record__c',
     mapping: setup.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Amount__c: {field: 'amount'}, Due_At__c: {field: 'at'},
       Name: {field: 'name'}}}}}, rows, typedSchema(nameNullable)));
 
 // The rows of a Name-only update.
-const nameProgram = (setup, ids) => JSON.stringify(effectProgram({save:
+const nameProgram = (setup: Setup, ids: readonly string[]) => JSON.stringify(effectProgram({save:
   {update: {target: 'connector://crm-main/Test_Record__c',
     mapping: setup.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Name: {field: 'id'}}}}}, ids.map(id => ({id}))));
 
-async function submit(setup, host, program, requestId) {
+async function submit(setup: Setup, host: Host, program: string, requestId: string) {
   const client = await host.as('owner-token');
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
@@ -59,14 +70,14 @@ async function submit(setup, host, program, requestId) {
 }
 
 // Approve from a separate Host that is closed before anything else happens.
-async function approveStopped(setup, first, execution) {
+async function approveStopped(setup: Setup, first: Host, execution: Run) {
   await first.close();
   const reviewer = await setup.openHost();
   await approveHeldSet(reviewer, execution);
   await reviewer.close();
 }
 
-async function resumed(setup, execution) {
+async function resumed(setup: Setup, execution: Run) {
   const host = await setup.openHost();
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   const state = await waitFor(async () => {
@@ -102,7 +113,7 @@ test('typed values and nulls are held, approved across restarts and written once
       ['PATCH', 'a00000000000002',
         '{"Amount__c":null,"Due_At__c":null,"Name":"two"}'],
     ]);
-    assert.deepEqual(setup.org.records().map(record =>
+    assert.deepEqual(setup.org.records()!.map(record =>
       [record.Id, record.Name, record.Due_At__c]), [
       ['a00000000000001', 'one', '2024-06-01T09:30:00.000Z'],
       ['a00000000000002', 'two', null]]);
@@ -125,8 +136,8 @@ test('a nullable source for a non-nullable field is refused at submission',
         at: '2024-06-01T09:30:00.000Z', name: null}], true),
     {format: 'json', submissionRef: client.newSubmission({nonce: 'update-null-name'})}),
     error => {
-      assert.equal(error.code, 'SubmissionNotAccepted');
-      assert.deepEqual(getSubmissionOutcome(error).problem,
+      assert.equal((error as {code?: string}).code, 'SubmissionNotAccepted');
+      assert.deepEqual((getSubmissionOutcome(error) as Extract<SubmissionOutcome, {kind: 'not_accepted'}>).problem,
         {code: 'ClientProgramRejected', classification: 'operation_failed'});
       return true;
     });
@@ -145,7 +156,7 @@ test('a rejected write fails the Set and halts the rows after it',
     assert.equal(state.status, 'failed', JSON.stringify(state));
     // The first row was sent and rejected; halt sends nothing after it.
     assert.equal(setup.writes().length, 1);
-    assert.deepEqual(setup.org.records().map(record => record.Name),
+    assert.deepEqual(setup.org.records()!.map(record => record.Name),
       ['record-1', 'record-2', 'record-3']);
   });
 
@@ -179,7 +190,7 @@ test('a reply lost after the org applied the update is unknown and never resent'
     const {host: second, state} = await resumed(setup, execution);
     assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
     // Applied at the org, sent exactly once.
-    assert.equal(setup.org.records()[0].Name, 'a00000000000001');
+    assert.equal(setup.org.records()![0]!.Name, 'a00000000000001');
     assert.equal(setup.writes().length, 1);
     await second.close();
     const third = await setup.openHost();
@@ -192,18 +203,18 @@ test('a reply lost after the org applied the update is unknown and never resent'
   });
 
 // Wait until the Run's physical work and its cleanup are confirmed stopped.
-const stopped = attached => waitFor(async () => {
+const stopped = (attached: {status(): Promise<RunState>}) => waitFor(async () => {
   const current = await attached.status();
   return current.control?.physical_stop === 'confirmed' ? current : undefined;
 });
 
 // The first close of a journal of `module` fails; every close is counted.
-function failFirstClose(t, module) {
+function failFirstClose(t: TestContext, module: string) {
   const original = DatabaseSync.prototype.close;
   const injected = new Error('InjectedJournalCloseFailure');
-  const counts = {attempts: 0, failed: 0};
+  const counts: CloseCounts = {attempts: 0, failed: 0};
   DatabaseSync.prototype.close = function () {
-    if (new Error().stack.includes(module)) {
+    if (new Error().stack!.includes(module)) {
       counts.attempts++;
       if (counts.failed === 0) {
         counts.failed++;
@@ -232,18 +243,19 @@ test('a failed journal close at Host shutdown is retried without provider I/O',
     await stopped(attached);
     const seen = setup.org.seen.length;
     const fault = failFirstClose(t, 'sqlite-credential-journal.mjs');
-    let pending;
+    let pending: ShutdownError | undefined;
     await assert.rejects(host.close(), error => {
-      pending = error;
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.ok(error.cleanupErrors.some(item =>
+      const shutdown = error as ShutdownError;
+      pending = shutdown;
+      assert.equal(shutdown.code, 'InstalledHostCleanupPending');
+      assert.ok(shutdown.cleanupErrors.some(item =>
         item.error === fault.injected));
-      assert.ok(error.cleanupHandle.status().pending.length > 0);
+      assert.ok(shutdown.cleanupHandle.status().pending.length > 0);
       return true;
     });
     // Internal release: the same handle's retry completes it.
-    await pending.cleanupHandle.retry();
-    assert.deepEqual(pending.cleanupHandle.status().pending, []);
+    await pending!.cleanupHandle.retry();
+    assert.deepEqual(pending!.cleanupHandle.status().pending, []);
     fault.restore();
     assert.equal(setup.org.seen.length, seen);
     // Public state: the Run stays succeeded with its one write.
@@ -320,7 +332,7 @@ test('Local: a reply lost after the org applied the update stays unknown and is 
     assert.deepEqual(await steps('submit'), {held: true});
     assert.deepEqual(await steps('answer'), {answered: ['committed']});
     assert.equal((await steps('resume')).status, 'needs_reconciliation');
-    assert.equal(setup.org.records()[0].Name, 'a00000000000001');
+    assert.equal(setup.org.records()![0]!.Name, 'a00000000000001');
     assert.equal(setup.writes().length, 1);
     assert.equal((await steps('resume')).status, 'needs_reconciliation');
     assert.equal(setup.writes().length, 1);
@@ -352,6 +364,6 @@ test('Local: a failed close of the recovered Ledger handle is retried by the Hos
     assert.equal(done.status, 'succeeded', JSON.stringify(done));
     assert.equal(setup.writes().length, 1);
     // Internal release: the failed first close was retried by its owner.
-    assert.equal(done.closes.failed, 1);
-    assert.ok(done.closes.attempts >= 2, JSON.stringify(done.closes));
+    assert.equal((done.closes as CloseCounts).failed, 1);
+    assert.ok((done.closes as CloseCounts).attempts >= 2, JSON.stringify(done.closes));
   });

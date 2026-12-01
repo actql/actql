@@ -9,18 +9,28 @@
 // connected, not a Salesforce defect, and never counts as passing.
 import assert from 'node:assert/strict';
 import {request as httpsRequest} from 'node:https';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
 import {approveHeldSet, expectedBodies, expectedOrgAfterSuccess,
   expectedUpdates, fourRecords, hostAccountConfiguration,
   readComputeEffectInstallation, submitReadComputeEffect, waitFor} from
   './read-compute-effect.fixture.mjs';
 
-const byId = rows => [...rows].sort((a, b) => a.Id < b.Id ? -1 : 1);
-const targetOf = write => decodeURIComponent(write.path.split('/').at(-1));
+type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
+type Host = Awaited<ReturnType<Setup['openHost']>>;
+type Run = {ref: RunReference};
+type OpenOptions = NonNullable<Parameters<Setup['openHost']>[0]>;
+type ProgramOptions = Parameters<Setup['program']>[0];
+type RecordedWrite = ReturnType<Setup['writes']>[number];
+type Diagnostics = NonNullable<OpenOptions['diagnostics']>;
+
+const byId = (rows: readonly Record<string, unknown>[]) => [...rows].sort((a, b) =>
+  (a.Id as string) < (b.Id as string) ? -1 : 1);
+const targetOf = (write: RecordedWrite) => decodeURIComponent(write.path!.split('/').at(-1)!) as keyof typeof expectedBodies;
 
 // Submit the acceptance Program and wait until its Set is held for approval.
-async function heldForApproval(setup, host, requestId, options) {
+async function heldForApproval(setup: Setup, host: Host, requestId: string, options?: ProgramOptions) {
   const client = await host.as('owner-token');
   const submissionRef = await setup.persistSubmission(client.newSubmission({nonce: requestId}));
   const execution = await submitReadComputeEffect(client,
@@ -31,7 +41,7 @@ async function heldForApproval(setup, host, requestId, options) {
 }
 
 // Resume the approved Run in a new Host process and wait for its end.
-async function resumed(setup, execution, options) {
+async function resumed(setup: Setup, execution: Run, options?: OpenOptions) {
   const host = await setup.openHost(options);
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   const state = await waitFor(async () => {
@@ -43,14 +53,14 @@ async function resumed(setup, execution, options) {
 }
 
 // One direct request to the mock org, outside ActQL.
-function orgRequest(org, method, path, body) {
-  return new Promise((resolve, reject) => {
+function orgRequest(org: Setup['org'], method: string, path: string, body?: string) {
+  return new Promise<{status: number | undefined; body: string}>((resolve, reject) => {
     const request = httpsRequest(`${org.origin}${path}`, {method,
       ca: org.credential.ca,
       headers: {authorization: 'Bearer test-only-secret',
         'content-type': 'application/json'}}, response => {
-      const chunks = [];
-      response.on('data', chunk => chunks.push(chunk));
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
       response.on('end', () => resolve({status: response.statusCode,
         body: Buffer.concat(chunks).toString('utf8')}));
     });
@@ -65,7 +75,7 @@ test('the stateful org applies, loses and refuses writes as configured',
       org: {patchFields: ['Name'], loseReplyAfterApply: [2],
         rejectWrites: [3]}});
     const {org} = setup;
-    const path = id => `/services/data/v62.0/sobjects/Test_Record__c/${id}`;
+    const path = (id: string) => `/services/data/v62.0/sobjects/Test_Record__c/${id}`;
     const before = org.seen.length;
     // Applied with a reply.
     assert.equal((await orgRequest(org, 'PATCH', path('a00000000000001'),
@@ -76,7 +86,7 @@ test('the stateful org applies, loses and refuses writes as configured',
     // Rejected before saving: nothing changes.
     assert.equal((await orgRequest(org, 'PATCH', path('a00000000000004'),
       '{"Name":"four"}')).status, 400);
-    assert.deepEqual(org.records().map(record => record.Name),
+    assert.deepEqual(org.records()!.map(record => record.Name),
       ['one', 'record-2', 'three', 'record-4']);
     // A target read answers the current record; a deleted one is 404.
     assert.equal(JSON.parse((await orgRequest(org, 'GET',
@@ -219,7 +229,7 @@ test('a target changed after the Preview is refused before any write',
     const {state} = await resumed(setup, execution);
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(setup.writes().length, 0);
-    assert.equal(setup.org.records()[0].Name, 'record-1');
+    assert.equal(setup.org.records()![0]!.Name, 'record-1');
   });
 
 test('an expired approval writes nothing', async t => {
@@ -231,7 +241,7 @@ test('an expired approval writes nothing', async t => {
   const [checkpoint] = (await reviewer.checkpoints()).items;
   await first.close();
   // Wait, bounded, until the approval window has surely passed.
-  const expiresAt = Date.parse(checkpoint.expiresAt);
+  const expiresAt = Date.parse(checkpoint!.expiresAt);
   assert.ok(Number.isFinite(expiresAt) && expiresAt - Date.now() < 10_000);
   await new Promise(resolve => setTimeout(resolve,
     Math.max(0, expiresAt + 500 - Date.now())));
@@ -275,7 +285,7 @@ test('a commit permission revoked after approval writes nothing',
       await second.close();
       setup.org.setNameUpdateable(false);
       const queries = setup.queries();
-      const diagnostics = [];
+      const diagnostics: Diagnostics = [];
       const third = await setup.openHost({diagnostics});
       const attached = await (await third.as('owner-token')).attach(
         execution.ref);
@@ -296,7 +306,7 @@ test('a temporary Catalog outage does not become a definitive commit refusal',
     await second.close();
     const queries = setup.queries();
     setup.org.setDescribeStatus(503);
-    const diagnostics = [];
+    const diagnostics: Diagnostics = [];
     const third = await setup.openHost({diagnostics});
     await waitFor(() => diagnostics.some(item =>
       item.name === 'effect_resume_failed'));
@@ -354,7 +364,7 @@ test('a reply lost after the org applied the write is unknown and never resent',
 // Serial rows over four records, three of them targets, in Id order: the
 // org rejects the second write definitively (400). The Collections route is
 // not used by the installed Effect; these rows are single-record writes.
-async function serialRejected(t, requestId, options) {
+async function serialRejected(t: TestContext, requestId: string, options?: ProgramOptions) {
   const setup = await readComputeEffectInstallation(t, {
     records: fourRecords, org: {rejectWrites: [2]}});
   const first = await setup.openHost();
@@ -368,7 +378,7 @@ async function serialRejected(t, requestId, options) {
 }
 
 // A restart settles nothing new and sends no row again.
-async function restartSendsNothing(setup, execution, host, status) {
+async function restartSendsNothing(setup: Setup, execution: Run, host: Host, status: RunState['status']) {
   const sent = setup.writes().map(write => targetOf(write));
   const records = setup.org.records();
   await host.close();
@@ -388,16 +398,16 @@ test('halt: applied, then a definite failure, and the rest never sent',
     // never sent.
     const writes = setup.writes();
     assert.equal(writes.length, 2);
-    const [appliedRow, failedRow] = writes.map(write => targetOf(write));
-    assert.equal(writes[0].body, expectedBodies[appliedRow]);
-    const names = new Map(setup.org.records().map(record =>
+    const [appliedRow, failedRow] = writes.map(write => targetOf(write)) as [keyof typeof expectedBodies, keyof typeof expectedBodies];
+    assert.equal(writes[0]!.body!, expectedBodies[appliedRow]);
+    const names = new Map(setup.org.records()!.map(record =>
       [record.Id, record.Name]));
-    assert.equal(names.get(appliedRow), JSON.parse(writes[0].body).Name);
-    assert.ok(names.get(failedRow).startsWith('record-'));
+    assert.equal(names.get(appliedRow), JSON.parse(writes[0]!.body!).Name);
+    assert.ok(names.get(failedRow)!.startsWith('record-'));
     const unsent = ['a00000000000001', 'a00000000000003', 'a00000000000004']
       .filter(id => id !== appliedRow && id !== failedRow);
     assert.equal(unsent.length, 1);
-    assert.ok(names.get(unsent[0]).startsWith('record-'));
+    assert.ok(names.get(unsent[0]!)!.startsWith('record-'));
     assert.equal(names.get('a00000000000002'), 'record-2');
     await restartSendsNothing(setup, execution, host, 'failed');
   });
@@ -413,11 +423,11 @@ test('continue: applied, a definite failure, then the rest applied',
     const order = writes.map(write => targetOf(write));
     assert.deepEqual([...order].sort(),
       ['a00000000000001', 'a00000000000003', 'a00000000000004']);
-    const names = new Map(setup.org.records().map(record =>
+    const names = new Map(setup.org.records()!.map(record =>
       [record.Id, record.Name]));
-    assert.equal(names.get(order[0]), JSON.parse(writes[0].body).Name);
-    assert.ok(names.get(order[1]).startsWith('record-'));
-    assert.equal(names.get(order[2]), JSON.parse(writes[2].body).Name);
+    assert.equal(names.get(order[0]!), JSON.parse(writes[0]!.body!).Name);
+    assert.ok(names.get(order[1]!)!.startsWith('record-'));
+    assert.equal(names.get(order[2]!), JSON.parse(writes[2]!.body!).Name);
     for (const write of writes) {
       assert.equal(write.body, expectedBodies[targetOf(write)]);
     }
@@ -442,8 +452,8 @@ test('a denied or deferred source read is refused before any provider request',
         });
         return state.status;
       }, error => {
-        if (error.code === 'ReadComputeEffectNotConnected') throw error;
-        return error.code;
+        if ((error as {code?: string}).code === 'ReadComputeEffectNotConnected') throw error;
+        return (error as {code?: string}).code;
       });
       assert.ok(refused, sourceRead);
       // Nothing reached the org: no describe, query, target read or write.
@@ -489,7 +499,7 @@ test('a failure before the capture completes leaves no answerable Checkpoint',
 // any write, without re-reading the Source to refill it.
 test('a missing or altered durable Effect input or upstream dependency is refused before any write, never refilled',
   async t => {
-    for (const role of ['effect-input', 'upstream-dependency']) {
+    for (const role of ['effect-input', 'upstream-dependency'] as const) {
       for (const kind of ['missing', 'altered']) {
         const label = `${role} ${kind}`;
         const setup = await readComputeEffectInstallation(t);
@@ -518,7 +528,7 @@ test('a missing or altered durable Effect input or upstream dependency is refuse
 // --- Embedded Local: each step is its own process, so each is a restart ----
 
 // Submit on Embedded; not being connected is reported as such.
-async function embeddedHeld(steps) {
+async function embeddedHeld(steps: Awaited<ReturnType<Setup['embedded']>>) {
   const submitted = await steps('submit');
   if (submitted.notConnected) {
     throw Object.assign(new Error('ReadComputeEffectNotConnected: ' +
@@ -540,7 +550,7 @@ test('Embedded: previews, waits across restarts, writes once and publishes',
     const queries = setup.queries();
     const done = await steps('resume');
     assert.equal(done.status, 'succeeded', JSON.stringify(done));
-    assert.deepEqual(byId(done.rows), expectedUpdates);
+    assert.deepEqual(byId(done.rows as readonly Record<string, unknown>[]), expectedUpdates);
     assert.deepEqual(setup.writes().map(write => [targetOf(write), write.body])
       .sort(), [
       ['a00000000000001', expectedBodies.a00000000000001],
