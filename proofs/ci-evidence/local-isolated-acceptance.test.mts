@@ -12,9 +12,9 @@ import {prepareIsolatedMutation, executeIsolatedMutation, prepareLocalIsolatedMu
 
 const owner = `local-${'a'.repeat(32)}`, imageId = `sha256:${'b'.repeat(64)}`;
 const image = () => ({Id: imageId, Os: 'linux', Architecture: 'amd64', Config: {
-  Labels: {'org.actql.local.owner': owner}, Env: Object.entries(localIsolatedEnvironment).map(([k, v]) => `${k}=${v}`),
+  Labels: {'org.actql.local.owner': owner} as Record<string, string>, Env: Object.entries(localIsolatedEnvironment).map(([k, v]) => `${k}=${v}`),
   User: '1000:1000', WorkingDir: '/workspace', Entrypoint: ['/runtime/node', '/source/proofs/ci-evidence/isolated-mutations.mjs'],
-  Cmd: null, Volumes: null, OnBuild: null}});
+  Cmd: null, Volumes: null as null | Record<string, object>, OnBuild: null}});
 
 test('local and Actions image owner domains cannot authorize one another', () => {
   assert(checkLocalImageDefinition({image: image(), imageId, owner}));
@@ -37,17 +37,17 @@ test('local physical execution keeps the CI isolation restrictions and no inheri
 test('local image refuses startup changes, inherited credentials and wrong platform', () => {
   for (const alter of [i => i.Config.Env.push('TOKEN=secret'), i => i.Config.Volumes = {'/source': {}},
     i => i.Config.Entrypoint = ['/bin/sh'], i => i.Architecture = 'arm64', i => i.Config.User = '0:0',
-    i => i.Config.Labels['org.actql.local.owner'] = `local-${'c'.repeat(32)}`]) {
+    i => i.Config.Labels['org.actql.local.owner'] = `local-${'c'.repeat(32)}`] satisfies ((current: ReturnType<typeof image>) => unknown)[]) {
     const changed = image(); alter(changed);
     assert.throws(() => checkLocalImageDefinition({image: changed, imageId, owner}));
   }
 });
 
 test('immutable Linux builder identity, architecture and startup effects are checked', () => {
-  const builder = {Id: imageId, Os: 'linux', Architecture: 'amd64', Config: {}};
+  const builder: Parameters<typeof checkBuilder>[0] = {Id: imageId, Os: 'linux', Architecture: 'amd64', Config: {}};
   assert(checkBuilder(builder, imageId));
   for (const alter of [i => i.Architecture = 'arm64', i => i.Id = `sha256:${'c'.repeat(64)}`,
-    i => i.Config.OnBuild = ['RUN external'], i => i.Config.Volumes = {'/out': {}}]) {
+    i => i.Config.OnBuild = ['RUN external'], i => i.Config.Volumes = {'/out': {}}] satisfies ((current: typeof builder) => unknown)[]) {
     const changed = structuredClone(builder); alter(changed); assert.throws(() => checkBuilder(changed, imageId));
   }
 });
@@ -58,7 +58,7 @@ test('Linux preparer independently checks actual checkout bytes, modes and decla
   const bytes = Buffer.from('independent original\n'), path = join(directory, 'input');
   writeFileSync(path, bytes); chmodSync(path, 0o644);
   const object = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-  const descriptor = {revision: 'a'.repeat(40), entries: [['input', {kind: 'blob', mode: '100644', object}]]};
+  const descriptor: Parameters<typeof checkoutTree>[1] = {revision: 'a'.repeat(40), entries: [['input', {kind: 'blob', mode: '100644', object}]]};
   const tree = checkoutTree(directory, descriptor); assert.deepEqual(tree.read('input'), bytes);
   assert.throws(() => tree.read('../outside')); assert.throws(() => tree.read('undeclared'));
   writeFileSync(path, 'different bytes'); assert.throws(() => tree.read('input'), /Git blob/u);
@@ -70,12 +70,12 @@ test('the local diagnostic does not open existing Actions-only entry points', ()
   const original = process.env.GITHUB_ACTIONS;
   delete process.env.GITHUB_ACTIONS;
   try {
-    assert.throws(() => prepareIsolatedMutation({}), /CI-only/u);
-    assert.throws(() => executeIsolatedMutation({}), /CI-only/u);
+    assert.throws(() => prepareIsolatedMutation({} as Parameters<typeof prepareIsolatedMutation>[0]), /CI-only/u);
+    assert.throws(() => executeIsolatedMutation({} as Parameters<typeof executeIsolatedMutation>[0]), /CI-only/u);
   } finally {
     if (original !== undefined) process.env.GITHUB_ACTIONS = original;
   }
-  assert.throws(() => prepareLocalIsolatedMutation({owner: '1:2:3'}), /local owner/u);
+  assert.throws(() => prepareLocalIsolatedMutation({owner: '1:2:3'} as Parameters<typeof prepareLocalIsolatedMutation>[0]), /local owner/u);
 });
 
 
@@ -83,7 +83,7 @@ test('preparer cleanup cannot remove a different owner or image', () => {
   const cid = 'd'.repeat(64), container = {Id: cid, Image: imageId, Config: {Labels: {'org.actql.local.owner': owner}}};
   assert(checkOwnedPreparation(container, {cid, imageId, owner}));
   for (const alter of [c => c.Image = `sha256:${'c'.repeat(64)}`, c => c.Id = 'e'.repeat(64),
-    c => c.Config.Labels['org.actql.local.owner'] = `local-${'f'.repeat(32)}`]) {
+    c => c.Config.Labels['org.actql.local.owner'] = `local-${'f'.repeat(32)}`] satisfies ((current: typeof container) => unknown)[]) {
     const changed = structuredClone(container); alter(changed);
     assert.throws(() => checkOwnedPreparation(changed, {cid, imageId, owner}));
   }
@@ -102,7 +102,7 @@ test('a named Docker launcher is preserved rather than replaced by its multicall
 
 test('local environment inputs never enter the Actions runtime authority', () => {
   const manifest = {version: 'actql-isolated-mutation-inputs/0.1', localDiagnostic: true};
-  assert.throws(() => imageRuntime(manifest), /authority/u);
+  assert.throws(() => imageRuntime(manifest as Parameters<typeof imageRuntime>[0]), /authority/u);
   assert.equal(localIsolatedEnvironment.UV_USE_IO_URING, '0');
   const changed = image(); changed.Config.Env = changed.Config.Env.filter(entry => !entry.startsWith('UV_USE_IO_URING='));
   assert.throws(() => checkLocalImageDefinition({image: changed, imageId, owner}));
@@ -121,8 +121,8 @@ test('pipeline is an explicit registered local profile and cannot be admitted as
   assert(!args.some(arg => /^--(?:env|mount|volume)/u.test(arg)));
   assert(localScratchDockerfile('pipeline-pristine').includes(pipelineChild));
   assert(!localScratchDockerfile().includes(pipelineChild));
-  assert.throws(() => localScratchDockerfile('archive-selected-command'));
-  assert.throws(() => imageRuntime({version: 'actql-isolated-pipeline-pristine-inputs/0.1'}, {profile: 'pipeline-pristine'}));
+  assert.throws(() => localScratchDockerfile('archive-selected-command' as Parameters<typeof localScratchDockerfile>[0]));
+  assert.throws(() => imageRuntime({version: 'actql-isolated-pipeline-pristine-inputs/0.1'} as Parameters<typeof imageRuntime>[0], {profile: 'pipeline-pristine'}));
 });
 
 
@@ -145,10 +145,10 @@ test('owned preparer removal in progress is re-inspected until actual absence', 
     {status: 0, stdout: JSON.stringify([container])},
     {status: 1, stderr: `Error response from daemon: removal of container ${cid} is already in progress\n`},
     {status: 1, stderr: 'Error response from daemon: No such container'},
-  ], commands = [];
+  ], commands: string[][] = [];
   await closeOwnedPreparation({engine: '/explicit/docker', cid, imageId, owner}, (engine, args, options) => {
     assert.equal(engine, '/explicit/docker'); assert(options.timeout > 0 && options.timeout <= 5000);
-    commands.push(args); assert(results.length, 'Unexpected extra cleanup operation'); return results.shift();
+    commands.push(args); assert(results.length, 'Unexpected extra cleanup operation'); return results.shift()!;
   });
   assert.equal(results.length, 0);
   assert.deepEqual(commands, [['container', 'inspect', cid], ['container', 'rm', '--force', cid], ['container', 'inspect', cid]]);

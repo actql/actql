@@ -7,10 +7,10 @@ import {createHash, randomUUID} from 'node:crypto';
 import {mkdirSync, mkdtempSync, readFileSync, writeFileSync, lstatSync, statSync, realpathSync} from 'node:fs';
 import {join, resolve, isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {gitTree, hash} from './inputs.mjs';
-import {checkIsolatedInputs} from './isolated-runtime.mjs';
+import {gitTree, hash, type SourceTree} from './inputs.mjs';
+import {checkIsolatedInputs, type checkIsolatedResult} from './isolated-runtime.mjs';
 import {prepareLocalIsolatedMutation, executeLocalIsolatedMutation} from './isolated-execution.mjs';
-import {validatePipelinePristineOriginal} from './isolated-pipeline-results.mjs';
+import {validatePipelinePristineOriginal, type checkPipelineFixedJsResult, type checkPipelinePristineResult} from './isolated-pipeline-results.mjs';
 import {stagePipelinePristineSource, pipelinePristineSourcePaths, stagePipelineFixedJsSource, pipelineFixedJsSourcePaths} from './isolation.mjs';
 import {snapshot} from '../relation-pipeline/inventory.mjs';
 import {validatePristineReport, readPristineFiles, pristineScientificObservation} from '../relation-pipeline/pristine-replay.mjs';
@@ -20,13 +20,31 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {verifyFixedJsTamperRefusals, eraseFixedJsDetection} from '../relation-pipeline/fixed-js-tamper.mjs';
 export {verifyFixedJsTamperRefusals, eraseFixedJsDetection};
 
+type Profile = NonNullable<Parameters<typeof prepareLocalIsolatedMutation>[0]['profile']>;
+type GitEntry = NonNullable<ReturnType<SourceTree['entries']['get']>>;
+type CheckoutDescriptor = {revision: string; entries: readonly (readonly [string, GitEntry])[]};
+type WorkerOptions = {revision: string; engine: string; builderImage: string; moonHome: string; profile?: Profile};
+type PreparerIdentity = {cid: string; imageId: string; owner: string};
+type Container = {Id: string; Image: string; Config?: {Labels?: Readonly<Record<string, string>>}};
+type Builder = {Id: string; Os: string; Architecture: string; Config: {Volumes?: unknown; OnBuild?: unknown; Healthcheck?: unknown}};
+type CleanupCommand = (engine: string, args: string[], options: {encoding: 'utf8'; timeout: number}) =>
+  {status: number | null; error?: Error; stdout?: string; stderr?: string};
+type PristinePayload = Parameters<typeof checkPipelinePristineResult>[0]['payload'];
+type FixedPayload = Parameters<typeof checkPipelineFixedJsResult>[0]['payload'];
+type SessionPayload = Parameters<typeof checkIsolatedResult>[0]['payload'];
+type PipelinePayload = PristinePayload | FixedPayload;
+type MutableReceipt = PristinePayload['report']['receipts'][number];
+type TamperablePristine = {report: Omit<PristinePayload['report'], 'receipts' | 'source' | 'reuseAuthorized'> & {
+  receipts: MutableReceipt[]; source: {digest: string; sources: PristinePayload['report']['source']['sources']}; reuseAuthorized: boolean;
+}; files: PristinePayload['files']};
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const json = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, {flag: 'wx'});
-const git = args => execFileSync('git', args, {cwd: root, encoding: 'utf8'}).trim();
-const call = (engine, args, timeout = 120000) => {
+const json = (path: string, value: unknown) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, {flag: 'wx'});
+const git = (args: string[]) => execFileSync('git', args, {cwd: root, encoding: 'utf8'}).trim();
+const call = (engine: string, args: string[], timeout = 120000) => {
   const result = spawnSync(engine, args, {encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024});
   if (result.error || result.status !== 0) process.stderr.write((result.stderr ?? '').slice(-4000));
-  assert(!result.error && result.status === 0, result.error?.code === 'ETIMEDOUT' ? 'Local preparation command timed out' : 'Local preparation command failed');
+  assert(!result.error && result.status === 0, (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT' ? 'Local preparation command timed out' : 'Local preparation command failed');
   return result.stdout;
 };
 
@@ -42,11 +60,11 @@ export function localAcceptanceLimits(profile = 'session') {
 
 // The Linux preparer receives Git object identities, not an unverified working
 // copy. Only declared regular blobs can be read, with their exact tracked mode.
-export function checkoutTree(directory, descriptor) {
+export function checkoutTree(directory: string, descriptor: CheckoutDescriptor) {
   assert(/^[a-f0-9]{40}$/u.test(descriptor.revision));
   const entries = new Map(descriptor.entries);
   assert.equal(entries.size, descriptor.entries.length, 'Duplicate Git entry');
-  return {revision: descriptor.revision, entries, read(path) {
+  return {revision: descriptor.revision, entries, read(path: string) {
     const entry = entries.get(path);
     assert(entry?.kind === 'blob' && ['100644', '100755'].includes(entry.mode) &&
       /^[A-Za-z0-9_.\/+\-]+$/u.test(path) && !path.split('/').some(part => ['', '.', '..'].includes(part)), 'Undeclared/nonregular Git input');
@@ -61,25 +79,25 @@ export function checkoutTree(directory, descriptor) {
 
 // Preserve the named launcher: multicall engines (including OrbStack) select
 // their Docker behavior from argv[0]. Resolve only to check its regular target.
-export function localEngine(path) {
+export function localEngine(path: unknown) {
   assert(typeof path === 'string' && isAbsolute(path) && statSync(path).isFile(), 'Use an explicit regular Docker launcher');
   return resolve(path);
 }
 
-export function checkBuilder(image, imageId) {
+export function checkBuilder(image: Builder, imageId: string) {
   assert(/^sha256:[a-f0-9]{64}$/u.test(imageId));
   assert.equal(image.Id, imageId); assert.equal(image.Os, 'linux'); assert.equal(image.Architecture, 'amd64');
-  for (const field of ['Volumes', 'OnBuild', 'Healthcheck'])
+  for (const field of ['Volumes', 'OnBuild', 'Healthcheck'] as const)
     assert(image.Config[field] === null || image.Config[field] === undefined, 'Unexpected builder side effects');
   return true;
 }
 
-function prepareLinux(descriptorFile) {
-  const descriptor = JSON.parse(readFileSync(descriptorFile));
+function prepareLinux(descriptorFile: string) {
+  const descriptor: CheckoutDescriptor & Pick<WorkerOptions, 'profile'> & {owner: string} = JSON.parse(readFileSync(descriptorFile, 'utf8'));
   const tree = checkoutTree('/candidate', descriptor);
   const profile = descriptor.profile ?? 'session';
   assert(['session', 'pipeline-pristine', 'pipeline-fixed-js'].includes(profile));
-  const pin = JSON.parse(tree.read('toolchain.json'));
+  const pin = JSON.parse(tree.read('toolchain.json').toString('utf8')) as {moonc: string; moon: string};
   const versions = [...new Set([...tree.read('.github/workflows/ci.yml').toString().matchAll(/node-version:\s*(\d+\.\d+\.\d+)/gu)].map(match => match[1]))];
   assert.equal(versions.length, 1, 'Ambiguous pinned Node version');
   assert.equal(process.version, `v${versions[0]}`, 'Builder Node differs from the candidate workflow pin');
@@ -109,7 +127,7 @@ function prepareLinux(descriptorFile) {
     writeFileSync('/out/normal-error.log', result.stderr ?? '', {flag: 'wx'});
     const processFacts = {timeoutMilliseconds: localAcceptanceLimits(profile).normalReplayMilliseconds,
       elapsedMilliseconds: Math.round(performance.now() - start), status: result.status,
-      signal: result.signal, errorCode: result.error?.code ?? null,
+      signal: result.signal, errorCode: (result.error as NodeJS.ErrnoException | undefined)?.code ?? null,
       complete: !result.error && result.status === 0, reuseAuthorized: false};
     json('/out/normal-process.json', processFacts);
     if (!processFacts.complete) {
@@ -121,7 +139,7 @@ function prepareLinux(descriptorFile) {
     const summaries = result.stdout.split('\n').filter(line => line.startsWith(prefix)); assert.equal(summaries.length, 1);
     const summary = JSON.parse(summaries[0].slice(prefix.length));
     assert(summary.path.startsWith(`${directory}/.artifacts/${profile}/replay-`));
-    const report = JSON.parse(readFileSync(summary.path)), files = profile === 'pipeline-pristine' ? readPristineFiles(directory, report) : readFixedJsFiles(directory, report);
+    const report = JSON.parse(readFileSync(summary.path, 'utf8')), files = profile === 'pipeline-pristine' ? readPristineFiles(directory, report) : readFixedJsFiles(directory, report);
     if (profile === 'pipeline-pristine') validatePristineReport(report, snapshot(directory), files);
     else validateFixedJsReport({report, source: snapshot(directory), files, revision: descriptor.revision,
       readSource: path => readFileSync(join(directory, path))});
@@ -130,7 +148,7 @@ function prepareLinux(descriptorFile) {
 
 }
 
-export function checkOwnedPreparation(container, {cid, imageId, owner}) {
+export function checkOwnedPreparation(container: Container, {cid, imageId, owner}: PreparerIdentity) {
   assert(/^[a-f0-9]{64}$/u.test(cid) && /^local-[a-f0-9]{32}$/u.test(owner));
   assert.equal(container.Id, cid); assert.equal(container.Image, imageId);
   assert.equal(container.Config?.Labels?.['org.actql.local.owner'], owner);
@@ -140,20 +158,20 @@ export function checkOwnedPreparation(container, {cid, imageId, owner}) {
 // --rm may already be removing a container when a timed-out client returns.
 // Only tolerate that precise owned-container transition; absence must then be
 // observed. Unknown transport/daemon errors never prove cleanup complete.
-export async function closeOwnedPreparation({engine, cid, imageId, owner}, run = spawnSync) {
+export async function closeOwnedPreparation({engine, cid, imageId, owner}: PreparerIdentity & {engine: string}, run: CleanupCommand = spawnSync) {
   assert(/^[a-f0-9]{64}$/u.test(cid) && /^sha256:[a-f0-9]{64}$/u.test(imageId) &&
     /^local-[a-f0-9]{32}$/u.test(owner), 'Invalid owned preparer identity');
   const deadline = performance.now() + 30000;
   while (performance.now() < deadline) {
     const timeout = () => Math.max(1, Math.min(5000, Math.floor(deadline - performance.now())));
     const inspected = run(engine, ['container', 'inspect', cid], {encoding: 'utf8', timeout: timeout()});
-    if (!inspected.error && inspected.status === 1 && /No such (?:object|container)/u.test(inspected.stderr)) return;
+    if (!inspected.error && inspected.status === 1 && /No such (?:object|container)/u.test(inspected.stderr!)) return;
     assert(!inspected.error && inspected.status === 0, 'Unconfirmed preparer cleanup');
-    const containers = JSON.parse(inspected.stdout); assert.equal(containers.length, 1);
+    const containers = JSON.parse(inspected.stdout!); assert.equal(containers.length, 1);
     checkOwnedPreparation(containers[0], {cid, imageId, owner});
     const removed = run(engine, ['container', 'rm', '--force', cid], {encoding: 'utf8', timeout: timeout()});
     assert(!removed.error && (removed.status === 0 || (removed.status === 1 &&
-      new RegExp(`^Error response from daemon: removal of container ${cid} is already in progress\\s*$`, 'u').test(removed.stderr))),
+      new RegExp(`^Error response from daemon: removal of container ${cid} is already in progress\\s*$`, 'u').test(removed.stderr!))),
     'Unconfirmed owned preparer removal');
     await delay(250);
   }
@@ -162,7 +180,7 @@ export async function closeOwnedPreparation({engine, cid, imageId, owner}, run =
 
 // Corrupt actual captured values, never assume the first minimum emits rows.
 // Refuse no-op tamper fixtures as well as a validator accepting changed facts.
-export function verifyPristineTamperRefusals(payload) {
+export function verifyPristineTamperRefusals(payload: Pick<PristinePayload, 'report' | 'files'>) {
   const rejected = [];
   for (const [name, alter] of [
     ['missing-receipt', p => p.report.receipts.pop()],
@@ -178,8 +196,8 @@ export function verifyPristineTamperRefusals(payload) {
       const {row, key} = candidates[0]; row[key] = row[key] === 0 ? 1 : 0;
     }],
     ['reuse-promotion', p => p.report.reuseAuthorized = true],
-  ]) {
-    const changed = structuredClone(payload); alter(changed);
+  ] satisfies [string, (payload: TamperablePristine) => unknown][]) {
+    const changed = structuredClone(payload) as TamperablePristine; alter(changed);
     assert.notDeepEqual(changed, payload, `Tamper fixture made no change: ${name}`);
     assert.throws(() => validatePipelinePristineOriginal(changed.report, payload.report.source, changed.files), name);
     rejected.push(name);
@@ -187,7 +205,7 @@ export function verifyPristineTamperRefusals(payload) {
   return rejected;
 }
 
-async function worker(options) {
+async function worker(options: WorkerOptions) {
   const workerStarted = performance.now();
   assert.equal(git(['rev-parse', 'HEAD']), options.revision, 'Candidate HEAD changed');
   assert.equal(git(['status', '--porcelain', '--untracked-files=no']), '', 'Use a clean tracked candidate');
@@ -218,16 +236,16 @@ async function worker(options) {
   // the CID custody and close only a positively authenticated local preparer.
   try {
     let cid;
-    try { cid = readFileSync(join(directory, 'preparer.id'), 'utf8').trim(); } catch (error) { assert.equal(error.code, 'ENOENT'); }
+    try { cid = readFileSync(join(directory, 'preparer.id'), 'utf8').trim(); } catch (error) { assert.equal((error as NodeJS.ErrnoException).code, 'ENOENT'); }
     if (cid) {
-await closeOwnedPreparation({engine: options.engine, cid, imageId: options.builderImage, owner});
+      await closeOwnedPreparation({engine: options.engine, cid, imageId: options.builderImage, owner});
     }
   } catch (error) {
     if (preparationError) console.error('Local preparer cleanup also failed; retain CID custody');
     else preparationError = error;
   }
   if (preparationError) throw preparationError;
-  const prepared = JSON.parse(readFileSync(join(directory, 'prepared.json')));
+  const prepared = JSON.parse(readFileSync(join(directory, 'prepared.json'), 'utf8')) as Parameters<typeof executeLocalIsolatedMutation>[0]['prepared'];
   assert.equal(prepared.owner, owner);
   assert(/^\/out\/isolated-build-[A-Za-z0-9]+$/u.test(prepared.context), 'Unexpected owned context');
   prepared.context = join(directory, prepared.context.slice('/out/'.length));
@@ -244,17 +262,19 @@ await closeOwnedPreparation({engine: options.engine, cid, imageId: options.build
   }
   let comparison = null;
   if (profile !== 'session') {
-    const normal = JSON.parse(readFileSync(join(directory, 'normal.json')));
-    const context = {source: answer.payload.report.source, revision: options.revision, readSource: path => tree.read(path)};
-    if (profile === 'pipeline-pristine') validatePipelinePristineOriginal(normal.report, context.source, normal.files);
-    else validateFixedJsReport({report: normal.report, files: normal.files, ...context});
-    const observe = profile === 'pipeline-pristine' ? pristineScientificObservation : fixedJsScientificObservation;
-    const scientific = observe(answer.payload.report);
+    const normal = JSON.parse(readFileSync(join(directory, 'normal.json'), 'utf8')) as Pick<PipelinePayload, 'files' | 'report'> & {milliseconds: number; sourcePreparationMilliseconds: number};
+    const context = {source: answer.payload.report.source, revision: options.revision, readSource: (path: string) => tree.read(path)};
+    if (profile === 'pipeline-pristine') validatePipelinePristineOriginal((normal as Pick<PristinePayload, 'report' | 'files'>).report, context.source, (normal as Pick<PristinePayload, 'report' | 'files'>).files);
+    else validateFixedJsReport({report: (normal as Pick<FixedPayload, 'report' | 'files'>).report,
+      files: (normal as Pick<FixedPayload, 'report' | 'files'>).files, ...context});
+    const observe = (profile === 'pipeline-pristine' ? pristineScientificObservation : fixedJsScientificObservation) as
+      (report: PipelinePayload['report']) => ReturnType<typeof pristineScientificObservation> | ReturnType<typeof fixedJsScientificObservation>;
+    const scientific = observe((answer.payload as PipelinePayload).report);
     assert.deepEqual(scientific, observe(normal.report), 'Normal/image scientific observations differ');
     // Reconsume actual captured evidence with independently altered grounds.
     // A green summary cannot conceal missing executions, changed raw logs,
     // wrong target, changed identity or a changed independent expectation.
-    const rejected = profile === 'pipeline-pristine' ? verifyPristineTamperRefusals(answer.payload) : verifyFixedJsTamperRefusals(answer.payload, context);
+    const rejected = profile === 'pipeline-pristine' ? verifyPristineTamperRefusals(answer.payload as PristinePayload) : verifyFixedJsTamperRefusals(answer.payload as FixedPayload, context);
     comparison = {normalMilliseconds: normal.milliseconds, normalSourcePreparationMilliseconds: normal.sourcePreparationMilliseconds,
       localElapsedMilliseconds: Math.round(performance.now() - workerStarted), isolatedCosts: answer.costs,
       scientificDigest: hash(JSON.stringify(scientific)), units: scientific.length,
@@ -267,9 +287,9 @@ await closeOwnedPreparation({engine: options.engine, cid, imageId: options.build
   json(join(directory, 'acceptance.json'), {authority: 'local-physical-acceptance', reuseAuthorized: false,
     revision: options.revision, profile, builderImage: options.builderImage,
     manifestDigest: hash(JSON.stringify(prepared.manifest)), prepared, answer, comparison});
-  console.log(JSON.stringify({directory, revision: options.revision, profile, units: profile === 'session' ? answer.payload.report.results.length : profile === 'pipeline-pristine'
-    ? answer.payload.report.units : fixedJsExecutions(answer.payload.report).length,
-    restored: answer.payload.restored ?? null, sourcePreserved: answer.payload.sourcePreserved ?? null, imageId: answer.imageId, comparison, reuseAuthorized: false}));
+  console.log(JSON.stringify({directory, revision: options.revision, profile, units: profile === 'session' ? (answer.payload as SessionPayload).report.results.length : profile === 'pipeline-pristine'
+    ? (answer.payload as PristinePayload).report.units : fixedJsExecutions((answer.payload as FixedPayload).report).length,
+    restored: (answer.payload as Partial<SessionPayload>).restored ?? null, sourcePreserved: (answer.payload as Partial<PipelinePayload>).sourcePreserved ?? null, imageId: answer.imageId, comparison, reuseAuthorized: false}));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -278,12 +298,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else if (mode === 'worker') await worker(JSON.parse(args[0]));
   else {
     assert.equal(mode, 'run', 'Use run --engine PATH --builder-image sha256:ID --moon-home PATH');
-    assert([6, 8].includes(args.length)); const options = {};
+    assert([6, 8].includes(args.length)); const options: Record<string, string> = {};
     for (let i = 0; i < args.length; i += 2) {
       assert(['--engine', '--builder-image', '--moon-home', '--profile'].includes(args[i]) && !options[args[i]], 'Invalid/duplicate option');
       options[args[i]] = args[i + 1];
     }
-    const profile = options['--profile'] ?? 'session';
+    const profile = (options['--profile'] ?? 'session') as Profile;
     assert(['session', 'pipeline-pristine', 'pipeline-fixed-js'].includes(profile), 'Unregistered local profile');
     const engine = localEngine(options['--engine']), moonHome = realpathSync(options['--moon-home']);
     assert(lstatSync(moonHome).isDirectory());
