@@ -7,7 +7,6 @@ import {encode} from '../bounded-session/action-inputs.mjs';
 import {gitTree} from './inputs.mjs';
 import {catalogPath, readCatalog, initialRegistrationRevision, protectedRegistrationRevision,
   preserveProtectedActions, type Action} from './actions.mjs';
-// @ts-expect-error TS7016: The action-application verifier is maintained in JavaScript.
 import {checkApplications} from './applications.mjs';
 import {checkExecutionRecipes, executionRecipes} from './execution-recipes.mjs';
 
@@ -52,7 +51,8 @@ test('the actual application entrance rejects omissions and weakened Bridge desc
   let transport = 0, proofs = 0;
   for (const catalog of candidates) {
     const tree = {...protectedTree, read: (path: string) => path === catalogPath ? Buffer.from(encode(catalog)) : protectedTree.read(path)};
-    await assert.rejects(checkApplications({root, context: {candidateRevision: candidate}, runtime: {},
+    await assert.rejects(checkApplications({root, context: {candidateRevision: candidate, repository: 'actql/actql', repositoryId: 1, workflowId: 2},
+      runtime: {unresolved: ['protected inventory fixture']},
       protectedRevision: protectedRegistrationRevision, entries: [],
       treeAt: (revision: string) => revision === candidate ? tree : protectedTree,
       request: async () => {transport++; assert.fail('No transport for removed/changed obligations');},

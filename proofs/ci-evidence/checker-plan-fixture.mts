@@ -3,7 +3,6 @@
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {gitTree, hash, actionInputs} from './inputs.mjs';
 import {catalogPath, validateCatalog} from './actions.mjs';
-// @ts-expect-error TS7016: The authenticated receipt projection is maintained in JavaScript.
 import {leanRecords} from './applications.mjs';
 
 type ActionIdentity = Readonly<{

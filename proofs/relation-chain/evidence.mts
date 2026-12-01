@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 import { snapshot as sessionSnapshot, artifacts, targets, includesObligations } from '../bounded-session/evidence.mjs';
 export { artifacts, targets };
 type Checker = {summary: string; count: number};
-type ModelExecution = Readonly<Checker & {target: string; command: readonly string[]}>;
+type ModelExecution = Readonly<Checker & {target: 'model'; command: readonly string[]}>;
 type Scope = {operation: string; variant: string; profile: string; target?: string; length?: number | readonly number[];
   stopContract?: string; entrypoint?: string; provider?: string; children?: readonly string[]};
 type ReviewedScope = Scope & {length: number; stopContract: string; entrypoint: string; provider: string; children: string[]};

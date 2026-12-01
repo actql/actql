@@ -10,6 +10,11 @@ import {isMainEvidenceEvent} from '../../scripts/ci-main-base.mjs';
 type Manifest = ReturnType<typeof actionInputs>;
 type Runtime = Manifest['inputs']['runtime'];
 type BoundReceipt = Omit<NonNullable<Awaited<ReturnType<typeof readOriginReceipt>>>, 'scientificDigest'>;
+type Receipt = BoundReceipt['receipt'];
+type LeanReceipt = Pick<Receipt,'action'|'inputs'> & {
+  origin: Pick<Receipt['origin'],'testedRevision'|'event'|'branch'>;
+  execution: Pick<Receipt['execution'],'units'>;
+};
 type ArchiveGroup = Parameters<typeof readOriginReceipts>[0];
 type Context = ArchiveGroup['expected'] & {candidateRevision: string};
 type Acquisition = ArchiveGroup['acquisition'];
@@ -71,7 +76,7 @@ export function applicability({action, receipt, originTree, candidateTree, candi
   return current;
 }
 
-export function leanRecords(action: Action, manifest: Manifest, original: Pick<BoundReceipt,'receipt'>, context: Context, acquisition: Acquisition): {required: Required; application: Application} {
+export function leanRecords(action: Action, manifest: Manifest, original: {receipt: LeanReceipt}, context: Pick<Context,'candidateRevision'>, acquisition: Acquisition): {required: Required; application: Application} {
   const required = {action: action.id, candidate: context.candidateRevision, kind: action.kind,
     target: action.target, scope: identity(action.profile), premises: identity(action.premises),
     inputs: manifest.key, minimumUnits: action.minimumUnits};
