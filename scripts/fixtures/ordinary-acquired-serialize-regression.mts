@@ -50,12 +50,22 @@ const cases = {
 };
 const originalFile = 'original-run.json';
 
-async function readOriginal(client, ref, root, fixture) {
+type Client = Awaited<ReturnType<typeof connect>>;
+type RunRef = Parameters<Client['attach']>[0];
+type Observer = ReturnType<typeof workflowWorkObservation>;
+type Variant = keyof typeof cases;
+type ResultFixture = Pick<(typeof cases)[Variant], 'bytes' | 'rowCount' | 'name'>;
+type Execution = Awaited<ReturnType<Client['attach']>>;
+type DynamicRow = Awaited<ReturnType<ReturnType<Execution['result']>['all']>>[number];
+type SerializedRow = DynamicRow & {name: string; media_type: string; row_count: number; size_bytes: number;
+  content: {$actql_ref: string; metadata: {size_bytes: number; truncated: boolean; content_cid: string}}};
+
+async function readOriginal(client: Client, ref: RunRef, root: string, fixture: ResultFixture) {
   const hash = createHash('sha256').update(fixture.bytes).digest('hex');
   const run = await client.attach(ref);
   assert.deepEqual(run.ref, ref);
   assert.equal((await run.status()).status, 'succeeded');
-  const [row, extra] = await run.result('file').all();
+  const [row, extra] = await run.result('file').all() as SerializedRow[];
   assert.equal(extra, undefined);
   assert.equal(row.name, fixture.name);
   assert.equal(row.media_type, 'application/x-ndjson');
@@ -68,7 +78,7 @@ async function readOriginal(client, ref, root, fixture) {
   assert.deepEqual(await readFile(join(root, 'state', 'publication', 'objects', hash)), fixture.bytes);
 }
 
-function openObserved(root, variant, observer) {
+function openObserved(root: string, variant: Variant, observer: Observer) {
   const directory = join(root, 'state'), observation = observer.connection;
   if (variant === 'join') {
     return open({stateDir: directory, installation: {observation, authorization: {accountConfiguration}}});
@@ -76,7 +86,7 @@ function openObserved(root, variant, observer) {
   return connect({mode: 'local', profile: 'mock', installation: {directory, observation}});
 }
 
-async function control(client, variant, root) {
+async function control(client: Client, variant: Variant, root: string) {
   if (variant === 'join') {
     const run = await client.startSource(joinInput + ' |> RESULT joined', {format: 'sql'});
     assert.equal((await run.wait()).status, 'succeeded');
@@ -89,7 +99,7 @@ async function control(client, variant, root) {
   await readOriginal(client, run.ref, root, {bytes: Buffer.from('{"id":1}\n'), rowCount: 1, name: 'control.jsonl'});
 }
 
-async function runCase(variant, mode) {
+async function runCase(variant: Variant, mode?: string) {
   const fixture = cases[variant];
   const root = await mkdtemp(join(tmpdir(), 'actql-acquired-serialize-'));
   const previous = process.cwd();
@@ -101,7 +111,7 @@ async function runCase(variant, mode) {
     }
     process.chdir(root);
     const observer = workflowWorkObservation({trackOriginal: true});
-    let originalRef;
+    let originalRef: RunRef;
     const client = await openObserved(root, variant, observer);
     try {
       if (variant === 'single' && mode !== '--control-only') {
@@ -113,13 +123,13 @@ async function runCase(variant, mode) {
         assert.equal(observer.snapshot().sourceAcquisitionStarts, 0);
         assert.equal(observer.snapshot().modelCallStarts, 0);
         assert.equal(observer.snapshot().effectReplacementReturns, 0);
-        assert.equal(await readFile(join(root, 'mock/data.json'), 'utf8'), fixture.files['mock/data.json']);
+        assert.equal(await readFile(join(root, 'mock/data.json'), 'utf8'), (fixture as typeof cases.single).files['mock/data.json']);
       }
       await control(client, variant, root);
       const afterControl = observer.snapshot().sourceAcquisitionStarts;
       assert.equal(afterControl, variant === 'join' ? 2 : 0);
       if (mode === '--control-only') return;
-      const input = {format: variant === 'join' ? 'sql' : 'aql', requestId: 'ordinary-acquired-serialize-' + variant};
+      const input: NonNullable<Parameters<Client['startSource']>[1]> = {format: variant === 'join' ? 'sql' : 'aql', requestId: 'ordinary-acquired-serialize-' + variant};
       const original = await client.startSource(fixture.query, input);
       assert.equal((await original.wait()).status, 'succeeded');
       await readOriginal(client, original.ref, root, fixture);
@@ -144,7 +154,7 @@ async function runCase(variant, mode) {
   }
 }
 
-const [mode, variant] = process.argv.slice(2);
+const [mode, variant] = process.argv.slice(2) as [mode?: string, variant?: Variant];
 if (variant !== undefined) assert(Object.hasOwn(cases, variant));
 if (mode === '--restore') {
   assert(variant !== undefined);
@@ -159,5 +169,5 @@ if (mode === '--restore') {
   assert.equal(restoredWork.sourceAcquisitionStarts, 0);
 } else {
   assert([undefined, '--control-only', '--run'].includes(mode));
-  for (const key of variant === undefined ? Object.keys(cases) : [variant]) await runCase(key, mode);
+  for (const key of variant === undefined ? (Object.keys(cases) as Variant[]) : [variant]) await runCase(key, mode);
 }

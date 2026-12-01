@@ -8044,3 +8044,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/ci-native-cli-installed.d.mts
 /scripts/ci-native-cli-installed.test.mjs
 /scripts/ci-native-cli-installed.test.d.mts
+/scripts/fixtures/ordinary-acquired-serialize-regression.mjs
+/scripts/fixtures/ordinary-acquired-serialize-regression.d.mts
