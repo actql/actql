@@ -8080,3 +8080,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/normal-provider-diagnostics.fixture.d.mts
 /scripts/normal-openai-installed-origin.test.mjs
 /scripts/normal-openai-installed-origin.test.d.mts
+
+/scripts/packed-original-submission-callers.test.mjs
+/scripts/packed-original-submission-callers.test.d.mts

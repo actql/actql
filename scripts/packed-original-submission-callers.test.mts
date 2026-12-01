@@ -2,26 +2,56 @@
 // replies. These controls do not establish installed Run or resource acceptance.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import test from 'node:test';
-import {parse} from 'acorn';
+import test, {type TestContext} from 'node:test';
+import {parse, type Node} from 'acorn';
+import type {QueryParameters, SubmissionInput} from '../packages/sdk/index.mjs';
+
+type SyntaxNode = Node & {
+  name: string; value: unknown; expression?: SyntaxNode; argument: SyntaxNode;
+  arguments: SyntaxNode[]; declarations: SyntaxNode[]; callee: SyntaxNode;
+  expressions: SyntaxNode[]; quasis: {value: {cooked: string}}[]; id: SyntaxNode; right: SyntaxNode;
+  init: SyntaxNode; source: SyntaxNode; property: SyntaxNode; object: SyntaxNode;
+};
+type HostOptions = {directory: string; sourceProfilePath?: string; hostCapacityPolicy?: unknown;
+  authorization: {accountConfiguration: string}; authenticate(header: string): string | undefined};
+type GraphHostCaller = (sourceOnly: boolean, installation: string, join: (...parts: string[]) => string,
+  readFile: (path: string, encoding: string) => string | Promise<string>,
+  openHost: (options: HostOptions) => Promise<object>, userInfo: () => {username: string},
+  cases?: readonly {results: object}[]) => Promise<object>;
+type SubmissionPorts = {
+  client: {newSubmission(options: {nonce: string}): {nonce: string}};
+  writeFile(path: string, body: string, options: {mode: number}): Promise<void>;
+  execFile(command: string, args: string[], options: object, callback: (error: Error | null, stdout: string, stderr: string) => void): void;
+  randomUUID(): string;
+};
+type RefusalPorts = {
+  refusals: readonly object[];
+  writeFile(path: string, body: string): Promise<void>;
+  observe(): {providerIo: number; dispatches: number; acceptedRuns: number};
+  run(...args: string[]): Promise<string>; console: {log(line: string): unknown};
+};
+type SubmissionOutcome = NonNullable<ReturnType<typeof import('../packages/sdk/index.mjs').getSubmissionOutcome>>;
+type FixtureSubmitBody = {submissionRef: NonNullable<SubmissionInput['submissionRef']>; intentCid: string;
+  requestName: string; attemptRef: unknown; ref?: unknown};
+type FakeFetch = typeof globalThis.fetch;
 
 const source = readFileSync(new URL('./test-node-client-package.mjs', import.meta.url), 'utf8');
 const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-function actor(name) {
-  const writer = tree.body.map(node => node.expression?.argument).find(node =>
+function actor(name: string) {
+  const writer = tree.body.map(node => (node as SyntaxNode).expression?.argument).find(node =>
     node?.callee?.name === 'writeFile' && node.arguments[0]?.arguments?.some(value => value.value === name));
   assert(writer, name);
   assert.equal(writer.arguments[1].expressions.length, 0);
   return writer.arguments[1].quasis[0].value.cooked;
 }
-function between(text, before, after) {
+function between(text: string, before: string, after: string) {
   const start = text.indexOf(before), end = text.indexOf(after, start);
   assert(start >= 0 && end > start, before);
   return text.slice(start + before.length, end);
 }
-function nodes(value, predicate, found = []) {
+function nodes(value: unknown, predicate: (value: SyntaxNode) => boolean, found: SyntaxNode[] = []) {
   if (!value || typeof value !== 'object') return found;
-  if (predicate(value)) found.push(value);
+  if (predicate(value as SyntaxNode)) found.push(value as SyntaxNode);
   for (const member of Object.values(value)) {
     if (Array.isArray(member)) member.forEach(node => nodes(node, predicate, found));
     else if (member && typeof member === 'object') nodes(member, predicate, found);
@@ -34,22 +64,22 @@ function nativeGraphHostCaller() {
   const parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
   const names = ['sourceProfilePath', 'sourceProfile', 'hostCapacityPolicy', 'authorization', 'host'];
   const declarations = parsed.body.filter(node => node.type === 'VariableDeclaration' &&
-    node.declarations.some(value => names.includes(value.id.name)));
-  assert.equal(declarations.filter(node => node.declarations.some(value => value.id.name === 'host')).length, 1);
+    node.declarations.some(value => names.includes((value.id as SyntaxNode).name)));
+  assert.equal(declarations.filter(node => (node as SyntaxNode).declarations.some(value => value.id.name === 'host')).length, 1);
   // Execute only the actual caller's declarations with explicit file/Host ports,
   // without importing product modules or running the Native executable.
   return new Function('sourceOnly', 'installation', 'join', 'readFile',
     'openInstalledRemoteHttpHost', 'userInfo', 'cases = [{results: {answer: {}}}]', 'return (async () => {let dispatches = 0;\n' +
-    declarations.map(node => text.slice(node.start, node.end)).join('\n') + '\nreturn host;})();');
+    declarations.map(node => text.slice(node.start, node.end)).join('\n') + '\nreturn host;})();') as GraphHostCaller;
 }
 
 test('Native Graph Source Host forwards its exact selected profile policy once', async () => {
   const construct = nativeGraphHostCaller();
   for (const capacity of [{max_analytic_frame_memberships: 37},
     {max_analytic_frame_memberships: 53, max_graph_construction_nodes: 71}]) {
-    const reads = [], host = {};
-    const actual = await construct(false, 'fixture-root', (...parts) => parts.join('/'),
-      async (path, encoding) => {
+    const reads: string[] = [], host = {};
+    const actual = await construct(false, 'fixture-root', (...parts: string[]) => parts.join('/'),
+      async (path: string, encoding: string) => {
         reads.push(path);assert.equal(encoding, 'utf8');
         assert.equal(path, 'fixture-root/source-profile.json');
         return JSON.stringify({checkEnvironmentWire: JSON.stringify({host_policy_profile: {capacity}})});
@@ -69,7 +99,7 @@ test('Native Graph Source Host forwards its exact selected profile policy once',
 
 test('Native Graph source-only Host retains default policy without reading a profile', async () => {
   const host = {};
-  const actual = await nativeGraphHostCaller()(true, 'fixture-root', (...parts) => parts.join('/'),
+  const actual = await nativeGraphHostCaller()(true, 'fixture-root', (...parts: string[]) => parts.join('/'),
     () => {throw new Error('SourceOnlyMustNotReadProfile');}, async options => {
       assert.equal(options.directory, 'fixture-root/sga-native-state');
       assert.equal(Object.hasOwn(options, 'sourceProfilePath'), false);
@@ -83,8 +113,8 @@ test('Native Graph Host policy scopes observation to its original principal site
   for (const sourceOnly of [false, true]) {
     const cases = [{results: {answer: {}, second: {}}}, {results: {answer: {}}}];
     const before = structuredClone(cases);
-    let selected;
-    await nativeGraphHostCaller()(sourceOnly, 'fixture-root', (...parts) => parts.join('/'),
+    let selected!: HostOptions;
+    await nativeGraphHostCaller()(sourceOnly, 'fixture-root', (...parts: string[]) => parts.join('/'),
       async () => JSON.stringify({checkEnvironmentWire: JSON.stringify({host_policy_profile: {capacity: {selected: 1}}})}),
       async options => { selected = options; return {}; }, () => ({username: 'fixture-owner'}), cases);
     assert.equal(typeof selected.authorization?.accountConfiguration, 'string');
@@ -111,22 +141,22 @@ test('Native Graph Host policy scopes observation to its original principal site
   }
 });
 
-function nativeGraphSubmissionCaller(ports) {
+function nativeGraphSubmissionCaller(ports: SubmissionPorts) {
   const text = readFileSync(new URL('./test-native-sga-public-source.mjs', import.meta.url), 'utf8');
   const parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
   const declarations = parsed.body.filter(node => node.type === 'VariableDeclaration' &&
-    node.declarations.some(value => ['log', 'submissions', 'run'].includes(value.id.name)));
+    node.declarations.some(value => ['log', 'submissions', 'run'].includes((value.id as SyntaxNode).name)));
   assert.equal(declarations.length, 3);
   // Explicit SDK/file/process ports observe the actual argv and retained
   // submission, without importing product modules or invoking Native.
   return new Function('assert', 'client', 'writeFile', 'join', 'installation', 'execFile',
     'executable', 'common', 'randomUUID', declarations.map(node => text.slice(node.start, node.end)).join('\n') +
-    '\nreturn run;')(assert, ports.client, ports.writeFile, (...parts) => parts.join('/'), 'fixture-root',
-    ports.execFile, 'original-native', ['--endpoint', 'https://fixture.invalid/'], ports.randomUUID);
+    '\nreturn run;')(assert, ports.client, ports.writeFile, (...parts: string[]) => parts.join('/'), 'fixture-root',
+    ports.execFile, 'original-native', ['--endpoint', 'https://fixture.invalid/'], ports.randomUUID) as (...args: string[]) => Promise<string>;
 }
 
 test('Native Graph submission retains its original reference and bounded submit attempt', async () => {
-  const writes = new Map(), calls = [], attempts = new Map();
+  const writes = new Map<string, unknown>(), calls: string[][] = [], attempts = new Map<string, string>();
   let submissions = 0, uuids = 0;
   const run = nativeGraphSubmissionCaller({
     client: {newSubmission({nonce}) {submissions++;return {nonce, epoch: 'original-epoch'};}},
@@ -200,13 +230,13 @@ test('Native Graph submission failures preserve the original error without retry
   await assert.rejects(run('lookup-submission', '--request-id', 'never-submitted'), /lookup requires saved original/u);
   assert.equal(calls + writes + submissions, 0);
   await assert.rejects(run('aql', '--program-file', 'original.aql', '--format', 'aql-text',
-    '--request-id', 'original', '--operation-attempt-id', 'foreign-attempt'), error => error.cause === original);
+    '--request-id', 'original', '--operation-attempt-id', 'foreign-attempt'), error => (error as Error).cause === original);
   assert.equal(calls, 1);
   assert.equal(await run('lookup-submission', '--request-id', 'original'), 'same original lookup');
   assert.equal(calls, 2);assert.equal(writes, 1);assert.equal(submissions, 1);
 });
 
-function nativeGraphRefusalCaller(ports) {
+function nativeGraphRefusalCaller(ports: RefusalPorts) {
   const text = readFileSync(new URL('./test-native-sga-public-source.mjs', import.meta.url), 'utf8');
   const parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
   const declarations = nodes(parsed, node => node.type === 'VariableDeclaration' &&
@@ -219,15 +249,17 @@ function nativeGraphRefusalCaller(ports) {
     'randomUUID', 'observe', 'run', 'console', 'return (async () => {\n' +
     text.slice(declarations[0].start, declarations[0].end) + '\n' +
     text.slice(loops[0].start, loops[0].end) + '\n})();')(
-    assert, ports.refusals, ports.writeFile, (...parts) => parts.join('/'), 'fixture-root',
+    assert, ports.refusals, ports.writeFile, (...parts: string[]) => parts.join('/'), 'fixture-root',
     () => 'original-nonce', ports.observe, ports.run, ports.console);
 }
 
 test('Native Graph refusals preserve exact authored codes and closed fallback', async () => {
-  async function execute({expectedCode, message, admitted = false, changed = false}) {
+  async function execute({expectedCode, message, admitted = false, changed = false}: {
+    expectedCode?: string; message: string; admitted?: boolean; changed?: boolean;
+  }) {
     const item = Object.freeze({name: 'original-refusal', text: 'original source', format: 'aql-text',
       ...(expectedCode === undefined ? {} : {expectedCode})});
-    const calls = [], writes = [], logs = [];
+    const calls: string[][] = [], writes: {path: string; body: string}[] = [], logs: string[] = [];
     let observations = 0;
     const result = nativeGraphRefusalCaller({refusals: [item],
       async writeFile(path, body) {writes.push({path, body});},
@@ -243,7 +275,7 @@ test('Native Graph refusals preserve exact authored codes and closed fallback', 
     });
     return {result, calls, writes, logs, observations: () => observations};
   }
-  const refusal = code => `aql: actql-native-client: ${code}\n`;
+  const refusal = (code: string) => `aql: actql-native-client: ${code}\n`;
   const explicit = await execute({expectedCode: 'ClientProgramImplementationLimit',
     message: refusal('ClientProgramImplementationLimit')});
   await explicit.result;
@@ -278,14 +310,14 @@ test('Native Graph refusals preserve exact authored codes and closed fallback', 
 const limits = {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
   maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 3, maxBatchRetainedValueBytes: 1024};
 
-async function sdkOriginal(t, name, parameters) {
+async function sdkOriginal(t: TestContext, name: string, parameters?: QueryParameters) {
   const sdk = await import('../packages/sdk/index.mjs');
   const {submissionEpoch} = await import('../packages/sdk/submission-fixture.mjs');
-  const calls = [], original = {epoch: submissionEpoch, nonce: 'original-' + name};
+  const calls: string[] = [], original = {epoch: submissionEpoch, nonce: 'original-' + name};
   const ref = {namespaceId: 'packed-original', authorityScopeCid: submissionEpoch.authorityScopeCid,
     runDefinitionCid: 'sha256:' + 'd'.repeat(64)};
-  let intentCid, foreign = false;
-  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, body) {
+  let intentCid: string | undefined, foreign = false;
+  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {perform(operation: string, body: FixtureSubmitBody): unknown {
     if (operation === 'connect') return {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
       durability: 'durable', scopeRef: 'packed-original', capabilities: ['aql-document'], submissionEpoch, limits};
     if (operation === 'close') return;
@@ -311,13 +343,13 @@ async function sdkOriginal(t, name, parameters) {
     return {kind: 'observed', requestName: name, intentCid, attemptRef: body.attemptRef,
       outcome: {kind: 'ready', submissionRef: original, intentCid,
         admission: {ref, durability: 'durable', revision: 1}}};
-  }});
+  }} as Parameters<typeof sdk.connectInProcess>[1]);
   t.after(() => client.close());
   const document = JSON.stringify({stages: [{steps: [{values: {rows: [{id: 1}, {id: 2}]}}]}]});
   const execution = await client.startSource(document, {format: 'json', requestId: name,
     ...(parameters === undefined ? {} : {parameters})});
-  assert.notDeepEqual(sdk.getSubmissionInput(execution).submissionRef, original);
-  assert.deepEqual(sdk.getSubmissionOutcome(execution).submissionRef, original);
+  assert.notDeepEqual(sdk.getSubmissionInput(execution)!.submissionRef, original);
+  assert.deepEqual((sdk.getSubmissionOutcome(execution) as Extract<SubmissionOutcome, {kind: 'ready'}>).submissionRef, original);
   return {sdk, client, execution, document, original, calls, makeForeign: () => {foreign = true;}};
 }
 
@@ -333,7 +365,7 @@ test('packed named callers look up original outcomes and keep replay and intent 
     ['packed-acquired-local', between(acquired, "    'found');", '  return {client, execution, b, c'), {minimum: 1}],
     ['packed-standard-values', between(smoke, "await checkSegmentedResults(installedLocal, 'local');",
       'installedLocal.close();')],
-  ];
+  ] as const;
   for (const [name, fragment, parameters] of checks) {
     const f = await sdkOriginal(t, name, parameters);
     const check = new Function('assert', 'installedLocal', 'installedRemote', 'client', 'execution', 'remoteExecution',
@@ -359,10 +391,11 @@ test('packed named callers look up original outcomes and keep replay and intent 
 test('packed lost-reply callers keep the sent SDK candidate and only look it up', async t => {
   const sdk = await import('../packages/sdk/index.mjs');
   const {submissionEpoch} = await import('../packages/sdk/submission-fixture.mjs');
-  const originalGlobalFetch = globalThis.fetch, packets = [], outcomes = new Map();
+  const originalGlobalFetch = globalThis.fetch, packets: {operation: string | undefined; body: FixtureSubmitBody}[] = [],
+    outcomes = new Map<string, {submissionRef: FixtureSubmitBody['submissionRef']; admission: {ref: unknown}}>();
   t.after(() => {globalThis.fetch = originalGlobalFetch;});
-  const originalFetch = async (url, options) => {
-    const operation = new URL(url).pathname.split('/').at(-1), body = JSON.parse(options.body);
+  const originalFetch: FakeFetch = async (url, options) => {
+    const operation = new URL(url as string).pathname.split('/').at(-1), body: FixtureSubmitBody = JSON.parse(options!.body as string);
     if (operation === 'connect') return Response.json({version: 'actql-client-host/0.1', mode: 'remote', owner: 'remote',
       durability: 'durable', scopeRef: 'packed-loss', capabilities: ['aql-document'], submissionEpoch, limits});
     packets.push({operation, body});
@@ -394,23 +427,23 @@ test('packed lost-reply callers keep the sent SDK candidate and only look it up'
       'return (async () => {' + fragment + '})();')(assert, client, '{}', '{}', originalFetch, sdk.getSubmissionInput);
     assert.deepEqual(packets.slice(before).map(value => value.operation), ['submit-named-intent', 'lookup-submission', 'attach']);
     assert.deepEqual(packets[before + 1].body.submissionRef, packets[before].body.submissionRef);
-    assert.deepEqual(packets[before + 2].body.ref, outcomes.get(packets[before].body.submissionRef.nonce).admission.ref);
+    assert.deepEqual(packets[before + 2].body.ref, outcomes.get(packets[before].body.submissionRef.nonce)!.admission.ref);
   }
 });
 
 test('packed restart actors retain complete original submission refs beside their Run refs', async t => {
   const ordinary = await sdkOriginal(t, 'saved-values'), acquired = await sdkOriginal(t, 'saved-acquired', {minimum: 1});
-  const saved = new Map();
+  const saved = new Map<string, string>();
   for (const [name, paths] of [
     ['smoke.mjs', ['run-submission-ref.json', 'acquired-local-submission-ref.json']],
     ['reserve-remote.mjs', ['restart-remote-submission-ref.json', 'restart-acquired-submission-ref.json']],
-  ]) {
+  ] as const) {
     const text = actor(name), parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
     for (const [index, path] of paths.entries()) {
       const calls = nodes(parsed, node => node.type === 'CallExpression' && node.callee.name === 'writeFileSync' &&
         node.arguments[0]?.value === path);
       assert.equal(calls.length, 1, path);
-      const write = (file, bytes, options) => {
+      const write = (file: string, bytes: string, options: {mode: number}) => {
         assert.equal(file, path); assert.equal(options.mode, 0o600);
         const expected = index === 0 ? ordinary.original : acquired.original;
         assert.deepEqual(JSON.parse(bytes), expected); saved.set(path, bytes);
@@ -423,7 +456,7 @@ test('packed restart actors retain complete original submission refs beside thei
   for (const [name, paths] of [
     ['restart.mjs', ['run-submission-ref.json', 'acquired-local-submission-ref.json']],
     ['resume-remote.mjs', ['restart-remote-submission-ref.json', 'restart-acquired-submission-ref.json']],
-  ]) {
+  ] as const) {
     const text = actor(name), parsed = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
     assert.equal(nodes(parsed, node => node.type === 'CallExpression' && node.callee.property?.name === 'lookupRequest').length, 0);
     for (const path of paths) {
@@ -433,8 +466,8 @@ test('packed restart actors retain complete original submission refs beside thei
         node.init && node.start < reads[0].start && node.end >= reads[0].end);
       assert.equal(declaration.length, 1);
       const restored = new Function('readFileSync', 'return (' + text.slice(declaration[0].init.start, declaration[0].init.end) + ');')(
-        (file, encoding) => {assert.equal(encoding, 'utf8'); return saved.get(file);});
-      assert.deepEqual(restored, JSON.parse(saved.get(path)));
+        (file: string, encoding: string) => {assert.equal(encoding, 'utf8'); return saved.get(file);});
+      assert.deepEqual(restored, JSON.parse(saved.get(path)!));
     }
   }
 });
@@ -445,7 +478,7 @@ test('packed restart explicitly continues the original submission instead of onl
   for (const [name, requestName, parameters] of [
     ['execution', 'packed-restart-before-physical-start', undefined],
     ['acquiredResumed', 'packed-acquired-restart-before-start', {minimum: 1}],
-  ]) {
+  ] as const) {
     const f = await sdkOriginal(t, requestName, parameters);
     const declaration = nodes(parsed, node => node.type === 'VariableDeclaration' &&
       node.declarations.some(value => value.id.name === name));
@@ -457,7 +490,7 @@ test('packed restart explicitly continues the original submission instead of onl
     const replayed = await invoke(f.client, f.document, f.document, f.original, f.original);
     assert.deepEqual(f.calls.slice(before), ['submit-intent']);
     assert.deepEqual(replayed.ref, f.execution.ref);
-    assert.deepEqual(f.sdk.getSubmissionOutcome(replayed).submissionRef, f.original);
+    assert.deepEqual((f.sdk.getSubmissionOutcome(replayed) as Extract<SubmissionOutcome, {kind: 'ready'}>).submissionRef, f.original);
   }
 });
 
@@ -467,15 +500,15 @@ test('packed acquisition inspection consumes the original SDK outcome and existi
   const writers = nodes(parsed, node => node.type === 'CallExpression' && node.callee.name === 'writeFileSync' &&
     node.arguments[0]?.value === 'acquired-remote-original.json');
   assert.equal(writers.length, 1, 'The child must retain its actual original outcome beside the original Run ref');
-  let saved;
+  let saved!: string;
   new Function('writeFileSync', 'acquiredRemote', 'getSubmissionOutcome',
-    smoke.slice(writers[0].start, writers[0].end))((file, wire, options) => {
+    smoke.slice(writers[0].start, writers[0].end))((file: string, wire: string, options: {mode: number}) => {
     assert.equal(file, 'acquired-remote-original.json'); assert.equal(options.mode, 0o600); saved = wire;
   }, {execution: f.execution}, f.sdk.getSubmissionOutcome);
   const original = JSON.parse(saved);
   assert.deepEqual(original.submissionRef, f.original);
   assert.deepEqual(original.ref, f.execution.ref);
-  assert.notDeepEqual(original.submissionRef, f.sdk.getSubmissionInput(f.execution).submissionRef);
+  assert.notDeepEqual(original.submissionRef, f.sdk.getSubmissionInput(f.execution)!.submissionRef);
   const imports = nodes(tree, node => node.type === 'VariableDeclarator' && node.id.name === 'installedControl');
   assert.equal(imports.length, 1);
   const installedModule = imports[0].init.argument;
@@ -494,21 +527,21 @@ test('packed acquisition inspection consumes the original SDK outcome and existi
   const start = source.indexOf('const acquiredOriginal =');
   const end = source.indexOf('await remoteHost.close();', start);
   assert.ok(start >= 0 && end > start);
-  const epoch = Object.freeze({fixture: 'typed-original-epoch'}), calls = [];
+  const epoch = Object.freeze({fixture: 'typed-original-epoch'}), calls: string[] = [];
   const control = {
-    clientSubmissionEpoch(...args) {
+    clientSubmissionEpoch(...args: unknown[]) {
       calls.push('epoch');
       assert.deepEqual(args, [f.original.epoch.authorityScopeCid, f.original.epoch.epochNonce,
         f.original.epoch.notBefore, f.original.epoch.expiresAt]);
       return epoch;
     },
-    clientSubmissionRequestId(value, nonce) {
+    clientSubmissionRequestId(value: unknown, nonce: string) {
       calls.push('identity'); assert.equal(value, epoch); assert.equal(nonce, f.original.nonce);
       return 'original-internal-request';
     },
   };
   let inspections = 0;
-  const host = {async inspectAcquisition(value) {
+  const host = {async inspectAcquisition(value: {principalId: string; requestId: string; connection: object}) {
     inspections++;
     if (value.principalId !== 'fixture-owner') throw new Error('AcquisitionInspectionDenied');
     assert.deepEqual(value.connection, {mode: 'remote', owner: 'remote'});
@@ -518,8 +551,8 @@ test('packed acquisition inspection consumes the original SDK outcome and existi
   }};
   await new Function('assert', 'readFile', 'join', 'root', 'installedControl', 'userInfo', 'remoteHost',
     'return (async () => {' + source.slice(start, end) + '})();')(
-    assert, async (path, encoding) => {assert.equal(path, 'fixture-root/acquired-remote-original.json');
-      assert.equal(encoding, 'utf8'); return saved;}, (...parts) => parts.join('/'), 'fixture-root',
+    assert, async (path: string, encoding: string) => {assert.equal(path, 'fixture-root/acquired-remote-original.json');
+      assert.equal(encoding, 'utf8'); return saved;}, (...parts: string[]) => parts.join('/'), 'fixture-root',
     control, () => ({username: 'fixture-owner'}), host);
   assert.deepEqual(calls, ['epoch', 'identity']); assert.equal(inspections, 3);
 });
@@ -546,20 +579,20 @@ for (const hasOriginal of [false, true]) {
     for (const node of replacements.sort((a, b) => b.start - a.start)) {
       body = body.slice(0, node.start) + node.replacement + body.slice(node.end);
     }
-    const reads = [], projections = [], logs = [], epoch = {}, originalRef = f.execution.ref;
+    const reads: string[] = [], projections: string[] = [], logs: string[] = [], epoch = {}, originalRef = f.execution.ref;
     const control = {
-      clientSubmissionEpoch(...args) {
+      clientSubmissionEpoch(...args: unknown[]) {
         projections.push('epoch');
         assert.deepEqual(args, [f.original.epoch.authorityScopeCid, f.original.epoch.epochNonce,
           f.original.epoch.notBefore, f.original.epoch.expiresAt]); return epoch;
       },
-      clientSubmissionRequestId(value, nonce) {
+      clientSubmissionRequestId(value: unknown, nonce: string) {
         projections.push('identity'); assert.equal(value, epoch); assert.equal(nonce, f.original.nonce);
         return 'same-original-private-id';
       },
     };
-    let selected, inspections = 0;
-    const host = {async inspectAcquisition(value) {
+    let selected!: HostOptions, inspections = 0;
+    const host = {async inspectAcquisition(value: {principalId: string; requestId: string; connection: object}) {
       inspections++; assert.equal(hasOriginal, true, 'No inspection may invent an original at first startup');
       assert.deepEqual(value, {requestId: 'same-original-private-id', principalId: 'fixture-owner',
         connection: {mode: 'remote', owner: 'remote'}});
@@ -567,7 +600,7 @@ for (const hasOriginal of [false, true]) {
     }};
     await new Function('assert', 'readFileSync', 'existsSync', 'join', 'process', 'userInfo',
       'openInstalledRemoteHttpHost', 'control', 'console', 'return (async () => {' + body + '})();')(
-      assert, (path, encoding) => {
+      assert, (path: string, encoding: string) => {
         reads.push(path); assert.equal(encoding, 'utf8');
         if (path === 'source-profile.json') return JSON.stringify({checkEnvironmentWire:
           JSON.stringify({host_policy_profile: {capacity: {fixture: 'same-host-capacity'}}})});
@@ -575,9 +608,9 @@ for (const hasOriginal of [false, true]) {
         assert.equal(hasOriginal, true);
         if (path === 'restart-acquired-submission-ref.json') return JSON.stringify(f.original);
         assert.equal(path, 'restart-acquired-ref.json'); return JSON.stringify(originalRef);
-      }, path => {assert.equal(path, 'restart-acquired-submission-ref.json'); return hasOriginal;},
-      (...parts) => parts.join('/'), {cwd: () => 'fixture-root', env: {}}, () => ({username: 'fixture-owner'}),
-      async options => {selected = options; return host;}, control, {log: value => logs.push(value)});
+      }, (path: string) => {assert.equal(path, 'restart-acquired-submission-ref.json'); return hasOriginal;},
+      (...parts: string[]) => parts.join('/'), {cwd: () => 'fixture-root', env: {}}, () => ({username: 'fixture-owner'}),
+      async (options: HostOptions) => {selected = options; return host;}, control, {log: (value: string) => logs.push(value)});
     assert.equal(selected.sourceProfilePath, 'fixture-root/source-profile.json');
     assert.deepEqual(selected.hostCapacityPolicy, {fixture: 'same-host-capacity'});
     assert.deepEqual(logs, ['RECOVERY:' + (hasOriginal ? 'completed_retained' : 'not_observed')]);
