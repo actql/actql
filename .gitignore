@@ -8581,3 +8581,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/credential-final-fence-mutation.test.d.mts
 /scripts/fixtures/registered-model-checkpoint.fixture.mjs
 /scripts/fixtures/registered-model-checkpoint.fixture.d.mts
+/proofs/ci-evidence/isolated-mutations.mjs
+/proofs/ci-evidence/isolated-mutations.d.mts
+/proofs/ci-evidence/isolated-pipeline-fixed-js.mjs
+/proofs/ci-evidence/isolated-pipeline-fixed-js.d.mts
+/proofs/ci-evidence/isolated-pipeline-pristine.mjs
+/proofs/ci-evidence/isolated-pipeline-pristine.d.mts
+/proofs/ci-evidence/isolation.test.mjs
+/proofs/ci-evidence/isolation.test.d.mts

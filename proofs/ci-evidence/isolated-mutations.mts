@@ -23,7 +23,7 @@ assert.deepEqual(Object.keys(process.env).filter(name => !Object.hasOwn(environm
 assert.equal(process.env.HOSTNAME, 'actql-session');
 // This assertion is an actual write attempt, not a copied isolation label.
 assert.throws(() => writeFileSync('/runtime/actql-write-probe', 'must fail', {flag: 'a'}),
-  error => error.code === 'EROFS', 'Runtime must be immutable during execution');
+  error => (error as NodeJS.ErrnoException).code === 'EROFS', 'Runtime must be immutable during execution');
 const shell = spawnSync('/bin/sh', ['-c', ':'], {env: process.env, encoding: 'utf8', timeout: 1000});
 assert(!shell.error && shell.status === 0, 'Pinned Moon build executor requires a working /bin/sh');
 cpSync('/source', '/workspace', {recursive: true, preserveTimestamps: true, errorOnExist: true, force: false});
@@ -39,7 +39,7 @@ assert.equal(snapshot('/workspace').digest, before.digest, 'Isolated mutation by
 const report = JSON.parse(readFileSync('/workspace/.artifacts/bounded-session/mutations.json', 'utf8'));
 assert.equal(report.source.digest, before.digest);
 assert.equal(encode(observeImageRoot('/')), encode(observed), 'Immutable inputs changed during execution');
-const logs = Object.fromEntries(report.results.map(entry => {
+const logs = Object.fromEntries(report.results.map((entry: {id: string}) => {
   assert(/^[a-z0-9-]+$/u.test(entry.id));
   return [entry.id, readFileSync(`/workspace/.artifacts/bounded-session/mutation-${entry.id}.log`, 'utf8')];
 }));

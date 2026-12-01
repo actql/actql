@@ -74,6 +74,14 @@ export function isolatedChild(profile: Profile = 'session'): string {
   assert(['session', 'pipeline-pristine', 'pipeline-fixed-js'].includes(profile), 'Unregistered isolated execution profile');
   return profile === 'session' ? child : profile === 'pipeline-pristine' ? pipelineChild : pipelineFixedJsChild;
 }
+function selectedPipelineChild(tree: SourceTree, profile: Exclude<Profile, 'session'>) {
+  const runtime = isolatedChild(profile);
+  const authored = runtime.replace(/\.mjs$/u, '.mts');
+  if (!tree.entries.has(authored)) return {path: runtime};
+  assert(!tree.entries.has(runtime), `Ambiguous authored isolated child: ${runtime}`);
+  return {path: authored, runtime};
+}
+
 // OrbStack's amd64 execution exposes this actual libuv setting. Bind it only
 // in the local diagnostic; never erase it or expand the Actions environment.
 export const localIsolatedEnvironment: Environment = Object.freeze({...isolatedEnvironment, UV_USE_IO_URING: '0'});
@@ -117,7 +125,7 @@ function pipelineSourcePaths(tree: SourceTree, profile: Exclude<Profile, 'sessio
   assert(!(tree.entries.has(scratchOriginal) && tree.entries.has(scratchRuntime)), 'Ambiguous authored pipeline scratch input');
   const paths = [...new Set([...tree.entries.keys()].filter(path =>
     pipelineDirectories.some(directory => path.startsWith(`${directory}/`)) && path !== generated)
-    .concat(snapshotFilePaths(path => tree.entries.has(path)), selectedIsolatedSourceFiles(tree), isolatedChild(profile)))].sort();
+    .concat(snapshotFilePaths(path => tree.entries.has(path)), selectedIsolatedSourceFiles(tree), selectedPipelineChild(tree, profile).path))].sort();
   assert(paths.includes('proofs/relation-pipeline/pristine-replay.mts'), 'Missing registered pristine executor');
   assert(!paths.includes('proofs/relation-pipeline/pristine-replay.mjs'), 'Ambiguous authored pristine executor');
   for (const directory of pipelineDirectories)
@@ -142,8 +150,11 @@ export function stagePipelineFixedJsSource({tree, destination, maxBytes = 128 * 
 // constructing either image. No build output is read from the checkout.
 export function proofRuntimeEmits(tree: SourceTree, profile: Profile): EmitOutput[] {
   const entries: EmitOutput[] = [];
-  if (profile !== 'session' && tree.entries.has(scratchOriginal))
-    entries.push(runtimeEmit(tree, scratchOriginal, scratchRuntime));
+  if (profile !== 'session') {
+    if (tree.entries.has(scratchOriginal)) entries.push(runtimeEmit(tree, scratchOriginal, scratchRuntime));
+    const child = selectedPipelineChild(tree, profile);
+    if (child.runtime) entries.push(runtimeEmit(tree, child.path, child.runtime));
+  }
   entries.push(...pipelineTypeScriptEmits(tree, profile === 'session' ? 'inventory' : 'pipeline'));
   if (tree.entries.has(mutationInventoryOriginal))
     entries.push(runtimeEmit(tree, mutationInventoryOriginal, mutationInventoryRuntime));

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, lstatSync, symlinkSync, rmSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -10,15 +10,18 @@ import {mutationSourcePaths, stageMutationSource, pipelinePristineSourcePaths, s
 import {snapshot} from '../bounded-session/evidence.mjs';
 import {scratchCompilerConfigs, scratchOriginal, scratchRuntime, resourceOriginal, resourceRuntime, snapshotFilePaths} from '../relation-pipeline/inventory.mjs';
 import {pipelineFixedJsSourcePaths, stagePipelineFixedJsSource, pipelineFixedJsChild, localIsolatedRunArguments} from './isolation.mjs';
-import {gitTree, hash} from './inputs.mjs';
+import {gitTree, hash, type SourceTree} from './inputs.mjs';
 import {snapshotFromGit, checkMutationCheckout} from './isolated-runtime.mjs';
 
-const temporary = t => {
+type FixtureEntry = NonNullable<ReturnType<SourceTree['entries']['get']>>;
+type FixtureTree = ReturnType<typeof sources>['tree'];
+
+const temporary = (t: TestContext) => {
   const path = mkdtempSync(join(tmpdir(), 'actql-isolated-input-test-'));
   t.after(() => rmSync(path, {recursive: true, force: true})); return path;
 };
 function sources() {
-  const bodies = new Map([
+  const bodies = new Map<string, string>([
     ['src/unused_kernel/fixture.mbt', 'must not be staged or read by the child snapshot'],
     ['src/bounded_execution/moon.pkg', 'import { "actql/actql/transitive" }'],
     ['src/connectors/local/moon.pkg', ''],
@@ -27,17 +30,17 @@ function sources() {
     ['src/connectors/local/provider.mbt', 'production'],
     ['proofs/bounded-session/mutations.mjs', 'original mutation action'],
     ['proofs/bounded-session/evidence.mjs', 'original snapshot'],
-    ...isolatedSourceFiles.map(path => [path, path]),
-    ...mutationSnapshotExtras.map(path => [path, path]),
+    ...isolatedSourceFiles.map(path => [path, path] as const),
+    ...mutationSnapshotExtras.map(path => [path, path] as const),
     ['unrelated/private.txt', 'must not enter the image'],
   ]);
-  return {bodies, tree: {entries: new Map([...bodies.keys()].map(path => [path, {kind: 'blob', mode: '100644'}])),
-    read: path => Buffer.from(bodies.get(path))}};
+  return {bodies, tree: {entries: new Map<string, FixtureEntry>([...bodies.keys()].map(path => [path, {kind: 'blob', mode: '100644'}])),
+    read: (path: string) => Buffer.from(bodies.get(path)!)}};
 }
 
 test('stage the actual snapshot input set, preserving independently obtained Git bytes/modes', t => {
   const {tree, bodies} = sources(), destination = temporary(t);
-  tree.entries.get('src/connectors/local/provider.mbt').mode = '100755';
+  tree.entries.get('src/connectors/local/provider.mbt')!.mode = '100755';
   const paths = mutationSourcePaths(tree);
   assert(!paths.includes('src/unused_kernel/fixture.mbt')); assert(!paths.includes('unrelated/private.txt'));
   assert(paths.includes('src/transitive/value.mbt'));
@@ -55,10 +58,10 @@ test('stage the actual snapshot input set, preserving independently obtained Git
 
 test('missing, symlink, submodule and traversal source entries cannot be copied as normal source', () => {
   for (const change of [
-    tree => tree.entries.delete(mutationSnapshotExtras[2]),
-    tree => tree.entries.get('src/connectors/local/provider.mbt').mode = '120000',
-    tree => tree.entries.get('src/connectors/local/provider.mbt').kind = 'commit',
-    tree => tree.entries.set('src/connectors/local/../outside', {kind: 'blob', mode: '100644'}),
+    (tree: FixtureTree) => tree.entries.delete(mutationSnapshotExtras[2]),
+    (tree: FixtureTree) => tree.entries.get('src/connectors/local/provider.mbt')!.mode = '120000',
+    (tree: FixtureTree) => (tree.entries.get('src/connectors/local/provider.mbt')! as {kind: string}).kind = 'commit',
+    (tree: FixtureTree) => tree.entries.set('src/connectors/local/../outside', {kind: 'blob', mode: '100644'}),
   ]) {
     const {tree} = sources(); change(tree); assert.throws(() => mutationSourcePaths(tree));
   }
@@ -70,7 +73,7 @@ test('Session staging refuses missing or linked ordinary CJS and reviewed invent
     for (const missing of [true,false]) {
       const {tree} = sources();
       if (missing) tree.entries.delete(path);
-      else tree.entries.get(path).mode = '120000';
+      else tree.entries.get(path)!.mode = '120000';
       assert.throws(() => mutationSourcePaths(tree));
     }
   }
@@ -103,7 +106,7 @@ test('an internal README link remains a link whose staged target bytes are bound
   symlinkSync('../README.md', join(source, 'core/lazy_list/README.md'));
   const budget = {remaining: 100};
   const observation = stageDistribution({source, destination, budget});
-  assert(observation.records.some(entry => entry.path === 'core/README.md' && entry.digest));
+  assert(observation.records.some(entry => entry.path === 'core/README.md' && (entry as Extract<typeof entry, {kind: 'file'}>).digest));
   assert.deepEqual(observation.records.find(entry => entry.kind === 'symlink'),
     {path: 'core/lazy_list/README.md', kind: 'symlink', mode: lstatSync(join(source, 'core/lazy_list/README.md')).mode & 0o777, target: '../README.md'});
   assert(lstatSync(join(destination, 'core/lazy_list/README.md')).isSymbolicLink());
@@ -141,7 +144,7 @@ test('isolated core build metadata is absent, rather than normalized in the runt
     for (const path of ['bin/moonc', 'lib/core/_build/js/release/bundle/core.core',
       'lib/core/_build/js/release/bundle/array/array.mi', 'lib/core/array/moon.pkg'])
       assert.equal(readFileSync(join(destination, path), 'utf8'), path);
-    assert.deepEqual(staged.at(-1).excludedFiles, excludedFiles.slice().sort());
+    assert.deepEqual(staged.at(-1)!.excludedFiles, excludedFiles.slice().sort());
   }
   assert.equal(staged[0].digest, staged[1].digest);
   // A real compiler interface change must still change the staged input key.
@@ -180,7 +183,7 @@ test('the action uses an immutable image, no host mount/network/secret environme
     assert(args.includes(value));
   assert(!args.includes('--mount') && !args.includes('-v') && !args.includes('--env') && !args.includes('--env-file'));
   assert(args.includes('/workspace:rw,nosuid,nodev,mode=1777'));
-  assert.throws(() => isolatedRunArguments({imageId: 'mutable:latest', cidFile: '/owned/container.id'}));
+  assert.throws(() => isolatedRunArguments({imageId: 'mutable:latest', cidFile: '/owned/container.id'} as Parameters<typeof isolatedRunArguments>[0]));
   const dockerfile = scratchDockerfile(); assert(dockerfile.startsWith('FROM scratch\n'));
   assert.equal(Object.keys(isolatedEnvironment).includes('GITHUB_TOKEN'), false);
   assert(!dockerfile.includes('RUN ') && !dockerfile.includes('apt') && !dockerfile.includes('Lean'));
@@ -188,7 +191,12 @@ test('the action uses an immutable image, no host mount/network/secret environme
 
 test('the actual image definition rejects changed environment, hooks, volumes, identity and owner', () => {
   const imageId = `sha256:${'a'.repeat(64)}`, owner = '1:2:3';
-  const image = {Id: imageId, Os: 'linux', Architecture: 'amd64', Config: {
+  const image: {
+    Id: string; Os: string; Architecture: string;
+    Config: {Labels: Record<string, string>; Env: string[]; User: string; WorkingDir: string;
+      Entrypoint: string[]; Cmd: null; Volumes: Record<string, object> | null;
+      OnBuild: string[] | null; Healthcheck?: {Test: string[]}};
+  } = {Id: imageId, Os: 'linux', Architecture: 'amd64', Config: {
     Labels: {'org.actql.ci.owner': owner}, Env: Object.entries(isolatedEnvironment).map(([name, value]) => `${name}=${value}`),
     User: '1000:1000', WorkingDir: '/workspace', Entrypoint: ['/runtime/node', '/source/proofs/ci-evidence/isolated-mutations.mjs'],
     Cmd: null, Volumes: null, OnBuild: null}};
@@ -196,17 +204,17 @@ test('the actual image definition rejects changed environment, hooks, volumes, i
   const reordered = structuredClone(image); reordered.Config.Env.reverse();
   assert(checkImageDefinition({image: reordered, imageId, owner}));
   for (const alter of [
-    image => image.Id = `sha256:${'b'.repeat(64)}`,
-    image => image.Config.Labels['org.actql.ci.owner'] = '1:2:4',
-    image => image.Config.Env.push('UNREVIEWED=value'),
-    image => image.Config.Env.push(image.Config.Env[0]),
-    image => image.Config.Env.pop(),
-    image => image.Config.Env[0] = 'HOME=/unreviewed',
-    image => image.Config.User = '0:0',
-    image => image.Config.Entrypoint = ['/runtime/another-command'],
-    image => image.Config.Healthcheck = {Test: ['CMD', '/runtime/another-command']},
-    image => image.Config.Volumes = {'/runtime': {}},
-    image => image.Config.OnBuild = ['RUN external-command'],
+    (changed: typeof image) => changed.Id = `sha256:${'b'.repeat(64)}`,
+    (changed: typeof image) => changed.Config.Labels['org.actql.ci.owner'] = '1:2:4',
+    (changed: typeof image) => changed.Config.Env.push('UNREVIEWED=value'),
+    (changed: typeof image) => changed.Config.Env.push(changed.Config.Env[0]),
+    (changed: typeof image) => changed.Config.Env.pop(),
+    (changed: typeof image) => changed.Config.Env[0] = 'HOME=/unreviewed',
+    (changed: typeof image) => changed.Config.User = '0:0',
+    (changed: typeof image) => changed.Config.Entrypoint = ['/runtime/another-command'],
+    (changed: typeof image) => changed.Config.Healthcheck = {Test: ['CMD', '/runtime/another-command']},
+    (changed: typeof image) => changed.Config.Volumes = {'/runtime': {}},
+    (changed: typeof image) => changed.Config.OnBuild = ['RUN external-command'],
   ]) {
     const changed = structuredClone(image); alter(changed);
     assert.throws(() => checkImageDefinition({image: changed, imageId, owner}));
@@ -254,7 +262,7 @@ test('the fixed JS campaign stages its full source cohort with a distinct immuta
 
 test('pipeline staging keeps the wide snapshot, supporting runner inputs, exact modes and no generated fixture', t => {
   const {tree, bodies} = pipelineSources(), destination = temporary(t);
-  tree.entries.get('scripts/ar').mode = '100755';
+  tree.entries.get('scripts/ar')!.mode = '100755';
   const paths = pipelinePristineSourcePaths(tree);
   assert(paths.includes('src/unused_kernel/fixture.mbt'));
   assert(paths.includes(pipelineChild));
@@ -273,11 +281,11 @@ test('pipeline staging keeps the wide snapshot, supporting runner inputs, exact 
 
 test('pipeline staging refuses incomplete roots, linked sources, unsafe paths and bounded overflow', t => {
   for (const change of [
-    tree => tree.entries.delete(pristineOriginal),
-    tree => tree.entries.set(pristineRuntime, {kind: 'blob', mode: '100644'}),
-    tree => tree.entries.delete('vendor/native/input.h'),
-    tree => tree.entries.get('src/unused_kernel/fixture.mbt').mode = '120000',
-    tree => tree.entries.set('src/../outside', {kind: 'blob', mode: '100644'}),
+    (tree: FixtureTree) => tree.entries.delete(pristineOriginal),
+    (tree: FixtureTree) => tree.entries.set(pristineRuntime, {kind: 'blob', mode: '100644'}),
+    (tree: FixtureTree) => tree.entries.delete('vendor/native/input.h'),
+    (tree: FixtureTree) => tree.entries.get('src/unused_kernel/fixture.mbt')!.mode = '120000',
+    (tree: FixtureTree) => tree.entries.set('src/../outside', {kind: 'blob', mode: '100644'}),
   ]) {
     const {tree} = pipelineSources(); change(tree); assert.throws(() => pipelinePristineSourcePaths(tree));
   }
@@ -312,7 +320,7 @@ test('typed Node Resource bridge is derived and checked for Session and both Pip
     ['session', mutationSourcePaths, stageMutationSource],
     ['pipeline-pristine', pipelinePristineSourcePaths, stagePipelinePristineSource],
     ['pipeline-fixed-js', pipelineFixedJsSourcePaths, stagePipelineFixedJsSource],
-  ]) {
+  ] as const) {
     const {tree, bodies} = pipelineSources(), destination = temporary(t);
     tree.entries.delete(resourceRuntime);
     bodies.delete(resourceRuntime);
@@ -335,6 +343,30 @@ test('typed Node Resource bridge is derived and checked for Session and both Pip
     assert.throws(() => checkMutationCheckout({root, tree, profile}), /bytes differ/u);
     tree.entries.set(resourceRuntime, {kind: 'blob', mode: '100644'});
     assert.throws(() => select(tree), /Ambiguous authored Node Resource bridge/u);
+  }
+});
+
+test('each isolated profile derives its child from the selected Git source', t => {
+  for (const [child, select, stage] of [
+    ['proofs/ci-evidence/isolated-mutations.mjs', mutationSourcePaths, stageMutationSource],
+    [pipelineChild, pipelinePristineSourcePaths, stagePipelinePristineSource],
+    [pipelineFixedJsChild, pipelineFixedJsSourcePaths, stagePipelineFixedJsSource],
+  ] as const) {
+    const {tree, bodies} = pipelineSources();
+    const original = child.replace(/\.mjs$/u, '.mts');
+    tree.entries.delete(child);
+    bodies.delete(child);
+    tree.entries.set(original, {kind: 'blob', mode: '100644'});
+    bodies.set(original, 'export const selected: number = 19;\n');
+    const selected = select(tree);
+    assert(selected.includes(original));
+    assert(!selected.includes(child));
+    const destination = temporary(t);
+    const staged = stage({tree, destination});
+    assert.equal(staged.files.filter(file => file.path === `source/${child}`).length, 1);
+    assert.equal(readFileSync(join(destination, 'source', child), 'utf8'), 'export const selected = 19;\n');
+    tree.entries.set(child, {kind: 'blob', mode: '100644'});
+    assert.throws(() => select(tree), /Ambiguous authored (?:proof evidence input|isolated child)/u);
   }
 });
 

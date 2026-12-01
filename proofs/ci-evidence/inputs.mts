@@ -146,6 +146,7 @@ export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
 export const proofEvidenceTypeScript = Object.freeze([
   'proofs/ci-evidence/inputs',
   'proofs/ci-evidence/isolation',
+  'proofs/ci-evidence/isolated-mutations',
   'proofs/ci-evidence/isolated-contract',
   'proofs/ci-evidence/isolated-runtime',
   'proofs/ci-evidence/package-configurations',
