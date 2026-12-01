@@ -1,5 +1,5 @@
 // Offline projections of explicitly selected retained evidence. Never runs an archive.
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {open} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {dirname, resolve} from 'node:path';
@@ -7,17 +7,67 @@ import {openArtifactZip} from './ci-artifact-reader.mjs';
 import {addTimingEvidence, formatTiming} from './ci-timing.mjs';
 import {projectSessionCosts, bindSessionRunnerCosts} from './ci-session-costs.mjs';
 
-const sha = value => createHash('sha256').update(value).digest('hex');
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const stable = value => Array.isArray(value) ? value.map(stable) : object(value) ?
+type Zip = Pick<Awaited<ReturnType<typeof openArtifactZip>>, 'compressedBytes' | 'entries' | 'json' | 'read' | 'digest' | 'close'>;
+type Kind = 'capacity' | 'fixed' | 'fresh';
+type Evidence = Readonly<Record<string, unknown>>;
+type Provenance = Parameters<typeof projectSessionCosts>[1] & {
+  workflow: string; status: string; conclusion: string; runner?: {region?: string};
+  cacheState?: string | null; artifact: {id: number; name: string; sha256: string; compressedBytes: number}};
+type ReceiptFields = 'sourcePath' | 'fixturePath' | 'inputPath' | 'logPath' |
+  'sourceDigest' | 'fixtureDigest' | 'inputDigest' | 'logDigest';
+type Receipt = Partial<Record<ReceiptFields, unknown>> & {target: string; command: string[]; cases: unknown[];
+  exit: number; compiler?: unknown; artifacts?: Record<string, string>; archives?: Record<string, string>};
+type Execution = {path: string; digest: string; receipt?: Receipt; capacityArchives?: Record<string, string>};
+type Reference = {from: string; path: unknown; digest: unknown; kind: string; canonical?: boolean; originalPath?: string};
+type ErrorReference = {path?: string; reason: string};
+type TimingByTarget = Record<string, unknown>;
+type MutationTiming = {searchMs?: unknown; shrinkMs?: unknown; mutatedReplayMs?: TimingByTarget; replayMs?: TimingByTarget;
+  restoredReplayMs?: TimingByTarget; restoredMs?: TimingByTarget; postRestoreReplayMs?: TimingByTarget};
+type Mutation = {name: string; site?: string; anchor?: unknown;
+  originalDigest?: string; mutatedDigest?: string; minimal?: unknown;
+  history?: readonly {attempted?: number}[]; finalCandidates?: readonly unknown[]; finalObservations?: readonly Evidence[];
+  executions?: Execution[]; healthyExecutions?: Execution[]; replay?: Evidence; healthy?: Evidence;
+  postRestore?: {executions?: Execution[]; observations?: Evidence};
+  timing?: MutationTiming; timings?: MutationTiming; durationMs?: unknown};
+type CampaignInput = {mutations?: Mutation[]; results?: Mutation[]; executions?: Execution[];
+  explorationTarget?: string; revision: string; version: string; mode?: string;
+  source?: {digest?: string}; timings?: TimingByTarget & {boundaries?: Record<string, TimingByTarget>};
+  seed?: unknown; searchDomain?: unknown; toolchain?: unknown; meaning?: unknown; shrinkMeaning?: unknown;
+  corpus?: unknown; search?: unknown};
+type ExpectedInventory = Partial<Record<Kind | 'targets', readonly string[]>>;
+type PhaseReceipt = {path: unknown; digest: unknown};
+type Phase = {campaign: Kind; mutation: string | null; phase: string; target: string | null; reason: string | null;
+  milliseconds: number | null; boundary: string; receipts: PhaseReceipt[]; receiptCoverage?: {verifiedCount: number; state: string}};
+type Aggregate = {phase: string; target: string | null; expectedCount: number; measuredCount: number;
+  knownActionMilliseconds: number | null; actionMilliseconds?: number | null};
+type CampaignProjection = Omit<ReturnType<typeof projectCampaign>, 'receipts'> &
+  {receipts?: Execution[]; path?: string; reportSha256?: string};
+type StorageFile = Zip['entries'][number] & {sha256: string; referencedBy: string[]; protection: string; category: string};
+type Category = {files: number; logicalBytes: number; zipMemberCompressedBytes: number; referencedFiles: number; referencedBytes: number};
+type SelectedSample = {archive: string; provenance: Provenance; reports: Partial<Record<Kind | 'session', string>>;
+  expectedInventory?: ExpectedInventory};
+type Selection = {version: string; samples: SelectedSample[]; timingEvidence?: Parameters<typeof addTimingEvidence>[0]};
+type SampleBase = {id: string; provenance: Provenance; selectedReports: SelectedSample['reports']; sampleCount: number;
+  status: string; conclusion: string; reportedRunSuccessful: boolean; selectedEvidenceComplete: boolean};
+type SessionSample = SampleBase & {campaigns: []; sessionCosts: Awaited<ReturnType<typeof projectSessionCosts>>};
+type CampaignSample = SampleBase & {campaigns: CampaignProjection[]; sessionCosts?: undefined;
+  receipts: Omit<Awaited<ReturnType<typeof resolveReceipts>>, 'references'>;
+  storage: Awaited<ReturnType<typeof inventoryStorage>>; unmeasured: Record<string, null>};
+type Sample = SessionSample | CampaignSample;
+type Analysis = {version: string; repository: string; complete: boolean; samples: Sample[];
+  comparisons: ReturnType<typeof compareArtifactSamples>; limits: string[]; timing?: Parameters<typeof formatTiming>[0]};
+
+const sha = (value: BinaryLike) => createHash('sha256').update(value).digest('hex');
+const object = (value: unknown): value is Evidence => value !== null && typeof value === 'object' && !Array.isArray(value);
+const stable = (value: unknown): unknown => Array.isArray(value) ? value.map(stable) : object(value) ?
   Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
-const fingerprint = value => sha(JSON.stringify(stable(value)));
-const pick = (value, keys) => Object.fromEntries(keys.map(key => [key, value?.[key] ?? null]));
-const withoutOccurrence = value => { const {id, ...body} = value ?? {}; return body; };
-const positive = value => Number.isSafeInteger(value) && value > 0;
-const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
-const fullSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value);
-const sum = values => values.reduce((a, b) => a + b, 0);
+const fingerprint = (value: unknown) => sha(JSON.stringify(stable(value)));
+const pick = <Key extends string>(value: object | null | undefined, keys: readonly Key[]) => Object.fromEntries(keys.map(key => [key, (value as Evidence | undefined)?.[key] ?? null])) as Record<Key, unknown>;
+const withoutOccurrence = (value: unknown) => { const {id, ...body} = (value ?? {}) as Evidence; return body; };
+const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const digest = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
+const fullSha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value);
+const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 const targets = ['js', 'wasm', 'native'];
 const limits = [
   'Read-only artifact analysis; no execution, cleanup, retention change or merge-readiness conclusion.',
@@ -31,7 +81,7 @@ const limits = [
   'Session costs reconstruct certificate-bound observations, but offline selection metadata is not authenticated Actions provenance or reuse permission. Enclosing costs are not causal savings.',
 ];
 
-export function artifactPath(value) {
+export function artifactPath(value: unknown) {
   if (typeof value !== 'string') throw new Error('Invalid artifact reference');
   const path = value.startsWith('.artifacts/') ? value.slice(11) : value;
   if (!path || /[\\:\x00-\x1f\x7f]/u.test(path) || path.startsWith('/') || path.split('/').some(x => !x || x === '.' || x === '..')) {
@@ -39,11 +89,11 @@ export function artifactPath(value) {
   }
   return path;
 }
-export function duration(value) {
+export function duration(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ?
     {milliseconds: value, reason: null} : {milliseconds: null, reason: value == null ? 'missing-duration' : 'invalid-duration'};
 }
-function provenance(value, repository) {
+function provenance(value: Provenance, repository: string) {
   if (!object(value) || value.repository !== repository || !positive(value.runId) || !positive(value.attempt) ||
       !fullSha(value.headSha) || !fullSha(value.executionSha) || !value.workflow || !value.event ||
       !value.status || !value.conclusion || !positive(value.artifact?.id) || !value.artifact.name ||
@@ -51,27 +101,28 @@ function provenance(value, repository) {
   return structuredClone(value);
 }
 
-function observationMap(value) {
+function observationMap(value: Evidence | undefined) {
   return Object.fromEntries(Object.entries(value ?? {}).map(([target, observation]) => [target, withoutOccurrence(observation)]));
 }
-function workload(row) {
+function workload(row: Mutation) {
   return {...pick(row, ['name', 'site', 'anchor', 'original', 'minimal', 'history', 'localMinimal', 'finalCandidates', 'killed']),
     finalObservations: (row.finalObservations ?? []).map(withoutOccurrence),
     replay: observationMap(row.replay), healthy: observationMap(row.healthy),
     postRestore: observationMap(row.postRestore?.observations)};
 }
-function phaseRow(campaign, row, phase, target, value, receipts, reason = null) {
+function phaseRow(campaign: Kind, row: Pick<Mutation, 'name'> | null, phase: string, target: string | null,
+  value: unknown, receipts: PhaseReceipt[], reason: string | null = null): Phase {
   const measured = duration(value);
   return {campaign, mutation: row?.name ?? null, phase, target, ...measured,
     reason: reason ?? measured.reason, milliseconds: reason ? null : measured.milliseconds,
     boundary: 'reported action duration', receipts};
 }
-function phaseReceipts(executions, phase, target) {
+function phaseReceipts(executions: readonly Execution[], phase: string, target: string | null) {
   const suffix = phase === 'search' ? /-search-/u : phase === 'shrink' ? /-shrink-/u : /-(?:fixed|minimal|replay)-/u;
   return executions.filter(e => e.receipt?.target === target && (['healthy', 'post-restore'].includes(phase) || suffix.test(e.path ?? '')))
     .map(e => ({path: e.path, digest: e.digest}));
 }
-export function projectCampaign(report, kind, expectedInventory = {}) {
+export function projectCampaign(report: CampaignInput, kind: Kind, expectedInventory: ExpectedInventory = {}) {
   const campaign = kind === 'capacity' ? 'capacity' : kind === 'fixed' ? 'fixed' : 'fresh';
   const rows = kind === 'capacity' ? report.mutations : report.results;
   if (!Array.isArray(rows)) throw new Error('Malformed retained campaign');
@@ -79,7 +130,7 @@ export function projectCampaign(report, kind, expectedInventory = {}) {
   const names = rows.map(row => row.name).sort();
   const completeInventory = Array.isArray(expected) && fingerprint(names) === fingerprint([...expected].sort()) && new Set(names).size === names.length;
   const expectedTargets = expectedInventory.targets ?? targets;
-  const phases = [], mutations = [], receipts = [];
+  const phases: Phase[] = [], mutations = [], receipts: Execution[] = [];
   let targetComplete = true;
   for (const row of rows) {
     const capacityExecutions = (report.executions ?? []).filter(e => e.path?.includes(`-capacity-${row.name}-`));
@@ -93,11 +144,11 @@ export function projectCampaign(report, kind, expectedInventory = {}) {
       (kind === 'capacity' || fingerprint(actualPostRestore) === fingerprint([...expectedTargets].sort()));
     targetComplete &&= matched;
     const timing = row.timing ?? row.timings ?? {};
-    if (kind !== 'fixed') for (const phase of ['search', 'shrink']) {
+    if (kind !== 'fixed') for (const phase of ['search', 'shrink'] as const) {
       const target = report.explorationTarget ?? (kind === 'capacity' ? 'js' : null);
       phases.push(phaseRow(campaign, row, phase, target, timing[`${phase}Ms`], phaseReceipts(mutated, phase, target), target ? null : 'unknown-exploration-target'));
     }
-    for (const [phase, field, alternative] of [['mutated', 'mutatedReplayMs', 'replayMs'], ['healthy', 'restoredReplayMs', 'restoredMs']]) {
+    for (const [phase, field, alternative] of [['mutated', 'mutatedReplayMs', 'replayMs'], ['healthy', 'restoredReplayMs', 'restoredMs']] as const) {
       for (const target of new Set([...expectedTargets, ...Object.keys(timing[field] ?? timing[alternative] ?? {})])) {
         phases.push(phaseRow(campaign, row, phase, target, (timing[field] ?? timing[alternative])?.[target],
           phaseReceipts(phase === 'healthy' ? healthy : mutated, phase, target),
@@ -129,11 +180,11 @@ export function projectCampaign(report, kind, expectedInventory = {}) {
       phases.push(phaseRow(campaign, {name: `boundary:${boundary}`}, 'boundary', target, report.timings?.boundaries?.[boundary]?.[target], (report.executions ?? []).filter(e => e.path?.endsWith(`-capacity-boundary-${boundary}-${target}.json`)).map(e => pick(e, ['path', 'digest']))));
     }
   }
-  const aggregate = new Map();
+  const aggregate = new Map<string, Aggregate>();
   for (const phase of phases) {
     const key = `${phase.phase}:${phase.target}`;
     if (!aggregate.has(key)) aggregate.set(key, {phase: phase.phase, target: phase.target, expectedCount: 0, measuredCount: 0, knownActionMilliseconds: 0});
-    const group = aggregate.get(key); group.expectedCount++;
+    const group = aggregate.get(key)!; group.expectedCount++;
     if (phase.milliseconds !== null) { group.measuredCount++; group.knownActionMilliseconds = group.knownActionMilliseconds === null ? null : group.knownActionMilliseconds + phase.milliseconds;
       if (!Number.isFinite(group.knownActionMilliseconds)) group.knownActionMilliseconds = null; }
   }
@@ -148,11 +199,12 @@ export function projectCampaign(report, kind, expectedInventory = {}) {
     mutations, phases, aggregates: [...aggregate.values()], receipts};
 }
 
-async function resolveReceipts(campaigns, zip) {
-  const seen = new Map(), references = [], commands = new Set(), errors = [];
+async function resolveReceipts(campaigns: CampaignProjection[], zip: Zip) {
+  const seen = new Map<string, {digest: string; archivesDigest: string}>(), references: Reference[] = [],
+    commands = new Set<string>(), errors: ErrorReference[] = [];
   let occurrences = 0, duplicateOccurrences = 0, caseObservations = 0;
   for (const campaign of campaigns) {
-    for (const execution of campaign.receipts) {
+    for (const execution of campaign.receipts!) {
       occurrences++;
       let path;
       try { path = artifactPath(execution.path); } catch { errors.push({reason: 'unsafe-receipt-reference'}); continue; }
@@ -167,8 +219,8 @@ async function resolveReceipts(campaigns, zip) {
         continue;
       }
       seen.set(path, {digest: execution.digest, archivesDigest});
-      let receipt;
-      try { receipt = await zip.json(path); }
+      let receipt: Receipt;
+      try { receipt = await zip.json(path) as Receipt; }
       catch { errors.push({path, reason: 'receipt-unavailable-or-invalid'}); continue; }
       if (!digest(execution.digest) || sha(JSON.stringify(receipt)) !== execution.digest ||
           (!object(execution.receipt) || sha(JSON.stringify(execution.receipt)) !== execution.digest)) { errors.push({path, reason: 'receipt-digest-mismatch'}); continue; }
@@ -184,7 +236,7 @@ async function resolveReceipts(campaigns, zip) {
       caseObservations += receipt.cases.length;
       commands.add(JSON.stringify({target: receipt.target, command: receipt.command, compiler: receipt.compiler ?? null}));
       references.push({from: path, path, kind: 'receipt', digest: execution.digest, canonical: true});
-      for (const [field, hashField] of [['sourcePath', 'sourceDigest'], ['fixturePath', 'fixtureDigest'], ['inputPath', 'inputDigest'], ['logPath', 'logDigest']]) {
+      for (const [field, hashField] of [['sourcePath', 'sourceDigest'], ['fixturePath', 'fixtureDigest'], ['inputPath', 'inputDigest'], ['logPath', 'logDigest']] as const) {
         references.push({from: path, path: receipt[field], digest: receipt[hashField], kind: field, canonical: field === 'sourcePath'});
       }
       for (const [buildPath, hash] of Object.entries(receipt.artifacts ?? {})) {
@@ -194,34 +246,35 @@ async function resolveReceipts(campaigns, zip) {
     }
     delete campaign.receipts;
   }
-  return {uniqueReceipts: seen.size, verifiedReceiptIdentities: references.filter(r => r.kind === 'receipt').map(r => ({path: r.path, digest: r.digest})), occurrences, duplicateOccurrences, caseObservations,
-    commands: [...commands].sort().map(JSON.parse), references, errors};
+  return {uniqueReceipts: seen.size, verifiedReceiptIdentities: references.filter(r => r.kind === 'receipt').map(r => ({path: r.path as string, digest: r.digest as string})), occurrences, duplicateOccurrences, caseObservations,
+    commands: [...commands].sort().map(JSON.parse as (text: string) => unknown), references, errors};
 }
 
-export async function inventoryStorage(zip, references = []) {
-  const files = [], byPath = new Map(), byDigest = new Map(), duplicates = [], categories = {};
+export async function inventoryStorage(zip: Zip, references: Reference[] = []) {
+  const files: StorageFile[] = [], byPath = new Map<string, StorageFile>(), byDigest = new Map<string, StorageFile[]>(),
+    duplicates = [], categories: Record<string, Category> = {};
   for (const entry of zip.entries) {
     const sha256 = await zip.digest(entry.path);
-    const file = {...entry, sha256, referencedBy: [], protection: 'unknown-protected',
+    const file: StorageFile = {...entry, sha256, referencedBy: [], protection: 'unknown-protected',
       category: /(?:\/binaries\/|\.(?:exe|wasm|js|cjs|mjs)$)/u.test(entry.path) ? 'executable' :
         /\.log$/u.test(entry.path) ? 'log' : /\.json$/u.test(entry.path) ? 'other' : 'other'};
     files.push(file); byPath.set(file.path, file);
     if (!byDigest.has(sha256)) byDigest.set(sha256, []);
-    byDigest.get(sha256).push(file);
+    byDigest.get(sha256)!.push(file);
   }
   const resolved = [], unresolved = [];
   for (const reference of references) {
-    let path = null;
+    let path: string | null = null;
     try { if (reference.path !== null) path = artifactPath(reference.path); }
     catch { unresolved.push({...reference, reason: 'unsafe-reference'}); continue; }
-    const selected = path ? [byPath.get(path)].filter(Boolean) : (byDigest.get(reference.digest) ?? []);
+    const selected = path ? [byPath.get(path)].filter(Boolean) as StorageFile[] : (byDigest.get(reference.digest as string) ?? []);
     if (!selected.length || !digest(reference.digest)) { unresolved.push({...reference, reason: 'missing-reference'}); continue; }
     let valid = true;
     for (const file of selected) {
       if (reference.canonical) {
         try {
           const data = await zip.json(file.path);
-          valid &&= sha(JSON.stringify(reference.kind === 'sourcePath' ? data.sources : data)) === reference.digest;
+          valid &&= sha(JSON.stringify(reference.kind === 'sourcePath' ? (data as {sources: unknown}).sources : data)) === reference.digest;
         } catch { valid = false; }
       } else valid &&= file.sha256 === reference.digest;
     }
@@ -248,18 +301,18 @@ export async function inventoryStorage(zip, references = []) {
     recoverableDiskBytes: null, deletionCandidates: [], regeneration: 'Not established by content duplication or a build-output path; unknown files stay protected.'};
 }
 
-export function compareArtifactSamples(samples) {
+export function compareArtifactSamples(samples: readonly Sample[]) {
   const comparisons = [];
   for (let i = 0; i < samples.length; i++) for (let j = i + 1; j < samples.length; j++) {
-    const left = samples[i], right = samples[j];
+    const left = samples[i] as CampaignSample, right = samples[j] as CampaignSample;
     for (const a of left.campaigns) {
       const b = right.campaigns.find(x => x.campaign === a.campaign);
       if (!b) { comparisons.push({left: left.id, right: right.id, campaign: a.campaign, comparable: false, differences: ['missing-campaign']}); continue; }
-      const dimensions = sample => ({...pick(sample.provenance, ['repository', 'workflow', 'workflowPath', 'event', 'attempt', 'headSha', 'executionSha', 'status', 'conclusion', 'runner', 'cacheState']),
+      const dimensions = (sample: CampaignSample) => ({...pick(sample.provenance, ['repository', 'workflow', 'workflowPath', 'event', 'attempt', 'headSha', 'executionSha', 'status', 'conclusion', 'runner', 'cacheState']),
         commands: sample.receipts.commands});
       const leftDimensions = {...dimensions(left), toolchain: a.toolchain, inventory: a.inventory, workloadSha256: a.workloadSha256, sourceWorkloadSha256: a.sourceWorkloadSha256};
       const rightDimensions = {...dimensions(right), toolchain: b.toolchain, inventory: b.inventory, workloadSha256: b.workloadSha256, sourceWorkloadSha256: b.sourceWorkloadSha256};
-      const differences = Object.keys(leftDimensions).filter(key => fingerprint(leftDimensions[key]) !== fingerprint(rightDimensions[key]));
+      const differences = Object.keys(leftDimensions).filter(key => fingerprint(leftDimensions[key as keyof typeof leftDimensions]) !== fingerprint(rightDimensions[key as keyof typeof rightDimensions]));
       if (left.provenance.runId === right.provenance.runId && left.provenance.attempt === right.provenance.attempt) differences.push('same-execution-not-independent-samples');
       if (!a.inventoryComplete || !b.inventoryComplete) differences.push('incomplete-inventory');
       if (!a.targetComplete || !b.targetComplete) differences.push('target-mismatch');
@@ -275,20 +328,21 @@ export function compareArtifactSamples(samples) {
           const after = b.aggregates.find(x => x.phase === before.phase && x.target === before.target);
           return {phase: before.phase, target: before.target, leftActionMilliseconds: before.actionMilliseconds,
             rightActionMilliseconds: after?.actionMilliseconds ?? null,
-            observedDeltaMilliseconds: before.actionMilliseconds !== null && after?.actionMilliseconds != null ? after.actionMilliseconds - before.actionMilliseconds : null};
+            observedDeltaMilliseconds: before.actionMilliseconds !== null && after?.actionMilliseconds != null ? after.actionMilliseconds - before.actionMilliseconds! : null};
         }), stableSpeedupEstimate: null, causalPerformanceClaim: false});
     }
   }
   return comparisons;
 }
 
-export async function analyzeArtifactSelection(selection, repository, open = openArtifactZip) {
+export async function analyzeArtifactSelection(selection: Selection, repository: string,
+  open: (archive: string, options: {expectedSha256: string}) => Promise<Zip> = openArtifactZip) {
   if (selection?.version !== 'actql-ci-artifact-selection/0.1' || !Array.isArray(selection.samples) || !selection.samples.length || selection.samples.length > 20) throw new Error('Invalid artifact selection');
-  const report = {version: 'actql-ci-artifact-analysis/0.1', repository, complete: true, samples: [], comparisons: [], limits};
+  const report: Analysis = {version: 'actql-ci-artifact-analysis/0.1', repository, complete: true, samples: [], comparisons: [], limits};
   const seen = new Set();
   for (const sample of selection.samples) {
     const source = provenance(sample.provenance, repository);
-    if (!object(sample.reports) || !['fixed', 'fresh', 'capacity', 'session'].some(kind => typeof sample.reports[kind] === 'string')) throw new Error('No recognized retained report selected');
+    if (!object(sample.reports) || !['fixed', 'fresh', 'capacity', 'session'].some((kind) => typeof sample.reports[kind as keyof SelectedSample['reports']] === 'string')) throw new Error('No recognized retained report selected');
     const sessionSelected = Object.hasOwn(sample.reports, 'session');
     if (sessionSelected && (sample.reports.session !== 'checked.json' || Object.keys(sample.reports).length !== 1)) throw new Error('Session costs require their complete separate source archive');
     const id = `${source.runId}:${source.attempt}:${source.artifact.id}`;
@@ -305,20 +359,20 @@ export async function analyzeArtifactSelection(selection, repository, open = ope
           reportedRunSuccessful: source.status === 'completed' && source.conclusion === 'success'});
         continue;
       }
-      const campaigns = [];
-      for (const kind of ['fixed', 'fresh', 'capacity']) {
+      const campaigns: CampaignProjection[] = [];
+      for (const kind of ['fixed', 'fresh', 'capacity'] as const) {
         if (!sample.reports?.[kind]) continue;
         const path = artifactPath(sample.reports[kind]);
-        const data = await zip.json(path);
+        const data = await zip.json(path) as CampaignInput;
         if (!object(data) || !digest(data.source?.digest) || (kind === 'capacity' ? data.version !== 'actql-relation-pipeline-structure/0.1' : data.version !== 'actql-relation-pipeline-mutations/0.1' || data.mode !== (kind === 'fixed' ? 'fixed' : 'explore'))) throw new Error('Invalid retained report schema or mode');
         if (data.revision !== source.executionSha) throw new Error('Artifact execution SHA mismatch');
-        const projected = projectCampaign(data, kind, sample.expectedInventory);
+        const projected: CampaignProjection = projectCampaign(data, kind, sample.expectedInventory);
         projected.path = path; projected.reportSha256 = await zip.digest(path);
         campaigns.push(projected);
       }
       const receipts = await resolveReceipts(campaigns, zip);
       const storage = await inventoryStorage(zip, receipts.references);
-      delete receipts.references;
+      delete (receipts as Partial<typeof receipts>).references;
       const verified = new Map(receipts.verifiedReceiptIdentities.map(receipt => [receipt.path, receipt.digest]));
       for (const campaign of campaigns) for (const phase of campaign.phases) {
         const verifiedCount = phase.receipts.filter(receipt => {
@@ -327,7 +381,7 @@ export async function analyzeArtifactSelection(selection, repository, open = ope
         phase.receiptCoverage = {verifiedCount, state: verifiedCount > 0 && verifiedCount === phase.receipts.length ? 'verified-retained-receipts' : 'unverified-or-unavailable'};
       }
       const selectedEvidenceComplete = !receipts.errors.length && !storage.references.unresolved.length && campaigns.every(c =>
-        c.inventoryComplete && c.targetComplete && c.phases.every(p => p.milliseconds !== null && p.receiptCoverage.state === 'verified-retained-receipts') && c.aggregates.every(a => a.actionMilliseconds !== null));
+        c.inventoryComplete && c.targetComplete && c.phases.every(p => p.milliseconds !== null && p.receiptCoverage!.state === 'verified-retained-receipts') && c.aggregates.every(a => a.actionMilliseconds !== null));
       report.complete &&= selectedEvidenceComplete;
       report.samples.push({id, provenance: source, selectedReports: structuredClone(sample.reports),
         sampleCount: 1, campaigns, receipts, storage, status: source.status, conclusion: source.conclusion,
@@ -342,7 +396,7 @@ export async function analyzeArtifactSelection(selection, repository, open = ope
     if (timingEvidence.repository !== repository) throw new Error('Timing repository mismatch');
     for (const sample of report.samples) {
       const attempts = (timingEvidence.runs ?? []).filter(run => run.id === sample.provenance.runId).flatMap(run => run.attempts ?? []).filter(attempt => attempt.number === sample.provenance.attempt);
-      if (attempts.length !== 1 || ['headSha', 'workflow', 'event', 'status', 'conclusion'].some(key => attempts[0][key] !== sample.provenance[key])) throw new Error('Timing attempt identity mismatch');
+      if (attempts.length !== 1 || (['headSha', 'workflow', 'event', 'status', 'conclusion'] as const).some(key => (attempts[0] as Partial<Pick<Provenance, 'headSha' | 'workflow' | 'event' | 'status' | 'conclusion'>>)[key] !== sample.provenance[key])) throw new Error('Timing attempt identity mismatch');
     }
     addTimingEvidence(timingEvidence, report.samples.map(sample => `${sample.provenance.runId}:${sample.provenance.attempt}`));
     report.timing = timingEvidence.timing;
@@ -354,10 +408,10 @@ export async function analyzeArtifactSelection(selection, repository, open = ope
   }
   return report;
 }
-export async function collectArtifactEvidence(options) {
+export async function collectArtifactEvidence(options: {artifacts: string; repository: string}) {
   const path = resolve(options.artifacts);
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  let selection;
+  let selection: Selection;
   try {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > 4 * 1024 * 1024) throw new Error('Artifact selection is not a bounded regular file');
@@ -375,7 +429,7 @@ export async function collectArtifactEvidence(options) {
   for (const sample of selection.samples ?? []) sample.archive = resolve(dirname(path), sample.archive);
   return analyzeArtifactSelection(selection, options.repository);
 }
-export function formatArtifactEvidence(report) {
+export function formatArtifactEvidence(report: Analysis) {
   const lines = [`Offline retained evidence: ${report.repository}`];
   for (const sample of report.samples) {
     if (sample.sessionCosts) {

@@ -7689,3 +7689,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/gcs-metadata-credential.test.d.mts
 /proofs/ci-evidence/costs-fixture.mjs
 /proofs/ci-evidence/costs-fixture.d.mts
+
+/scripts/ci-artifacts.mjs
+/scripts/ci-artifacts.d.mts
