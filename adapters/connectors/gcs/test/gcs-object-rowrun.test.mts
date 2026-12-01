@@ -18,6 +18,7 @@ import {GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
 type Source = Parameters<typeof createInstalledRowSource>[0];
 type Decision = Awaited<ReturnType<Source['authorization']['authorize']>>;
 type Listing = Parameters<typeof readGcsObjects>[0];
+type Int64 = Parameters<typeof moon.clientProgramAcquisitionLedger>[2];
 type State = {calls: object[]; grants: number; raw: Buffer[]; allowed: boolean; referenceReads: number};
 const captureMoon = moon as typeof moon & Readonly<{
   clientProgramCapturedSourceRowCount(identity: unknown): number;
@@ -121,7 +122,7 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
   const preparedSource = await adapter.prepare(inputs);
   // Independent finite component capacity, not an adopted normal Host price.
   const ledger = checked(moon.clientProgramAcquisitionLedger(attempts, holdings,
-    32768n, 100000000n, 100000000n, 0));
+    32768n as Int64, 100000000n as Int64, 100000000n as Int64, 0));
   return {adapter, state, issuer, ledger, inputs: {...inputs, preparedSource}};
 }
 
@@ -151,7 +152,7 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
   assert.ok('requirement' in capture && 'requirement' in original);
   const exported = checked(moon.clientProgramExportSourceCapture(capture.capturedSource,
     capture.requirement, binding));
-  const rows = moon.clientProgramSourceCaptureExportRows(exported);
+  const rows: readonly string[] = moon.clientProgramSourceCaptureExportRows(exported);
   assert.deepEqual(rows.map(wire => JSON.parse(wire)), [expected]);
   const saved = [moon.clientProgramSourceCaptureExportRequirement(exported), binding, binding,
     moon.clientProgramSourceCaptureExportDescriptor(exported), rows] as const;
@@ -186,7 +187,7 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
 
 test('GCS ordinary Source refuses insufficient original Ledger capacity before any grant or physical call', async () => {
   const value = await fixture();
-  const short = checked(moon.clientProgramAcquisitionLedger(1, 1, 32768n, 1n, 1n, 0));
+  const short = checked(moon.clientProgramAcquisitionLedger(1, 1, 32768n as Int64, 1n as Int64, 1n as Int64, 0));
   const before = moon.clientProgramMultiCapturedLedgerUsage(short);
   await assert.rejects(value.adapter.openCapture({...value.inputs, ledger: short}));
   assert.equal(value.state.grants, 0);
