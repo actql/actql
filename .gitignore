@@ -7773,3 +7773,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/ci-session-costs.test.mjs
 /scripts/ci-session-costs.test.d.mts
+/scripts/local-mock-public-primary.test.mjs
+/scripts/local-mock-public-primary.test.d.mts
+/scripts/pipe-join-ranges.test.mjs
+/scripts/pipe-join-ranges.test.d.mts
+/scripts/public-query-refusals.test.mjs
+/scripts/public-query-refusals.test.d.mts

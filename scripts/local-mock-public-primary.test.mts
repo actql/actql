@@ -5,11 +5,11 @@ import test from 'node:test';
 
 // Independently authored finite policy/configuration preimages. Neither oracle
 // imports the materializer nor computes an expected value from its output.
-const sorted = value => Array.isArray(value) ? value.map(sorted) :
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) :
   value !== null && typeof value === 'object'
-    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
-const canonical = value => JSON.stringify(sorted(value));
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted((value as Record<string, unknown>)[key])])) : value;
+const canonical = (value: unknown) => JSON.stringify(sorted(value));
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 const primaryProfile = {
   control: {operations: ['cancel', 'publish', 'read', 'resolve', 'submit'], resource: 'run'},
   effect: {operations: ['effect'], outcome: 'delegate'},
@@ -22,7 +22,7 @@ const primaryProfile = {
 };
 const profile = {...primaryProfile,
   result: {operations: ['read'], resources: ['result/answer', 'result/main', 'result/updates']}};
-const entry = (entry_id, connection, resource, operation, outcome = 'allow') => ({
+const entry = (entry_id: string, connection: string, resource: string, operation: string[], outcome = 'allow') => ({
   entry_id, principal: {any_of: ['local-operator']}, connection: {any_of: [connection]},
   resource: {any_of: [resource]}, operation: {any_of: operation}, outcome, exclusions: [],
 });
@@ -48,7 +48,7 @@ const configuration = {...primaryConfiguration,
     entry('local-update-result-read', 'local-host', 'result/updates', ['read'])]
     .sort((left, right) => left.entry_id < right.entry_id ? -1 : 1)};
 const source = readFileSync(new URL('../src/execution_authorization/local_mock_profile.mbt', import.meta.url), 'utf8');
-const body = name => {
+const body = (name: string) => {
   const start = source.indexOf(`fn ${name}()`);
   assert.notEqual(start, -1);
   const match = /#\|([^\n]+)/u.exec(source.slice(start));
@@ -79,7 +79,7 @@ test('complete answer-only predecessor policy/configuration identities remain ex
     entries: primaryConfiguration.entries.filter(rule => rule.entry_id !== 'local-primary-result-read')};
   assert.equal(cid(previousConfiguration), 'sha256:31531ccc65ed73cdef89bc21ec83864d64f264de64894c11fad50c7170a94828');
   assert(!previousConfiguration.entries.some(rule => rule.resource.any_of.includes('result/main')));
-  const oldest = {...previous,
+  const oldest: Omit<typeof previous, 'result'> & Partial<Pick<typeof previous, 'result'>> = {...previous,
     control: {operations: ['read', 'resolve'], resource: 'run'}};
   delete oldest.result;
   assert.equal(cid(oldest), 'sha256:fe8f88f3465a18456678bf9bf32943dcc4e4a8654b6d449f0c6af174fffd7e3a');
@@ -98,5 +98,5 @@ test('current Mock original Result policy has an independent disjoint-domain pre
   assert.equal(body('local_mock_profile_body'), canonical(currentProfile));
   const normative = readFileSync(new URL('../docs/spec/execution.md', import.meta.url), 'utf8');
   assert(normative.includes(cid(currentProfile)));
-  assert.deepEqual(currentConfiguration.entries.find(rule => rule.entry_id === 'local-result-read').resource, {all: true});
+  assert.deepEqual(currentConfiguration.entries.find(rule => rule.entry_id === 'local-result-read')!.resource, {all: true});
 });
