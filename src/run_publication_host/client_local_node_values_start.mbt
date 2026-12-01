@@ -26,6 +26,7 @@ struct ClientLocalNodeValuesObservedStartStep {
 pub(all) enum ClientLocalNodeValuesStartIssue[E] {
   Observation(E)
   Start(ClientRunStartIssue)
+  RequestCancelled
   ChangedOriginal
   Encoding(ClientJournalEncodingIssue)
 }
@@ -219,6 +220,11 @@ pub fn[E] prepare_client_local_node_values_start_step(
       }
       (observed.submission, observed.row.revision, observed.row.body)
     }
+  }
+  match observe_node_request_cancellation(original, read, custody_lost) {
+    Ok(false) => ()
+    Ok(true) => return Err(RequestCancelled)
+    Err(issue) => return Err(Observation(issue))
   }
   let (submission, before) = match
     read_node_values_start_original(

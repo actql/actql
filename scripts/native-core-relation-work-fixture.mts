@@ -6,7 +6,7 @@ import {closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readdirSync, r
 import {mkdir, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {localRuntimeHash} from '../packages/native-cli/lib/local-runtime.mjs';
-import {inspectLocalLibrary} from './native-cli-local-runtime.mjs';
+import {inspectLocalLibrary, prepareNativeLocalRuntime} from './native-cli-local-runtime.mjs';
 import {verifyOriginal} from './native-preparation-originals.mjs';
 import {prepareNativeOriginalRelationFixture, prepareNativeRelationRefusalInputs,
   relationFixtureOriginal} from './native-original-relation-runtime-fixture.mjs';
@@ -213,6 +213,34 @@ export async function prepareNativeCoreRelationRuntime(repository: string, desti
   return {repository, source, platform: selected.platform, recipePath: recipeOriginal.path,
     sqliteReceiptPath: bundle.producer_receipts.sqlite.path, cryptoReceiptPath: bundle.producer_receipts.crypto.path,
     originalCheckoutRoot: repository, environmentPath, targetDirectory, env, execute, seconds};
+}
+
+// The finite Effect setup retains the same packaged Native runtime DATA as the
+// product. It consumes the original preparation recipe without Relation inputs.
+export async function nativeCoreFiniteProductRuntime(directory: string,
+  prepared: Awaited<ReturnType<typeof prepareNativeCoreRelationRuntime>>) {
+  const recipe = JSON.parse(
+    relationFixtureOriginal(prepared.recipePath, 65536).body.toString('utf8'),
+  ) as Parameters<typeof prepareNativeLocalRuntime>[1];
+  assert.equal(recipe.sourceSha, prepared.source);
+  assert.equal(recipe.platform, prepared.platform);
+  await mkdir(directory, {mode: 0o700});
+  const manifest = await prepareNativeLocalRuntime(directory, recipe, prepared.execute);
+  const libraryPath = (role: ComponentRole) => {
+    const member = recipe.libraries.find(item => item.role === role);
+    assert(member, 'Selected Native component required');
+    return join(directory, 'lib', member.name);
+  };
+  return {
+    sqliteLibrary: libraryPath('sqlite'),
+    cryptoLibrary: libraryPath('crypto'),
+    environment: {
+      ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_ROOT: directory,
+      ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_SOURCE: prepared.source,
+      ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_PLATFORM: prepared.platform,
+      ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_SHA256: manifest.sha256,
+    },
+  };
 }
 
 export async function nativeRelationOriginalWorkFixture(namespace: string, prepared: Awaited<ReturnType<typeof prepareNativeCoreRelationRuntime>>,

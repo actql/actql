@@ -390,16 +390,27 @@ priv struct ClientRunMaterialsInput {
 }
 
 ///|
-// Parsing/checking is shared; no caller-supplied compilation or authority is
-// accepted from the materials.
-fn read_client_run_materials_body(
+priv struct ClientRunMaterialsEnvelope {
+  object : @decode.ObjectView
+  program : String
+  environment_wire : String
+  environment_cid : String
+  prepared_wire : String
+  authorization_wire : String
+  scope_id : String
+  run_id : String
+  created_at : String
+  valid_until : String
+  parameters_wire : String?
+}
+
+///|
+// The existing material envelope loan also exposes the original Run binding
+// to Saved. Parsing the envelope does not rebuild the checked Program.
+fn read_client_run_materials_envelope(
   materials : String,
-  expressions : @context.ExpressionProfiles,
-  operations : @context.PureOperationProfiles,
-  numeric_profile_cid? : String? = None,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
-  original_environment? : @checked.CheckEnvironment? = None,
-) -> Result[ClientRunMaterialsBody, ClientValuesRunMaterialsIssue] {
+  before_body : ((String, Int, Int, Int) -> Bool)?,
+) -> Result[ClientRunMaterialsEnvelope, ClientValuesRunMaterialsIssue] {
   let max_bytes = match before_body {
     None => @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
     Some(fund) => {
@@ -463,6 +474,48 @@ fn read_client_run_materials_body(
       Ok(body) => Some(body)
       Err(_) => return Err(MaterialsMalformed)
     }
+  }
+  Ok({
+    object,
+    program,
+    environment_wire,
+    environment_cid,
+    prepared_wire,
+    authorization_wire,
+    scope_id,
+    run_id,
+    created_at,
+    valid_until,
+    parameters_wire,
+  })
+}
+
+///|
+// Parsing/checking is shared; no caller-supplied compilation or authority is
+// accepted from the materials.
+fn read_client_run_materials_body(
+  materials : String,
+  expressions : @context.ExpressionProfiles,
+  operations : @context.PureOperationProfiles,
+  numeric_profile_cid? : String? = None,
+  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  original_environment? : @checked.CheckEnvironment? = None,
+) -> Result[ClientRunMaterialsBody, ClientValuesRunMaterialsIssue] {
+  let {
+    object,
+    program,
+    environment_wire,
+    environment_cid,
+    prepared_wire,
+    authorization_wire,
+    scope_id,
+    run_id,
+    created_at,
+    valid_until,
+    parameters_wire,
+  } = match read_client_run_materials_envelope(materials, before_body) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let parameters = match parameters_wire {
     None => None

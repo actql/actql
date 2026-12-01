@@ -1121,6 +1121,11 @@ jobs:
               > "$rc/$diagnostic-result.json" || status=1
           done
           exit "$status"
+      - name: Record physical SQLite reads over Saved Run history
+        run: |
+          rc="$RUNNER_TEMP/python-rc"
+          node scripts/python-release-cold-archive.mjs saved-run-history \
+            "$rc" "$SELECTED_SOURCE" "$PRODUCERS_SHA256" "$SELECTED_PLATFORM" > "$rc/saved-run-history-result.json"
       - name: Freeze the approved Python SQLite comparison
         id: freeze-sqlite
         run: |
@@ -1206,6 +1211,12 @@ jobs:
             ${{ runner.temp }}/python-rc/*-boundary-result.json
             ${{ runner.temp }}/python-rc/journal-row-transport-result.json
             ${{ runner.temp }}/python-rc/public-saved-stream-result.json
+            ${{ runner.temp }}/python-rc/saved-run-history-result.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-attempt.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-observation.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.command.json
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stderr
             ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/observation.json
             ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.command.json
             ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.stdout
@@ -1305,6 +1316,7 @@ jobs:
             ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/history-observation.json
             ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.command.json
             ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stdout
+            ${{ runner.temp }}/python-rc/diagnostic-saved-run-history/saved-run-history.stderr
             ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/observation.json
             ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.command.json
             ${{ runner.temp }}/python-rc/diagnostic-journal-row-transport/journal-row-transport.stdout

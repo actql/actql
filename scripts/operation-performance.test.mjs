@@ -1474,7 +1474,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
         interpreter:join(venv,'bin/python'),consumer:consumer.sitePackages,packageVersion:'0.0.3',
         interpreterIdentity:consumer.interpreterIdentity,runtime:{moduleSha256:cohort.module_sha256,imageSha256:cohort.image_sha256}}});
     writeOriginal('parity-stage-result.json',{custodySha256,origin:artifactOrigin,producerPipReportSha256:producerReportSha256});
-    writeOriginal('public-parity/release-parity.json',{kind:'actql-ordinary-release-select-one/1',sourceSha,artifactOrigin,
+    writeOriginal('public-parity/release-parity.json',{kind:'actql-ordinary-release-select-one/0.1',sourceSha,artifactOrigin,
       manifests,registryCloseReturned:true,fixtureSqlSha256:rawSha('SELECT 1 AS n'),rowSha256:rawSha('{"n":1}\n'),rowBytes:8,
       observations,pythonDependencies:{originalPipReportSha256:producerReportSha256,installedPipReportSha256:consumerReportSha256}});
   }

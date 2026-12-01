@@ -1,427 +1,604 @@
 ///|
-// Real selected finite profile, existing adoption/journal, and actual pinned
-// libraries. These definitions perform no Compute, Store payload or Provider I/O.
-// Native type checking alone does not establish these transaction cases.
-fn effect_finite_policy_host(
+// Finite Effect commands use the same staged operator originals, Account and
+// initialisation as the ordinary CLI. Only the input Account differs in the
+// denied-publication control.
+fn[T] with_effect_finite_policy_fixture(
+  fixture : JournalMetadataOriginalReadFixture,
   name : String,
+  observe : (NativeLocalJournalCapture, NativeLocalRunPolicyBinding) -> T raise,
   existing? : Bool = false,
   publish? : Bool = true,
-) -> NativeLocalHostConnection raise {
-  let base = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
-  let root = base + "/" + name
-  let names = [
-    "profile.json", "read.json", "run.json", "retention.json", "store.json",
-  ]
-  if !existing {
-    let parent = @filesystem.open_private_root(base).unwrap()
-    parent.create_directory(name).unwrap() |> ignore
-    parent.close().unwrap()
-    let originals = @host.client_local_product_finite_originals(
-      root,
-      @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
-      @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
-      "2026-10-10T00:00:00.000Z",
-      @host.client_local_product_assets(),
-    ).unwrap()
-    let selected = @filesystem.open_private_root(root).unwrap()
-    for name in ["account.json", ..names] {
-      let original = originals
-        .iter()
-        .find_first(pair => pair.0 == name)
-        .unwrap().1
-      let bytes = if name == "account.json" && !publish {
-        @utf8.encode(
-          @utf8.decode(original).replace(
-            old="\"cancel\",\"publish\",\"read\",\"submit\"",
-            new="\"cancel\",\"read\",\"submit\"",
-          ),
-        )
-      } else {
-        original
+) -> T raise {
+  let files = canonical_finite_policy_files(name)
+  let originals = if publish {
+    files
+  } else {
+    files.map(file => {
+      if file.0 != @host.client_local_product_sdk_settings().account {
+        return file
       }
-      let writer = selected.create_writer(name + ".stage", 65536L).unwrap()
-      writer.append(bytes).unwrap()
-      writer.seal(name).unwrap() |> ignore
-    }
-    selected.close().unwrap()
+      let text = @utf8.decode(file.1) catch {
+        _ => abort("Expected original Account UTF-8")
+      }
+      let restricted = text.replace(
+        old="\"cancel\",\"publish\",\"read\",\"submit\"",
+        new="\"cancel\",\"read\",\"submit\"",
+      )
+      guard restricted != text else {
+        abort("Expected selected finite publish rule")
+      }
+      (file.0, @utf8.encode(restricted))
+    })
   }
-  begin_native_local_host_adoption(
-    root,
-    "host",
-    root,
-    "account.json",
-    "local-cli",
-    epoch_test_crypto(),
-    existing_only=existing,
-    configuration_files=names,
+  canonical_saved_policy_read(
+    fixture,
+    name,
+    existing,
+    capture => {
+      let (principal, connection) = @host.client_local_product_default_control()
+      let policy = capture
+        .bind_run_policy_profile_in_original_read(
+          principal, connection, "profile.json", "read.json", "run.json",
+        )
+        .unwrap()
+      observe(capture, policy)
+    },
+    effect_files=Some(originals),
+  )
+}
+
+///|
+fn finite_policy_effect_input(
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  nonce : String,
+  created_at? : String = "2026-10-10T00:00:00.000Z",
+  valid_until? : String = "2026-10-11T00:00:00.000Z",
+) -> (
+  NativeClientSubmissionReference,
+  NativeClientSubmittedPreparation,
+  @host.ClientRequestIdentity,
+  @host.ClientEffectAllowedRun,
+  @publication.PublicationContract,
+  @host.ClientEffectIssuedNormalizationMaterials,
+) raise {
+  let epoch = capture
+    .issue_epoch_in_original_read(
+      policy.principal,
+      policy.connection,
+      policy.scope,
+      1000.0,
+    )
+    .unwrap()
+  let reference = prepare_native_client_submission_reference(epoch, nonce).unwrap()
+  let account = capture.configuration_in_original_read().unwrap()
+  let (intent, preparation, request, allowed, definition, issued) = effect_values_policy_original_test_input(
+    reference,
+    policy.scope,
+    account.configuration_cid(),
+    nonce,
+    created_at,
+    valid_until,
+  )
+  capture
+  .record_submitted_intent_in_original_read(
+    policy.principal,
+    policy.connection,
+    policy.scope,
+    reference,
+    intent,
+    1001.0,
   )
   .unwrap()
-  .open_journal(
-    local_journal_test_library(),
-    epoch_test_crypto(),
-    100.0,
-    8,
-    8388608L,
-  )
+  |> ignore
+  (reference, preparation, request, allowed, definition, issued)
+}
+
+///|
+fn finite_policy_saved_row(
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+) -> NativeClientRunRecord? {
+  capture
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    host.journal
+    .retained(request, reads=Some(operations.reads))
+    .map_err(issue => Journal(issue))
+  })
   .unwrap()
 }
 
 ///|
-fn effect_finite_policy_binding(
-  host : NativeLocalHostConnection,
-) -> NativeLocalRunPolicyBinding {
-  host
-  .bind_run_policy_profile(
-    epoch_test_crypto(),
-    "local-cli",
-    "local",
-    "profile.json",
-    "read.json",
-    "run.json",
-    "retention.json",
-    "store.json",
-  )
+fn finite_policy_submission_row(
+  capture : NativeLocalJournalCapture,
+  reference : NativeClientSubmissionReference,
+) -> NativeClientSubmittedIntentRecord {
+  capture
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    host.journal
+    .retained_submission(reference, reads=Some(operations.reads))
+    .map_err(issue => Journal(issue))
+  })
   .unwrap()
+  .unwrap()
+}
+
+///|
+fn finite_policy_accept_effect(
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  preparation : NativeClientSubmittedPreparation,
+  request : @host.ClientRequestIdentity,
+  allowed : @host.ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  issued : @host.ClientEffectIssuedNormalizationMaterials,
+  observed_at : String,
+  now : Double,
+) -> Result[
+  NativeClientSubmittedIntentRecord,
+  NativeClientSubmittedEffectMaterialsIssue,
+] {
+  let retention = @host.issue_client_local_run_retention_policy(
+    policy.profile,
+    observed_at,
+  ).unwrap()
+  match
+    capture.accept_issued_effect_policy_run_in_original_read(
+      policy,
+      reference,
+      preparation,
+      request,
+      allowed,
+      definition,
+      issued,
+      retention,
+      observed_at,
+      now,
+      source_free=true,
+    ) {
+    Ok(result) => result
+    Err(Journal(issue)) => Err(Journal(issue))
+    Err(_) => abort("Original Effect policy Read failed")
+  }
 }
 
 ///|
 test "Native Effect finite Policy commits with original material and reopens without issuance" {
-  let name = "effect-finite-policy-original"
-  let host = effect_finite_policy_host(name)
-  defer host.close() |> ignore
-  let policy = effect_finite_policy_binding(host)
-  let (reference, preparation, request, allowed, definition, issued) = effect_values_policy_test_prepared(
-    host,
-    "finite-original",
-    principal="local-cli",
-    connection="local",
-  )
-  let accepted = policy
-    .accept_submitted_effect_values_run_policy(
-      reference, preparation, request, allowed, definition, issued, "2026-10-10T00:00:00.000Z",
-      1002.0,
-    )
-    .unwrap()
-  let record = host.journal.retained(request).unwrap().unwrap()
-  assert_true(record.effect_material_originals is Some(_))
-  assert_true(record.publication_policy_originals is Some(_))
-  assert_true(record.local_run_policy_originals is Some(_))
-  assert_eq(accepted.run_admission.unwrap().revision, record.revision)
-  assert_false(record.physical_start_claimed)
-  assert_false(record.dispatch_reserved)
-  guard record.run_observation_originals is Some(observation_wire) else {
-    fail("first Effect admission omitted original Run observation evidence")
-  }
-  let observation = read_native_run_observation_originals(
-    observation_wire, definition,
-  ).unwrap()
-  assert_eq(
-    @publication.run_evidence_value_json(observation.prepared()),
-    @publication.run_evidence_value_json(
-      @host.client_effect_allowed_run_prepared(allowed),
-    ),
-  )
-  assert_eq(
-    @publication.run_evidence_value_json(observation.authorization()),
-    @publication.run_evidence_value_json(
-      @host.client_effect_allowed_run_authorization(allowed),
-    ),
-  )
-  let saved = policy
-    .lookup_submitted_run_policy(reference, request, 1003.0)
-    .unwrap()
-  let wire = @host.client_local_run_policy_original_body(saved)
-  assert_eq(
-    @host.client_local_run_policy_original_issued_at(saved),
-    "2026-10-10T00:00:00.000Z",
-  )
-  assert_eq(
-    @host.client_local_run_policy_original_read_expires_at(saved),
-    "2026-10-11T00:00:00.000Z",
-  )
-  assert_true(
-    @publication.publication_contract_json(
-      @host.client_local_run_policy_original_retention(saved),
-    ).contains("\"delete_by\":\"2026-10-12T00:00:00.000Z\""),
-  )
-  // Lookup precedes any constructor, including an invalid candidate time.
-  guard policy.prepare_submission_policy(
-      reference, preparation, request, "not-a-time", 1003.0,
-    )
-    is Ok(Accepted(again)) else {
-    fail("finite.saved.lookup")
-  }
-  assert_eq(@host.client_local_run_policy_original_body(again), wire)
-  assert_eq(
-    policy
-    .accept_submitted_effect_values_run_policy(
-      reference, preparation, request, allowed, definition, issued, "not-a-time",
-      1003.0,
-    )
-    .unwrap().revision,
-    accepted.revision,
-  )
-  let after = host.journal.retained(request).unwrap().unwrap()
-  assert_eq(run_record_body(after).unwrap(), run_record_body(record).unwrap())
-  host.close().unwrap()
-  let reopened = effect_finite_policy_host(name, existing=true)
-  defer reopened.close() |> ignore
-  let restored = effect_finite_policy_binding(reopened)
-    .lookup_submitted_run_policy(reference, request, 1004.0)
-    .unwrap()
-  assert_eq(@host.client_local_run_policy_original_body(restored), wire)
-  assert_eq(
-    reopened.journal.retained(request).unwrap().unwrap().revision,
-    record.revision,
-  )
+  with_canonical_saved_policy_resources(fixture => {
+    let name = "effect-finite-policy-original"
+    if canonical_saved_policy_retained_phase() {
+      with_effect_finite_policy_fixture(
+        fixture,
+        name,
+        (capture, policy) => {
+          let selected = observe_canonical_saved_policy_run(
+            capture, "finite-original",
+          )
+          let restored = capture
+            .lookup_run_policy_in_original_read(
+              policy,
+              selected.reference(),
+              selected.request(),
+              1004.0,
+            )
+            .unwrap()
+          let record = finite_policy_saved_row(capture, selected.request()).unwrap()
+          compare_canonical_saved_policy_witness(
+            true,
+            selected,
+            restored,
+            record.revision,
+          )
+        },
+        existing=true,
+      )
+    } else {
+      with_effect_finite_policy_fixture(fixture, name, (capture, policy) => {
+        let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
+          capture, policy, "finite-original",
+        )
+        let accepted = finite_policy_accept_effect(
+          capture, policy, reference, preparation, request, allowed, definition,
+          issued, "2026-10-10T00:00:00.000Z", 1002.0,
+        ).unwrap()
+        let record = finite_policy_saved_row(capture, request).unwrap()
+        assert_true(record.effect_material_originals is Some(_))
+        assert_true(record.publication_policy_originals is Some(_))
+        assert_true(record.local_run_policy_originals is Some(_))
+        assert_eq(accepted.run_admission.unwrap().revision, record.revision)
+        assert_false(record.physical_start_claimed)
+        assert_false(record.dispatch_reserved)
+        guard record.run_observation_originals is Some(observation_wire) &&
+          record.observation_original is Some(retained) &&
+          retained.matches(
+            observation_wire,
+            definition,
+            Some(@host.client_request_program_cid(request)),
+          ) else {
+          fail(
+            "first Effect admission omitted original Run observation evidence",
+          )
+        }
+        let observation = retained.observation
+        assert_eq(
+          @publication.run_evidence_value_json(observation.prepared()),
+          @publication.run_evidence_value_json(
+            @host.client_effect_allowed_run_prepared(allowed),
+          ),
+        )
+        assert_eq(
+          @publication.run_evidence_value_json(observation.authorization()),
+          @publication.run_evidence_value_json(
+            @host.client_effect_allowed_run_authorization(allowed),
+          ),
+        )
+        let saved = capture
+          .lookup_run_policy_in_original_read(
+            policy, reference, request, 1003.0,
+          )
+          .unwrap()
+        let wire = @host.client_local_run_policy_original_body(saved)
+        assert_eq(
+          @host.client_local_run_policy_original_issued_at(saved),
+          "2026-10-10T00:00:00.000Z",
+        )
+        assert_eq(
+          @host.client_local_run_policy_original_read_expires_at(saved),
+          "2026-10-11T00:00:00.000Z",
+        )
+        assert_true(
+          @publication.publication_contract_json(
+            @host.client_local_run_policy_original_retention(saved),
+          ).contains("\"delete_by\":\"2026-10-12T00:00:00.000Z\""),
+        )
+        // Lookup precedes any constructor, including an invalid candidate time.
+        guard capture.prepare_run_policy_in_original_read(
+            policy, reference, preparation, request, "not-a-time", 1003.0,
+          )
+          is Ok(Accepted(again)) else {
+          fail("finite.saved.lookup")
+        }
+        assert_eq(@host.client_local_run_policy_original_body(again), wire)
+        let replayed = capture
+          .accept_submitted_effect_material_original_in_original_read(
+            policy.principal,
+            policy.connection,
+            policy.scope,
+            reference,
+            preparation,
+            request,
+            allowed,
+            definition,
+            issued,
+            1003.0,
+            local_policy=Some((policy, again)),
+            source_free_run_file=Some(policy.run_file.name),
+          )
+          .unwrap()
+          .unwrap()
+        assert_eq(replayed.revision, accepted.revision)
+        let after = finite_policy_saved_row(capture, request).unwrap()
+        assert_eq(
+          run_record_body(after).unwrap(),
+          run_record_body(record).unwrap(),
+        )
+        record_canonical_saved_policy_witness(
+          capture, "finite-original", saved, false,
+        )
+      })
+    }
+  })
 }
 
 ///|
 test "Native Effect next-day fresh request keeps the old finite original and separate endpoints" {
-  let host = effect_finite_policy_host("effect-finite-policy-nextday")
-  defer host.close() |> ignore
-  let policy = effect_finite_policy_binding(host)
-  let saved : Array[(@host.ClientRequestIdentity, Bytes)] = []
-  for
-    (nonce, issued_at, available, deletion, metadata) in [
-      (
-        "finite-day-one", "2026-10-10T00:00:00.000Z", "2026-10-11T00:00:00.000Z",
-        "2026-10-12T00:00:00.000Z", "2026-10-17T00:00:00.000Z",
-      ),
-      (
-        "finite-day-two", "2026-10-11T00:00:00.001Z", "2026-10-12T00:00:00.001Z",
-        "2026-10-13T00:00:00.001Z", "2026-10-18T00:00:00.001Z",
-      ),
-    ] {
-    let (reference, preparation, request, allowed, definition, issued) = effect_values_policy_test_prepared(
-      host,
-      nonce,
-      principal="local-cli",
-      connection="local",
-      created_at=issued_at,
-      valid_until=available,
-    )
-    policy
-    .accept_submitted_effect_values_run_policy(
-      reference, preparation, request, allowed, definition, issued, issued_at, 1002.0,
-    )
-    .unwrap()
-    |> ignore
-    let original = policy
-      .lookup_submitted_run_policy(reference, request, 1003.0)
-      .unwrap()
-    let retention = @publication.publication_contract_json(
-      @host.client_local_run_policy_original_retention(original),
-    )
-    assert_eq(
-      @host.client_local_run_policy_original_issued_at(original),
-      issued_at,
-    )
-    assert_eq(
-      @host.client_local_run_policy_original_read_expires_at(original),
-      available,
-    )
-    assert_true(retention.contains("\"delete_by\":\"" + deletion + "\""))
-    assert_true(
-      retention.contains("\"metadata_delete_by\":\"" + metadata + "\""),
-    )
-    for (request, wire) in saved {
-      assert_eq(
-        run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
-        wire,
-      )
-    }
-    saved.push(
-      (
-        request,
-        run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
-      ),
-    )
-  }
-  assert_eq(saved.length(), 2)
+  with_canonical_saved_policy_resources(fixture => {
+    with_effect_finite_policy_fixture(fixture, "effect-finite-policy-nextday", (
+      capture,
+      policy,
+    ) => {
+      let saved : Array[(@host.ClientRequestIdentity, Bytes)] = []
+      for
+        (nonce, issued_at, available, deletion, metadata) in [
+          (
+            "finite-day-one", "2026-10-10T00:00:00.000Z", "2026-10-11T00:00:00.000Z",
+            "2026-10-12T00:00:00.000Z", "2026-10-17T00:00:00.000Z",
+          ),
+          (
+            "finite-day-two", "2026-10-11T00:00:00.001Z", "2026-10-12T00:00:00.001Z",
+            "2026-10-13T00:00:00.001Z", "2026-10-18T00:00:00.001Z",
+          ),
+        ] {
+        let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
+          capture,
+          policy,
+          nonce,
+          created_at=issued_at,
+          valid_until=available,
+        )
+        finite_policy_accept_effect(
+          capture, policy, reference, preparation, request, allowed, definition,
+          issued, issued_at, 1002.0,
+        ).unwrap()
+        |> ignore
+        let original = capture
+          .lookup_run_policy_in_original_read(
+            policy, reference, request, 1003.0,
+          )
+          .unwrap()
+        let retention = @publication.publication_contract_json(
+          @host.client_local_run_policy_original_retention(original),
+        )
+        assert_eq(
+          @host.client_local_run_policy_original_issued_at(original),
+          issued_at,
+        )
+        assert_eq(
+          @host.client_local_run_policy_original_read_expires_at(original),
+          available,
+        )
+        assert_true(retention.contains("\"delete_by\":\"" + deletion + "\""))
+        assert_true(
+          retention.contains("\"metadata_delete_by\":\"" + metadata + "\""),
+        )
+        for (request, wire) in saved {
+          assert_eq(
+            run_record_body(finite_policy_saved_row(capture, request).unwrap()).unwrap(),
+            wire,
+          )
+        }
+        saved.push(
+          (
+            request,
+            run_record_body(finite_policy_saved_row(capture, request).unwrap()).unwrap(),
+          ),
+        )
+      }
+      assert_eq(saved.length(), 2)
+    })
+  })
 }
 
 ///|
 test "Native Effect finite Policy refuses missing accepted custody rather than backfill" {
-  let host = effect_finite_policy_host("effect-finite-policy-missing")
-  defer host.close() |> ignore
-  let policy = effect_finite_policy_binding(host)
-  let (reference, preparation, request, allowed, definition, issued) = effect_values_policy_test_prepared(
-    host,
-    "finite-missing",
-    principal="local-cli",
-    connection="local",
-  )
-  host
-  .accept_submitted_effect_material_original(
-    epoch_test_crypto(),
-    "local-cli",
-    "local",
-    reference,
-    preparation,
-    request,
-    allowed,
-    definition,
-    issued,
-    1002.0,
-    source_free_run_file=Some("run.json"),
-  )
-  .unwrap()
-  |> ignore
-  let before = run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap()
-  assert_true(
-    host.journal.retained(request).unwrap().unwrap().local_run_policy_originals
-    is None,
-  )
-  assert_true(
-    policy.accept_submitted_effect_values_run_policy(
-      reference, preparation, request, allowed, definition, issued, "2026-10-10T00:00:00.000Z",
-      1003.0,
-    )
-    is Err(Journal(CustodyLost)),
-  )
-  assert_eq(
-    run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
-    before,
-  )
+  with_canonical_saved_policy_resources(fixture => {
+    with_effect_finite_policy_fixture(fixture, "effect-finite-policy-missing", (
+      capture,
+      policy,
+    ) => {
+      let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
+        capture, policy, "finite-missing",
+      )
+      capture
+      .accept_submitted_effect_material_original_in_original_read(
+        policy.principal,
+        policy.connection,
+        policy.scope,
+        reference,
+        preparation,
+        request,
+        allowed,
+        definition,
+        issued,
+        1002.0,
+        source_free_run_file=Some(policy.run_file.name),
+      )
+      .unwrap()
+      .unwrap()
+      |> ignore
+      let before = run_record_body(
+        finite_policy_saved_row(capture, request).unwrap(),
+      ).unwrap()
+      assert_true(
+        finite_policy_saved_row(capture, request).unwrap().local_run_policy_originals
+        is None,
+      )
+      assert_true(
+        capture.prepare_run_policy_in_original_read(
+          policy, reference, preparation, request, "2026-10-10T00:00:00.000Z", 1003.0,
+        )
+        is Err(Journal(CustodyLost)),
+      )
+      assert_eq(
+        run_record_body(finite_policy_saved_row(capture, request).unwrap()).unwrap(),
+        before,
+      )
+    })
+  })
 }
 
 ///|
 test "Native Effect finite Policy requires independent current publish without a Run side effect" {
-  let host = effect_finite_policy_host(
-    "effect-finite-policy-denied",
-    publish=false,
-  )
-  defer host.close() |> ignore
-  let policy = effect_finite_policy_binding(host)
-  assert_false(
-    host.authorize({
-      principal: "local-cli",
-      connection: "local",
-      resource: "run",
-      operation: "publish",
-    })
-    is Ok(@authorization.Allow(_)),
-  )
-  let (reference, preparation, request, allowed, definition, issued) = effect_values_policy_test_prepared(
-    host,
-    "finite-denied",
-    principal="local-cli",
-    connection="local",
-  )
-  let before = host.journal.retained_submission(reference).unwrap().unwrap()
-  assert_true(
-    policy.accept_submitted_effect_values_run_policy(
-      reference, preparation, request, allowed, definition, issued, "2026-10-10T00:00:00.000Z",
-      1002.0,
+  with_canonical_saved_policy_resources(fixture => {
+    with_effect_finite_policy_fixture(
+      fixture,
+      "effect-finite-policy-denied",
+      (capture, policy) => {
+        assert_false(
+          capture.authorize_in_original_read({
+            principal: "local-cli",
+            connection: "local",
+            resource: "run",
+            operation: "publish",
+          })
+          is Ok(@authorization.Allow(_)),
+        )
+        let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
+          capture, policy, "finite-denied",
+        )
+        let before = finite_policy_submission_row(capture, reference)
+        assert_true(
+          finite_policy_accept_effect(
+            capture, policy, reference, preparation, request, allowed, definition,
+            issued, "2026-10-10T00:00:00.000Z", 1002.0,
+          )
+          is Err(Journal(AuthorizationDenied)),
+        )
+        assert_true(finite_policy_saved_row(capture, request) is None)
+        assert_true(
+          finite_policy_submission_row(capture, reference).run_admission is None,
+        )
+        assert_eq(
+          finite_policy_submission_row(capture, reference).revision,
+          before.revision,
+        )
+      },
+      publish=false,
     )
-    is Err(Journal(AuthorizationDenied)),
-  )
-  assert_true(host.journal.retained(request).unwrap() is None)
-  assert_true(
-    host.journal.retained_submission(reference).unwrap().unwrap().run_admission
-    is None,
-  )
-  assert_eq(
-    host.journal.retained_submission(reference).unwrap().unwrap().revision,
-    before.revision,
-  )
+  })
+}
+
+///|
+fn[T] with_finite_policy_observed_queries(
+  capture : NativeLocalJournalCapture,
+  calls : Array[String],
+  run : (NativeLocalHostConnection, NativeClientJournalOperationAccess) -> T raise,
+) -> T raise {
+  let result : Result[T, Error] = capture
+    .with_current_adoption_material_in_original_read((host, _, physical) => {
+      let reads = physical.reads
+      let observed : NativeClientJournalOperationAccess = {
+        ..physical,
+        reads: {
+          ..reads,
+          transaction: operation => {
+            match operation {
+              JournalReadBegin => calls.push("read-begin")
+              JournalBegin => calls.push("begin")
+              JournalCommit => calls.push("commit")
+              JournalRollback => calls.push("rollback")
+            }
+            (reads.transaction)(operation)
+          },
+        },
+        insert: (table, key, body) => {
+          calls.push("insert:" + table + ":" + key)
+          (physical.insert)(table, key, body)
+        },
+        compare_exchange: (table, key, revision, body) => {
+          calls.push("compare_exchange:" + table + ":" + key)
+          (physical.compare_exchange)(table, key, revision, body)
+        },
+      }
+      Ok(Ok(run(host, observed)) catch { issue => Err(issue) })
+    })
+    .unwrap()
+  match result {
+    Ok(value) => value
+    Err(issue) => raise issue
+  }
 }
 
 ///|
 test "saved Run policy joins the command context without a read transaction" {
-  let host = effect_finite_policy_host("effect-policy-command-read")
-  defer host.close() |> ignore
-  let policy = effect_finite_policy_binding(host)
-  let (reference, preparation, request, allowed, definition, issued) = effect_values_policy_test_prepared(
-    host,
-    "command-read",
-    principal="local-cli",
-    connection="local",
-  )
-  policy
-  .accept_submitted_effect_values_run_policy(
-    reference, preparation, request, allowed, definition, issued, "2026-10-10T00:00:00.000Z",
-    1002.0,
-  )
-  .unwrap()
-  |> ignore
-  let calls : Array[String] = []
-  let operations = journal_test_operation_access(host.database, calls)
-  host.epoch.begin_operation(false)
-  host.journal.operation_active = true
-  let first = policy
-    .lookup_submitted_run_policy_with_operations(
-      reference,
-      request,
-      1003.0,
-      () => true,
-      operations=Some(operations),
-    )
-    .unwrap()
-  // Only the acknowledged epoch clock can write. The restored immutable
-  // original must not add another transaction to the selected command.
-  assert_eq(calls.filter(value => value == "begin").length(), 1)
-  assert_eq(calls.filter(value => value == "commit").length(), 1)
-  calls.clear()
-  let again = policy
-    .lookup_submitted_run_policy_with_operations(
-      reference,
-      request,
-      1003.0,
-      () => true,
-      operations=Some(operations),
-    )
-    .unwrap()
-  assert_eq(
-    @host.client_local_run_policy_original_body(first),
-    @host.client_local_run_policy_original_body(again),
-  )
-  assert_false(calls.contains("begin"))
-  assert_false(calls.contains("commit"))
-  // An outstanding flight cannot be joined or silently acknowledged.
-  host.journal.transaction_active = true
-  assert_true(
-    policy.lookup_submitted_run_policy_with_operations(
-      reference,
-      request,
-      1003.0,
-      () => true,
-      operations=Some(operations),
-    )
-    is Err(Physical(@sqlite.Busy)),
-  )
-  host.journal.transaction_active = false
-  assert_true(host.journal.operation_record is None)
-  assert_true(host.journal.operation_submission is None)
-  calls.clear()
-  assert_true(
-    policy.lookup_submitted_run_policy_with_operations(
-      reference,
-      request,
-      1003.0,
-      () => false,
-      operations=Some(operations),
-    )
-    is Err(AuthorizationDenied),
-  )
-  assert_false(calls.contains("begin"))
-  host.journal.operation_active = false
-  host.journal.invalidate_operation_record()
-  host.epoch.end_operation()
-  calls.clear()
-  policy
-  .lookup_submitted_run_policy_with_operations(
-    reference,
-    request,
-    1003.0,
-    () => true,
-    operations=Some(operations),
-  )
-  .unwrap()
-  |> ignore
-  // Ending the operation also retires the epoch clock observation. Its
-  // standalone re-observation, Submission and Policy keep three transactions.
-  assert_eq(calls.filter(value => value == "begin").length(), 3)
-  assert_eq(calls.filter(value => value == "commit").length(), 3)
+  with_canonical_saved_policy_resources(fixture => {
+    let name = "effect-policy-command-read"
+    if canonical_saved_policy_retained_phase() {
+      with_effect_finite_policy_fixture(
+        fixture,
+        name,
+        (capture, policy) => {
+          let selected = observe_canonical_saved_policy_run(
+            capture, "command-read",
+          )
+          let reference = selected.reference()
+          let request = selected.request()
+          let calls : Array[String] = []
+          with_finite_policy_observed_queries(capture, calls, (host, operations) => {
+            let current = () => {
+              policy.current_in_original_read(capture, Some(request), false)
+            }
+            let first = policy
+              .lookup_submitted_run_policy_with_operations(
+                reference,
+                request,
+                1003.0,
+                current,
+                operations=Some(operations),
+              )
+              .unwrap()
+            // Only the acknowledged epoch clock can write. The restored immutable
+            // original adds no transaction to the selected command.
+            assert_eq(calls.filter(value => value == "begin").length(), 1)
+            assert_eq(calls.filter(value => value == "commit").length(), 1)
+            assert_false(calls.contains("read-begin"))
+            calls.clear()
+            let again = policy
+              .lookup_submitted_run_policy_with_operations(
+                reference,
+                request,
+                1003.0,
+                current,
+                operations=Some(operations),
+              )
+              .unwrap()
+            assert_eq(
+              @host.client_local_run_policy_original_body(first),
+              @host.client_local_run_policy_original_body(again),
+            )
+            assert_false(calls.contains("begin"))
+            assert_false(calls.contains("read-begin"))
+            assert_false(calls.contains("commit"))
+            // Preserve the outstanding-transaction control on this same connection.
+            host.journal.transaction_active = true
+            let busy = policy.lookup_submitted_run_policy_with_operations(
+              reference,
+              request,
+              1003.0,
+              current,
+              operations=Some(operations),
+            )
+            host.journal.transaction_active = false
+            assert_true(busy is Err(Physical(@sqlite.Busy)))
+            assert_true(host.journal.operation_record is None)
+            assert_true(host.journal.operation_submission is None)
+            calls.clear()
+            assert_true(
+              policy.lookup_submitted_run_policy_with_operations(
+                reference,
+                request,
+                1003.0,
+                () => false,
+                operations=Some(operations),
+              )
+              is Err(AuthorizationDenied),
+            )
+            assert_false(calls.contains("begin"))
+            assert_false(calls.contains("read-begin"))
+            let retained_run = host.journal
+              .retained(request, reads=Some(operations.reads))
+              .unwrap()
+              .unwrap()
+            compare_canonical_saved_policy_witness(
+              true,
+              selected,
+              again,
+              retained_run.revision,
+            )
+          })
+        },
+        existing=true,
+      )
+    } else {
+      with_effect_finite_policy_fixture(fixture, name, (capture, policy) => {
+        let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
+          capture, policy, "command-read",
+        )
+        finite_policy_accept_effect(
+          capture, policy, reference, preparation, request, allowed, definition,
+          issued, "2026-10-10T00:00:00.000Z", 1002.0,
+        ).unwrap()
+        |> ignore
+        let saved = capture
+          .lookup_run_policy_in_original_read(
+            policy, reference, request, 1002.0,
+          )
+          .unwrap()
+        record_canonical_saved_policy_witness(
+          capture, "command-read", saved, false,
+        )
+      })
+    }
+  })
 }

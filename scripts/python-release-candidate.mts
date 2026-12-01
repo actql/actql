@@ -113,7 +113,7 @@ async function verifyRetainedReleaseParity(root: string, sourceSha: string, sele
   assert.deepEqual(transport.value,{kind:'release-ordinary-parity-custody/1',source:sourceSha,...pins.rc,
     packageVersion:'0.0.3',pythonSelectionSha256:selectionSha256,artifacts},'Foreign original RC companion or ordinary wheel artifact');
   const origin = record(parity.value.artifactOrigin);
-  assert(parity.value.kind === 'actql-ordinary-release-select-one/1' && parity.value.sourceSha === sourceSha &&
+  assert(parity.value.kind === 'actql-ordinary-release-select-one/0.1' && parity.value.sourceSha === sourceSha &&
     parity.value.registryCloseReturned === true && parity.value.fixtureSqlSha256 === sha('SELECT 1 AS n') &&
     parity.value.rowSha256 === sha('{"n":1}\n') && parity.value.rowBytes === 8 &&
     origin.kind === 'release-ordinary-parity-custody/1' && origin.packageVersion === '0.0.3' &&

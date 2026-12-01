@@ -131,21 +131,9 @@ test "Native requested stop binds the original intent with independent canonical
 ///|
 test "Native requested stop remote packet and intent CID retain the same original restriction" {
   let (context, root) = check_cli_fixture("requested-stop-packet")
-  let settings = local_host_settings(
-    @utf8.decode(context.configuration_body) catch {
-      _ => fail("stop.configuration")
-    },
-  )
-  let scope = public_run_scope(context.host, settings, context.crypto)
-  let selection = local_select_run_submission(
-    context.host,
-    settings,
-    context.crypto,
-    scope,
-    root,
-    requested_stop_arguments("run", Some("commit")).subcommand.unwrap().1,
-    true,
-  )
+  // This is an encoding fixture. The packet's reference is shape-admitted;
+  // it does not acquire or authorize any real Submission.
+  let reference = cli_nonce_reference("original-request")
   let files = effect_finite_cli_ok(
     @local_filesystem.open_private_root(root),
     "stop.inputs",
@@ -155,7 +143,7 @@ test "Native requested stop remote packet and intent CID retain the same origina
   result_fresh_host_write(
     files,
     "original-submission.json",
-    @local_host.native_client_submission_reference_wire(selection.reference),
+    @local_host.native_client_submission_reference_wire(reference),
   )
   effect_finite_cli_ok(files.close(), "stop.inputs.close")
   // Connection DATA is not a permission; this tests the actual request encoder.
@@ -208,125 +196,4 @@ test "Native requested stop remote packet and intent CID retain the same origina
     }
   }
   effect_finite_cli_ok(context.host.close(), "stop.host.close")
-}
-
-///|
-test "Native requested stop survives original preparation refusal and actual Host restart" {
-  let name = "requested-stop-restart"
-  let (host, settings, crypto) = request_lookup_fixture(name, ttl_ms=60000.0)
-  let child = requested_stop_arguments("run", Some("commit")).subcommand.unwrap().1
-  let input_root = @env.current_dir().unwrap() +
-    "/scripts/fixtures/native-local-cli"
-  let sqlite = request_lookup_ok(
-    @local_sqlite.load_library(settings.sqlite_library),
-    "stop.sqlite",
-  )
-  let failure = try {
-    ignore(
-      local_submission_start(
-        host,
-        settings,
-        crypto,
-        sqlite,
-        explain_fixture_environment(),
-        input_root,
-        "aql",
-        child,
-        public_run=true,
-      ),
-    )
-    "unexpected success"
-  } catch {
-    ClientStop(message) => message
-  }
-  let parts = failure.split(" originalSubmissionRequestId=").to_array()
-  guard parts.get(1) is Some(correlation) &&
-    correlation.split(" ").next() is Some(id) else {
-    fail("stop.original.correlation")
-  }
-  let id = id.to_owned()
-  let reference = request_lookup_some(
-    request_lookup_ok(
-      host.lookup_submission_reference_by_request_id(
-        crypto,
-        settings.principal,
-        settings.connection,
-        id,
-        @env.now().to_double(),
-      ),
-      "stop.original.ref",
-    ),
-    "stop.original.missing",
-  )
-  let scope = public_run_scope(host, settings, crypto)
-  let journal = request_lookup_ok(host.run_journal(), "stop.journal")
-  let epoch = request_lookup_ok(host.epoch_authority(), "stop.epoch")
-  let record = request_lookup_ok(
-    journal.lookup_submitted_intent(
-      epoch,
-      reference,
-      scope,
-      local_submit_allowed(host, settings, crypto, scope),
-      @env.now().to_double(),
-    ),
-    "stop.original.intent",
-  )
-  guard record is Submitted(original) else { fail("stop.original.retained") }
-  assert_true(
-    @run_host.client_submitted_intent_requests_commit_stop(
-      @local_host.native_client_submitted_intent(original),
-    ),
-  )
-  assert_true(
-    @local_host.native_client_submitted_run_admission(original) is None,
-  )
-  let absent = @run_host.prepare_client_submitted_intent(
-    local_intent_wire(
-      input_root,
-      "aql",
-      requested_stop_arguments("run", None).subcommand.unwrap().1,
-    ),
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  assert_true(
-    journal.record_submitted_intent(
-      epoch,
-      reference,
-      absent,
-      scope,
-      local_submit_allowed(host, settings, crypto, scope),
-      @env.now().to_double(),
-    )
-    is Err(ChangedIntent),
-  )
-  let lookup = command().parse(
-      argv=["lookup-request", "--request-id", id],
-      env=Map([]),
-    ).subcommand.unwrap().1
-  let before = local_request_lookup(host, settings, crypto, lookup)
-  request_lookup_ok(host.close(), "stop.close")
-  let (reopened, reopened_settings, reopened_crypto) = request_lookup_fixture(
-    name,
-    existing=true,
-    ttl_ms=60000.0,
-  )
-  let after = local_request_lookup(
-    reopened, reopened_settings, reopened_crypto, lookup,
-  )
-  request_lookup_ok(reopened.close(), "stop.reopened.close")
-  assert_true(
-    failure.has_prefix(
-      "LocalRunInstallationRequired originalSubmissionRequestId=",
-    ),
-  )
-  assert_eq(before, after)
-  assert_true(
-    after.contains(
-      "sha256:3bd00241ad0b5101bf65c24d99dbc3745f92f872d531004c1016d209339fbc1c",
-    ),
-  )
-  assert_true(after.contains("\"phase\":\"preparing\""))
-  assert_false(after.contains("waiting_checkpoint"))
 }

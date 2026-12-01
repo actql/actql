@@ -219,7 +219,7 @@ if (primary !== undefined) throw primary;
 if (releaseParity) {
   assert(releaseSelectOne && registryCloseReturned, 'Missing original release SELECT 1 parity');
   await writeFile(join(root,'release-parity.json'), JSON.stringify({
-    kind:'actql-ordinary-release-select-one/1',sourceSha,artifactOrigin,
+    kind:'actql-ordinary-release-select-one/0.1',sourceSha,artifactOrigin,
     manifests:{node:stage.node.manifestSha256,native:stage.native.manifestSha256,python:python.manifestSha256},
     registryCloseReturned,pythonDependencies:installedEnvironment.pythonDependencies,...releaseSelectOne,
   },null,2) + '\n',{flag:'wx',mode:0o600});

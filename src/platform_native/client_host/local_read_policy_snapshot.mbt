@@ -162,16 +162,12 @@ fn NativeLocalReadPolicyBinding::require_current_in_snapshot(
         self.connection,
       )
     None =>
-      match
-        @host.client_local_adopted_authority_scope_body(
-          material,
-          self.host.database,
-          self.principal,
-          self.connection,
-        ) {
-        Ok(body) => local_adoption_digest(self.crypto, body)
-        Err(issue) => Err(local_current_material_issue(issue))
-      }
+      @host.client_local_adopted_authority_scope_cid(
+        material,
+        self.host.database,
+        self.principal,
+        self.connection,
+      ).map_err(local_current_material_issue)
   }
   let scope = match scope {
     Ok(value) => value

@@ -1,5 +1,5 @@
 ///|
-const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 131072
+pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 131072
 
 ///|
 const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int = 262144
@@ -15,6 +15,7 @@ struct ClientLocalNodeValuesAdmission {
   intent : ClientSubmittedIntent
   observation : ClientRunObservationOriginals
   result_policy : @publication.CapturedEffectDependencyBody?
+  infer_materials : ClientCapturedInferRunMaterials?
 }
 
 ///|
@@ -58,12 +59,24 @@ pub fn prepare_client_local_node_values_admission(
     Unit,
     ClientJournalDecodingIssue,
   ],
+  infer_materials? : ClientCapturedInferRunMaterials? = None,
+  compiled_plan_view? : String? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
-  if !(original_compilation is Values(_)) ||
+  let matches_materials = match infer_materials {
+    None =>
+      original_compilation is Values(_) &&
+      client_request_input_cid(request) == source_free_caller_input_intent_cid()
+    Some(material) =>
+      original_compilation is Tasks(_) &&
+      physical_equal(material.request, request) &&
+      physical_equal(material.compiled, compiled) &&
+      physical_equal(material.definition, definition) &&
+      client_compiled_run_has_infers(compiled)
+  }
+  if !matches_materials ||
     !client_compiled_run_matches_pure_compilation(
       compiled, prepared, original_compilation,
     ) ||
-    client_request_input_cid(request) != source_free_caller_input_intent_cid() ||
     !client_compiled_run_has_original_definition(compiled, definition) ||
     validate_client_run_binding(request, prepared, compiled, definition)
     is Err(_) {
@@ -105,7 +118,18 @@ pub fn prepare_client_local_node_values_admission(
     return Err(InactiveSubmission)
   }
   let observation = match
-    capture_client_run_observation_originals(compiled, definition) {
+    capture_client_run_observation_originals(compiled, definition).bind(original => {
+      match compiled_plan_view {
+        None => Ok(original)
+        Some(view) =>
+          bind_client_run_observation_plan(
+            original,
+            { plan: client_compiled_run_plan(compiled), view, },
+            definition,
+            client_request_program_cid(request),
+          )
+      }
+    }) {
     Ok(value) => value
     Err(_) => return Err(ForeignValues)
   }
@@ -117,6 +141,7 @@ pub fn prepare_client_local_node_values_admission(
     intent,
     observation,
     result_policy: compiled.source_free_result_policy,
+    infer_materials,
   })
 }
 

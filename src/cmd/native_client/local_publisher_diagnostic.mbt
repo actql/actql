@@ -76,6 +76,7 @@ fn local_publisher_adoption_issue_code(
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
     AmbiguousInitialization => "AmbiguousInitialization"
+    InterruptedInitialization => "InterruptedInitialization"
     Closed => "Closed"
     Encoding => "Encoding"
     Crypto(_) => "Crypto"

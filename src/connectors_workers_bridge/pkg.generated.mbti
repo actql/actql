@@ -27,6 +27,8 @@ import {
 }
 
 // Values
+pub fn client_publication_capacity_fits(Array[Int64]) -> Bool
+
 pub fn execution_authorization_account_json(AuthorizationAccount) -> String
 
 pub fn execution_authorization_admit(String) -> AuthorizationAccount
