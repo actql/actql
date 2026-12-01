@@ -4,10 +4,16 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-const load = name => JSON.parse(readFileSync(new URL(name, import.meta.url)));
-const vectors = load('vectors.json').vectors;
-const schema = load('schema.json');
-const digest = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
+type Vector = {raw32_hex: string; body: {public_key: string}; wire: string; cid: string};
+type ProposalSchema = {
+  additionalProperties: boolean;
+  required: string[];
+  properties: {algorithm: {const: string}; version: {const: string}; public_key: {pattern: string}};
+};
+const load = <Value,>(name: string): Value => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+const vectors = load<{vectors: Vector[]}>('vectors.json').vectors;
+const schema = load<ProposalSchema>('schema.json');
+const digest = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 
 test('independent authored bytes reproduce exact proposal bodies and CIDs', () => {
   for (const value of vectors) {
@@ -42,9 +48,9 @@ test('different independent public PEM layouts contain the same authored bytes',
   // Fixed SPKI framing for this authored Ed25519 public vector; no private key.
   const raw = Buffer.from(vectors[1].raw32_hex, 'hex');
   const encoded = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]).toString('base64');
-  const pem = width => '-----BEGIN PUBLIC KEY-----\n' +
-    encoded.match(new RegExp('.{1,' + width + '}', 'gu')).join('\n') + '\n-----END PUBLIC KEY-----\n';
-  const publicBytes = wire => {
+  const pem = (width: 32 | 64) => '-----BEGIN PUBLIC KEY-----\n' +
+    encoded.match(new RegExp('.{1,' + width + '}', 'gu'))!.join('\n') + '\n-----END PUBLIC KEY-----\n';
+  const publicBytes = (wire: string) => {
     const der = Buffer.from(wire.replace(/-----[^-]+-----|\s+/gu, ''), 'base64');
     assert.equal(der.subarray(0, 12).toString('hex'), '302a300506032b6570032100');
     assert.equal(der.length, 44);

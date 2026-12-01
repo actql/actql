@@ -38,6 +38,8 @@
     "declaration": true
   },
   "include": [
+    "reviews/2026-10-13-frontend-core-checkpoint/join-group-oracle.test.mts",
+    "docs/reviews/2026-10-14-local-signing-public-key-proposal/vectors.test.mts",
     "examples/sheets/acceptance.mts",
     "benchmarks/placement-search/measure-built-tests.mts",
     "scripts/native-filesystem-private-root-close.test.mts",

@@ -7342,3 +7342,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-ai-sdk/sdk-static-startup.fixture.d.mts
 /packages/provider-ai-sdk/sdk-eager-installation.fixture.mjs
 /packages/provider-ai-sdk/sdk-eager-installation.fixture.d.mts
+
+/reviews/2026-10-13-frontend-core-checkpoint/join-group-oracle.test.mjs
+/reviews/2026-10-13-frontend-core-checkpoint/join-group-oracle.test.d.mts
+/docs/reviews/2026-10-14-local-signing-public-key-proposal/vectors.test.mjs
+/docs/reviews/2026-10-14-local-signing-public-key-proposal/vectors.test.d.mts
