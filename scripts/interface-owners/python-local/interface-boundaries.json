@@ -87852,10 +87852,27 @@
       ]
     },
     {
-      "module": "scripts/check-python-local-core.mjs",
-      "sha256": "812ab5856068af641d67294968c87e45bde2ac2290777e2d68e000b0bada2dd0",
+      "module": "scripts/check-python-local-core.mts",
+      "sha256": "633531b48742bdbdbf44e6aa705c8cfd7698f7187b677050f55c19fe951ad1be",
       "exports": [],
-      "operations": [],
+      "operations": [
+        {
+          "name": "run",
+          "parameters": [
+            "command: string",
+            "args: readonly string[]",
+            "timeout = 60000"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "run/hash",
+          "parameters": [
+            "path: string"
+          ],
+          "result": null
+        }
+      ],
       "imports": [
         "./local-checks-guard.mjs",
         "node:assert/strict",
@@ -87875,7 +87892,9 @@
       "contracts": [
         {
           "operations": [
-            "<module>"
+            "<module>",
+            "run",
+            "run/hash"
           ],
           "exports": [],
           "attributes": {
@@ -87885,7 +87904,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87895,7 +87914,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87905,7 +87924,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87915,7 +87934,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87925,7 +87944,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87935,7 +87954,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87945,7 +87964,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87955,7 +87974,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87965,7 +87984,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],

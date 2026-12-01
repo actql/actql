@@ -40,7 +40,25 @@ const fixtureModes = Object.freeze({
   'native-result': 'unmetered private Native/Compute/Result; no default fuel claim',
 });
 
-function run(command,args,timeout=60000){
+type FixtureName = keyof typeof fixtureModes;
+
+type ModuleOriginal = {
+  scope: string;
+  source_sha: string;
+  module_sha256: string;
+};
+
+type FixtureInterface = {
+  abi: number;
+  fixture: string;
+  fixture_sha256: string;
+  wrapper_sha256: string;
+  declaration_sha256: string;
+  mode: (typeof fixtureModes)[FixtureName];
+  default_fuel_acceptance: false;
+};
+
+function run(command: string, args: readonly string[], timeout = 60000): string {
   const result=spawnSync(command,args,{cwd:root,env:{...process.env,PYTHONPATH:''},
     encoding:'utf8',timeout,maxBuffer:8*1024*1024});
   if(result.stdout)process.stdout.write(result.stdout);
@@ -51,8 +69,9 @@ function run(command,args,timeout=60000){
   const selected = /^scripts\/fixtures\/python-local-(.+)-abi\.py$/u.exec(args[0] ?? '');
   if (command === python && selected) {
     assert.ok(Object.hasOwn(fixtureModes,selected[1]),'Unclassified current ABI fixture');
-    const report = JSON.parse(result.stdout.trim());
-    const hash = path => createHash('sha256').update(readFileSync(join(root,path))).digest('hex');
+    const report: {module_sha256: string; interface?: FixtureInterface} =
+      JSON.parse(result.stdout.trim());
+    const hash = (path: string) => createHash('sha256').update(readFileSync(join(root,path))).digest('hex');
     const declaration = readFileSync(join(root,'packages/python-sdk/src/actql_sdk/_local_wasm_abi.py'),'utf8');
     const abi = Number(/^LOCAL_CORE_ABI = (\d+)$/mu.exec(declaration)?.[1]);
     assert.ok(Number.isSafeInteger(abi));
@@ -60,7 +79,7 @@ function run(command,args,timeout=60000){
     report.interface = {abi,fixture:args[0],fixture_sha256:hash(args[0]),
       wrapper_sha256:hash('packages/python-sdk/src/actql_sdk/_local_core.py'),
       declaration_sha256:hash('packages/python-sdk/src/actql_sdk/_local_wasm_abi.py'),
-      mode:fixtureModes[selected[1]],default_fuel_acceptance:false};
+      mode:fixtureModes[selected[1] as FixtureName],default_fuel_acceptance:false};
     console.log(JSON.stringify({fixture_interface:report.interface,module_sha256:report.module_sha256}));
     return JSON.stringify(report);
   }
@@ -84,18 +103,18 @@ if(process.argv.includes('--build-and-consume')){
   try {
     await copyFile(built,module,constants.COPYFILE_EXCL);
   } catch (error) {
-    if(error.code!=='EEXIST')throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
   assert.equal(createHash('sha256').update(await readFile(module)).digest('hex'),
     digest,'The retained artifact must match this fixed-source build');
-  let moduleOriginal;
+  let moduleOriginal: ModuleOriginal | undefined;
   if(physicalBoundary){
     assert.ok(process.env.MOON_HOME,'Select the original pinned compiler directory');
     const file=join(receipt,'module-original.json');
     run(python,['scripts/produce-python-local-runtime.py','--record-module-original',
       '--source',source,'--compiled-source',source,'--module',module,
       '--link-response',built+'.rsp','--moon-home',process.env.MOON_HOME,'--destination',file]);
-    moduleOriginal=JSON.parse(await readFile(file,'utf8'));
+    moduleOriginal = JSON.parse(await readFile(file, 'utf8')) as ModuleOriginal;
     assert.equal(moduleOriginal.scope,'compile_only_module_inputs');
     assert.equal(moduleOriginal.source_sha,source);
     assert.equal(moduleOriginal.module_sha256,digest);
@@ -119,7 +138,7 @@ if(process.argv.includes('--build-and-consume')){
   if(resultPublicationBoundary){
     const library=process.env.ACTQL_PYTHON_DUCKDB_LIBRARY;
     const libraryDigest=process.env.ACTQL_PYTHON_DUCKDB_SHA256;
-    assert.ok(library && /^[0-9a-f]{64}$/u.test(libraryDigest ?? ''),
+    assert.ok(library && libraryDigest && /^[0-9a-f]{64}$/u.test(libraryDigest),
       'Select the exact standalone DuckDB test library and digest');
     assert.equal(createHash('sha256').update(await readFile(library)).digest('hex'),libraryDigest);
     const physical=JSON.parse(run(python,['scripts/fixtures/python-local-runtime-abi.py',module]));
@@ -145,14 +164,14 @@ if(process.argv.includes('--build-and-consume')){
     try{
       await writeFile(file,JSON.stringify(record,null,2)+'\n',{flag:'wx'});
     }catch(error){
-      if(error.code!=='EEXIST')throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       assert.deepEqual(JSON.parse(await readFile(file,'utf8')),record,
         'Do not replace an existing fixed-source Result publication receipt');
     }
   }else if(sourcePublicationBoundary || invocationBoundary){
     const library=process.env.ACTQL_PYTHON_DUCKDB_LIBRARY;
     const libraryDigest=process.env.ACTQL_PYTHON_DUCKDB_SHA256;
-    assert.ok(library && /^[0-9a-f]{64}$/u.test(libraryDigest ?? ''),
+    assert.ok(library && libraryDigest && /^[0-9a-f]{64}$/u.test(libraryDigest),
       'Select the exact standalone DuckDB test library and digest');
     assert.equal(createHash('sha256').update(await readFile(library)).digest('hex'),libraryDigest);
     const physical=JSON.parse(run(python,['scripts/fixtures/python-local-runtime-abi.py',module]));
@@ -191,7 +210,7 @@ if(process.argv.includes('--build-and-consume')){
     try{
       await writeFile(file,JSON.stringify(record,null,2)+'\n',{flag:'wx'});
     }catch(error){
-      if(error.code!=='EEXIST')throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       assert.deepEqual(JSON.parse(await readFile(file,'utf8')),record,
         'Do not replace an existing fixed-source Source publication receipt');
     }
@@ -208,7 +227,7 @@ if(process.argv.includes('--build-and-consume')){
     try{
       await writeFile(file,JSON.stringify(record,null,2)+'\n',{flag:'wx'});
     }catch(error){
-      if(error.code!=='EEXIST')throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       assert.deepEqual(JSON.parse(await readFile(file,'utf8')),record,
         'Do not replace an existing fixed-source Submission receipt');
     }
@@ -226,7 +245,7 @@ if(process.argv.includes('--build-and-consume')){
     try{
       await writeFile(file,JSON.stringify(record,null,2)+'\n',{flag:'wx'});
     }catch(error){
-      if(error.code!=='EEXIST')throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       assert.deepEqual(JSON.parse(await readFile(file,'utf8')),record,
         'Do not replace an existing fixed-source dispatch receipt');
     }
@@ -254,7 +273,7 @@ if(process.argv.includes('--build-and-consume')){
     try{
       await writeFile(file,JSON.stringify(record,null,2)+'\n',{flag:'wx'});
     }catch(error){
-      if(error.code!=='EEXIST')throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       assert.deepEqual(JSON.parse(await readFile(file,'utf8')),record,
         'Do not replace an existing fixed-source physical receipt');
     }
@@ -282,7 +301,7 @@ if(process.argv.includes('--build-and-consume')){
   try {
     await writeFile(join(receipt,'receipt.json'),JSON.stringify(record,null,2)+'\n',{flag:'wx'});
   } catch (error) {
-    if(error.code!=='EEXIST')throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     assert.deepEqual(JSON.parse(await readFile(join(receipt,'receipt.json'),'utf8')),record,
       'Do not replace an existing fixed-source receipt');
   }

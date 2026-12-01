@@ -5357,6 +5357,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-capacity/model.test.mjs
 /scripts/check-python-client.d.mts
 /scripts/check-python-client.mjs
+/scripts/check-python-local-core.mjs
+/scripts/check-python-local-core.d.mts
 /scripts/ci-main-base.test.d.mts
 /scripts/ci-main-base.test.mjs
 /scripts/ci-session-lanes.test.d.mts
