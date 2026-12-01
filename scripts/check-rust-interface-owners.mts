@@ -11,7 +11,7 @@ import {rustInterfaceSources} from './rust-interface-sources.mjs';
 import {interfaceOwnerCoverage} from './interface-owner-coverage.mjs';
 import {interfaceOwnerDeclarations} from './interface-owner-discovery.mjs';
 
-export function checkRustInterfaceOwners(root) {
+export function checkRustInterfaceOwners(root: string) {
   root = resolve(root);
   // Neutral ABI freshness does not qualify this explicitly selected Rust mirror.
   execFileSync(process.env.ACTQL_PYTHON ?? 'python3', ['-B',

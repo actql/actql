@@ -5554,3 +5554,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/observation-ack-loss-proxy.test.mjs
 /scripts/test-native-publication-store-lock.d.mts
 /scripts/test-native-publication-store-lock.mjs
+
+/scripts/check-rust-interface-owners.mjs
+/scripts/check-rust-interface-owners.d.mts
+/scripts/connector-baseline-interface.test.mjs
+/scripts/connector-baseline-interface.test.d.mts
+/scripts/rust-interface-sources.mjs
+/scripts/rust-interface-sources.d.mts
