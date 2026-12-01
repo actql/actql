@@ -3881,7 +3881,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
           throw clientOperationError('RunStateAccessDenied');
         }
-        const active = dispatch.operation(ref);
+        const active = dispatch.waitForPublication(ref);
         if (active !== undefined) {
           let abort!: () => void;
           const cancellation = new Promise<never>((_, reject) => {
