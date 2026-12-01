@@ -7882,3 +7882,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/regression-fixtures.d.mts
 /proofs/relation-pipeline/capacity/regression-fixtures.test.mjs
 /proofs/relation-pipeline/capacity/regression-fixtures.test.d.mts
+
+/adapters/connectors/local/host/local-file-store-authorization.test.mjs
+/adapters/connectors/local/host/local-file-store-authorization.test.d.mts

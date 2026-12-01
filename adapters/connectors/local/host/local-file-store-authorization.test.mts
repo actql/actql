@@ -1,7 +1,7 @@
 // Genuine compiled Account decisions consumed by the actual Local grant route.
 // No request, Content, native writer, checkpoint substitute, or physical send.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {mkdtemp, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -9,7 +9,12 @@ import {createLocalAuthorizationGate, canonicalJson} from '../../../host-node/lo
 import {authorizationDispatchFacts} from '../../../host-common/authorization-gate.mjs';
 import {createLocalFileStoreDriver, LOCAL_STORE_LIMITS} from './installed-project-file-effects.mjs';
 
-const cid = digit => 'sha256:' + digit.repeat(64);
+type Gate = Awaited<ReturnType<typeof createLocalAuthorizationGate>>;
+type GateOptions = Parameters<typeof createLocalAuthorizationGate>[0];
+type Driver = Parameters<typeof createLocalFileStoreDriver>[0];
+type Grant = Parameters<ReturnType<typeof createLocalFileStoreDriver>['site']['issueEffectGrant']>[0];
+
+const cid = (digit: string) => 'sha256:' + digit.repeat(64);
 const tuple = Object.freeze({connection: 'local', resource: 'files', operation: 'effect'});
 const account = ({outcome = 'allow', id = 'owned-files-test'} = {}) => canonicalJson({
   version: 'actql-execution-account-config/0.1', account_id: id,
@@ -17,22 +22,25 @@ const account = ({outcome = 'allow', id = 'owned-files-test'} = {}) => canonical
     connection: {any_of: ['local', 'other']}, resource: {any_of: ['files', 'other']},
     operation: {any_of: ['effect', 'read']}, exclusions: []}],
 });
-async function gate(t, options = {}) {
+async function gate(t: TestContext, options: GateOptions = {}) {
   const owned = await createLocalAuthorizationGate({accountConfiguration: account(), principal: 'owner', ...options});
   t.after(() => owned.close()); return owned;
 }
-function local(t, authorization, principalId = 'owner') {
+function local(t: TestContext, authorization: Gate, principalId = 'owner') {
   const noUse = new Proxy({}, {get() {assert.fail('grant-only test must not acquire Run, Content or native resources');}});
-  const {site} = createLocalFileStoreDriver({entry: {connection: 'local'}, target: {}, command: {},
-    bindingCid: cid('1'), principalId, authorization, assertCurrent() {},
-    resources: noUse, limits: LOCAL_STORE_LIMITS, nativeFilesystem: noUse});
+  const unusedFileOriginal = noUse as Driver['entry'] & Driver['target'] & Driver['command'] & Driver['resources'];
+  const {site} = createLocalFileStoreDriver({entry: {connection: 'local', rootPath: tmpdir(),
+    limits: {maxPathBytes: 256, maxFileBytes: 4096}}, target: unusedFileOriginal, command: unusedFileOriginal,
+    bindingCid: cid('1'), principalId, authorization: authorization as Driver['authorization'], assertCurrent() {return undefined;},
+    resources: unusedFileOriginal, limits: {...LOCAL_STORE_LIMITS, maxFileBytes: 4096}, nativeFilesystem: noUse});
   t.after(() => site.close());
-  return {site, grant(decision, changes = {}) {
+  return {site, grant(decision: Grant['decision'], changes: Partial<Grant> = {}) {
     return site.issueEffectGrant({operation: 'files.write', resource: 'files',
       runInvocationCid: cid('2'), dispatchRequestCid: cid('3'), subjectCid: cid('4'), decision, ...changes});
   }};
 }
-const decision = (owner, scope = tuple, boundary = 'effect_commit', subjectCid = cid('4')) =>
+const decision = (owner: Gate, scope: Parameters<Gate['authorize']>[1] = tuple,
+  boundary: Parameters<Gate['authorize']>[0] = 'effect_commit', subjectCid = cid('4')) =>
   owner.authorize(boundary, scope, {subjectCid});
 
 test('Local grant accepts original Account Allow without inventing approval fields', async t => {
@@ -40,7 +48,7 @@ test('Local grant accepts original Account Allow without inventing approval fiel
   assert.equal(original.action, 'dispatch'); assert.equal(original.basis, 'account_allow');
   assert.equal(original.checkpointCid, undefined); assert.equal(original.resolutionCid, undefined);
   assert.equal(original.admission, undefined);
-  assert.equal(authorizationDispatchFacts(original).principal, 'owner');
+  assert.equal(authorizationDispatchFacts(original)?.principal, 'owner');
   const granted = route.grant(original);
   assert.equal(Object.isFrozen(granted), true); assert.equal(typeof granted.proof, 'object');
 });
