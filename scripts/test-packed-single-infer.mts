@@ -56,7 +56,7 @@ async ({root, directory, run, recordTarball}) => {
   await writeFile(join(root, 'base-environment.json'),
     selectInstalledLocalMaterializationEnvironment(installedRuntime,
       baseEnvironment, hostCapacityPolicy));
-  const runtimeEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
+  const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
   for (const name of ['MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
   for (const transport of ['local', 'http']) {
@@ -86,7 +86,7 @@ async ({root, directory, run, recordTarball}) => {
     for (const transport of ['local', 'http']) {
       if (approvalOnly) continue;
       const boundary = JSON.parse(await readFile(join(root,
-        `capture-boundary-${transport}.json`)));
+        `capture-boundary-${transport}.json`), 'utf8'));
       if (boundary.calls !== 1 || boundary.boundary !== 'infer_capture_committed') {
         throw new Error(`${transport}: capture process did not stop at its accepted boundary`);
       }
@@ -124,7 +124,7 @@ async ({root, directory, run, recordTarball}) => {
       env: {...runtimeEnv, ACTQL_MODEL_ACCEPTANCE_INPUTS: inputs}, timeout: 360000});
     const checked = assertTestExecution('node', process.execPath, args,
       {status: 0, stdout});
-    assert.equal(checked.counts.passed, cancellationOnly ? 20 : approvalOnly ? 2 : 52,
+    assert.equal(checked.counts!.passed, cancellationOnly ? 20 : approvalOnly ? 2 : 52,
       'Both selected transports and every requested recovery case must execute');
     console.log(stdout.trimEnd());
   }

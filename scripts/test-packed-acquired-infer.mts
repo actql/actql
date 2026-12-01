@@ -41,7 +41,7 @@ async ({root, directory, run, recordTarball}) => {
       'source-environment.json'],
     ['spec/local-check-environment.json', 'base-environment.json'],
   ]) await writeFile(join(root, name), await readFile(join(repository, source)));
-  const runtimeEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
+  const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME',
     'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
   for (const mode of ['success', 'cancel', 'capture', 'replay']) {
@@ -51,6 +51,6 @@ async ({root, directory, run, recordTarball}) => {
   const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line).mode);
   assert.deepEqual(calls, ['success', 'cancel', 'capture']);
-  assert.deepEqual(JSON.parse(await readFile(join(root, 'capture-boundary.json'))),
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'capture-boundary.json'), 'utf8')),
     {calls: 1, name: 'infer_capture_committed'});
 });

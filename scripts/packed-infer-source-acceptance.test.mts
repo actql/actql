@@ -4,10 +4,10 @@ import {appendFileSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
-import {parse} from 'acorn';
+import test, {type TestContext} from 'node:test';
+import {parse, type Node} from 'acorn';
 import {configuration} from './fixtures/installed-infer-fixture.mjs';
-import {sourceCases, sourceRuntimeRefusals} from './fixtures/infer-source-expectation.mjs';
+import {expectedColumns, sourceCases, sourceRuntimeRefusals} from './fixtures/infer-source-expectation.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 
 // Independent literal inventories, never read from the selected fixture map.
@@ -31,7 +31,7 @@ const fullCaptureCases = ['minimal', 'historical-key-frozen'];
 const sourceSha = '1111111111111111111111111111111111111111';
 const commonConnectionSha = 'f9e6dbe36d263ef7baf4799646a1c53ebca47df9';
 
-function expectedSelection(inputFieldsOnly) {
+function expectedSelection(inputFieldsOnly: boolean) {
   return inputFieldsOnly ? {
     positiveCases: ['minimal', 'folded-input', 'quoted-input'],
     refusalCases: ['unknown-input', 'duplicate-input'],
@@ -45,7 +45,9 @@ function expectedSelection(inputFieldsOnly) {
   };
 }
 
-function expectedCommands(selection) {
+type Selection = ReturnType<typeof expectedSelection>;
+
+function expectedCommands(selection: Selection) {
   return ['local', 'remote'].flatMap(transport => [
     ...selection.positiveCases.map(name => [transport, 'success', name]),
     ...selection.refusalCases.map(name => [transport, 'refusal', name]),
@@ -56,7 +58,7 @@ function expectedCommands(selection) {
   ]);
 }
 
-function expectedProviderCalls(selection) {
+function expectedProviderCalls(selection: Selection) {
   return ['local', 'remote'].flatMap(transport => [
     ...selection.positiveCases
       .filter(name => !['empty', 'folded-empty'].includes(name))
@@ -65,7 +67,7 @@ function expectedProviderCalls(selection) {
   ]);
 }
 
-async function fixture(t, inputFieldsOnly, failAt) {
+async function fixture(t: TestContext, inputFieldsOnly: boolean, failAt?: string) {
   const base = await mkdtemp(join(tmpdir(), 'actql-infer-orchestration-'));
   t.after(() => rm(base, {recursive: true, force: true}));
   const root = join(base, 'installed');
@@ -78,11 +80,11 @@ async function fixture(t, inputFieldsOnly, failAt) {
   const selection = expectedSelection(inputFieldsOnly);
   const commands = expectedCommands(selection);
   const providerCalls = expectedProviderCalls(selection);
-  const calls = [];
-  const messages = [];
-  t.mock.method(console, 'log', value => messages.push(value));
+  const calls: string[][] = [];
+  const messages: string[] = [];
+  t.mock.method(console, 'log', (value: string) => messages.push(value));
   const failure = new Error('IndependentlyAuthoredInferCommandFailure');
-  const options = {
+  const options: Parameters<typeof exercisePackedInferSource>[0] = {
     root, directory, environment, sourceSha, inputFieldsOnly,
     run(command, args, cwd, env, timeout) {
       assert.equal(command, process.execPath);
@@ -116,7 +118,7 @@ for (const inputFieldsOnly of [false, true]) {
       sourceSha, commonConnectionSha, ...f.selection,
     });
     assert.equal(f.messages.length, f.commands.length + 1);
-    assert.deepEqual(JSON.parse(f.messages.at(-1)), {
+    assert.deepEqual(JSON.parse(f.messages.at(-1)!), {
       sourceSha, acceptance: 'source-infer', transports: ['local', 'remote'],
       ...f.selection, calls: f.providerCalls,
     });
@@ -143,14 +145,30 @@ for (const failAt of [
 }
 
 
+type AstNode = Node & {
+  type: string;
+  name?: string;
+  value?: unknown;
+  callee: AstNode;
+  arguments: AstNode[];
+  properties?: AstNode[];
+  key: AstNode;
+  id: AstNode;
+  init?: AstNode;
+  object: AstNode;
+  property: AstNode;
+  computed?: boolean;
+};
+
 test('Source INFER Hosts retain the same authored Environment capacity as their Model original', async () => {
   const source = await readFile(new URL('./fixtures/packed-infer-source.mjs', import.meta.url), 'utf8');
   const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const calls = [];
-  function visit(node) {
-    if (node === null || typeof node !== 'object') return;
+  const calls: AstNode[] = [];
+  function visit(value: unknown): void {
+    if (value === null || typeof value !== 'object') return;
+    const node = value as AstNode;
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier' &&
-        ['connect', 'openInstalledRemoteHttpHost'].includes(node.callee.name)) calls.push(node);
+        ['connect', 'openInstalledRemoteHttpHost'].includes(node.callee.name!)) calls.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
       else if (value !== null && typeof value === 'object') visit(value);
@@ -191,9 +209,10 @@ test('Source INFER retains the public implicit main Result for success and refus
   for (const value of [...Object.values(sourceCases).map(value => value.source),
     ...Object.values(sourceRuntimeRefusals)]) assert.doesNotMatch(value, /\bRESULT\b/iu);
   const source = await readFile(new URL('./fixtures/packed-infer-source.mjs', import.meta.url), 'utf8');
-  const nodes = [];
-  function visit(node) {
-    if (node === null || typeof node !== 'object') return;
+  const nodes: AstNode[] = [];
+  function visit(value: unknown): void {
+    if (value === null || typeof value !== 'object') return;
+    const node = value as AstNode;
     if (typeof node.type === 'string') nodes.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
@@ -243,7 +262,7 @@ test('Source INFER strict property filters refine only the compared original rec
       },
     }},
   ];
-  for (const name of ['keep-filter', 'folded-filter']) {
+  for (const name of ['keep-filter', 'folded-filter'] as const) {
     assert.match(sourceCases[name].source,
       /WHERE assessment\.outcome = 'ok' AND assessment\.value\.risk = 'high'$/iu);
     assert.deepEqual(sourceCases[name].columns, filteredColumns);
@@ -251,9 +270,10 @@ test('Source INFER strict property filters refine only the compared original rec
     assert.equal(sourceCases[name].calls, 1);
   }
   // The proof belongs to those predicates, not the ModelTask's output type.
-  for (const name of ['keep', 'default-keep', 'nullable-keep', 'empty']) {
-    const value = sourceCases[name].columns.find(column => column.name === 'assessment')
-      .contract.fields.value;
+  for (const name of ['keep', 'default-keep', 'nullable-keep', 'empty'] as const) {
+    const assessment = sourceCases[name].columns.find(column =>
+      column.name === 'assessment') as (typeof expectedColumns)[number];
+    const value = assessment.contract.fields.value;
     assert.equal(value.nullable, true);
     assert.equal(value.fields.reason.nullable, true);
   }

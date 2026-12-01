@@ -53,7 +53,7 @@ async ({root, directory, run, recordTarball}) => {
     'examples/infer-evaluation/evaluator-process.mjs',
     'examples/infer-evaluation/evaluator-worker.mjs',
   ];
-  const copied = {};
+  const copied: Record<string, {sourceSha256: string; externalSha256: string}> = {};
   for (const name of files) {
     const source = await readFile(join(repository, name), 'utf8');
     // Import substitution only. Programs, expected values and checks are
@@ -77,27 +77,27 @@ async ({root, directory, run, recordTarball}) => {
     sourceInferFixture: pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')).href,
     duckdbRequire: pathToFileURL(join(root, 'package.json')).href,
     sourceEnvironment, environment}));
-  const runtimeEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS: inputs};
+  const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS: inputs};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
   const args = nodeTestArguments(['--test-concurrency=1', 'adapters/host-node/infer-evaluation-public.test.mjs',
     'adapters/host-node/source-multi-infer-evidence-public.test.mjs']);
   args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
   const stdout = run(process.execPath, args, {cwd: root, env: runtimeEnv, timeout: 600000});
   const checked = assertTestExecution('node', process.execPath, args, {status: 0, stdout});
-  assert.equal(checked.counts.passed, 24, 'Single, Source-backed and interrupted original-Run INFER cases must execute through the declared public boundaries');
+  assert.equal(checked.counts!.passed, 24, 'Single, Source-backed and interrupted original-Run INFER cases must execute through the declared public boundaries');
   console.log(stdout.trimEnd());
   const receipts = [];
   for (const transport of ['local', 'https']) for (const mode of ['disabled', 'sampling-zero']) {
     const receipt = JSON.parse(await readFile(join(directory, `evaluation-${transport}-${mode}.json`), 'utf8'));
     assert.equal(receipt.revision, before.revision);
     assert.equal(receipt.result.status, 'scored');
-    assert.deepEqual(receipt.result.records.map(record => record.score), [0, 1, 1]);
+    assert.deepEqual(receipt.result.records.map((record: {score: unknown}) => record.score), [0, 1, 1]);
     assert.equal(receipt.physicalCalls, 4, 'Three fresh comparison calls plus one declared capture-limit counterexample');
     assert.equal(receipt.otlpRequests, 0);
     assert.equal(new Set(receipt.evaluatorProcessIds).size, 3);
     receipts.push(receipt);
   }
-  const {expectedColumns} = await import(pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')));
+  const {expectedColumns} = await import(pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')).href);
   const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [], deniedReceipts = [], cleanupReceipts = [], corruptReceipts = [], foreignResponseReceipts = [];
   for (const transport of ['local', 'https']) {
     const restored = JSON.parse(await readFile(join(directory, `source-evidence-${transport}-disabled.json`), 'utf8'));
@@ -109,7 +109,7 @@ async ({root, directory, run, recordTarball}) => {
     assert.equal(comparison.result.status, 'scored'); assert.equal(comparison.result.selectedCandidate, 'B');
     assert.equal(comparison.result.records.length, 12); assert.equal(comparison.result.used.providerCalls, 12);
     assert.equal(comparison.result.used.evaluatorCalls, 12);
-    assert(comparison.runs.every(run => run.revision === before.revision && run.sourceCalls === 1 &&
+    assert(comparison.runs.every((run: {revision: string; sourceCalls: number; calls: readonly unknown[]; otlpRequests: number; terminal: {status: string}}) => run.revision === before.revision && run.sourceCalls === 1 &&
       run.calls.length === 4 && run.otlpRequests === 0 && run.terminal.status === 'succeeded'));
     sourceReceipts.push({transport, restored, comparison});
     for (const boundary of ['first-saved', 'second-approval', 'provider-saved']) {
@@ -153,7 +153,7 @@ async ({root, directory, run, recordTarball}) => {
     assert.equal(cleanup.transport, transport); assert.equal(cleanup.boundary, 'cleanup-retry');
     assert.equal(new Set([cleanup.firstPid, cleanup.pendingPid, cleanup.retryPid]).size, 3);
     assert.equal(cleanup.sourceCalls, 1); assert.equal(cleanup.providerCalls, 4);
-    assert(cleanup.retiredHoldings.length > 0 && cleanup.retiredHoldings.every(item => item.state === 'retired'));
+    assert(cleanup.retiredHoldings.length > 0 && cleanup.retiredHoldings.every((item: {state: string}) => item.state === 'retired'));
     assert.equal(new Set(cleanup.evaluatorPids).size, 4);
     cleanupReceipts.push(cleanup);
     const corrupt = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-corrupt.json`), 'utf8'));
@@ -167,7 +167,7 @@ async ({root, directory, run, recordTarball}) => {
     const foreign = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-foreign-response.json`), 'utf8'));
     assert.equal(foreign.revision, before.revision); assert.equal(foreign.complete, true);
     assert.equal(foreign.transport, transport); assert.equal(foreign.boundary, 'foreign-response');
-    assert.deepEqual(foreign.refusals.map(item => item.field), ['attemptWire', 'callWire']);
+    assert.deepEqual(foreign.refusals.map((item: {field: string}) => item.field), ['attemptWire', 'callWire']);
     for (const refusal of foreign.refusals) {
       assert.notDeepEqual(refusal.ref, foreign.foreignRef);
       assert.equal(new Set([foreign.foreignFirstPid, foreign.foreignRestoredPid,

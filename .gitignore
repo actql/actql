@@ -8307,3 +8307,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/run-local-native-profile.d.mts
 /scripts/test-native-runtime-bundle-cli.mjs
 /scripts/test-native-runtime-bundle-cli.d.mts
+
+/scripts/packed-infer-source-acceptance.test.mjs
+/scripts/packed-infer-source-acceptance.test.d.mts
+/scripts/test-packed-acquired-infer.mjs
+/scripts/test-packed-acquired-infer.d.mts
+/scripts/test-packed-infer-evaluation.mjs
+/scripts/test-packed-infer-evaluation.d.mts
+/scripts/test-packed-single-infer.mjs
+/scripts/test-packed-single-infer.d.mts
