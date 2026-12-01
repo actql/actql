@@ -5004,17 +5004,17 @@ test('direct traversal Host evidence cannot borrow constructor work or selected 
   for (const operation of ['reach', 'shortest_path']) {
     assert.equal(registeredDirectTraversalHostCase(operation, host, preparer), true);
     for (const [before, after] of [
-      ['totalWork += work', 'totalWork = work'],
-      ['totalWork > constructorWork', 'totalWork >= constructorWork'],
-      ['abort.abort()', 'void abort'],
-      ["assert.equal(fixture.subgraphCancelStopped(fused),false, 'request is not stop acknowledgement')",
+      [/totalWork\s*\+=\s*work/gu, 'totalWork = work'],
+      [/totalWork\s*>\s*constructorWork/gu, 'totalWork >= constructorWork'],
+      [/abort\.abort\(\)/gu, 'void abort'],
+      [/assert\.equal\(fixture\.subgraphCancelStopped\(fused\),\s*false,\s*'request is not stop acknowledgement'\)/gu,
         'void fused'],
-      ['localStrategyContribution(runtime,undefined,checked).run(', 'unrelated('],
-      ["assert.equal(advances,settledAdvances,'cleanup never resumes execution')", 'void advances'],
-    ]) {
-      assert.ok(host.includes(before), before);
+      [/localStrategyContribution\(runtime,\s*undefined,\s*checked\)\.run\(/gu, 'unrelated('],
+      [/assert\.equal\(advances,\s*settledAdvances,\s*'cleanup never resumes execution'\)/gu, 'void advances'],
+    ] as const) {
+      assert.ok(host.match(before), String(before));
       const changed = host.replaceAll(before, after);
-      assert.equal(registeredDirectTraversalHostCase(operation, changed, preparer), false, before);
+      assert.equal(registeredDirectTraversalHostCase(operation, changed, preparer), false, String(before));
       const sources = Object.freeze({...sourceTemplate,
         [hostPath]: Object.freeze({...fixtureSource(hostPath), text: changed})});
       assert.ok(validateResourceAccounting({root, manifest: manifestTemplate,
@@ -5030,14 +5030,17 @@ test('direct traversal Host evidence cannot borrow constructor work or selected 
         preparer.replace(marker, 'detached_fixture(')), false, marker);
     }
     for (const [before, after] of [
-      ["schema:{node_key:{type:'number',nullable:false}}", "schema:{node_key:{type:'number',nullable:false},extra:{type:'number',nullable:false}}"],
-      ['rows:Array.from({length:8}', 'rows:Array.from({length:9}'],
-      ["nodes:[{...definition,from:'rows'}],edges:[]", "nodes:[{...definition,from:'rows'}],edges:[{}]"],
-      ["{graph:{...constructor,nodes:[{...definition,from:'prior'}]},as:'g'},\n      consumer]", "{graph:{...constructor,nodes:[{...definition,from:'prior'}]},as:'g'},extraTransform,consumer]"],
-    ]) {
-      assert.ok(host.includes(before), before);
+      [/schema:\s*\{\s*node_key:\s*\{\s*type:\s*'number',\s*nullable:\s*false\s*\}\s*\}/u,
+        "schema:{node_key:{type:'number',nullable:false},extra:{type:'number',nullable:false}}"],
+      [/rows:\s*Array\.from\(\{\s*length:\s*8\s*\}/u, 'rows:Array.from({length:9}'],
+      [/nodes:\s*\[\s*\{\s*\.\.\.definition,\s*from:\s*'rows'\s*\}\s*\],\s*edges:\s*\[\s*\]/u,
+        "nodes:[{...definition,from:'rows'}],edges:[{}]"],
+      [/\{\s*graph:\s*\{\s*\.\.\.constructor,\s*nodes:\s*\[\s*\{\s*\.\.\.definition,\s*from:\s*'prior'\s*\}\s*\]\s*\},\s*as:\s*'g'\s*\},\s*consumer\s*\]/u,
+        "{graph:{...constructor,nodes:[{...definition,from:'prior'}]},as:'g'},extraTransform,consumer]"],
+    ] as const) {
+      assert.ok(host.match(before), String(before));
       assert.equal(registeredDirectTraversalHostCase(operation,
-        host.replace(before, after), preparer), false, before);
+        host.replace(before, after), preparer), false, String(before));
     }
     for (const marker of ['totalWork += work', 'abort.abort()']) {
       const detached = host.replaceAll(marker, 'void 0');

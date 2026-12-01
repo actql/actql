@@ -7,7 +7,7 @@ import { runFixedHostCompute, runRetainedFixedHostCompute, consumeRetainedComput
   importRetainedComputeInput } from '../host.mjs';
 
 type Runtime = {
-  ownedFixedCreate(producer: string, output: string, ...contracts: string[]): unknown;
+  ownedFixedCreate(producer: unknown, output: unknown, ...contracts: string[]): unknown;
   ownedFixedConfiguration(fixed: unknown): unknown;
   ownedFixedRetainedCid(fixed: unknown, output: unknown): string;
   ownedFixedRetainedInput(fixed: unknown, output: unknown): Parameters<typeof consumeRetainedComputeInput>[1];
@@ -31,7 +31,7 @@ type Cleanup = {cleanupHandle?: {retry(): unknown}};
 
 const hash = (value: unknown) => `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
 
-export async function exerciseOwnedFixedTransport(moon: Runtime, producer: string, output: string, contracts: readonly string[],
+export async function exerciseOwnedFixedTransport(moon: Runtime, producer: unknown, output: unknown, contracts: readonly string[],
   limits: Limits, expectedIds: readonly number[]) {
   const create = () => moon.ownedFixedCreate(producer, output, ...contracts);
   const configured = create();

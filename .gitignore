@@ -8909,3 +8909,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/bounded-session/check.d.mts
 /proofs/bounded-session/mutations.mjs
 /proofs/bounded-session/mutations.d.mts
+
+/adapters/connectors/duckdb/node/test/standard-host.test.mjs
+/adapters/connectors/duckdb/node/test/standard-host.test.d.mts

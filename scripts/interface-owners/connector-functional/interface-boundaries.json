@@ -823,7 +823,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mjs",
+                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mts",
                 "anchor": "standard native and broad Node Hosts own verification through real capture and consumer"
               },
               {
@@ -1780,7 +1780,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mjs",
+                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mts",
                 "anchor": "test('DuckDB Broad actual resource-start attempt accounting"
               },
               {
