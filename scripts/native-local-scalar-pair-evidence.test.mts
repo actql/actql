@@ -7,6 +7,16 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {loadHistoricalScalarPairBodies, loadScalarPairBodies, verifyScalarPairBodies, scalarPairEvidence, scalarPairSource, assertScalarPairEvidenceFresh} from './native-local-scalar-pair-evidence.mjs';
 
 const original = loadHistoricalScalarPairBodies();
+type Pair = typeof original;
+type Mutation = (pair: Pair) => void;
+function member(record: unknown, ...path: (string | number)[]): Record<string, unknown> {
+  const value = path.reduce<unknown>((value, key) => {
+    assert.ok(value && typeof value === 'object' && Object.hasOwn(value, key));
+    return (value as Record<string, unknown>)[String(key)];
+  }, record);
+  assert.ok(value && typeof value === 'object' && !Array.isArray(value));
+  return value as Record<string, unknown>;
+}
 
 test('authentic complete predecessor bodies and inherited dependencies explain exactly the finite pair', () => {
   assert.equal(verifyScalarPairBodies(original).length, 11);
@@ -16,20 +26,23 @@ test('authentic complete predecessor bodies and inherited dependencies explain e
   assert.equal(evidence.asset_pairs.length, 6);
   assert(Buffer.byteLength(canonicalText(evidence)) <= 8192);
   // All original complete CIDs remain present, including excluded Ref branches.
-  assert.equal(evidence.body_pairs.find(x => x.role === 'values').original_cid,
+  const values = evidence.body_pairs.find(x => x.role === 'values');
+  assert.ok(values);
+  assert.equal(values.original_cid,
     'sha256:9b716536b27d313e93deadae776d9abf21c3d06dcd653d2eb3b74e0c276a182b');
 });
 
 test('unknown scalar law, schema, inherited pin and external dependency changes refuse', () => {
-  for (const change of [
-    x => { x.current.values.semantics.row_order = 'sorted'; },
-    x => { x.current['value-contract'].$defs.value_contract.oneOf[0].properties.scale.maximum = 39; },
-    x => { x.current.expression.inherited_text_time_profile_cid = 'sha256:' + '0'.repeat(64); },
-    x => { x.current['text-time-dependencies'].unexpected = true; },
-    x => { x.current['unicode-data'].expansion.nfkc_max_decomposed_codepoints_per_input = 19; },
-    x => { x.current['derive-binding'].additionalProperties = true; },
-    x => { x.current.registry['REL.where'].unexpected = 'permission'; },
-  ]) {
+  const changes: Mutation[] = [
+    x => { member(x.current, 'values', 'semantics').row_order = 'sorted'; },
+    x => { member(x.current, 'value-contract', '$defs', 'value_contract', 'oneOf', 0, 'properties', 'scale').maximum = 39; },
+    x => { member(x.current, 'expression').inherited_text_time_profile_cid = 'sha256:' + '0'.repeat(64); },
+    x => { member(x.current, 'text-time-dependencies').unexpected = true; },
+    x => { member(x.current, 'unicode-data', 'expansion').nfkc_max_decomposed_codepoints_per_input = 19; },
+    x => { member(x.current, 'derive-binding').additionalProperties = true; },
+    x => { member(x.current.registry, 'REL.where').unexpected = 'permission'; },
+  ];
+  for (const change of changes) {
     const pair = structuredClone(original);
     change(pair);
     assert.throws(() => verifyScalarPairBodies(pair), /Unknown current body/);
@@ -37,12 +50,13 @@ test('unknown scalar law, schema, inherited pin and external dependency changes 
 });
 
 test('missing, relabelled or unknown predecessor material is not repaired from current bodies', () => {
-  for (const change of [
-    x => { delete x.old['text-time']; },
+  const changes: Mutation[] = [
+    x => { assert.ok(Reflect.deleteProperty(x.old, 'text-time')); },
     x => { x.old.values = x.current.values; },
-    x => { x.old.expression.profile_id = 'unknown-profile'; },
-    x => { x.old.registry['REL.values'].execution_contract.cid = x.current.registry['REL.values'].execution_contract.cid; },
-  ]) {
+    x => { member(x.old, 'expression').profile_id = 'unknown-profile'; },
+    x => { member(x.old.registry, 'REL.values', 'execution_contract').cid = member(x.current.registry, 'REL.values', 'execution_contract').cid; },
+  ];
+  for (const change of changes) {
     const pair = structuredClone(original);
     change(pair);
     assert.throws(() => verifyScalarPairBodies(pair));
@@ -51,16 +65,19 @@ test('missing, relabelled or unknown predecessor material is not repaired from c
 
 test('later expression grammar is not certified by the retained reviewed pair', () => {
   const changed = structuredClone(original);
-  changed.current.expression.grammar_sha256 = '0'.repeat(64);
+  member(changed.current, 'expression').grammar_sha256 = '0'.repeat(64);
   assert.throws(() => verifyScalarPairBodies(changed), /Unknown current body: expression/);
-  assert.equal(scalarPairEvidence().body_pairs.find(row => row.role === 'expression').current_cid,
+  const expression = scalarPairEvidence().body_pairs.find(row => row.role === 'expression');
+  assert.ok(expression);
+  assert.equal(expression.current_cid,
     'sha256:e4b8431ae81884a1e198420dcbd08d6b12ef4dca4bd9b7b8ffa4cd45db887289');
 });
 
 test('retaining reviewed bodies does not snapshot away current implementation equality', () => {
   const directory = mkdtempSync(join(tmpdir(), 'actql-scalar-pair-implementation-'));
   const fixture = 'scripts/fixtures/native-local-scalar-predecessor';
-  const index = JSON.parse(readFileSync(fixture + '/manifest.json'));
+  const index: {implementation_records: {fixture: string; path: string}[]} =
+    JSON.parse(readFileSync(fixture + '/manifest.json', 'utf8'));
   const first = index.implementation_records[0];
   try {
     for (const path of [fixture + '/manifest.json', fixture + '/' + first.fixture,
@@ -70,7 +87,7 @@ test('retaining reviewed bodies does not snapshot away current implementation eq
     }
     writeFileSync(join(directory, first.path), readFileSync(first.path, 'utf8') + '\n// changed implementation\n');
     assert.throws(() => loadScalarPairBodies(directory),
-      error => error.message === 'Unknown scalar implementation change: ' + first.path);
+      error => error instanceof Error && error.message === 'Unknown scalar implementation change: ' + first.path);
   } finally { rmSync(directory, {recursive: true, force: true}); }
 });
 
@@ -79,7 +96,9 @@ test('generated bounded evidence stays tied to reviewed source inputs without a 
   assert(Object.keys(original.old).every(role => original.current[role]));
 });
 
-const vector = JSON.parse(readFileSync('reviews/2026-10-12-d-native-local-expiry-1701/scalar-runtime-pair-vector.json'));
+const vector: {body: string; cid: string; evidence_cid: string;
+  exact_difference_cid: string; evidence_bytes: number} = JSON.parse(readFileSync(
+  'reviews/2026-10-12-d-native-local-expiry-1701/scalar-runtime-pair-vector.json', 'utf8'));
 test('independent Python full-body oracle agrees with bounded source evidence identity', async () => {
   const {machineCid} = await import('./actql-spec-family.mjs');
   const evidence = scalarPairEvidence();
@@ -91,13 +110,15 @@ test('independent Python full-body oracle agrees with bounded source evidence id
 
 test('closed pair vector preserves distinct complete manifest and source identities', async () => {
   const {createHash} = await import('node:crypto');
-  const shape = JSON.parse(readFileSync('spec/contracts/actql-native-local-scalar-runtime-pair.schema.json'));
+  const shape: {required: string[]; properties: Record<string, {const?: string; pattern?: string}>} =
+    JSON.parse(readFileSync('spec/contracts/actql-native-local-scalar-runtime-pair.schema.json', 'utf8'));
   const body = JSON.parse(vector.body);
-  const valid = value => typeof value === 'object' && value !== null && !Array.isArray(value)
+  const valid = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value)
     && shape.required.every(k => Object.hasOwn(value, k))
     && Object.entries(value).every(([k,v]) => Object.hasOwn(shape.properties, k)
       && (Object.hasOwn(shape.properties[k], 'const') ? v === shape.properties[k].const
-        : typeof v === 'string' && new RegExp(shape.properties[k].pattern).test(v)));
+        : typeof v === 'string' && typeof shape.properties[k].pattern === 'string' &&
+          new RegExp(shape.properties[k].pattern).test(v)));
   assert.equal('sha256:' + createHash('sha256').update(vector.body).digest('hex'),
     'sha256:00df605c2c1173cdbd982bd7b54107df020de33f57b28d121c58c7daccc67090');
   assert.equal(vector.cid, 'sha256:00df605c2c1173cdbd982bd7b54107df020de33f57b28d121c58c7daccc67090');

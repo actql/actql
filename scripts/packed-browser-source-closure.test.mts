@@ -22,8 +22,9 @@ test('packed browser closure matches the actual authored SDK entry and preserves
   assertRemoteBrowserDependencyBoundary(metadata);
   for (const extra of ['node_modules/@actql/local-node/index.mjs',
     'node_modules/@actql/sdk/internal/Core.js', 'node_modules/foreign/index.mjs']) {
-    assert.throws(() => assertRemoteBrowserDependencyBoundary({...metadata,
-      inputs: {...inputs, [extra]: {imports: []}}}), {code: 'ERR_ASSERTION'});
+    const foreign = {...metadata, inputs: {...inputs, [extra]: {imports: []}}};
+    assert.throws(() => Reflect.apply(assertRemoteBrowserDependencyBoundary, undefined, [foreign]),
+      {code: 'ERR_ASSERTION'});
   }
   const absent = {...inputs}; delete absent['node_modules/@actql/sdk/index.mjs'];
   assert.throws(() => assertRemoteBrowserDependencyBoundary({...metadata, inputs: absent}), {code: 'ERR_ASSERTION'});

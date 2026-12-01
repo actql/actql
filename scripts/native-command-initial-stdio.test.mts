@@ -8,8 +8,10 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {createCommandEvidence, commandSource} from './packed-query-evidence.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
-let scratch, evidence, executable;
+const digest = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+let scratch: Awaited<ReturnType<typeof createOwnedScratch>> | undefined;
+let evidence: ReturnType<typeof createCommandEvidence> | undefined;
+let executable: string | undefined;
 let failed = false;
 
 before(async () => {
@@ -55,6 +57,7 @@ for (const mode of ['original', 'buffered-output', 'buffered-error',
   'used-error', 'foreign-output', 'changed-metadata']) {
   test(`initial command standard FILE originals: ${mode}`, () => {
     try {
+      assert.ok(evidence && executable, 'selected initial fixture must be ready');
       const actual = evidence.capture(executable, [mode],
         {timeout: 10_000, killSignal: 'SIGTERM', maxBuffer: 1024*1024});
       assert.ifError(actual.result.error);
@@ -73,5 +76,8 @@ after(() => {
   if (!evidence) return;
   evidence.finish(failed ? 'failed' : 'passed');
   assert.ok(evidence.summary.complete);
-  if (!failed) scratch.passed();
+  if (!failed) {
+    assert.ok(scratch);
+    scratch.passed();
+  }
 });

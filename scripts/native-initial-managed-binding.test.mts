@@ -9,8 +9,10 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {createCommandEvidence, commandSource} from './packed-query-evidence.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
-let scratch, evidence, executable;
+const digest = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+let scratch: Awaited<ReturnType<typeof createOwnedScratch>> | undefined;
+let evidence: ReturnType<typeof createCommandEvidence> | undefined;
+let executable: string | undefined;
 let failed = false;
 
 before(async () => {
@@ -48,7 +50,7 @@ before(async () => {
   } catch (error) { failed = true; throw error; }
 });
 
-const cases = [
+const cases: readonly [name: string, mode: string, options: NodeJS.ProcessEnv, expected: string][] = [
   ['missing', 'missing', {}, 'initial managed refusal passed'],
   ['invalid geometry', 'invalid', {}, 'initial managed refusal passed'],
   ['original receiver', 'ready', {}, 'initial managed original custody passed'],
@@ -76,6 +78,7 @@ for (const [name, mode, options, expected] of cases) {
       const env = Object.fromEntries(Object.entries(process.env)
         .filter(([key]) => !key.toLowerCase().startsWith('mimalloc_')));
       Object.assign(env, options);
+      assert.ok(evidence && executable, 'selected initial fixture must be ready');
       const actual = evidence.capture(executable, [mode],
         {env, timeout: 20_000, killSignal: 'SIGTERM', maxBuffer: 2*1024*1024}, result => {
           const passed = !result.error && !result.signal && result.status === 0 &&
@@ -98,5 +101,8 @@ after(() => {
   if (!evidence) return;
   evidence.finish(failed ? 'failed' : 'passed');
   assert.ok(evidence.summary.complete);
-  if (!failed) scratch.passed();
+  if (!failed) {
+    assert.ok(scratch);
+    scratch.passed();
+  }
 });

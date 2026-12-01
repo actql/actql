@@ -14,10 +14,15 @@ const capacity = [{namespace: 'original-run', reservation_key: 'reserved-origina
   reserved_bytes: 1024, reserved_objects: 1}];
 const claims = [{namespace: 'original-run', claim_key: 'original-claim', ordinal: 1}];
 const original = () => describeNativeLocalJournal(records, structuredClone(capacity), structuredClone(claims));
+type Snapshot = ReturnType<typeof original>;
+const changeEpoch = (snapshot: Snapshot, values: Partial<NonNullable<Snapshot['epoch']>>) => {
+  assert(snapshot.epoch);
+  Object.assign(snapshot.epoch, values);
+};
 
 test('Native journal diagnostics retain exact originals without publishing secret key bytes', () => {
   const snapshot = original();
-  assert.equal(snapshot.epoch.authenticationKeySha256, keySha256);
+  assert.equal(snapshot.epoch?.authenticationKeySha256, keySha256);
   assert.equal(JSON.stringify(snapshot).includes(key), false);
   assert.equal(JSON.stringify(snapshot).includes('immutable-run'), false);
   assertNativeLocalJournalUnchanged(snapshot, original());
@@ -25,17 +30,18 @@ test('Native journal diagnostics retain exact originals without publishing secre
 
 test('Native original lookup permits only the durable epoch clock progression', () => {
   const before = original(), after = original();
-  after.epoch.revision = 1; after.epoch.observedAt = 101;
+  changeEpoch(after, {revision: 1, observedAt: 101});
   assertNativeLocalJournalUnchanged(before, after);
-  const sameTime = original(); sameTime.epoch.revision = 1;
+  const sameTime = original(); changeEpoch(sameTime, {revision: 1});
   assertNativeLocalJournalUnchanged(before, sameTime);
-  for (const change of [
-    value => { value.epoch.authenticationKeySha256 = 'changed-key'; },
-    value => { value.epoch.observedAt = 99; },
-    value => { value.epoch.revision = -1; },
-    value => { value.epoch.observedAt = 101; },
+  const mutations: readonly ((snapshot: Snapshot) => void)[] = [
+    value => changeEpoch(value, {authenticationKeySha256: 'changed-key'}),
+    value => changeEpoch(value, {observedAt: 99}),
+    value => changeEpoch(value, {revision: -1}),
+    value => changeEpoch(value, {observedAt: 101}),
     value => { value.epoch = null; },
-  ]) {
+  ];
+  for (const change of mutations) {
     const changed = original(); change(changed);
     assert.throws(() => assertNativeLocalJournalUnchanged(before, changed));
   }
@@ -43,7 +49,7 @@ test('Native original lookup permits only the durable epoch clock progression', 
 
 test('Native clock advancement cannot hide operation grant capacity or claim mutations', () => {
   const before = original();
-  for (const change of [
+  const mutations: readonly ((snapshot: Snapshot) => void)[] = [
     value => { value.records[0].revision++; },
     value => { value.records[0].bodySha256 = 'changed-original'; },
     value => { value.records.push({namespace: 'new-grant', record_key: 'new', revision: 0, bodySha256: 'unexpected'}); },
@@ -52,8 +58,9 @@ test('Native clock advancement cannot hide operation grant capacity or claim mut
     value => { value.capacity = []; },
     value => { value.claims[0].ordinal++; },
     value => { value.claims = []; },
-  ]) {
-    const changed = original(); changed.epoch.revision = 1; changed.epoch.observedAt = 101;
+  ];
+  for (const change of mutations) {
+    const changed = original(); changeEpoch(changed, {revision: 1, observedAt: 101});
     change(changed);
     assert.throws(() => assertNativeLocalJournalUnchanged(before, changed));
   }
@@ -70,7 +77,7 @@ test('Native Store journals without epoch history require complete unchanged cus
 test('Native malformed epoch custody refuses without showing the original body', () => {
   const secret = 'retained-secret-must-not-be-printed';
   assert.throws(() => describeNativeLocalJournal([{...records[0], body: Buffer.from(secret)}], [], []),
-    error => error.message === 'Malformed original epoch custody' && !error.message.includes(secret));
+    error => error instanceof Error && error.message === 'Malformed original epoch custody' && !error.message.includes(secret));
   assert.throws(() => describeNativeLocalJournal([{...records[0], record_key: 'foreign'}], [], []));
   assert.throws(() => describeNativeLocalJournal([records[0], records[0]], [], []));
 });

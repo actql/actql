@@ -6,7 +6,7 @@ import {historicalScalarPairInputs, verifyHistoricalScalarPairManifests,
   scalarPairHistoricalSource, scalarPairHistoricalFixture, assertScalarPairEvidenceFresh} from './native-local-scalar-pair-evidence.mjs';
 
 const inputs = historicalScalarPairInputs();
-const sha = value => createHash('sha256').update(value).digest('hex');
+const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 
 test('historical manifest and complete build-time proof bind authentic old109 and a3b inputs', () => {
   assert.equal(sha(inputs.originalBytes), '80731853b15f4d600ef391b3778c734bc40bfb6caed246c0c145916b419e49bd');
@@ -19,7 +19,8 @@ test('historical manifest and complete build-time proof bind authentic old109 an
 
 test('historical generated inputs reject unknown manifest bytes source platform and closure', () => {
   assert(Buffer.from(JSON.stringify(inputs.historical, null, 2) + '\n').equals(inputs.historicalBytes));
-  for (const mutate of [
+  type MutableManifest = typeof inputs.historical & {permission?: boolean};
+  const mutations: ((value: MutableManifest) => void)[] = [
     x => { x.sourceSha = 'b'.repeat(40); },
     x => { x.platform = 'linux-x64-gnu'; },
     x => { x.libraries[0].bytes += 1; },
@@ -31,7 +32,8 @@ test('historical generated inputs reject unknown manifest bytes source platform 
     x => { x.assets[0].sha256 = '0'.repeat(64); },
     x => { x.assets.push(x.assets[0]); },
     x => { x.permission = true; },
-  ]) {
+  ];
+  for (const mutate of mutations) {
     const changed = structuredClone(inputs.historical);
     mutate(changed);
     assert.throws(() => verifyHistoricalScalarPairManifests(inputs.originalBytes, Buffer.from(JSON.stringify(changed, null, 2) + '\n')));
@@ -47,7 +49,7 @@ test('generated historical production metadata and independent vectors are fresh
 });
 
 test('independent Python saved-pair vector retains the original preimage and evidence identity', () => {
-  const v = JSON.parse(readFileSync('scripts/fixtures/native-local-scalar-historical-pair-vector.json'));
+  const v = JSON.parse(readFileSync('scripts/fixtures/native-local-scalar-historical-pair-vector.json', 'utf8')) as {sha256: string; cid: string; body: string};
   assert.equal(v.sha256, '2b06a81d8266f98c954a76556c3312e3abba0acb8615f19c501ce3df920d367b');
   assert.equal(sha(v.body), v.sha256);
   assert.equal(v.cid, 'sha256:' + v.sha256);

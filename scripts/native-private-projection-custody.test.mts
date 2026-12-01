@@ -22,14 +22,14 @@ test('original private projection restores in a different exited-process lifetim
   {cwd: root, encoding: 'utf8', timeout: 30_000});
   assert.equal(compile.status, 0, `${scratch}\n${compile.error ?? ''}\n${compile.stdout}\n${compile.stderr}`);
   let cases = 0;
-  function run(mode, directory, original, expected) {
+  function run(mode: string, directory: string, original: string, expected: number) {
     const child = spawnSync(executable, [mode, directory, original],
       {encoding: 'utf8', timeout: 5_000});
     assert.equal(child.status, expected, `${scratch}\n${child.error ?? ''}\n${child.stderr}`);
     assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
     return child.pid;
   }
-  function fixture(name) {
+  function fixture(name: string) {
     const directory = join(scratch, name);
     mkdirSync(directory, {mode: 0o700});
     writeFileSync(join(directory, 'bearer'), 'fixture-token\n', {mode: 0o600});
@@ -37,7 +37,7 @@ test('original private projection restores in a different exited-process lifetim
     const pid = run('adopt', directory, original, 0);
     return {directory, original, pid};
   }
-  function refuses(name, change) {
+  function refuses(name: string, change: (state: ReturnType<typeof fixture>) => void) {
     const item = fixture(name);
     change(item);
     run('restore', item.directory, item.original, 3);
@@ -77,13 +77,14 @@ test('original private projection restores in a different exited-process lifetim
   refuses('revoked-root', ({directory}) => chmodSync(directory, 0o750));
   refuses('revoked-file', ({directory}) => chmodSync(join(directory, 'bearer'), 0o640));
   refuses('missing-original', ({original}) => rmSync(original));
-  for (const [name, mutate] of [
+  const mutations: [name: string, mutate: (bytes: Buffer) => void][] = [
     ['corrupt-version', value => {value[0] ^= 1;}],
     ['foreign-platform', value => {value[8] = value[8] === 1 ? 2 : 1;}],
     ['invalid-name', value => {value[106] = 47;}],
     ['invalid-time', value => {value.writeBigUInt64BE(1_000_000_000n, 82);}],
     ['corrupt-file-identity', value => {value[41] ^= 1;}],
-  ]) refuses(name, ({original}) => {
+  ];
+  for (const [name, mutate] of mutations) refuses(name, ({original}) => {
     const body = readFileSync(original); mutate(body); writeFileSync(original, body);
   });
   refuses('truncated', ({original}) => writeFileSync(original, encoded.subarray(0, 111)));

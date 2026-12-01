@@ -24,15 +24,15 @@ test('trusted bootstrap parent preserves private child and original namespace', 
   assert.equal(compile.status, 0, `${scratch}\n${compile.error ?? ''}\n${compile.stdout}\n${compile.stderr}`);
   let cases = 0;
   const pids = [compile.pid];
-  const fixtureAcls = [];
-  function run(mode, path, expected) {
+  const fixtureAcls: string[] = [];
+  function run(mode: string, path: string, expected: string) {
     const child = spawnSync(executable, [mode, path], {encoding: 'utf8', timeout: 5_000});
     assert.equal(child.status, 0, `${scratch}\n${child.error ?? ''}\n${child.stderr}`);
     assert.equal(child.stdout.trim(), expected);
     assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
     pids.push(child.pid); cases++;
   }
-  function directory(name, mode = 0o755) {
+  function directory(name: string, mode = 0o755) {
     const path = join(scratch, name);
     mkdirSync(path); chmodSync(path, mode);
     return path;
@@ -42,7 +42,7 @@ test('trusted bootstrap parent preserves private child and original namespace', 
     ['home-750', 0o750, '1 0'], ['group-write', 0o770, '0 0'],
     ['other-write', 0o707, '0 0'], ['all-write', 0o777, '0 0'],
     ['owner-no-write', 0o500, '0 0'],
-  ]) run('probe', directory(name, mode), expected);
+  ] as const) run('probe', directory(name, mode), expected);
   const alias = join(scratch, 'alias');
   symlinkSync(directory('alias-target'), alias);
   run('probe', alias, '0 0');
@@ -50,7 +50,7 @@ test('trusted bootstrap parent preserves private child and original namespace', 
     run(mode, directory(mode), 'checked');
   }
   if (process.platform === 'darwin') {
-    function acl(path, entry) {
+    function acl(path: string, entry: string) {
       const child = spawnSync('/bin/chmod', ['+a', entry, path], {encoding: 'utf8', timeout: 5_000});
       assert.equal(child.status, 0, child.stderr); pids.push(child.pid); fixtureAcls.push(path);
     }
@@ -65,8 +65,9 @@ test('trusted bootstrap parent preserves private child and original namespace', 
     acl(mixed, 'everyone deny delete'); acl(mixed, 'everyone allow add_subdirectory');
     run('probe', mixed, '0 0');
   }
-  const homeMetadataCases = process.env.ACTQL_BOOTSTRAP_PARENT_METADATA_PATH ? 1 : 0;
-  if (homeMetadataCases) run('probe', process.env.ACTQL_BOOTSTRAP_PARENT_METADATA_PATH, '1 0');
+  const metadataPath = process.env.ACTQL_BOOTSTRAP_PARENT_METADATA_PATH;
+  const homeMetadataCases = metadataPath ? 1 : 0;
+  if (metadataPath) run('probe', metadataPath, '1 0');
   // Remove only ACLs installed by this fixture, never a parent/HOME ACL.
   for (const path of new Set(fixtureAcls)) {
     const child = spawnSync('/bin/chmod', ['-N', path], {encoding: 'utf8', timeout: 5_000});

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {spawn, spawnSync, execFileSync} from 'node:child_process';
+import {spawn, spawnSync, execFileSync, type SpawnSyncOptions} from 'node:child_process';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
@@ -7,16 +7,23 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import {parse} from 'yaml';
 import {parse as javascript} from 'acorn';
 import {functionDiagnosticSummary, rewriteResidentControlSpawn,
   publishFunctionDiagnostic, runFunctionDiagnosticCase} from './diagnose-native-resident-functions.mjs';
 
+type Step = {id?: string; name?: string; if?: string; run?: string;
+  'continue-on-error'?: boolean; 'timeout-minutes'?: number;
+  with?: {path?: string; name?: string; 'if-no-files-found'?: string; 'retention-days'?: number}};
+const readWorkflow = (): {jobs: Record<string, {steps: Step[]}>} => parse(
+  readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+
 const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
 const wrapper = fileURLToPath(new URL('./fixtures/native-resident-function-debugger.py', import.meta.url));
 const python = execFileSync('python3', ['-c', 'import sys;print(sys.executable)'], {encoding: 'utf8'}).trim();
 
-async function fixture(t, body) {
+async function fixture(t: TestContext, body?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-native-function-test-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const bin = join(directory, 'bin');
@@ -36,20 +43,21 @@ async function fixture(t, body) {
     const child = spawn(python, [wrapper, report, ...target], {
       env: {PATH: bin, LANG: 'C'}, stdio: [pipeInput ? 'pipe' : 'ignore', 'pipe', 'pipe']});
     let stdout = '', stderr = '';
+    assert(child.stdout && child.stderr);
     child.stdout.on('data', data => { stdout += data; });
     child.stderr.on('data', data => { stderr += data; });
     return {child, closed: once(child, 'close').then(([code, signal]) => ({code, signal, stdout, stderr}))};
   }};
 }
 
-async function fakeDebuggerReady(f) {
+async function fakeDebuggerReady(f: Awaited<ReturnType<typeof fixture>>) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     try {
       const value = JSON.parse(await readFile(f.spy, 'utf8'));
       if (value.ready === true) return value;
     } catch (error) {
-      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
     }
     await new Promise(resolve => setTimeout(resolve, 25));
   }
@@ -66,7 +74,7 @@ test('diagnostic changes only the hash-fenced original control parent, leaving i
   assert(updated.includes("const siteProcessEnvironment = Object.freeze({PATH: '/usr/bin:/bin', LANG: 'C'});"));
   assert(!updated.includes('LD_PRELOAD'));
   assert.equal(javascript(updated, {ecmaVersion: 'latest', sourceType: 'module'}).type, 'Program');
-  assert.throws(() => rewriteResidentControlSpawn(source + '\n', {}), /Source hash differs/u);
+  assert.throws(() => Reflect.apply(rewriteResidentControlSpawn, undefined, [source + '\n', {}]), /Source hash differs/u);
 });
 
 test('diagnostic refuses missing or duplicate original spawn anchors without a fallback', () => {
@@ -80,7 +88,7 @@ test('diagnostic refuses missing or duplicate original spawn anchors without a f
 });
 
 test('outer diagnostic suppresses private original output and preserves its nonzero exit', () => {
-  let invocation;
+  let invocation!: {command: string; args: readonly string[]; options: SpawnSyncOptions};
   const result = runFunctionDiagnosticCase('/private/report.json', {
     env: {ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION: '/same/preparation',
       ACTQL_TEST_NATIVE_HTTP_COMPONENT_RECEIPT: '/same/http-receipt'},
@@ -173,6 +181,7 @@ process.stderr.write('native-stderr-only\\n');process.exitCode=19;});
   f.target.splice(0, f.target.length, process.execPath, target,
     'argument with spaces', 'literal-$;`value`', '--executor-entry-log', f.entry);
   const run = f.start({pipeInput: true});
+  assert(run.child.stdout && run.child.stdin);
   const [ready] = await once(run.child.stdout, 'data');
   assert.equal(ready.toString(), '{"kind":"ready"}\n');
   const input = 'original request: λ\r\n';
@@ -231,7 +240,10 @@ while True:time.sleep(.02)
     try {
       debuggerPid ??= JSON.parse(await readFile(f.spy, 'utf8')).pid;
       process.kill(debuggerPid, 'SIGKILL');
-    } catch (error) { if (error.code !== 'ESRCH' && error.code !== 'ENOENT') throw error; }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ESRCH' && code !== 'ENOENT') throw error;
+    }
   });
   await fakeDebuggerReady(f);
   await writeFile(f.entry, 'original-producer\noriginal-consumer\n');
@@ -239,7 +251,7 @@ while True:time.sleep(.02)
   let snapshot;
   while (Date.now() < deadline) {
     try { snapshot = JSON.parse(await readFile(f.report, 'utf8')); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     if (snapshot?.functions.includes('busy_then_hangs')) break;
     await new Promise(resolve => setTimeout(resolve, 25));
   }
@@ -280,12 +292,13 @@ test('missing debugger reports availability without a target attempt or fallback
 });
 
 test('Original Native Effect summaries are retained before diagnostic and independent groups', () => {
-  const jobs = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')).jobs;
+  const jobs = readWorkflow().jobs;
   assert(!jobs['native-macos-workloads'].steps.some(step => step.id === 'native-effect'));
   for (const [name, platform] of [['native', 'linux']]) {
     const steps = jobs[name + '-workloads'].steps;
     const effect = steps.findIndex(step => step.id === 'native-effect');
     const artifact = steps[effect + 1];
+    assert(artifact?.with?.path);
     assert.equal(artifact.name, 'Retain original Native Effect failure observer summary');
     assert.equal(artifact.if, "${{ !cancelled() && steps.native-effect.outcome == 'failure' }}");
     assert.equal(artifact.with.path,
@@ -301,19 +314,23 @@ test('Original Native Effect summaries are retained before diagnostic and indepe
 });
 
 test('Native CI diagnostic is failure-only, bounded, and uploads only sanitized JSON', () => {
-  const jobs = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')).jobs;
+  const jobs = readWorkflow().jobs;
   const original = jobs['native-workloads'].steps.find(step => step.id === 'native-runtime-test');
+  assert(original?.run);
   assert.equal(original.if, "${{ !cancelled() && steps.native-preparation.outcome == 'success' }}");
   assert.equal(original['continue-on-error'], undefined);
   assert(original.run.includes('node scripts/test-native-resident-site.mjs'));
   const dependencies = jobs['native-workloads'].steps.find(step => step.name === 'Select the original pinned Noble static Crypto inputs');
+  assert(dependencies?.run);
   assert(dependencies.run.includes('sudo apt-get install --yes "$openssl_development" "$openssl_runtime" gnupg gpgv'));
   assert(!/\bgdb\b/u.test(dependencies.run));
   const diagnostic = jobs['native-workloads'].steps.find(step => step.name === 'Diagnose only failed Linux Effect consumer functions');
+  assert(diagnostic?.run);
   assert.equal(diagnostic.if, "${{ !cancelled() && steps.native-effect.outcome == 'failure' }}");
   assert.equal(diagnostic['continue-on-error'], true);
   assert.equal(diagnostic['timeout-minutes'], 6);
   const debuggerSetup = jobs['native-workloads'].steps.find(step => step.id === 'failure-debugger');
+  assert(debuggerSetup);
   assert.equal(debuggerSetup.if, diagnostic.if);
   assert.equal(debuggerSetup['continue-on-error'], true);
   assert.equal(debuggerSetup['timeout-minutes'], 5);
@@ -323,10 +340,12 @@ test('Native CI diagnostic is failure-only, bounded, and uploads only sanitized 
   assert(helper.includes('timeoutSeconds: 295, graceSeconds: 5'));
   assert(helper.includes("fileURLToPath(sourceUrl), '--effect-computation-only'"));
   const artifact = jobs['native-workloads'].steps.find(step => step.name === 'Retain only sanitized Linux Effect function availability');
+  assert(artifact?.with?.path);
   assert.equal(artifact.if, diagnostic.if);
   assert.equal(artifact.with.path, '${{ runner.temp }}/native-effect-functions/sanitized.json');
   assert(!artifact.with.path.includes('*'));
   const lint = jobs.lint.steps.find(step => step.name === 'Test native SQLite namespace ownership');
+  assert(lint?.run);
   assert(lint.run.includes('scripts/native-resident-function-diagnostic.test.mjs'));
   assert.equal(spawnSync(python, ['-c',
     'import ast,sys;ast.parse(open(sys.argv[1]).read())', wrapper]).status, 0);
@@ -335,12 +354,12 @@ test('Native CI diagnostic is failure-only, bounded, and uploads only sanitized 
 });
 
 test('Native CI observes an early Effect failure once and preserves Site-only fallback', () => {
-  const steps = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')).jobs['native-workloads'].steps;
+  const steps = readWorkflow().jobs['native-workloads'].steps;
   const effect = steps.findIndex(step => step.id === 'native-effect');
   const site = steps.findIndex(step => step.id === 'native-runtime-test');
   const setup = steps.findIndex(step => step.id === 'failure-debugger');
   const original = steps.findIndex(step => step.with?.name?.startsWith('native-effect-original-linux-'));
-  const diagnosticSteps = start => {
+  const diagnosticSteps = (start: number) => {
     const probe = steps.findIndex((step, index) => index > start &&
       step.run?.includes('node scripts/diagnose-native-resident-functions.mjs'));
     const upload = steps.findIndex((step, index) => index > probe &&
@@ -355,14 +374,15 @@ test('Native CI observes an early Effect failure once and preserves Site-only fa
   const fallbackStart = steps.findIndex(step => step.id === 'site-failure-debugger');
   assert(fallbackStart > steps.findIndex(step => step.id === 'native-background'));
   const fallback = diagnosticSteps(fallbackStart);
-  const body = ({name, id, if: condition, ...value}) => value;
+  const body = ({name, id, if: condition, ...value}: Step) => value;
   for (let index = 0; index < early.length; index++) {
     assert.deepEqual(body(early[index]), body(fallback[index]),
       'same fixed probe, bounds, scratch, sanitized path and immutable artifact name');
     assert.equal(early[index].if, early[0].if);
     assert.equal(fallback[index].if, fallback[0].if);
   }
-  const evaluate = (condition, effect, site, cancelled) => {
+  const evaluate = (condition: string | undefined, effect: string, site: string, cancelled: boolean) => {
+    assert(condition);
     const expression = condition.slice(3, -2).trim()
       .replaceAll('steps.native-effect.outcome', 'effect')
       .replaceAll('steps.native-runtime-test.outcome', 'site')
@@ -380,13 +400,14 @@ test('Native CI observes an early Effect failure once and preserves Site-only fa
       }
     }
   }
-  const plan = JSON.parse(readFileSync(new URL('./ci-native-background-groups.json', import.meta.url))).native;
+  const {native: plan}: {native: {steps: Step[]}[]} = JSON.parse(
+    readFileSync(new URL('./ci-native-background-groups.json', import.meta.url), 'utf8'));
   for (const id of ['native-effect', 'native-runtime-test', 'native-source',
     'native-observation', 'native-release', 'native-cancel', 'packed-materials']) {
     const inline = steps.find(step => step.id === id);
     const step = inline ?? plan.flatMap(group => group.steps).find(step => step.id === id);
     assert(step, id);
-    assert.equal(inline ? step.if : steps.find(step => step.id === 'native-background-start').if,
+    assert.equal(inline ? step.if : steps.find(step => step.id === 'native-background-start')?.if,
       "${{ !cancelled() && steps.native-preparation.outcome == 'success' }}");
     assert.equal(step['continue-on-error'], undefined);
   }

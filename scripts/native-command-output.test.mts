@@ -4,11 +4,13 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {createOwnedScratch} from './owned-scratch.mjs';
+import {createOwnedScratch, type OwnedScratch} from './owned-scratch.mjs';
 import {createCommandEvidence, commandSource} from './packed-query-evidence.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-let scratch, evidence, executable;
+let scratch: OwnedScratch | undefined;
+let evidence: ReturnType<typeof createCommandEvidence> | undefined;
+let executable: string | undefined;
 let failed = false;
 before(async () => {
   assert.equal(process.platform, 'darwin');
@@ -39,6 +41,7 @@ for (const mode of ['original', 'first-failed', 'second-failed',
   'status-only', 'changed-buffer', 'invalid']) {
   test(`original command output: ${mode}`, () => {
     try {
+      assert.ok(evidence && executable);
       const actual = evidence.capture(executable, [mode],
         {timeout: 10_000, killSignal: 'SIGTERM', maxBuffer: 1024*1024});
       assert.ifError(actual.result.error);
@@ -54,5 +57,8 @@ after(() => {
   if (!evidence) return;
   evidence.finish(failed ? 'failed' : 'passed');
   assert.ok(evidence.summary.complete);
-  if (!failed) scratch.passed();
+  if (!failed) {
+    assert.ok(scratch);
+    scratch.passed();
+  }
 });

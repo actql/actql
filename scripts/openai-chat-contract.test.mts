@@ -5,7 +5,9 @@ import {checkOpenAIChatVectors,openAIChatVectors} from './openai-chat-vectors.mj
 import {checkModelDependencySchemas} from './model-dependency-contract.mjs';
 
 test('registered closed OpenAI payload and independent raw canonical vectors',()=>{
-  const registry=JSON.parse(readFileSync('spec/contracts/actql-protocol-schemas.json'));
+  const registry: Parameters<typeof checkModelDependencySchemas>[0] & {
+    artifact_schema_cids: Readonly<Record<string, string>>;
+  } = JSON.parse(readFileSync('spec/contracts/actql-protocol-schemas.json', 'utf8'));
   checkModelDependencySchemas(registry);
   assert.deepEqual(registry.artifact_schemas.openai_chat_prompt,{type:'object',additionalProperties:false,
     required:['format','instructions'],properties:{format:{const:'actql.openai_chat_prompt/0.1'},instructions:{type:'string'}}});
