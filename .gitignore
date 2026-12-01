@@ -8274,3 +8274,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/receipts.test.d.mts
 /proofs/ci-evidence/reused-archive.test.mjs
 /proofs/ci-evidence/reused-archive.test.d.mts
+/scripts/check-local-family-artifacts.mjs
+/scripts/check-local-family-artifacts.d.mts
+/scripts/calendar-source.test.mjs
+/scripts/calendar-source.test.d.mts

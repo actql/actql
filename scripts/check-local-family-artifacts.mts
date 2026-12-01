@@ -15,12 +15,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const moduleName = 'actql/actql';
 const sourceRoot = path.join(root, 'src');
 
-function packageName(directory) {
+function packageName(directory: string) {
   const relative = path.relative(sourceRoot, directory).split(path.sep).join('/');
   return `${moduleName}/${relative}`;
 }
 
-function packageDirectories(directory, result = new Map()) {
+function packageDirectories(directory: string, result = new Map<string, string>()): Map<string, string> {
   const manifest = path.join(directory, 'moon.pkg');
   if (existsSync(manifest)) result.set(packageName(directory), directory);
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -31,18 +31,18 @@ function packageDirectories(directory, result = new Map()) {
 
 const packages = packageDirectories(sourceRoot);
 
-function importsOf(name) {
+function importsOf(name: string) {
   const directory = packages.get(name);
   if (directory === undefined) throw new Error(`unknown package: ${name}`);
   const manifest = readFileSync(path.join(directory, 'moon.pkg'), 'utf8');
   return productionPackageImports(manifest).map(imported => `${moduleName}/${imported}`);
 }
 
-function importClosure(entry) {
-  const reached = new Set();
+function importClosure(entry: string) {
+  const reached = new Set<string>();
   const pending = [entry];
   while (pending.length > 0) {
-    const current = pending.pop();
+    const current = pending.pop()!;
     if (reached.has(current)) continue;
     reached.add(current);
     for (const imported of importsOf(current)) pending.push(imported);
@@ -65,7 +65,10 @@ const familyPackages = {
   ]),
 };
 
-const configurations = [{
+type Family = keyof typeof familyPackages;
+type Configuration = {name: string; entry: string; forbidden: Family[]; required?: Family[]; closure?: Set<string>};
+
+const configurations: Configuration[] = [{
   name: 'all',
   entry: `${moduleName}/connectors_builtin_node`,
   forbidden: [],
@@ -136,7 +139,7 @@ if (build.status !== 0) {
   throw new Error(`family artifact build failed with status ${build.status}`);
 }
 
-function artifactFor(name) {
+function artifactFor(name: string) {
   return path.join(
     root,
     '_build/js/release/build',
@@ -158,7 +161,7 @@ const artifacts = new Map([
   ['veca', artifactFor('local_veca_provider')],
 ]);
 
-function digest(file) {
+function digest(file: string) {
   if (!existsSync(file) || statSync(file).size === 0) {
     throw new Error(`missing generated artifact: ${file}`);
   }
@@ -176,7 +179,7 @@ const linkedCores = new Set(
     .filter(line => line.endsWith('.core'))
     .map(line => path.basename(line, '.core')),
 );
-for (const family of ['sga', 'tea', 'veca']) {
+for (const family of ['sga', 'tea', 'veca'] as const) {
   for (const forbidden of familyPackages[family]) {
     const shortName = forbidden.slice(moduleName.length + 1).replaceAll('/', '_');
     if (linkedCores.has(shortName)) {
@@ -193,7 +196,7 @@ const allResponse = path.join(root,
   '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js.rsp');
 const allLinked = new Set(readFileSync(allResponse, 'utf8').split(/\r?\n/u)
   .filter(line => line.endsWith('.core')).map(line => path.basename(line, '.core')));
-for (const family of ['sga', 'tea', 'veca']) {
+for (const family of ['sga', 'tea', 'veca'] as const) {
   for (const required of familyPackages[family]) {
     const shortName = required.slice(moduleName.length + 1).replaceAll('/', '_');
     if (!allLinked.has(shortName)) {
@@ -203,10 +206,10 @@ for (const family of ['sga', 'tea', 'veca']) {
 }
 
 const report = configurations.map(configuration => {
-  const artifact = artifacts.get(configuration.name);
+  const artifact = artifacts.get(configuration.name)!;
   return {
     name: configuration.name,
-    imports: configuration.closure.size,
+    imports: configuration.closure!.size,
     artifact: path.relative(root, artifact),
     bytes: statSync(artifact).size,
     sha256: digest(artifact),
