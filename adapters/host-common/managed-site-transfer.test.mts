@@ -20,10 +20,28 @@ import {createManagedMemoryTransferProvider, managedMemoryTransferContract} from
   '../store-local/managed-memory-transfer.mjs';
 import {registerManagedMemoryInput} from
   '../store-local/managed-memory-representations.mjs';
+import type {ManagedFailure} from './managed-failure.mjs';
+import type {ExecutionAuthorizationError} from './authorization-gate.mjs';
+
+type TransferCore = Parameters<typeof createManagedSiteTransferCoordinator>[1];
+type SitePolicyOptions = NonNullable<Parameters<typeof prepareExecutionSitePolicy>[0]>;
+type Provider = NonNullable<SitePolicyOptions['transferProvider']>;
+type CopyOptions = NonNullable<Parameters<Provider['copy']>[0]>;
+type SiteInput = NonNullable<Parameters<typeof executionSiteCandidate>[0]>['inputs'][number];
+type TransferEvent = readonly [string, ...(number | bigint | boolean)[]];
+type AuthorizationFixture = typeof import('../host-node/authorization-fixture.mjs');
+type Authorization = Awaited<ReturnType<AuthorizationFixture['fixtureAuthorization']>>;
+type Decide = NonNullable<NonNullable<Parameters<AuthorizationFixture['fixtureAuthorization']>[1]>['decide']>;
+type TestDecide = (view: Parameters<Decide>[0]) => ReturnType<Decide>;
+type AuthorizationFailure = ExecutionAuthorizationError & {
+  authorization: Awaited<ReturnType<Authorization['authorize']>>;
+};
 
 // Only the selected authorization cases need this fixture's release builder.
 // Pure cleanup cases must not import it and start an unrelated Common build.
-let accountEntry, fixtureAuthorization, sqliteDeferral;
+let accountEntry: AuthorizationFixture['accountEntry'];
+let fixtureAuthorization: AuthorizationFixture['fixtureAuthorization'];
+let sqliteDeferral: AuthorizationFixture['sqliteDeferral'];
 async function loadAuthorizationFixture() {
   ({accountEntry, fixtureAuthorization, sqliteDeferral} = await import(
     '../host-node/authorization-fixture.mjs'));
@@ -36,26 +54,51 @@ const estimate = Object.freeze({
 });
 const siteControl = createExecutionSiteControlFixture();
 
-const site = key => createInProcessExecutionSite({
+const site = (key: string) => createInProcessExecutionSite({
   key,
   generation: 1,
   runtimeRevision: 'transfer-test-runtime/1',
 });
 
+type Transfer = ReturnType<TransferCore['transferBegin']> & {
+  attempt: number;
+  sourceTask: number;
+  transferred: bigint;
+  settled: boolean;
+  completed: boolean;
+  released: boolean;
+  reservationOpen: boolean;
+  cleanupPending: boolean;
+};
+type Progress = ReturnType<TransferCore['transferProgressBegin']> & {
+  transfer: Transfer;
+  sourceAccessStopped: boolean;
+  sourceSiteSettled: boolean;
+  destinationPresent: boolean;
+  destinationVerified: boolean;
+  destinationReclaimed: boolean;
+  destinationHoldingAcquired: boolean;
+  destinationHoldingReleased: boolean;
+  destinationSiteSettled: boolean;
+  destinationCleanupReleased: boolean;
+};
+type Receipt = ReturnType<TransferCore['transferComplete']> & {transfer: Transfer; retained: bigint};
+
 // Protocol test double for Coordinator lifecycle mechanics only. The real
 // MoonBit ledger and common completion authority are exercised by the standard
 // two-Site Host test; this object cannot issue a product task completion.
-function coreFor(input, logicalMaterial, events = []) {
+function coreFor(input: object | readonly object[], logicalMaterial: object | readonly object[],
+  events: TransferEvent[] = []): TransferCore {
   let attempt = 0;
   const inputs = Array.isArray(input) ? input : [input];
   const materials = Array.isArray(logicalMaterial)
     ? logicalMaterial : [logicalMaterial];
   return Object.freeze({
-    managedInputMatches(value, material) {
+    managedInputMatches(value: unknown, material: object) {
       return inputs.some((candidate, index) =>
         value === candidate && material === materials[index]);
     },
-    transferBegin(_setup, sourceTask, transfer, retained, execution) {
+    transferBegin(_setup: object, sourceTask: number, transfer: bigint, retained: bigint, execution: bigint) {
       events.push(['begin', sourceTask, transfer, retained, execution]);
       return {
         attempt: ++attempt,
@@ -66,44 +109,44 @@ function coreFor(input, logicalMaterial, events = []) {
         released: false,
         reservationOpen: true,
         cleanupPending: false,
-      };
+      } as Transfer;
     },
-    transferCharge(_setup, transfer, bytes) {
+    transferCharge(_setup: object, transfer: Transfer, bytes: bigint) {
       transfer.transferred += bytes;
       events.push(['charge', bytes]);
     },
-    transferSettle(_setup, transfer, confirmed) {
+    transferSettle(_setup: object, transfer: Transfer, confirmed: boolean) {
       events.push(['settle', confirmed]);
       if (confirmed) transfer.settled = true;
       else transfer.cleanupPending = true;
     },
-    transferComplete(_setup, transfer, retained) {
+    transferComplete(_setup: object, transfer: Transfer, retained: bigint) {
       assert.equal(transfer.settled, true);
       events.push(['complete', retained]);
       transfer.completed = true;
       transfer.reservationOpen = false;
-      return {transfer, retained};
+      return {transfer, retained} as Receipt;
     },
-    transferReceipt(receipt) {
+    transferReceipt(receipt: Receipt) {
       return [receipt.transfer.sourceTask, receipt.transfer.attempt,
         receipt.transfer.transferred, receipt.retained, 1];
     },
-    transferReceiptMatches(receipt, transfer, source, bytes, retained) {
+    transferReceiptMatches(receipt: Receipt, transfer: Transfer, source: number, bytes: bigint, retained: bigint) {
       return receipt.transfer === transfer && !transfer.released &&
         transfer.completed && receipt.transfer.sourceTask === source &&
         receipt.transfer.transferred === bytes && receipt.retained === retained;
     },
-    transferAbort(_setup, transfer, confirmed) {
+    transferAbort(_setup: object, transfer: Transfer, confirmed: boolean) {
       assert.equal(confirmed, true);
       transfer.settled = true;
       transfer.reservationOpen = false;
       events.push(['abort']);
     },
-    transferRelease(_setup, receipt) {
+    transferRelease(_setup: object, receipt: Receipt) {
       receipt.transfer.released = true;
       events.push(['release', receipt.transfer.attempt]);
     },
-    transferProgressBegin(transfer) {
+    transferProgressBegin(transfer: Transfer) {
       return {
         transfer,
         sourceAccessStopped: false,
@@ -115,25 +158,27 @@ function coreFor(input, logicalMaterial, events = []) {
         destinationHoldingReleased: false,
         destinationSiteSettled: false,
         destinationCleanupReleased: false,
-      };
+      } as Progress;
     },
-    transferRecordSourceStop(progress) {
+    transferRecordSourceStop(progress: Progress) {
       progress.sourceAccessStopped = true;
       return true;
     },
-    transferRecordSourceSiteSettlement(progress) {
+    transferRecordSourceSiteSettlement(progress: Progress) {
       if (!progress.sourceAccessStopped) return false;
       progress.sourceSiteSettled = true;
       return true;
     },
-    transferRecordDestinationCreated(progress) {
+    transferRecordDestinationCreated(progress: Progress) {
       if (progress.destinationPresent || progress.destinationReclaimed) {
         return false;
       }
       progress.destinationPresent = true;
       return true;
     },
-    transferRecordDestinationAdmission(progress, value) {
+    transferRecordDestinationAdmission(
+      progress: Progress, value: Parameters<TransferCore['transferRecordDestinationAdmission']>[1],
+    ) {
       const admitted = progress.destinationPresent &&
         value.distinctMaterial && value.distinctGeneration &&
         Number.isSafeInteger(value.rows) && value.rows >= 0 &&
@@ -149,28 +194,28 @@ function coreFor(input, logicalMaterial, events = []) {
       if (admitted) progress.destinationVerified = true;
       return admitted;
     },
-    transferRecordDestinationHolding(progress) {
+    transferRecordDestinationHolding(progress: Progress) {
       if (!progress.destinationVerified) return false;
       progress.destinationHoldingAcquired = true;
       return true;
     },
-    transferRecordDestinationReclaimed(progress) {
+    transferRecordDestinationReclaimed(progress: Progress) {
       progress.destinationReclaimed = true;
       return true;
     },
-    transferRecordDestinationSiteSettlement(progress) {
+    transferRecordDestinationSiteSettlement(progress: Progress) {
       if (progress.destinationPresent &&
           !progress.destinationReclaimed &&
           !progress.destinationHoldingAcquired) return false;
       progress.destinationSiteSettled = true;
       return true;
     },
-    transferRecordDestinationCleanupRelease(progress) {
+    transferRecordDestinationCleanupRelease(progress: Progress) {
       if (!progress.destinationSiteSettled) return false;
       progress.destinationCleanupReleased = true;
       return true;
     },
-    transferRecordSiteHoldingRelease(progress) {
+    transferRecordSiteHoldingRelease(progress: Progress) {
       if (!progress.destinationHoldingAcquired ||
           !progress.destinationReclaimed ||
           (progress.transfer.completed ? !progress.transfer.released :
@@ -178,7 +223,7 @@ function coreFor(input, logicalMaterial, events = []) {
       progress.destinationHoldingReleased = true;
       return true;
     },
-    transferCommitAction(progress) {
+    transferCommitAction(progress: Progress) {
       const transfer = progress.transfer;
       if (transfer.released) throw new Error('NotReady');
       if (transfer.completed) return 12;
@@ -192,7 +237,7 @@ function coreFor(input, logicalMaterial, events = []) {
       if (!progress.destinationCleanupReleased) return 6;
       return 7;
     },
-    transferCleanupAction(progress) {
+    transferCleanupAction(progress: Progress) {
       const transfer = progress.transfer;
       const destinationReclaimed = !progress.destinationPresent ||
         progress.destinationReclaimed;
@@ -224,7 +269,8 @@ function coreFor(input, logicalMaterial, events = []) {
   });
 }
 
-function setup(provider, sourceSite = site('source'), destinationSite = site('destination'), control = siteControl) {
+function setup(provider: Provider | (Omit<Provider, 'contract'> & {contract?: undefined}),
+  sourceSite = site('source'), destinationSite = site('destination'), control = siteControl) {
   const contribution = Object.freeze({
     registration: Object.freeze({}),
     managedSelectionKey: 'consumer',
@@ -242,8 +288,9 @@ function setup(provider, sourceSite = site('source'), destinationSite = site('de
 }
 
 function candidateFor(
-  context, sourceMaterial, logicalMaterial, generation = {}, sourceTask = 1,
-  transferMode,
+  context: ReturnType<typeof setup>, sourceMaterial: object, logicalMaterial: object,
+  generation = {}, sourceTask = 1,
+  transferMode?: SiteInput['transferMode'],
 ) {
   const occurrence = Object.freeze({
     task: sourceTask,
@@ -263,6 +310,7 @@ function candidateFor(
     durationMilliseconds: 1n,
     acceptsSiteTransfer: true,
   });
+  assert(candidate);
   assert.equal(candidate.excluded, undefined);
   return {candidate, occurrence};
 }
@@ -333,7 +381,7 @@ test('cache shares only the exact source occurrence, not a physical handle', asy
   const second = candidateFor(
     context, sourceMaterial, secondLogical, {}, 2,
   );
-  const events = [];
+  const events: TransferEvent[] = [];
   const coordinator = createManagedSiteTransferCoordinator(
     {}, coreFor(
       [firstInput, secondInput], [firstLogical, secondLogical], events,
@@ -396,13 +444,13 @@ test('delayed source stop retains its exact pin but not destination cleanup', as
   const {candidate} = candidateFor(
     context, sourceMaterial, logicalMaterial,
   );
-  const events = [];
+  const events: TransferEvent[] = [];
   const coordinator = createManagedSiteTransferCoordinator(
     {}, coreFor(input, logicalMaterial, events), context.installation,
   );
-  let failure;
+  let failure: ManagedFailure | undefined;
   try { await coordinator.resolve(candidate, [input]); }
-  catch (error) { failure = error; }
+  catch (error) { failure = error as ManagedFailure; }
   assert(failure);
   assert.equal(failure.cleanupPending, true);
   assert.equal(source.status().readers, 1);
@@ -421,9 +469,9 @@ test('delayed source stop retains its exact pin but not destination cleanup', as
 });
 
 test('Transfer authorization rejects forced loss without releasing an active source', async () => {
-  for (const lost of ['sourceSite', 'destinationSite']) {
+  for (const lost of ['sourceSite', 'destinationSite'] as const) {
     const input = {}, logicalMaterial = {}, sourceMaterial = {};
-    let context, sourcePending = true, retries = 0;
+    let context: ReturnType<typeof setup>, sourcePending = true, retries = 0;
     const cleanupHandle = Object.freeze({
       status: () => Object.freeze({pending: sourcePending}),
       async retry() {
@@ -434,10 +482,10 @@ test('Transfer authorization rejects forced loss without releasing an active sou
     });
     const provider = Object.freeze({
       estimate: () => estimate,
-      async copy({authorize}) {
-        assert.equal(authorize(input), true);
+      async copy({authorize}: CopyOptions) {
+        assert.equal(authorize!(input), true);
         revokeExecutionSite(context[lost]);
-        assert.equal(authorize(input), false);
+        assert.equal(authorize!(input), false);
         throw Object.assign(new Error('TransferAuthorizationRejected'), {
           code: 'TransferAuthorizationRejected',
           cleanupPending: true,
@@ -449,13 +497,13 @@ test('Transfer authorization rejects forced loss without releasing an active sou
     const {candidate} = candidateFor(
       context, sourceMaterial, logicalMaterial,
     );
-    const events = [];
+    const events: TransferEvent[] = [];
     const coordinator = createManagedSiteTransferCoordinator(
       {}, coreFor(input, logicalMaterial, events), context.installation,
     );
-    let failure;
+    let failure: ManagedFailure | undefined;
     try { await coordinator.resolve(candidate, [input]); }
-    catch (error) { failure = error; }
+    catch (error) { failure = error as ManagedFailure; }
     assert.equal(failure?.code, 'TransferAuthorizationRejected');
     assert.equal(events.some(([name]) => name === 'complete'), false);
     assert.equal(failure.cleanupPending, true);
@@ -470,13 +518,13 @@ test('Transfer authorization rejects forced loss without releasing an active sou
 });
 
 test('Transfer commit independently rejects forced loss after provider access', async () => {
-  for (const lost of ['sourceSite', 'destinationSite']) {
+  for (const lost of ['sourceSite', 'destinationSite'] as const) {
     const input = {}, logicalMaterial = {}, sourceMaterial = {};
-    let context, closed = false;
+    let context: ReturnType<typeof setup>, closed = false;
     const provider = Object.freeze({
       estimate: () => estimate,
-      async copy({authorize}) {
-        assert.equal(authorize(input), true);
+      async copy({authorize}: CopyOptions) {
+        assert.equal(authorize!(input), true);
         revokeExecutionSite(context[lost]);
         return Object.freeze({
           material: {},
@@ -496,13 +544,13 @@ test('Transfer commit independently rejects forced loss after provider access', 
     const {candidate} = candidateFor(
       context, sourceMaterial, logicalMaterial,
     );
-    const events = [];
+    const events: TransferEvent[] = [];
     const coordinator = createManagedSiteTransferCoordinator(
       {}, coreFor(input, logicalMaterial, events), context.installation,
     );
-    let failure;
+    let failure: ManagedFailure | undefined;
     try { await coordinator.resolve(candidate, [input]); }
-    catch (error) { failure = error; }
+    catch (error) { failure = error as ManagedFailure; }
     assert.equal(failure?.code, 'ExecutionSiteTransferCommitRejected');
     assert.equal(events.some(([name]) => name === 'complete'), false);
     assert.equal(executionSiteStatus(context.destinationSite).holdings, 0);
@@ -517,15 +565,15 @@ test('Transfer commit independently rejects forced loss after provider access', 
 });
 
 test('Transfer authorization permits graceful teardown of admitted Sites', async () => {
-  for (const stopped of ['sourceSite', 'destinationSite']) {
+  for (const stopped of ['sourceSite', 'destinationSite'] as const) {
     const input = {}, logicalMaterial = {}, sourceMaterial = {};
-    let context, closed = false;
+    let context: ReturnType<typeof setup>, closed = false;
     const provider = Object.freeze({
       estimate: () => estimate,
-      async copy({authorize}) {
-        assert.equal(authorize(input), true);
+      async copy({authorize}: CopyOptions) {
+        assert.equal(authorize!(input), true);
         beginExecutionSiteTeardown(context[stopped]);
-        assert.equal(authorize(input), true);
+        assert.equal(authorize!(input), true);
         return Object.freeze({
           material: {},
           generation: {},
@@ -544,7 +592,7 @@ test('Transfer authorization permits graceful teardown of admitted Sites', async
     const {candidate} = candidateFor(
       context, sourceMaterial, logicalMaterial,
     );
-    const events = [];
+    const events: TransferEvent[] = [];
     const coordinator = createManagedSiteTransferCoordinator(
       {}, coreFor(input, logicalMaterial, events), context.installation,
     );
@@ -559,9 +607,9 @@ test('Transfer authorization permits graceful teardown of admitted Sites', async
 });
 
 test('forced loss during the adopted memory copy cannot publish a Transfer', async () => {
-  for (const lost of ['sourceSite', 'destinationSite']) {
+  for (const lost of ['sourceSite', 'destinationSite'] as const) {
     const input = {}, logicalMaterial = {}, sourceMaterial = {};
-    let context;
+    let context: ReturnType<typeof setup>;
     const source = registerManagedMemoryInput(
       sourceMaterial,
       value => value === input,
@@ -582,13 +630,13 @@ test('forced loss during the adopted memory copy cannot publish a Transfer', asy
     const {candidate} = candidateFor(
       context, sourceMaterial, logicalMaterial,
     );
-    const events = [];
+    const events: TransferEvent[] = [];
     const coordinator = createManagedSiteTransferCoordinator(
       {}, coreFor(input, logicalMaterial, events), context.installation,
     );
-    let failure;
+    let failure: ManagedFailure | undefined;
     try { await coordinator.resolve(candidate, [input]); }
-    catch (error) { failure = error; }
+    catch (error) { failure = error as ManagedFailure; }
     assert.equal(failure?.code, 'ManagedInputUnavailable');
     assert.equal(events.some(([name]) => name === 'complete'), false);
     assert.equal(executionSiteStatus(context.destinationSite).holdings, 0);
@@ -602,7 +650,7 @@ test('forced loss during the adopted memory copy cannot publish a Transfer', asy
 
 test('graceful teardown permits admitted Transfer and committed copy survives source loss', async () => {
   const input = {}, logicalMaterial = {}, sourceMaterial = {};
-  let context;
+  let context: ReturnType<typeof setup>;
   const source = registerManagedMemoryInput(
     sourceMaterial,
     value => value === input,
@@ -623,7 +671,7 @@ test('graceful teardown permits admitted Transfer and committed copy survives so
   const {candidate} = candidateFor(
     context, sourceMaterial, logicalMaterial,
   );
-  const events = [];
+  const events: TransferEvent[] = [];
   const coordinator = createManagedSiteTransferCoordinator(
     {}, coreFor(input, logicalMaterial, events), context.installation,
   );
@@ -656,7 +704,7 @@ test('destination-generation failure does not invalidate a trusted source', asyn
   const {candidate} = candidateFor(
     context, sourceMaterial, logicalMaterial,
   );
-  const events = [];
+  const events: TransferEvent[] = [];
   const coordinator = createManagedSiteTransferCoordinator(
     {}, coreFor(input, logicalMaterial, events), context.installation,
   );
@@ -694,13 +742,13 @@ test('a Transfer cannot relabel the source material or generation', async () => 
     const {candidate} = candidateFor(
       context, sourceMaterial, logicalMaterial, sourceGeneration,
     );
-    const events = [];
+    const events: TransferEvent[] = [];
     const coordinator = createManagedSiteTransferCoordinator(
       {}, coreFor(input, logicalMaterial, events), context.installation,
     );
-    let failure;
+    let failure: ManagedFailure | undefined;
     try { await coordinator.resolve(candidate, [input]); }
-    catch (error) { failure = error; }
+    catch (error) { failure = error as ManagedFailure; }
     assert.equal(failure?.code, 'InvalidTransferDestination');
     assert.equal(failure.cleanupPending, true);
     assert.equal((await failure.cleanupHandle.retry()).pending, false);
@@ -717,9 +765,9 @@ test('failure after Transfer commit releases the receipt instead of aborting it'
   let closes = 0;
   const provider = Object.freeze({
     estimate: () => estimate,
-    async copy({authorize, charge}) {
-      assert.equal(authorize(input), true);
-      charge(3n);
+    async copy({authorize, charge}: CopyOptions) {
+      assert.equal(authorize!(input), true);
+      charge!(3n);
       return Object.freeze({
         material: {},
         generation: {},
@@ -738,7 +786,7 @@ test('failure after Transfer commit releases the receipt instead of aborting it'
   const {candidate} = candidateFor(
     context, sourceMaterial, logicalMaterial,
   );
-  const events = [];
+  const events: TransferEvent[] = [];
   const base = coreFor(input, logicalMaterial, events);
   const core = Object.freeze({
     ...base,
@@ -747,9 +795,9 @@ test('failure after Transfer commit releases the receipt instead of aborting it'
   const coordinator = createManagedSiteTransferCoordinator(
     {}, core, context.installation,
   );
-  let failure;
+  let failure: ManagedFailure | undefined;
   try { await coordinator.resolve(candidate, [input]); }
-  catch (error) { failure = error; }
+  catch (error) { failure = error as ManagedFailure; }
   assert(failure);
   assert.equal(failure.cleanupPending, true);
   assert.equal(beginExecutionSiteTeardown(
@@ -779,9 +827,9 @@ test('one-sided destination cleanup retries without retaining the source Site', 
   });
   const provider = Object.freeze({
     estimate: () => estimate,
-    async copy({authorize, charge}) {
-      assert.equal(authorize(input), true);
-      charge(3n);
+    async copy({authorize, charge}: CopyOptions) {
+      assert.equal(authorize!(input), true);
+      charge!(3n);
       return Object.freeze({
         material: destinationMaterial,
         generation: {},
@@ -806,7 +854,7 @@ test('one-sided destination cleanup retries without retaining the source Site', 
   const {candidate} = candidateFor(
     context, sourceMaterial, logicalMaterial,
   );
-  const events = [];
+  const events: TransferEvent[] = [];
   const coordinator = createManagedSiteTransferCoordinator(
     {}, coreFor(input, logicalMaterial, events), context.installation,
   );
@@ -822,9 +870,9 @@ test('one-sided destination cleanup retries without retaining the source Site', 
     true, 'the Transfer source pin ended when copying stopped');
   assert.equal(beginExecutionSiteTeardown(
     context.destinationSite).teardownComplete, false);
-  let failure;
+  let failure: ManagedFailure | undefined;
   try { await coordinator.close(); }
-  catch (error) { failure = error; }
+  catch (error) { failure = error as ManagedFailure; }
   assert(failure);
   assert.equal(failure.cleanupPending, true);
   assert.equal(executionSiteStatus(context.sourceSite).teardownComplete, true);
@@ -855,19 +903,19 @@ for (const release of ['close', 'releaseSource']) {
       }),
     }));
     let pending = true, allow = false, retries = 0, closes = 0;
-    const provider = Object.freeze({estimate: () => estimate, async copy({authorize, charge}) {
-      assert.equal(authorize(input), true); charge(3n);
+    const provider = Object.freeze({estimate: () => estimate, async copy({authorize, charge}: CopyOptions) {
+      assert.equal(authorize!(input), true); charge!(3n);
       return Object.freeze({material: destinationMaterial, generation: {}, rows: 1, batches: 1,
         maxBatchRows: 1, maxBatchBytes: 64, bytes: 3n, retainedBytes: 8n,
         status: () => Object.freeze({released: !pending}),
         async close() {closes++; throw original;}});
     }});
     const context = setup(provider), {candidate, occurrence} = candidateFor(context, sourceMaterial, logical);
-    const events = [], coordinator = createManagedSiteTransferCoordinator({}, coreFor(input, logical, events), context.installation);
+    const events: TransferEvent[] = [], coordinator = createManagedSiteTransferCoordinator({}, coreFor(input, logical, events), context.installation);
     await coordinator.resolve(candidate, [input]);
-    let failure;
+    let failure: ManagedFailure | undefined;
     try {await (release === 'close' ? coordinator.close() : coordinator.releaseSource(occurrence));}
-    catch (error) {failure = error;}
+    catch (error) {failure = error as ManagedFailure;}
     assert(failure);
     const initial = failure.cleanupHandle.status();
     assert.deepEqual(initial.errors, [original]);
@@ -893,8 +941,8 @@ test('destination cleanup without an explicit recovery handle is never retried',
   let closes = 0;
   const provider = Object.freeze({
     estimate: () => estimate,
-    async copy({authorize}) {
-      assert.equal(authorize(input), true);
+    async copy({authorize}: CopyOptions) {
+      assert.equal(authorize!(input), true);
       return Object.freeze({
         material: {},
         generation: {},
@@ -920,9 +968,9 @@ test('destination cleanup without an explicit recovery handle is never retried',
     {}, coreFor(input, logicalMaterial), context.installation,
   );
   await coordinator.resolve(candidate, [input]);
-  let failure;
+  let failure: ManagedFailure | undefined;
   try { await coordinator.close(); }
-  catch (error) { failure = error; }
+  catch (error) { failure = error as ManagedFailure; }
   assert(failure);
   assert.equal(failure.cleanupPending, true);
   assert.equal((await failure.cleanupHandle.retry()).pending, true);
@@ -936,7 +984,7 @@ test('destination cleanup without an explicit recovery handle is never retried',
 
 // Transfer boundary: the Host gate decides the recipient Site before any
 // copy, run-ledger transfer or Site transfer operation starts.
-async function transferUnderAuthorization(authorization) {
+async function transferUnderAuthorization(authorization: Authorization) {
   const input = {}, logicalMaterial = {}, sourceMaterial = {};
   const source = registerManagedMemoryInput(
     sourceMaterial,
@@ -953,17 +1001,17 @@ async function transferUnderAuthorization(authorization) {
   let copies = 0;
   const context = setup(Object.freeze({
     ...provider,
-    copy(options) { copies++; return provider.copy(options); },
+    copy(options: CopyOptions) { copies++; return provider.copy(options); },
   }));
   const {candidate} = candidateFor(context, sourceMaterial, logicalMaterial);
-  const events = [];
+  const events: TransferEvent[] = [];
   const coordinator = createManagedSiteTransferCoordinator(
     {}, coreFor(input, logicalMaterial, events), context.installation,
     {authorization, subjectCid: transferSubjectCid},
   );
-  let error;
+  let error: AuthorizationFailure | undefined;
   try { await coordinator.resolve(candidate, [input]); }
-  catch (reason) { error = reason; }
+  catch (reason) { error = reason as AuthorizationFailure; }
   await coordinator.close();
   await source.close();
   return {
@@ -974,7 +1022,7 @@ async function transferUnderAuthorization(authorization) {
 }
 
 const transferSubjectCid = `sha256:${'5'.repeat(64)}`;
-const transferEntries = outcome => [accountEntry('recipient', outcome, {
+const transferEntries = (outcome: Parameters<AuthorizationFixture['accountEntry']>[1]) => [accountEntry('recipient', outcome, {
   connection: 'destination', operation: 'write',
 })];
 
@@ -982,8 +1030,10 @@ test('transfer to a protected recipient needs a dispatch decision first',
   async () => {
     await loadAuthorizationFixture();
     let hostCalls = 0;
-    const counting = decide => view => { hostCalls++; return decide(view); };
-    const permit = view => ({decision: 'permit', subject: view.subject,
+    const counting = (decide: TestDecide): TestDecide => view => {
+      hostCalls++; return decide(view);
+    };
+    const permit: TestDecide = view => ({decision: 'permit', subject: view.subject,
       authority: 'reviewer'});
     const allowed = await fixtureAuthorization(transferEntries('allow'), {
       protectedSites: ['destination'],
@@ -996,7 +1046,7 @@ test('transfer to a protected recipient needs a dispatch decision first',
     assert.equal(hostCalls, 0);
     assert.equal(allowed.counters().checkpointsPersisted, 0);
 
-    for (const [label, entries, decide, code] of [
+    const refusalCases: readonly (readonly [string, ReturnType<typeof transferEntries>, TestDecide | undefined, string])[] = [
       ['explicit deny', transferEntries('deny'), undefined,
         'ExecutionAuthorizationDenied'],
       ['no-match deny', [], undefined, 'ExecutionAuthorizationDenied'],
@@ -1009,8 +1059,9 @@ test('transfer to a protected recipient needs a dispatch decision first',
       ['defer without journal', transferEntries('delegate'), view => ({
         decision: 'defer', subject: view.subject,
       }), 'ExecutionAuthorizationDeferralUnsupported'],
-    ]) {
-      const before = hostCalls;
+    ];
+    for (const [label, entries, decide, code] of refusalCases) {
+      const before: number = hostCalls;
       const gate = await fixtureAuthorization(entries, {
         protectedSites: ['destination'],
         decide: decide === undefined ? undefined : counting(decide),
@@ -1054,15 +1105,15 @@ test('a deferred transfer decision persists its Checkpoint and copies nothing',
     const [pending] = deferral.journal.listPending();
     assert.equal(pending.kind, 'data_egress');
     assert.equal(pending.checkpointCid,
-      waiting.error.authorization.checkpoint.checkpointCid);
+      waiting.error!.authorization.checkpoint!.checkpointCid);
     // The egress Checkpoint requires the transfer's sealed subject artifact;
     // the exact decision subject is a separate stored binding.
-    assert.match(waiting.error.authorization.subjectCid,
+    assert.match(waiting.error!.authorization.subjectCid!,
       /^sha256:[0-9a-f]{64}$/);
     assert.equal(pending.requiredArtifact.cid,
-      waiting.error.authorization.subjectCid);
+      waiting.error!.authorization.subjectCid!);
     assert.equal(pending.decisionSubjectCid,
-      waiting.error.authorization.checkpoint.decisionSubjectCid);
+      waiting.error!.authorization.checkpoint!.decisionSubjectCid);
   });
 
 test('in-process transfer between unprotected Sites is covered', async () => {
@@ -1088,7 +1139,7 @@ for (const releaseFails of [false, true]) {
     const releaseFailure = new Error('Site holding release failed');
     const control = {
       ...siteControl,
-      releaseHolding(value) {
+      releaseHolding(value: Parameters<typeof siteControl.releaseHolding>[0]) {
         releaseCalls++;
         if (releaseFails && releaseCalls === 1) throw releaseFailure;
         return siteControl.releaseHolding(value);
@@ -1106,14 +1157,14 @@ for (const releaseFails of [false, true]) {
       },
     }, undefined, undefined, control);
     const {candidate} = candidateFor(context, sourceMaterial, logicalMaterial);
-    const events = [];
+    const events: TransferEvent[] = [];
     const failure = Object.assign(new Error('source output revoked'), {code: 'MissingOutput'});
     const core = {
       ...coreFor(input, logicalMaterial, events),
       transferComplete() { throw failure; },
     };
     const coordinator = createManagedSiteTransferCoordinator({}, core, context.installation);
-    const error = await coordinator.resolve(candidate, [input]).catch(value => value);
+    const error = await coordinator.resolve(candidate, [input]).catch((value: unknown) => value) as ManagedFailure;
     assert.equal(error.primaryFailure, failure);
     assert.equal(error.cleanupPending, true);
     assert.equal(executionSiteStatus(context.destinationSite).holdings, 1);

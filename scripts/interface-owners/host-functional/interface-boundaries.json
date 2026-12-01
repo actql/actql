@@ -8708,7 +8708,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/managed-site-transfer.test.mjs",
+                "path": "adapters/host-common/managed-site-transfer.test.mts",
                 "anchor": "test('explicit same-Site preservation copy creates a new material generation', async () => {"
               },
               {
@@ -8892,7 +8892,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/managed-site-transfer.test.mjs",
+                "path": "adapters/host-common/managed-site-transfer.test.mts",
                 "anchor": "test('explicit same-Site preservation copy creates a new material generation', async () => {"
               },
               {
