@@ -8691,3 +8691,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parts.d.mts
 /proofs/relation-pipeline/capacity/parts.test.mjs
 /proofs/relation-pipeline/capacity/parts.test.d.mts
+/scripts/ordinary-operation-packages.test.mjs
+/scripts/ordinary-operation-packages.test.d.mts
