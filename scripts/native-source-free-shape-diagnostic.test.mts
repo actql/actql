@@ -14,11 +14,19 @@ import {observeNativeResourceOperatorShape} from './native-source-free-resource-
 import {nativeResourceShapeFixtures, verifyNativeResourceRows}
   from './test-native-cli-source-free-install.mjs';
 
-const timingStream = ({ledger = 7, family = 9005, cause = 5208, change = value => value} = {}) => {
+type TimingDiagnostics = ReturnType<typeof nativeSourceFreeShapeDiagnostics>;
+type SourceTiming = Pick<TimingDiagnostics, 'counters' | 'phases'> & {metadata: TimingDiagnostics['metadata']};
+type TimingOptions = {ledger?: number; family?: number; cause?: number;
+  change?(value: SourceTiming): SourceTiming};
+type WorkflowStep = {name: string; run: string; if: string; with: {path: string}};
+type ShapeWorkflow = {on: Record<string, {inputs: Record<string, {default: boolean}>}>;
+  jobs: Record<string, {if: string; steps: WorkflowStep[]}>};
+
+const timingStream = ({ledger = 7, family = 9005, cause = 5208, change = value => value}: TimingOptions = {}) => {
   const metadata = {pid: 123, overflow: false, initializing_drops: 0, invalid_tags: 0,
     invalid_amounts: 0, clock_failures: 0, stack_overflows: 0};
   const counters = Array.from({length: 70}, (_, tag) => ({tag,
-    count: ({10: 11, 11: family, 12: cause, 13: ledger})[tag] ?? 0}));
+    count: ({10: 11, 11: family, 12: cause, 13: ledger} as Partial<Record<number, number>>)[tag] ?? 0}));
   const phases = [3, 4].map(tag => ({tag, begins: 1, ends: 1, active: 0,
     unmatched_end: 0, inclusive_ns: tag === 3 ? 100 : 10, exclusive_ns: tag === 3 ? 90 : 10}));
   const selected = change({metadata, counters, phases});
@@ -29,7 +37,7 @@ const timingStream = ({ledger = 7, family = 9005, cause = 5208, change = value =
 };
 
 test('failed Native shape preserves exact typed commit/resource tags and nested monotonic phases', () => {
-  for (const [ledger, resource] of [[6, 'RetentionLimit'], [7, 'ExecutionLimit']]) {
+  for (const [ledger, resource] of [[6, 'RetentionLimit'], [7, 'ExecutionLimit']] as const) {
     const actual = nativeSourceFreeShapeDiagnostics(timingStream({ledger}), nativeLauncherEnvelope);
     assert.equal(actual.publication.resource, resource);
     assert.deepEqual([actual.publication.stageTag, actual.publication.familyTag,
@@ -48,7 +56,7 @@ test('partial or invalid Native streams remain unavailable instead of fabricatin
     value => ({...value, metadata: {...value.metadata, overflow: true}}),
     value => ({...value, metadata: {...value.metadata, clock_failures: 1}}),
     value => ({...value, phases: [{...value.phases[0], active: 1}, value.phases[1]]}),
-  ]) assert.throws(() => nativeSourceFreeShapeDiagnostics(timingStream({change}), nativeLauncherEnvelope));
+  ] satisfies NonNullable<TimingOptions['change']>[]) assert.throws(() => nativeSourceFreeShapeDiagnostics(timingStream({change}), nativeLauncherEnvelope));
   assert.throws(() => nativeSourceFreeShapeDiagnostics('original failure\n', nativeLauncherEnvelope));
 });
 
@@ -71,10 +79,10 @@ test('shared shape caller verifies all512 original rows and cold Saved without a
   const root = await mkdtemp(join(tmpdir(), 'actql-shape-caller-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const outputDirectory = join(root, 'out'); await mkdir(outputDirectory);
-  const fixture = nativeResourceShapeFixtures().find(value => value.id === 'small-input-large-output');
+  const fixture = nativeResourceShapeFixtures().find(value => value.id === 'small-input-large-output')!;
   const rows = Array.from({length: 512}, (_, copy) => ({text: 'expand:'.repeat(585), copy}));
   assert.deepEqual(fixture.expectedRows, rows);
-  const commands = [], configuration = ['--mode', 'local'];
+  const commands: string[] = [], configuration = ['--mode', 'local'];
   const state = {version: 'actql-run-state/0.1', status: 'succeeded', run_id: 'original-shape-run'};
   const result = await observeNativeResourceOperatorShape({project: root, configuration, fixture, outputDirectory,
     verifyRows: verifyNativeResourceRows, async cli(args, cwd) {
@@ -84,7 +92,7 @@ test('shared shape caller verifies all512 original rows and cold Saved without a
       else {
         assert.equal(args[3], state.run_id);
         if (command === 'status') await assert.rejects(readFile(join(root, fixture.id + '.json')), {code: 'ENOENT'});
-        if (command === 'result') await writeFile(args.at(-1), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+        if (command === 'result') await writeFile(args.at(-1)!, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
       }
       return {code: 0, signal: null, stdout: command === 'result' ? '' : JSON.stringify(state)};
     }});
@@ -96,7 +104,7 @@ test('shared shape caller verifies all512 original rows and cold Saved without a
 test('shared shape caller preserves the failed input and stops before any result or replay', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-shape-refusal-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const fixture = nativeResourceShapeFixtures().find(value => value.id === 'small-input-large-output');
+  const fixture = nativeResourceShapeFixtures().find(value => value.id === 'small-input-large-output')!;
   const original = new Error('OriginalNativeFailure'); let calls = 0;
   await assert.rejects(observeNativeResourceOperatorShape({project: root, outputDirectory: root,
     configuration: [], fixture, verifyRows: () => assert.fail('No failed result read'),
@@ -111,19 +119,19 @@ test('copied collector and shared helper survive switching to the original produ
   for (const file of ['test-native-source-free-shape-diagnostic.mjs', 'native-source-free-resource-shape.mjs']) {
     await copyFile(new URL(file, import.meta.url), join(root, file));
   }
-  const copied = await import(pathToFileURL(join(root, 'test-native-source-free-shape-diagnostic.mjs')));
+  const copied = await import(pathToFileURL(join(root, 'test-native-source-free-shape-diagnostic.mjs')).href);
   assert.equal(copied.nativeSourceFreeShapeDiagnostics(timingStream(), nativeLauncherEnvelope).complete, true);
 });
 
 test('hosted shape route reuses diagnostic provenance while formal and ordinary campaigns stay separate', async () => {
-  const workflow = parse(await readFile(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8'));
+  const workflow: ShapeWorkflow = parse(await readFile(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8'));
   const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
   const actions = inventory({workflowText: JSON.stringify({jobs: {lint: ci.jobs.lint}}),
     packageText: await readFile(new URL('../package.json', import.meta.url), 'utf8')}).actions;
   const unit = actions.find(action => action.origin === 'workflow' && action.job === 'lint' &&
     action.invocation?.kind === 'node-test' && action.invocation.argv.includes('scripts/native-source-free-shape-diagnostic.test.mjs'));
   assert(unit);
-  const lintCondition = (unit.condition.step ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
+  const lintCondition = ((unit.condition.step ?? 'true') as string).replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, key) => `needs[${JSON.stringify(key)}]`);
   assert(!/\b(?:always|failure|cancelled)\s*\(/u.test(lintCondition));
   for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation'])
@@ -140,16 +148,16 @@ test('hosted shape route reuses diagnostic provenance while formal and ordinary 
   for (const file of ['test-native-source-free-shape-diagnostic.mjs', 'native-source-free-resource-shape.mjs']) {
     assert(steps[staged].run.includes(file));
   }
-  const decode = steps.find(value => value.name === 'Reuse the digest-verified original artifact for CPU diagnosis only');
+  const decode = steps.find(value => value.name === 'Reuse the digest-verified original artifact for CPU diagnosis only')!;
   assert(decode.if.includes("inputs['native-source-free-shape-diagnostic']"));
   assert(decode.run.includes('extract-native-approval-cpu-artifact'));
-  const formal = steps.find(value => value.name === 'Measure thirty complete approvals for each original Native template');
+  const formal = steps.find(value => value.name === 'Measure thirty complete approvals for each original Native template')!;
   assert(formal.if.includes("!inputs['native-source-free-shape-diagnostic']"));
-  const cpu = steps.find(value => value.name === 'Prepare the opt-in unprivileged flat CPU diagnostic');
+  const cpu = steps.find(value => value.name === 'Prepare the opt-in unprivileged flat CPU diagnostic')!;
   assert.equal(cpu.if, "${{ inputs['native-approval-cpu-diagnostic'] }}");
-  const collect = steps.find(value => value.name === 'Diagnose one original source-free small-input-large-output case');
+  const collect = steps.find(value => value.name === 'Diagnose one original source-free small-input-large-output case')!;
   assert.equal(collect.if, "${{ inputs['native-source-free-shape-diagnostic'] }}");
-  const upload = steps.find(value => value.name === 'Retain only source-free failure tags command outcomes and original package metadata');
+  const upload = steps.find(value => value.name === 'Retain only source-free failure tags command outcomes and original package metadata')!;
   assert(upload.if.includes('always()'));
   assert(!upload.with.path.includes('/private'), 'Private Store, signing keys and application state never upload');
   for (const [name, value] of Object.entries(workflow.jobs)) if (name !== 'native-approval' && name !== 'node-wait-cpu') {

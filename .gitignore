@@ -8034,3 +8034,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-resident-phase-watchdog.test.d.mts
 /scripts/ci-evidence.mjs
 /scripts/ci-evidence.d.mts
+/scripts/native-source-free-shape-diagnostic.test.mjs
+/scripts/native-source-free-shape-diagnostic.test.d.mts
+/scripts/test-native-source-free-shape-diagnostic.mjs
+/scripts/test-native-source-free-shape-diagnostic.d.mts
