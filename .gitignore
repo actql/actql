@@ -8075,3 +8075,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/ci-evidence.test.mjs
 /scripts/ci-evidence.test.d.mts
+
+/scripts/fixtures/normal-provider-diagnostics.fixture.mjs
+/scripts/fixtures/normal-provider-diagnostics.fixture.d.mts
+/scripts/normal-openai-installed-origin.test.mjs
+/scripts/normal-openai-installed-origin.test.d.mts

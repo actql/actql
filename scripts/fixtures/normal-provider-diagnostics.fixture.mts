@@ -1,16 +1,16 @@
 // Bounded caller-owned diagnostics only. No Host/Core handle, reader, grant,
 // retry or failure classification is issued by this fixture helper.
 import {types as nodeTypes} from 'node:util';
-import {createDecipheriv, createHash} from 'node:crypto';
+import {createDecipheriv, createHash, type BinaryLike} from 'node:crypto';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const cid = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
-const canonicalFields = fields => JSON.stringify(Object.fromEntries(Object.entries(fields).sort(
+const cid = (value: BinaryLike) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const canonicalFields = (fields: object) => JSON.stringify(Object.fromEntries(Object.entries(fields).sort(
   ([left], [right]) => left < right ? -1 : left > right ? 1 : 0)));
 
-async function readClosedFixtureFile(path, maximum) {
+async function readClosedFixtureFile(path: string, maximum: number) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const original = await file.stat();
@@ -27,7 +27,10 @@ async function readClosedFixtureFile(path, maximum) {
 // Read-only proof for this controlled fixture's closed Store. The fixture key
 // authenticates existing ciphertext; neither decrypted body is reported.
 export async function closedModelRawEvidence({publication, keyPath, storeAuthorityCid, definitionCid,
-  attemptCid, scopeCid, slotCid, expectMissing = false}) {
+  attemptCid, scopeCid, slotCid, expectMissing = false}: {
+    publication: string; keyPath: string; storeAuthorityCid: string; definitionCid: string;
+    attemptCid: string; scopeCid: string; slotCid: string; expectMissing?: boolean;
+  }) {
   const binding = {attempt: 1, attempt_cid: attemptCid, phase: 'entered',
     run_definition_cid: definitionCid, scope_cid: scopeCid, slot_cid: slotCid, store_authority_cid: storeAuthorityCid};
   const holdingCid = cid(canonicalFields({...binding, role: 'model_raw_response',
@@ -39,18 +42,18 @@ export async function closedModelRawEvidence({publication, keyPath, storeAuthori
   });
   if (wire === undefined) return undefined;
   if (expectMissing) throw Error('UnexpectedOriginalRawFixtureHolding');
-  const holding = JSON.parse(wire);
+  const holding: {manifest_cid: string; holding_cid: string; namespace: string; objects: {cid: string; byte_count: number}[]} = JSON.parse(wire.toString('utf8'));
   const descriptorCid = holding.manifest_cid;
   if (holding.holding_cid !== holdingCid || holding.namespace !== 'publication-private' ||
       !Array.isArray(holding.objects) || holding.objects.length !== 2 ||
       !/^sha256:[a-f0-9]{64}$/u.test(descriptorCid)) throw Error('OriginalRawFixtureHolding');
   const key = await readClosedFixtureFile(keyPath, 32);
   const version = 'actql-private-publication-evidence/0.1';
-  const decode = async (object, role, maximum) => {
+  const decode = async (object: typeof holding.objects[number], role: string, maximum: number) => {
     if (!/^sha256:[a-f0-9]{64}$/u.test(object.cid)) throw Error('OriginalRawFixtureObject');
     const sealed = await readClosedFixtureFile(join(publication, 'objects', object.cid.slice(7)), maximum);
     if (sealed.length !== object.byte_count || cid(sealed) !== object.cid) throw Error('OriginalRawFixtureObject');
-    const envelope = JSON.parse(sealed);
+    const envelope = JSON.parse(sealed.toString('utf8'));
     if (envelope.version !== version) throw Error('OriginalRawFixtureEnvelope');
     const decrypt = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
     decrypt.setAAD(Buffer.from(version + '\0' + role + '\0' + descriptorCid));
@@ -67,7 +70,7 @@ export async function closedModelRawEvidence({publication, keyPath, storeAuthori
   let descriptor, content;
   try {
     descriptor = await decode(holding.objects[0], 'model_raw_descriptor', 12288);
-    const {self_cid: selfCid, ...facts} = JSON.parse(descriptor);
+    const {self_cid: selfCid, ...facts} = JSON.parse(descriptor.toString('utf8'));
     if (selfCid !== descriptorCid || cid(canonicalFields(facts)) !== descriptorCid ||
         facts.version !== 'actql-model-raw-response/0.1' ||
         !Object.entries(binding).every(([name, value]) => facts[name] === value)) throw Error('OriginalRawFixtureBinding');
@@ -88,19 +91,20 @@ import {DatabaseSync} from 'node:sqlite';
 
 const requestJournal = '.state/requests/client-requests.sqlite3';
 
-function fixtureAdmissionStatement(database, reference) {
+type FixtureReference = {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
+function fixtureAdmissionStatement(database: DatabaseSync, reference: FixtureReference) {
   const where = ' WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?';
   const key = [reference.namespaceId, reference.authorityScopeCid, reference.runDefinitionCid];
   const read = () => database.prepare('SELECT run_admission_evidence_json FROM client_requests' + where)
-    .get(...key).run_admission_evidence_json;
+    .get(...key)!.run_admission_evidence_json as string;
   return {where, key, read};
 }
 
-export function modelPlanFixtureDigest(value) {
+export function modelPlanFixtureDigest(value: BinaryLike) {
   return 'sha256:' + createHash('sha256').update(value).digest('hex');
 }
 
-export function omitFixtureModelPlanBinding(reference, taskCid) {
+export function omitFixtureModelPlanBinding(reference: FixtureReference, taskCid?: string) {
   // Change exactly one optional association in the closed fixture's genuine
   // Run. Every other admission field and the parked or settled rows stay put.
   const database = new DatabaseSync(requestJournal);
@@ -123,14 +127,14 @@ export function omitFixtureModelPlanBinding(reference, taskCid) {
   } finally { database.close(); }
 }
 
-export function verifyFixtureModelPlanBindingStillAbsent(reference, evidence) {
+export function verifyFixtureModelPlanBindingStillAbsent(reference: FixtureReference, evidence: {admittedSha256: string}) {
   const database = new DatabaseSync(requestJournal, {readOnly: true});
   try {
     assert.equal(modelPlanFixtureDigest(fixtureAdmissionStatement(database, reference).read()), evidence.admittedSha256);
   } finally { database.close(); }
 }
 
-function ownData(value, key) {
+function ownData(value: unknown, key: string): unknown {
   if (value === null || typeof value !== 'object' || nodeTypes.isProxy(value)) return undefined;
   const field = Object.getOwnPropertyDescriptor(value, key);
   return field !== undefined && Object.hasOwn(field, 'value') ? field.value : undefined;
@@ -138,35 +142,37 @@ function ownData(value, key) {
 
 // Copy only existing inert diagnostic scalars. In particular, a code-site
 // message, exception, cause object or arbitrary diagnostic member is not read.
-function diagnosticScalars(value, cleanup = false) {
-  const data = {};
-  const accept = (key, valid) => {
+function diagnosticScalars(value: unknown, cleanup = false) {
+  const data: Record<string, unknown> = {};
+  const accept = (key: string, valid: (value: unknown) => boolean) => {
     const selected = ownData(value, key);
     if (valid(selected)) data[key] = selected;
   };
   if (cleanup) {
-    accept('owner', v => ['local_managed', 'managed_operations'].includes(v));
-    accept('phase', v => ['close_additional', 'close_operations', 'await_stop', 'settle_operations', 'refresh_cleanup'].includes(v));
-    accept('continuation', v => ['runnable', 'blocked', 'unavailable'].includes(v));
+    accept('owner', v => ['local_managed', 'managed_operations'].includes(v as string));
+    accept('phase', v => ['close_additional', 'close_operations', 'await_stop', 'settle_operations', 'refresh_cleanup'].includes(v as string));
+    accept('continuation', v => ['runnable', 'blocked', 'unavailable'].includes(v as string));
   } else {
     accept('code', v => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,95}$/u.test(v));
     for (const key of ['phase', 'kind', 'cause']) {
       accept(key, v => typeof v === 'string' && v.length <= 96 && /^[a-z_]+(?:\.[a-z_]+)*$/u.test(v));
     }
     for (const key of ['task', 'unit', 'step', 'controlWorkLimit']) {
-      accept(key, v => Number.isSafeInteger(v) && v >= 0 && v <= 2147483647);
+      accept(key, v => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 2147483647);
     }
-    accept('workLimit', v => Number.isSafeInteger(v) && v >= 0 && v <= 2147483647 ||
+    accept('workLimit', v => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 2147483647 ||
       typeof v === 'string' && /^(?:0|[1-9][0-9]{0,18})$/u.test(v) && BigInt(v) <= 9223372036854775807n);
-    accept('dimension', v => ['retained_bytes', 'execution_bytes'].includes(v));
-    accept('setting', v => ['installation.sourceFreeMaxWork', 'unavailable'].includes(v));
+    accept('dimension', v => ['retained_bytes', 'execution_bytes'].includes(v as string));
+    accept('setting', v => ['installation.sourceFreeMaxWork', 'unavailable'].includes(v as string));
   }
   return Object.keys(data).length === 0 ? undefined : data;
 }
 
 // Start the observation budget at the physical peer entry. The same wait
 // remains concurrent with cancellation and has a rejection handler from issue.
-export async function observeEnteredCancellation({awaitEntry, wait, cancel, record}) {
+export async function observeEnteredCancellation<Value>({awaitEntry, wait, cancel, record}: {
+  awaitEntry(): unknown; wait(): Promise<Value>; cancel(): unknown; record(event: string): unknown;
+}) {
   record('entry_pending');
   try { await awaitEntry(); }
   catch (failure) {
@@ -174,7 +180,7 @@ export async function observeEnteredCancellation({awaitEntry, wait, cancel, reco
     throw failure;
   }
   record('entered');
-  let waitFailure;
+  let waitFailure: {cause: unknown} | undefined;
   const waiting = wait().then(value => {
     record('wait_returned');
     return value;
@@ -193,13 +199,16 @@ export async function observeEnteredCancellation({awaitEntry, wait, cancel, reco
   return result;
 }
 
-export function normalProviderDiagnostics({phase, work, write}) {
-  const terminals = [], requests = [], failures = [], dispatchFailures = [];
+export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>({phase, work, write}: {
+  phase: string; work: {snapshot(): Snapshot}; write(path: string, wire: string, options: {mode: number; flag?: string}): unknown;
+}) {
+  const terminals: {index: number; path: string}[] = [], requests: {method: string; path: string}[] = [];
+  const failures: {name: string | null; code: string | null}[] = [], dispatchFailures: Record<string, unknown>[] = [];
   let calls = 0;
-  const problem = cause => ({name: typeof cause?.name === 'string' ? cause.name : null,
+  const problem = (cause: {name?: unknown; code?: unknown} | undefined) => ({name: typeof cause?.name === 'string' ? cause.name : null,
     code: typeof cause?.code === 'string' ? cause.code : null});
-  const note = cause => {if (failures.length < 8) failures.push(problem(cause));};
-  const put = async (path, value, exclusive) => {
+  const note = (cause: unknown) => {if (failures.length < 8) failures.push(problem(cause as Parameters<typeof problem>[0]));};
+  const put = async (path: string, value: unknown, exclusive: boolean) => {
     try {
       const wire = JSON.stringify(value) + '\n';
       if (Buffer.byteLength(wire) > 1048576) throw Error('NormalDiagnosticByteLimit');
@@ -211,11 +220,11 @@ export function normalProviderDiagnostics({phase, work, write}) {
     catch (cause) {note(cause);return {complete: false, unavailable: true};}
   };
   return {
-    dispatchFailure(event, detail) {
+    dispatchFailure(event: string, detail: unknown) {
       if (event !== 'dispatch_failed') return;
       if (dispatchFailures.length === 2) {note(Error('NormalDiagnosticDispatchLimit'));return;}
       try {
-        const record = {};
+        const record: Record<string, unknown> = {};
         const code = ownData(detail, 'primaryCode');
         if (code === 'ModelProjectCredentialUnavailable') {
           record.credentialRefusal = code;
@@ -228,12 +237,12 @@ export function normalProviderDiagnostics({phase, work, write}) {
         if (cleanup !== undefined) record.cleanup = cleanup;
         for (const key of ['issueTag', 'nestedIssueTag', 'leafIssueTag']) {
           const value = ownData(detail, key);
-          if (Number.isSafeInteger(value) && value >= 0 && value <= 65535) record[key] = value;
+          if (Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 65535) record[key] = value;
         }
         dispatchFailures.push(record);
       } catch {note(Error('NormalDiagnosticDispatchProjectionFailed'));}
     },
-    request(request) {
+    request<Request extends {method?: string; url?: string}>(request: Request) {
       calls++;
       if (requests.length === 2) {note(Error('NormalDiagnosticRequestLimit'));return;}
       const method = typeof request.method === 'string' && /^[A-Z]{1,16}$/u.test(request.method) ? request.method : '<unexpected>';
@@ -242,7 +251,7 @@ export function normalProviderDiagnostics({phase, work, write}) {
       const path = request.url?.split('?')[0];
       requests.push({method, path: path === '/v1/chat/completions' || path === '/v1/responses' ? path : '<unexpected>'});
     },
-    async terminal(index, value) {
+    async terminal(index: number, value: unknown) {
       if (![0, 1].includes(index) || terminals.some(entry => entry.index === index)) {
         note(Error('NormalDiagnosticTerminalConflict'));return;
       }
@@ -253,7 +262,7 @@ export function normalProviderDiagnostics({phase, work, write}) {
       await put(path, value, true);
       await put('normal-diagnostic-before-assert.json', {phase, terminals, dispatchFailures, http: {calls, requests}, work: snapshot()}, false);
     },
-    async finish(firstClose, fd, cleanup) {
+    async finish<Close, Fd, Cleanup>(firstClose: Close, fd: Fd, cleanup: Cleanup) {
       const value = {phase, qualification: 'Instrumented caller diagnostics, not pristine timing or an internal physical ACK',
         terminals, dispatchFailures, http: {calls, requests}, work: snapshot(), firstClose, fd, cleanup, diagnosticFailures: failures};
       await put('normal-diagnostic.json', value, false);

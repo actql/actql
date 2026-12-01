@@ -10,13 +10,13 @@ import {createHostObservationConnection, installHostObservation} from '../adapte
 import {createDiagnosticObserver} from '../adapters/host-common/diagnostic-observer.mjs';
 
 test('normal provider existing authorization callback retains generic dispatch scalars without masking primary', async () => {
-  const files = new Map();
+  const files = new Map<string, {dispatchFailures: unknown}>();
   const diagnostic = normalProviderDiagnostics({phase: 'warm', work: {snapshot: () => ({complete: true})},
     write: async (path, wire) => {files.set(path, JSON.parse(wire));}});
-  let delivered;
-  const delivery = new Promise(resolve => {delivered = resolve;});
+  let delivered!: () => void;
+  const delivery = new Promise<void>(resolve => {delivered = resolve;});
   let callbacks = 0, accessorCalls = 0;
-  const observer = createDiagnosticObserver((event, detail) => {
+  const observer = createDiagnosticObserver((event: string, detail: unknown) => {
     diagnostic.dispatchFailure(event, detail);
     if (++callbacks === 3) {delivered();throw Error('AuthoredOptionalCallbackFailure');}
   });
@@ -49,7 +49,7 @@ test('normal provider existing authorization callback retains generic dispatch s
     {cleanup: {owner: 'managed_operations', phase: 'await_stop', continuation: 'blocked'}},
   ];
   assert.deepEqual(result.value.dispatchFailures, expected);
-  assert.deepEqual(files.get('normal-diagnostic-before-assert.json').dispatchFailures, expected);
+  assert.deepEqual(files.get('normal-diagnostic-before-assert.json')!.dispatchFailures, expected);
   assert.equal(result.complete, false, 'An excess diagnostic remains incomplete, never a replaced primary');
   assert.equal(result.value.diagnosticFailures.length, 1);
   assert.equal(accessorCalls, 0);
@@ -58,27 +58,27 @@ test('normal provider existing authorization callback retains generic dispatch s
 });
 
 test('normal provider diagnostics retain full original terminal, bounded dispatch and HTTP facts before assertion', async () => {
-  const work = workflowWorkObservation({createObservation: createHostObservationConnection});
-  const observer = installHostObservation(work.connection), files = new Map();
+  const work = workflowWorkObservation({createObservation: createHostObservationConnection as NonNullable<Parameters<typeof workflowWorkObservation>[0]>['createObservation']});
+  const observer = installHostObservation(work.connection), files = new Map<string, {value: unknown; options: {flag?: string}}>();
   const diagnostic = normalProviderDiagnostics({phase: 'warm', work,
     write: async (path, wire, options) => {files.set(path, {value: JSON.parse(wire), options});}});
-  observer.diagnostic('dispatch_failed', {primaryDiagnostic: {
+  observer!.diagnostic('dispatch_failed', {primaryDiagnostic: {
     code: 'MoonBitHostFailure', phase: 'original_infer_component', kind: 'call_scope.foreign_input', task: 0, unit: 0, step: 0},
-    body: 'do-not-copy-body', headers: {authorization: 'do-not-copy-credential'}});
+    body: 'do-not-copy-body', headers: {authorization: 'do-not-copy-credential'}} as Parameters<NonNullable<typeof observer>['diagnostic']>[1]);
   diagnostic.request({method: 'POST', url: '/v1/chat/completions?secret=do-not-copy-query',
     headers: {authorization: 'do-not-copy-credential'}, body: 'do-not-copy-body'});
   const terminal = {status: 'failed', run_id: 'authored-public-id',
     control: {physical_stop: 'confirmed'}, failure: {code: 'OriginalPublicFailure'}};
   await diagnostic.terminal(0, terminal);
-  assert.deepEqual(files.get('terminal-0.json').value, terminal);
-  assert.equal(files.get('terminal-0.json').options.flag, 'wx');
+  assert.deepEqual(files.get('terminal-0.json')!.value, terminal);
+  assert.equal(files.get('terminal-0.json')!.options.flag, 'wx');
   assert.equal(files.has('normal-diagnostic-before-assert.json'), true);
-  await observer.close();
+  await observer!.close();
   const firstClose = {attempted: true, returned: true, calls: 1};
   const result = await diagnostic.finish(firstClose, {aliveAfterClose: true, scopedStateFd0: true}, []);
   assert.equal(result.complete, true);
   assert.deepEqual(result.value.http, {calls: 1, requests: [{method: 'POST', path: '/v1/chat/completions'}]});
-  assert.deepEqual(result.value.work.primaryFailure, {available: true, code: 'MoonBitHostFailure',
+  assert.deepEqual((result.value.work as ReturnType<typeof work.snapshot> & {primaryFailure?: unknown}).primaryFailure, {available: true, code: 'MoonBitHostFailure',
     phase: 'original_infer_component', kind: 'call_scope.foreign_input', occurrence: {task: 0, unit: 0, step: 0}});
   assert.deepEqual(result.value.firstClose, firstClose);
   assert.equal(JSON.stringify(result.value).includes('do-not-copy'), false);
@@ -125,7 +125,7 @@ for (const variant of ['linked-provider', 'redirected-public-entry', 'linked-nod
         symlinkSync(directory, join(modules, '@actql', name));
       }
       const entry = variant === 'redirected-public-entry' && name === 'provider-ai-sdk' ? 'other.mjs' : 'index.mjs';
-      const exports = {'.': './' + entry};
+      const exports: Record<string, string> = {'.': './' + entry};
       if (name === 'local-node') exports['./observation'] = './observation.mjs';
       writeFileSync(join(directory, 'package.json'), JSON.stringify({
         name: '@actql/' + name, type: 'module', version: '1.0.0', exports,
@@ -147,7 +147,7 @@ for (const variant of ['linked-provider', 'redirected-public-entry', 'linked-nod
     const result = spawnSync(process.execPath, ['case.mjs', phase], {cwd: consumer,
       encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
     assert.ifError(result.error); assert.equal(result.status, 1);
-    const expected = {
+    const expected: Record<string, RegExp> = {
       'optional-sdk-in-direct': /SDK-free installation resolved optional package @actql\/provider-ai-sdk/,
       'nested-sdk-in-direct': /SDK-free installation contains @actql\/local-node\/node_modules\/model-implementation/,
       'dependency-on-sdk-in-direct': /SDK-free installation declares a dependency on AI SDK in @actql\/local-node/,
