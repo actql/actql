@@ -6,20 +6,20 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {parse} from 'acorn';
-import {readCatalog} from './actions.mjs';
-import {gitTree, actionInputs, compareInputs, pipelineInventoryBoundary, hash} from './inputs.mjs';
+import {readCatalog, type Action} from './actions.mjs';
+import {gitTree, actionInputs, compareInputs, pipelineInventoryBoundary, hash, type SourceTree} from './inputs.mjs';
 import {runtimeEmit} from '../relation-pipeline/inventory.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
 const original = gitTree(root, revision), catalog = readCatalog();
 const runtime = {profile: 'controlled-source-observation', unresolved: ['no physical runtime qualification in this fixture']};
-const changedTree = path => {
+const changedTree = (path: string): SourceTree => {
   assert(original.entries.has(path), 'Expected actual tracked input');
   return {entries: original.entries,
     read: input => input === path ? Buffer.concat([original.read(input), Buffer.from('\n// independently changed input\n')]) : original.read(input)};
 };
-const inputs = (action, tree = original) => actionInputs({tree, revision, action, runtime});
+const inputs = (action: Action, tree: SourceTree = original) => actionInputs({tree, revision, action, runtime});
 
 test('the real 30-action source catalog preserves every key for an unrelated Node Host edit', () => {
   assert.equal(catalog.actions.length, 30);
@@ -45,11 +45,11 @@ test('the actual Session catalog does not observe separate pipeline oracle edits
 test('a real Session implementation edit invalidates connected actions while model evidence stays independent', () => {
   const candidate = changedTree('src/bounded_execution/session.mbt');
   for (const id of ['model', 'events-model']) {
-    const action = catalog.actions.find(value => value.id === id);
+    const action = catalog.actions.find(value => value.id === id)!;
     assert.equal(inputs(action, candidate).key, inputs(action).key, id);
   }
   for (const id of ['session-js', 'session-wasm', 'session-native', 'mutations-js']) {
-    const action = catalog.actions.find(value => value.id === id);
+    const action = catalog.actions.find(value => value.id === id)!;
     assert.notEqual(inputs(action, candidate).key, inputs(action).key, id);
   }
 });
@@ -57,11 +57,11 @@ test('a real Session implementation edit invalidates connected actions while mod
 test('a real Events theorem edit invalidates all Bridge obligations without invalidating the shared Session mechanism', () => {
   const candidate = changedTree('proofs/events-bridge/Composition.lean');
   for (const id of ['events-model', 'events-connection-js', 'events-connection-wasm', 'events-connection-native']) {
-    const action = catalog.actions.find(value => value.id === id);
+    const action = catalog.actions.find(value => value.id === id)!;
     assert.notEqual(inputs(action, candidate).key, inputs(action).key, id);
   }
   for (const id of ['model', 'session-js', 'mutations-js']) {
-    const action = catalog.actions.find(value => value.id === id);
+    const action = catalog.actions.find(value => value.id === id)!;
     assert.equal(inputs(action, candidate).key, inputs(action).key, id);
   }
 });
@@ -79,7 +79,7 @@ test('reviewed current inventory and runner extension preserve eager Session iso
   // Retain the earlier exact import-isolation comparison independently. The
   // current source adds only lazy current-HEAD validation; it does not restore
   // a per-commit declaration ledger or eagerly read historical proof inputs.
-  const prefix = text => text.slice(0, text.indexOf('export function checkBaseline('));
+  const prefix = (text: string) => text.slice(0, text.indexOf('export function checkBaseline('));
   assert.deepEqual(prefix(introduced)
     .replace("import { spawnSync } from 'node:child_process';\n", '')
     .replace("import assert from 'node:assert/strict';\n", '')
@@ -88,8 +88,8 @@ test('reviewed current inventory and runner extension preserve eager Session iso
   const reviewed = execFileSync('git', ['--no-replace-objects', 'show',
     `d6f427871e58fc1770dedfee4237dba5d7ca329d:${path}`], {cwd: root});
   assert.equal(hash(reviewed), pipelineInventoryBoundary.legacyDigest, 'Changed historical inventory binding');
-  const baseline = text => text.slice(text.indexOf('export function checkBaseline('));
-  const executable = text => JSON.stringify(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}),
+  const baseline = (text: string) => text.slice(text.indexOf('export function checkBaseline('));
+  const executable = (text: string) => JSON.stringify(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}),
     (key, value) => ['start', 'end', 'raw', 'shorthand'].includes(key) ? undefined : value);
   const previousBaseline = baseline(introduced).replace("read('proofs/relation-pipeline/baseline.json')",
     "read('proofs/relation-pipeline/baseline.json').toString()");
@@ -109,7 +109,7 @@ test('reviewed current inventory and runner extension preserve eager Session iso
   // Execute the actual module with filesystem/child-process effects refused.
   // Preload both exact modules so Node's filesystem loader is not mistaken
   // for an eager effect. Only the reviewed relative import is substituted.
-  const execute = (source, helperSource = helper) => {
+  const execute = (source: string, helperSource = helper) => {
     const helperUrl = `data:text/javascript;base64,${Buffer.from(helperSource).toString('base64')}`;
     assert.equal(source.split("'./proof-runner-extension.mjs'").length, 2);
     const loaded = source.replace("'./proof-runner-extension.mjs'", JSON.stringify(helperUrl));
@@ -127,9 +127,9 @@ test('reviewed current inventory and runner extension preserve eager Session iso
   assert.equal(execute(current),
     'PASS import without scientific I/O');
   assert.throws(() => execute(`${current}\nreadFileSync('unlisted-scientific-input');\n`),
-    error => error.status !== 0 && /Eager inventory effect/u.test(error.stderr),
+    (error: {status: number | null; stderr: string}) => error.status !== 0 && /Eager inventory effect/u.test(error.stderr),
     'The preload must still refuse an independently introduced eager read');
   assert.throws(() => execute(current, `${helper}\nspawnSync('unlisted-scientific-command');\n`),
-    error => error.status !== 0 && /Eager inventory effect/u.test(error.stderr),
+    (error: {status: number | null; stderr: string}) => error.status !== 0 && /Eager inventory effect/u.test(error.stderr),
     'The transitive preload must refuse an independently introduced eager process');
 });

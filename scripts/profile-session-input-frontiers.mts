@@ -1,6 +1,6 @@
 // Controlled extraction comparison, never execution evidence or reuse authority.
 import assert from 'node:assert/strict';
-import processTools, {execFileSync} from 'node:child_process';
+import processTools, {execFileSync, type ExecFileSyncOptions} from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -9,15 +9,20 @@ import {readCatalog} from '../proofs/ci-evidence/actions.mjs';
 import {actionInputs, gitTree, hash} from '../proofs/ci-evidence/inputs.mjs';
 
 export const referenceRevision = '92fb7a94b1c9776ce13eb516723dd3471f6152f3';
+type Extractor = {gitTree: typeof gitTree; actionInputs: typeof actionInputs};
+type ReferenceExtractor = Extractor & {referenceDigest: string};
+type Counters = {entryEnumerations: number; pathVisits: number};
+type Role = 'before' | 'after';
+type Pair = {index: number; order: Role[]; beforeMilliseconds?: number; afterMilliseconds?: number; savedMilliseconds?: number};
 const sourcePath = 'proofs/ci-evidence/inputs.mjs';
-export async function loadReference(root, reference = referenceRevision) {
+export async function loadReference(root: string, reference = referenceRevision): Promise<ReferenceExtractor> {
   assert(/^[a-f0-9]{40}$/u.test(reference), 'Use a full reference Git revision');
   const bytes = execFileSync('git', ['show', `${reference}:${sourcePath}`], {cwd: root});
   // Compare only the changed traversal. Keep registry/shared-input/parser
   // context equal so later legitimate obligations do not invalidate this
   // regression merely because the historical module's catalog was smaller.
   const candidate = readFileSync(join(root, sourcePath), 'utf8');
-  const span = code => {
+  const span = (code: string) => {
     const start = code.indexOf('export function packageSourceInputs(');
     const end = code.indexOf('export const mutationPackages', start);
     assert(start >= 0 && end > start && code.indexOf('export function packageSourceInputs(', start + 1) < 0,
@@ -58,13 +63,13 @@ export async function loadReference(root, reference = referenceRevision) {
   return {...await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`), referenceDigest: hash(bytes)};
 }
 
-async function profile(root, output, reference = referenceRevision) {
+async function profile(root: string, output: string, reference = referenceRevision) {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
   const clean = () => assert.equal(execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], {cwd: root, encoding: 'utf8'}), '', 'Use a clean candidate');
   clean();
   const before = await loadReference(root, reference), catalog = readCatalog();
   const runtime = {profile: 'input-extractor-equivalence-only', unresolved: ['not runtime acceptance']};
-  const extract = (implementation, counters = null) => {
+  const extract = (implementation: Extractor, counters: Counters | null = null) => {
     let tree = implementation.gitTree(root, revision);
     if (counters) {
       const original = tree.entries;
@@ -83,14 +88,14 @@ async function profile(root, output, reference = referenceRevision) {
   const after = {gitTree, actionInputs};
   assert.deepEqual(extract(before), extract(after));
   // Count separately from timed pairs: both wrappers invoke the actual Git.
-  const count = implementation => {
+  const count = (implementation: Extractor) => {
     const original = processTools.execFileSync; let batches = 0, objects = 0;
-    processTools.execFileSync = (command, args, options) => {
+    processTools.execFileSync = ((command: string, args: readonly string[], options: ExecFileSyncOptions) => {
       if (command === 'git' && args[0] === 'cat-file' && args[1] === '--batch') {
-        batches++; objects += options.input.trim().split('\n').length;
+        batches++; objects += (options.input as string).trim().split('\n').length;
       }
       return original(command, args, options);
-    };
+    }) as typeof processTools.execFileSync;
     syncBuiltinESMExports();
     const counters = {entryEnumerations: 0, pathVisits: 0};
     try { const inputs = extract(implementation, counters); return {batches, objects, ...counters, keys: inputs.map(input => input.key)}; }
@@ -99,15 +104,15 @@ async function profile(root, output, reference = referenceRevision) {
   const counts = {before: count(before), after: count(after)};
   assert.deepEqual(counts.before.keys, counts.after.keys);
   for (let i = 0; i < 2; i++) { extract(before); extract(after); }
-  const pairs = [];
+  const pairs: Pair[] = [];
   for (let i = 0; i < 9; i++) {
-    const pair = {index: i, order: i % 2 ? ['after', 'before'] : ['before', 'after']};
+    const pair: Pair = {index: i, order: i % 2 ? ['after', 'before'] : ['before', 'after']};
     for (const role of pair.order) {
       const start = performance.now(); const inputs = extract(role === 'before' ? before : after);
       pair[`${role}Milliseconds`] = performance.now() - start;
       assert.deepEqual(inputs.map(input => input.key), counts.before.keys);
     }
-    pair.savedMilliseconds = pair.beforeMilliseconds - pair.afterMilliseconds; pairs.push(pair);
+    pair.savedMilliseconds = pair.beforeMilliseconds! - pair.afterMilliseconds!; pairs.push(pair);
   }
   clean(); assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim(), revision);
   const record = {authority: 'local-controlled-input-extraction', reuseAuthorized: false, candidate: revision,
@@ -119,7 +124,7 @@ async function profile(root, output, reference = referenceRevision) {
     netRunnerSavingsMilliseconds: null};
   writeFileSync(output, `${JSON.stringify(record, null, 2)}\n`, {flag: 'wx'});
   console.log(JSON.stringify({output, candidate: revision, batchesBefore: counts.before.batches, batchesAfter: counts.after.batches,
-    meanSavedMilliseconds: pairs.reduce((sum, pair) => sum + pair.savedMilliseconds, 0) / pairs.length}));
+    meanSavedMilliseconds: pairs.reduce((sum, pair) => sum + pair.savedMilliseconds!, 0) / pairs.length}));
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   assert(process.argv.length === 3 || process.argv.length === 5 && process.argv[3] === '--reference',

@@ -7486,3 +7486,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/explanation-fixture.test.mjs
 /scripts/explanation-fixture.test.d.mts
+
+/proofs/ci-evidence/immutable-inputs.test.mjs
+/proofs/ci-evidence/immutable-inputs.test.d.mts
+/proofs/ci-evidence/current-input-obligations.test.mjs
+/proofs/ci-evidence/current-input-obligations.test.d.mts
+/proofs/ci-evidence/inputs.test.mjs
+/proofs/ci-evidence/inputs.test.d.mts
+/proofs/ci-evidence/package-frontiers.test.mjs
+/proofs/ci-evidence/package-frontiers.test.d.mts
+/scripts/profile-session-input-frontiers.mjs
+/scripts/profile-session-input-frontiers.d.mts

@@ -6,16 +6,16 @@ import {gitTree, immutableGitTree, gitInputScope, actionInputs, packageSourceInp
 import {readCatalog} from './actions.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
-const action = readCatalog().actions.find(value => value.id === 'session-js');
+const action = readCatalog().actions.find(value => value.id === 'session-js')!;
 const runtime = () => ({profile: 'controlled-input-data', unresolved: [], configuration: {mode: 'original'}});
 
 test('immutable Git data exposes neither mutable entries nor backing buffers', () => {
   const tree = immutableGitTree(root, revision);
-  assert.equal(tree.entries.set, undefined);
-  assert.equal(tree.entries.delete, undefined);
-  assert.equal(tree.entries.clear, undefined);
+  assert.equal((tree.entries as Partial<Map<string, unknown>>).set, undefined);
+  assert.equal((tree.entries as Partial<Map<string, unknown>>).delete, undefined);
+  assert.equal((tree.entries as Partial<Map<string, unknown>>).clear, undefined);
   const entry = tree.entries.get('moon.mod');
-  assert.throws(() => {entry.mode = '100755';}, TypeError);
+  assert.throws(() => {(entry as {mode: string}).mode = '100755';}, TypeError);
   const copy = tree.read('moon.mod'), original = Buffer.from(copy);
   copy.fill(0);
   assert(tree.read('moon.mod').equals(original));
@@ -29,8 +29,8 @@ test('scoped pure manifests equal ordinary reconstruction and cannot be poisoned
   const first = actionInputs({tree, revision, action, runtime: input});
   assert.deepEqual(first, ordinary);
   first.inputs.files[0].digest = 'changed returned DATA';
-  first.inputs.runtime.configuration.mode = 'changed returned runtime';
-  first.inputs.action.minimumUnits += 1;
+  (first.inputs.runtime.configuration as {mode: string}).mode = 'changed returned runtime';
+  (first.inputs.action as typeof action).minimumUnits += 1;
   const next = actionInputs({tree, revision, action, runtime: input});
   assert.deepEqual(next, ordinary);
   assert.equal(input.configuration.mode, 'original');
@@ -45,12 +45,13 @@ test('runtime, action, mode and provenance changes never inherit another manifes
   input.configuration.mode = 'new actual runtime';
   const changed = actionInputs({tree, revision, action, runtime: input});
   assert.notEqual(changed.key, first.key);
-  const changedAction = actionInputs({tree, revision, action: {...action, minimumUnits: action.minimumUnits + 1}, runtime: input});
+  const editedAction = {...action, minimumUnits: action.minimumUnits + 1};
+  const changedAction = actionInputs({tree, revision, action: editedAction, runtime: input});
   assert.notEqual(changedAction.key, changed.key);
   const provenance = 'f'.repeat(40);
   assert.equal(actionInputs({tree, revision: provenance, action, runtime: input}).revision, provenance);
   const ordinary = gitTree(root, revision);
-  ordinary.entries.get('moon.mod').mode = '100755';
+  ordinary.entries.get('moon.mod')!.mode = '100755';
   assert.notEqual(actionInputs({tree: ordinary, revision, action, runtime: input}).key, changed.key);
 });
 
@@ -61,7 +62,7 @@ test('ordinary and injected mutable trees retain live Buffer and callback semant
   const after = actionInputs({tree: ordinary, revision, action, runtime: runtime()});
   assert.notEqual(after.key, before.key);
   let reads = 0;
-  const injected = {...gitTree(root, revision), read(path) { reads++; return ordinary.read(path); }};
+  const injected = {...gitTree(root, revision), read(path: string) { reads++; return ordinary.read(path); }};
   actionInputs({tree: injected, revision, action, runtime: runtime()});
   const firstReads = reads;
   actionInputs({tree: injected, revision, action, runtime: runtime()});
@@ -79,7 +80,7 @@ test('nonenumerable input fields preserve original manifests without memoization
     const actual = actionInputs(input);
     assert.deepEqual(actual, expected);
     assert.equal(actual.inputs.action.id, id);
-    assert.equal(Object.getOwnPropertyDescriptor(actual.inputs.action, 'id').enumerable, false);
+    assert.equal(Object.getOwnPropertyDescriptor(actual.inputs.action, 'id')!.enumerable, false);
   }
   const input = runtime();
   Object.defineProperty(input.configuration, 'mode', {value: 'hidden mode', enumerable: false});
@@ -95,12 +96,12 @@ test('outer accessor and proxy options retain one original observation per field
   }};
   const first = actionInputs(options), second = actionInputs(options);
   assert.equal(reads, 2);
-  assert.equal(first.inputs.action.minimumUnits, action.minimumUnits + 1);
-  assert.equal(second.inputs.action.minimumUnits, action.minimumUnits + 2);
+  assert.equal((first.inputs.action as typeof action).minimumUnits, action.minimumUnits + 1);
+  assert.equal((second.inputs.action as typeof action).minimumUnits, action.minimumUnits + 2);
   assert.notEqual(first.key, second.key);
   let proxyReads = 0;
   const proxied = new Proxy({tree, revision, action, runtime: runtime()}, {get(target, name) {
-    proxyReads++; return target[name];
+    proxyReads++; return target[name as keyof typeof target];
   }});
   actionInputs(proxied);
   assert.equal(proxyReads, 4);

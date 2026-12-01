@@ -6,13 +6,13 @@ import {readCatalog} from './actions.mjs';
 import {actionInputs, gitTree, mutationSourceInputs, packageSourceInputs} from './inputs.mjs';
 import {loadReference} from '../../scripts/profile-session-input-frontiers.mjs';
 
-function fixture(files) {
-  const entries = new Map(Object.keys(files).map(path => [path, {kind: 'blob', mode: '100644'}]));
-  const prefetched = new Set(), batches = [], reads = [];
-  return {entries, batches, reads, prefetch(paths) {
+function fixture(files: Record<string, string>) {
+  const entries = new Map(Object.keys(files).map(path => [path, {kind: 'blob' as const, mode: '100644'}]));
+  const prefetched = new Set<string>(), batches: string[][] = [], reads: string[] = [];
+  return {entries, batches, reads, prefetch(paths: readonly string[]) {
     for (const path of paths) { assert(entries.has(path)); prefetched.add(path); }
     batches.push([...paths]);
-  }, read(path) {
+  }, read(path: string) {
     assert(Object.hasOwn(files, path), path);
     if (path.endsWith('/moon.pkg')) assert(prefetched.has(path), `Unbatched manifest read: ${path}`);
     reads.push(path); return Buffer.from(files[path]);
@@ -46,7 +46,7 @@ test('reachable diamond/cycle manifests are batched while independent membership
 });
 
 test('missing/dynamic/nested inputs stay unresolved and each new call observes member/import changes', () => {
-  const files = {'toolchain.json': '{}', 'src/bounded_execution/moon.pkg': '',
+  const files: Record<string, string> = {'toolchain.json': '{}', 'src/bounded_execution/moon.pkg': '',
     'src/connectors/local/moon.pkg': '',
     'src/query_integration/moon.pkg': 'import { "actql/actql/missing", "actql/actql/open" }',
     'src/open/moon.pkg': 'options(pre_build: dynamic())',
@@ -76,7 +76,7 @@ test('indexed directory boundaries retain deep unmodelled inputs and refuse unsu
     'src/a/assets/../outside.json': 'invalid path',
     'src/a/module/moon.pkg': '', 'src/a/module/value.mbt': 'not imported',
     'src/ab/moon.pkg': '', 'src/ab/value.mbt': 'different directory prefix'});
-  tree.entries.get('src/a/link.mbt').mode = '120000';
+  tree.entries.get('src/a/link.mbt')!.mode = '120000';
   const observed = packageSourceInputs({tree, packages: ['src/a'], target: 'js'});
   assert.deepEqual(observed.paths, ['src/a/assets/../outside.json', 'src/a/assets/deep/input.json',
     'src/a/link.mbt', 'src/a/moon.pkg', 'src/a/value.mbt']);

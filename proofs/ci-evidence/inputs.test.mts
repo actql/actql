@@ -2,34 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readCatalog, compareCatalogs} from './actions.mjs';
-import {actionInputs, compareInputs, packageImports, sharedFiles, mutationSnapshotExtras, mutationPackages, mutationSourceInputs, pipelineInventoryBoundary, typescriptPreparationInputs, hash} from './inputs.mjs';
+import {actionInputs, compareInputs, packageImports, sharedFiles, mutationSnapshotExtras, mutationPackages, mutationSourceInputs, pipelineInventoryBoundary, typescriptPreparationInputs, hash, type SourceTree} from './inputs.mjs';
 import {mutationContracts} from './mutation-inventory.mjs';
 import {reviewedPackageConfiguration, reviewedPackageConfigurations, packageConfigurationReview,
   packageConfigurationReviewFor, foreignLibraryConfigurationReview, currentPackageConfigurationReviewFor} from './package-configurations.mjs';
 
 const catalog = readCatalog();
 const runtime = {profile: 'controlled-test-runtime', components: {node: '1'.repeat(64)}, unresolved: []};
-const base = new Map([
+type Files = Map<string, string>;
+const base: Files = new Map([
   ...sharedFiles.filter(path => ![pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies]
-    .some(entry => entry.path === path)).map(path => [path, path]),
+    .some(entry => entry.path === path)).map(path => [path, path] as const),
   ['scripts/ci-core-partitions.mjs', 'legacy CI partitions'],
   ...[pipelineInventoryBoundary.authoredPath, ...typescriptPreparationInputs,
     ...pipelineInventoryBoundary.dependencies.map(entry => entry.authoredPath)]
-    .map(path => [path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')]),
+    .map(path => [path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')] as const),
   ['proofs/ci-evidence/actions.mjs', 'actions'], ['proofs/ci-evidence/inputs.mjs', 'inputs'],
   ['proofs/bounded-session/action-inputs.mjs', 'encoder'], ['toolchain.json', '{}'], ['moon.mod', 'module'],
   ['scripts/setup-moonbit.mjs', 'setup'], ['.github/actions/setup-toolchain/action.yml', 'setup'],
   ['src/bounded_execution/moon.pkg', 'supported_targets = "+js+wasm+native"'],
   ['src/bounded_execution/session.mbt', 'Session source'],
   ['src/bounded_execution/session_contract_wbtest.mbt', 'independent Session oracle'],
-  ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'].map(name => [`proofs/bounded-session/${name}`, name]),
+  ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'].map(name => [`proofs/bounded-session/${name}`, name] as const),
 ]);
-function tree(files = base, modes = {}) {
+function tree(files = base, modes: Readonly<Record<string, string>> = {}): SourceTree {
   return {entries: new Map([...files].map(([path]) => [path, {path, mode: modes[path] ?? '100644', kind: 'blob'}])),
-    read: path => Buffer.from(files.get(path))};
+    read: path => Buffer.from(files.get(path)!)};
 }
-const action = catalog.actions.find(value => value.id === 'session-js');
-const inventory = (files = base, revision = 'a'.repeat(40), selected = action, modes = {}) =>
+const action = catalog.actions.find(value => value.id === 'session-js')!;
+const inventory = (files = base, revision = 'a'.repeat(40), selected: Parameters<typeof actionInputs>[0]['action'] = action, modes: Readonly<Record<string, string>> = {}) =>
   actionInputs({tree: tree(files, modes), revision, action: selected, runtime});
 
 test('unrelated source and provenance changes preserve a closed Session input identity', () => {
@@ -98,10 +99,10 @@ test('remaining evaluated pipeline inventory bytes and new imports stay bound an
   assert(original.inputs.files.some(file => file.path === authoredPath));
   assert(!original.inputs.files.some(file => file.path === path));
   for (const change of [
-    files => files.set(authoredPath, files.get(authoredPath) + '\nimport "./new-reader.mjs";\n'),
-    files => files.set(authoredPath, files.get(authoredPath) + '\nreadFileSync("external-input");\n'),
-    files => files.delete(authoredPath),
-    files => files.set('proofs/relation-pipeline/inventory.d.mts', 'unregistered tracked declaration'),
+    (files: Files) => files.set(authoredPath, files.get(authoredPath) + '\nimport "./new-reader.mjs";\n'),
+    (files: Files) => files.set(authoredPath, files.get(authoredPath) + '\nreadFileSync("external-input");\n'),
+    (files: Files) => files.delete(authoredPath),
+    (files: Files) => files.set('proofs/relation-pipeline/inventory.d.mts', 'unregistered tracked declaration'),
   ]) {
     const files = new Map(base); change(files);
     const observed = inventory(files);
@@ -120,10 +121,10 @@ test('the reviewed transitive helper is bound; new imports, effects, missing byt
   assert.deepEqual(original.unresolved, []);
   assert(original.inputs.files.some(entry => entry.path === path));
   for (const change of [
-    files => files.set(path, files.get(path) + '\nimport "./unreviewed-extension.mjs";\n'),
-    files => files.set(path, files.get(path) + '\nspawnSync("unreviewed-process");\n'),
-    files => files.delete(path),
-    files => files.set(path.slice(0, -4) + '.d.mts', 'competing tracked declaration'),
+    (files: Files) => files.set(path, files.get(path) + '\nimport "./unreviewed-extension.mjs";\n'),
+    (files: Files) => files.set(path, files.get(path) + '\nspawnSync("unreviewed-process");\n'),
+    (files: Files) => files.delete(path),
+    (files: Files) => files.set(path.slice(0, -4) + '.d.mts', 'competing tracked declaration'),
   ]) {
     const files = new Map(base); change(files);
     const observed = inventory(files);
@@ -139,12 +140,12 @@ test('the reviewed transitive helper is bound; new imports, effects, missing byt
 });
 
 for (const [label, mutate] of [
-  ['source bytes', files => files.set('src/bounded_execution/session.mbt', 'changed body')],
-  ['oracle bytes', files => files.set('src/bounded_execution/session_contract_wbtest.mbt', 'changed expectation')],
-  ['added package member', files => files.set('src/bounded_execution/new.mbt', 'new kernel')],
-  ['deleted package member', files => files.delete('src/bounded_execution/session_contract_wbtest.mbt')],
-  ['renamed package member', files => {files.set('src/bounded_execution/renamed.mbt', files.get('src/bounded_execution/session.mbt')); files.delete('src/bounded_execution/session.mbt');}],
-]) test(`${label} invalidates the Session leaf`, () => {
+  ['source bytes', (files: Files) => files.set('src/bounded_execution/session.mbt', 'changed body')],
+  ['oracle bytes', (files: Files) => files.set('src/bounded_execution/session_contract_wbtest.mbt', 'changed expectation')],
+  ['added package member', (files: Files) => files.set('src/bounded_execution/new.mbt', 'new kernel')],
+  ['deleted package member', (files: Files) => files.delete('src/bounded_execution/session_contract_wbtest.mbt')],
+  ['renamed package member', (files: Files) => {files.set('src/bounded_execution/renamed.mbt', files.get('src/bounded_execution/session.mbt')!); files.delete('src/bounded_execution/session.mbt');}],
+] as const) test(`${label} invalidates the Session leaf`, () => {
   const files = new Map(base); mutate(files);
   assert.equal(compareInputs(inventory(), inventory(files)).eligible, false);
 });
@@ -161,7 +162,7 @@ test('same import graph does not hide changed transitive dependency bytes', () =
 test('unknown import/configuration affects the package leaf, without invalidating the separate model', () => {
   const files = new Map(base); files.set('src/bounded_execution/moon.pkg', 'options(pre_build: { "command": "external" })');
   assert(inventory(files).unresolved.length > 0);
-  const model = catalog.actions.find(value => value.id === 'model');
+  const model = catalog.actions.find(value => value.id === 'model')!;
   assert.equal(compareInputs(inventory(base, 'a'.repeat(40), model), inventory(files, 'b'.repeat(40), model)).eligible, true);
 });
 
@@ -188,7 +189,7 @@ test('Bridge model and connection bind their proof closure, additions, modes and
   files.set('src/query_integration/moon.pkg', 'import { "actql/actql/bounded_execution" } for "wbtest"');
   files.set('src/query_integration/events_bridge_evidence_wbtest.mbt', 'independent ordered nullable expectations');
   for (const id of ['events-model', 'events-connection-js']) {
-    const selected = catalog.actions.find(value => value.id === id);
+    const selected = catalog.actions.find(value => value.id === id)!;
     const original = inventory(files, 'a'.repeat(40), selected);
     assert.deepEqual(original.unresolved, []);
     assert(proofFiles.every(file => original.inputs.files.some(entry => entry.path === `proofs/events-bridge/${file}`)));
@@ -262,7 +263,7 @@ test('the exact JS foreign library binds imports and source bytes under its sepa
   assert.deepEqual(unreviewed.inputs.packageConfigurations, []);
   const request = {path, digest: hash(source), target: 'js', toolchainDigest: packageConfigurationReview.toolchainDigest};
   assert.deepEqual(packageConfigurationReviewFor(request), currentPackageConfigurationReviewFor(request));
-  assert.equal(packageConfigurationReviewFor(request).rule, foreignLibraryConfigurationReview.rule);
+  assert.equal(packageConfigurationReviewFor(request)!.rule, foreignLibraryConfigurationReview.rule);
   for (const wrong of [{...request, target: 'native'}, {...request, target: 'wasm'},
     {...request, toolchainDigest: 'f'.repeat(64)}, {...request, path: 'src/other/moon.pkg'},
     {...request, digest: 'f'.repeat(64)}]) assert.equal(packageConfigurationReviewFor(wrong), null);
@@ -279,7 +280,7 @@ test('literal formatter exclusions remain bound; dynamic configuration stays ope
 });
 
 test('mutation input identity follows the physically staged package cohort and retains audit inputs', () => {
-  const selected = catalog.actions.find(value => value.id === 'mutations-js'), files = new Map(base);
+  const selected = catalog.actions.find(value => value.id === 'mutations-js')!, files = new Map(base);
   for (const path of mutationSnapshotExtras) if (!files.has(path)) files.set(path, 'independent audit');
   files.set('proofs/bounded-session/mutations.mjs', 'original mutation executor');
   files.set('proofs/bounded-session/evidence.mjs', 'original snapshot');
@@ -289,10 +290,10 @@ test('mutation input identity follows the physically staged package cohort and r
   const unrelated = new Map(files); unrelated.set('src/unrelated/new.mbt', 'absent from isolated image');
   assert.equal(compareInputs(original, inventory(unrelated, 'b'.repeat(40), selected)).eligible, true);
   for (const change of [
-    map => map.set('src/connectors/local/new.mbt', 'physically staged package member'),
-    map => map.set(mutationSnapshotExtras[2], 'changed audit'),
-    map => map.delete(mutationSnapshotExtras[3]),
-    map => map.delete('proofs/bounded-session/mutations.mjs'),
+    (map: Files) => map.set('src/connectors/local/new.mbt', 'physically staged package member'),
+    (map: Files) => map.set(mutationSnapshotExtras[2], 'changed audit'),
+    (map: Files) => map.delete(mutationSnapshotExtras[3]),
+    (map: Files) => map.delete('proofs/bounded-session/mutations.mjs'),
   ]) {
     const changed = new Map(files); change(changed);
     assert.equal(compareInputs(original, inventory(changed, 'b'.repeat(40), selected)).eligible, false);
@@ -300,7 +301,7 @@ test('mutation input identity follows the physically staged package cohort and r
 });
 
 test('the ordinary mutation Resource bridge keys the selected original and compiler inputs', () => {
-  const selected = catalog.actions.find(value => value.id === 'mutations-js');
+  const selected = catalog.actions.find(value => value.id === 'mutations-js')!;
   const files = new Map(base);
   for (const path of mutationSnapshotExtras) if (!files.has(path)) files.set(path,'independent input');
   files.set('proofs/bounded-session/mutations.mjs','original mutation executor');
@@ -309,8 +310,8 @@ test('the ordinary mutation Resource bridge keys the selected original and compi
   const path = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
   const original = inventory(files,'a'.repeat(40),selected);
   assert.equal(original.unresolved.length,0);
-  assert(original.inputs.files.some(entry => entry.path === path && entry.digest === hash(files.get(path))));
-  for (const change of [copy => copy.set(path,'changed original CJS'),copy => copy.delete(path)]) {
+  assert(original.inputs.files.some(entry => entry.path === path && entry.digest === hash(files.get(path)!)));
+  for (const change of [(copy: Files) => copy.set(path,'changed original CJS'),(copy: Files) => copy.delete(path)]) {
     const changed = new Map(files);change(changed);
     assert.equal(compareInputs(original,inventory(changed,'b'.repeat(40),selected)).eligible,false);
   }
@@ -325,7 +326,7 @@ test('the ordinary mutation Resource bridge keys the selected original and compi
   assert.deepEqual(migrated.unresolved, []);
   assert(!migrated.inputs.files.some(entry => entry.path === path));
   for (const member of [authored, ...compiler])
-    assert(migrated.inputs.files.some(entry => entry.path === member && entry.digest === hash(typed.get(member))));
+    assert(migrated.inputs.files.some(entry => entry.path === member && entry.digest === hash(typed.get(member)!)));
   assert.equal(compareInputs(original, migrated).eligible, false);
   for (const member of compiler) {
     const missing = new Map(typed); missing.delete(member);
@@ -342,7 +343,7 @@ test('mutation roots match the actual thirteen registered test suites', () => {
 });
 
 test('a changed transitive test import expands the physical cohort and invalidates the mutation key', () => {
-  const selected = catalog.actions.find(value => value.id === 'mutations-js'), files = new Map(base);
+  const selected = catalog.actions.find(value => value.id === 'mutations-js')!, files = new Map(base);
   for (const path of mutationSnapshotExtras) if (!files.has(path)) files.set(path, 'audit');
   files.set('proofs/bounded-session/mutations.mjs', 'executor');
   files.set('src/connectors/local/moon.pkg', ''); files.set('src/query_integration/moon.pkg', '');
