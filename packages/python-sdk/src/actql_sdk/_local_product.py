@@ -3300,6 +3300,9 @@ class InstalledLocalHost:
             raise ValueError('Foreign original Local Effect publication handoff')
         selected_header: list[bytes] = []
 
+        def inspect_publication(reader: _NamespaceReader, consume: Callable[[_Output], object]) -> None:
+            binding.inspect_publication_observation(consume, journal_reader=reader)
+
         def transfer(operation: int, packet: bytes, current: _Output) -> tuple[_Output, bytes]:
             source = self._fill_original_input(packet)
             output = self._reserve(lambda: self._core.reserve_submission_projection(
@@ -3308,7 +3311,10 @@ class InstalledLocalHost:
             self._append_sources[output.ticket] = source
             return output, self._core.read_saved_mock_review_part(output, current)
 
-        def assemble(reader: _NamespaceReader) -> None:
+        def assemble(
+                reader: _NamespaceReader,
+                borrow: Callable[[_NamespaceReader, Callable[[_Output], object]], None] = binding.inspect_reader,
+        ) -> None:
             def prepare(current: _Output) -> None:
                 files.current()
                 output = original.file_journal_output
@@ -3366,7 +3372,7 @@ class InstalledLocalHost:
                 self._core.validate_saved_effect_resolution(output, current)
                 original.file_journal_writes = tuple(writes)
                 identity.append(header[end:].decode('ascii'))
-            binding.inspect_reader(reader, prepare)
+            borrow(reader, prepare)
 
         retained_reserve = 32768 if final_publication else (
             len(rows) * min(262144, store._max_record_bytes) + 32768)
@@ -3376,14 +3382,18 @@ class InstalledLocalHost:
             if after_preparation is not None:
                 after_preparation()
                 with binding.fenced() as fences:
-                    store.inspect_namespaces((*fences, *guards), inspect=assemble, current=binding._current_observer)
+                    store.inspect_namespaces((*fences, *guards),
+                        inspect=lambda reader: assemble(reader, inspect_publication),
+                        current=binding._current_observer)
             output, writes = original.file_journal_output, original.file_journal_writes
             if output is None or len(writes) != len(rows) or len(identity) != 1:
                 raise ValueError('Original Local Effect file journal candidate was not returned')
 
+            borrow_current = inspect_publication if final_publication else binding.inspect_reader
+
             def inspect(reader: _NamespaceReader) -> None:
                 files.current()
-                binding.inspect_reader(reader, lambda current:
+                borrow_current(reader, lambda current:
                     self._core.validate_saved_effect_resolution(output, current))
 
             with binding.fenced() as fences:
