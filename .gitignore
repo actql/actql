@@ -8342,3 +8342,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-gcs-content-retained-restart.d.mts
 /scripts/test-gcs-files-content.mjs
 /scripts/test-gcs-files-content.d.mts
+
+/scripts/fixtures/packed-installed-connectors.mjs
+/scripts/fixtures/packed-installed-connectors.d.mts
+/scripts/test-packed-installed-connectors.mjs
+/scripts/test-packed-installed-connectors.d.mts

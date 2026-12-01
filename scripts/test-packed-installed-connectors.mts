@@ -14,6 +14,8 @@ import {packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourc
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 
+type PackEntry = {filename: string; files: {path: string; size: number}[]};
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
 const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex-scratch'),
@@ -21,13 +23,13 @@ const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex
 const producer = join(scratch.path, 'producer'), application = join(scratch.path, 'application');
 const artifacts = join(scratch.path, 'artifacts');
 for (const path of [producer, application, artifacts]) await mkdir(path);
-const environment = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
+const environment: NodeJS.ProcessEnv & {npm_config_cache: string} = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
 delete environment.NODE_PATH;
 delete environment.ACTQL_PACKED_CLIENT_PACKAGES;
 delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
 delete environment.ACTQL_LOCAL_EFFECT_PROFILE;
 await preparePackedClientInstallCache(environment.npm_config_cache);
-function run(command, args, cwd, timeout = 120000) {
+function run(command: string, args: readonly string[], cwd: string, timeout = 120000) {
   const result = spawnSync(command, args, {cwd, env: environment, encoding: 'utf8',
     timeout, maxBuffer: 32 * 1024 * 1024});
   if (result.error || result.status !== 0) throw new Error(
@@ -38,7 +40,7 @@ function run(command, args, cwd, timeout = 120000) {
 const listed = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   repository).split('\0').filter(Boolean);
 const paths = await normalPackSourceInputs(repository, [...new Set(listed)]);
-const sourceDigests = [];
+const sourceDigests: [path: string, sha256: string][] = [];
 for (const path of paths) {
   // Sparse checkouts may omit unrelated tests/docs. Every byte actually used
   // by normal prepack must still exist and succeeds through that real build.
@@ -61,7 +63,7 @@ const inputs = localNodePackageInputs(producer);
 const packs = [];
 for (const name of names) {
   const output = parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--json', '--pack-destination', artifacts]),
-    join(producer, 'packages', name), 180000));
+    join(producer, 'packages', name), 180000)) as Record<string, PackEntry>;
   const pack = output[0] ?? output[`@actql/${name}`];
   const path = join(artifacts, pack.filename);
   packs.push({name, path, sha256: createHash('sha256').update(await readFile(path)).digest('hex')});

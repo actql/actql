@@ -9,21 +9,24 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
-import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+const httpHostEntry = '@actql/local-node/http-host';
+const {openInstalledRemoteHttpHost} = await import(httpHostEntry) as
+  Pick<typeof import('../../adapters/host-node/embedded-local.mjs'), 'openInstalledRemoteHttpHost'>;
 
 const root = fileURLToPath(new URL('./node_modules/@actql/local-node/', import.meta.url));
 const {installedConnectors} = await import(pathToFileURL(join(root,
-  'adapters/connectors-builtin/installations.generated.mjs')));
+  'adapters/connectors-builtin/installations.generated.mjs')).href);
 const {providerBundleUrl} = await import(pathToFileURL(join(root,
-  'adapters/host-node/installed-connectors.mjs')));
+  'adapters/host-node/installed-connectors.mjs')).href) as
+  typeof import('../../adapters/host-node/installed-connectors.mjs');
 const providers = [];
 for (const entry of installedConnectors) {
   const url = providerBundleUrl(entry);
   if (entry.providerBundle === undefined) {
     assert.equal(url, undefined, entry.name);
   } else {
-    assert.ok(url.href.startsWith(pathToFileURL(root).href));
-    const runtime = await import(url.href);
+    assert.ok(url!.href.startsWith(pathToFileURL(root).href));
+    const runtime = await import(url!.href);
     assert.ok(Object.keys(runtime).length > 0, entry.name);
   }
   if (entry.source) assert.ok((await entry.source.load()).load instanceof Function);
@@ -31,11 +34,12 @@ for (const entry of installedConnectors) {
   providers.push(entry.name);
 }
 assert.ok(providers.includes('github'));
-const moon = await import('@actql/local-node/runtime');
+const runtimeEntry = '@actql/local-node/runtime';
+const moon = await import(runtimeEntry);
 const {canonicalJson} = await import(pathToFileURL(join(root,
-  'adapters/host-node/local-account-config.mjs')));
+  'adapters/host-node/local-account-config.mjs')).href);
 const {checked} = await import(pathToFileURL(join(root,
-  'adapters/host-common/runtime-result.mjs')));
+  'adapters/host-common/runtime-result.mjs')).href);
 const views = await readFile(join(root, 'src/connectors/github/source-views.json'), 'utf8');
 await readFile(join(root, 'src/connectors/github/writes.json'), 'utf8');
 // The normal common owner issues the Catalog identity of these authored
