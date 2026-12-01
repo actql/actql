@@ -1,9 +1,48 @@
 import type {PublicLatencySample, latencySummary, resourceSummary} from './operation-performance-sample-summary.mjs';
 
+export {publicLatencyTarget, assessPublicLatencySamples} from './operation-performance-sample-summary.mjs';
+
+type SqliteSettings = {
+  sqliteVersion: string;
+  journal_mode: string;
+  synchronous: number;
+  fullfsync: number;
+  checkpoint_fullfsync: number;
+  locking_mode?: string;
+  wal_autocheckpoint?: number;
+  journal_size_limit?: number;
+};
+type SynchronizationDifference = {setting: string; observed: number; comparator: number; reason: string};
+type SynchronizationComparison = {matched: boolean; equivalentDifferences: SynchronizationDifference[]};
+type SqliteComparisonEntry = {
+  operation: string;
+  mode: string;
+  fixtureSha256: string;
+  expectedSha256: string;
+  conditions: {durability: string; parameters: readonly unknown[]};
+  essentialOverhead: {medianMs: number; p95Ms: number};
+  noiseMs: number;
+  medianMs: number;
+  p95Ms: number;
+};
+type StorageConditions = {settings: SqliteSettings; materialization?: object; bodyBytes: Record<string, number>};
+type StorageComparison = {summary: ReturnType<typeof latencySummary>;
+  noiseMs: number; diagnosticLimits: {medianMs: number; p95Ms: number};
+  coverage: string; qualification: string; conditions: StorageConditions;
+  synchronizationComparison?: SynchronizationComparison};
+type SqliteComparisonProfile = {entries: SqliteComparisonEntry[]; settings: SqliteSettings;
+  environmentSha256: string; qualification: string; resultStorage?: StorageComparison};
+export function calibrateSqliteComparisonProfile(baseline: unknown, resultControl: object):
+  SqliteComparisonProfile & {resultStorage: StorageComparison};
+export function calibrateSqliteComparisonProfile(baseline: unknown, resultControl?: unknown):
+  SqliteComparisonProfile;
+
 type Gate = {status: string; failures: readonly string[]; missing: readonly string[]};
 type Limiting = {p95Ms: number; maxMs: number};
 type OperationTarget = {samples: number; p95Ms?: number; maxMs?: number; medianMs?: number;
-  publicEndToEnd?: boolean; comparison?: string};
+  publicEndToEnd?: boolean; comparison?: string;
+  synchronizationComparison?: SynchronizationComparison;
+  resultStorageSynchronizationComparison?: SynchronizationComparison;};
 type Sample = PublicLatencySample & {cohortSha256: string; fixtureSha256: string;
   pid?: number; hostId?: string; stateId?: string};
 type LatencySeries = {operation: string; mode: string; cohortSha256: string; fixtureSha256: string;
@@ -20,6 +59,8 @@ export function assessLatencyTarget(series: LatencySeries, target: OperationTarg
   initialMissing?: readonly string[], publicLimits?: Limiting, allowAdditionalSamples?: boolean): Gate & {
     operation: string; target: OperationTarget; summary: ReturnType<typeof latencySummary>;
     verifiedSummary: ReturnType<typeof latencySummary>; resources: ReturnType<typeof resourceSummary>;
+    resultStorage: Record<'medianMs' | 'p95Ms', {publicMs: number | null; storageControlMs: number;
+      ratio: number | null; deltaMs: number | null; diagnosticLimitMs: number; publicAcceptance: 'unmatched'}> | null;
   };
 export function assessStructure(report: {operations?: readonly OperationCounters[]; frames?: unknown},
   allowPythonColdNewRun?: boolean): Gate & {operationCount?: number; operations?: unknown};
