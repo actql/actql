@@ -1557,7 +1557,7 @@
       "reason": "Existing explicitly reviewed October 11 INFER Task and M0b invocation/capture compatibility decision; register its unchanged canonical protocol-schema vectors. See docs/design/infer-decision-contracts.md. Exact contexts and counts only, with no authorization for new writers."
     },
     {
-      "path": "scripts/infer-owner-checker.test.mjs",
+      "path": "scripts/infer-owner-checker.test.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "265e1be1f2ab8a0f16285090f099bf123459d32c3c3e661b9daff84915de9475",
       "line": 378,
@@ -1565,7 +1565,7 @@
       "reason": "Reviewed consuming implementation of the October 11 M0b invocation/capture compatibility decision: exact original-response writer, saved-observation replay or independent caller fixture. Existing schemas and canonical identities are unchanged; this is not permission for another format or context."
     },
     {
-      "path": "scripts/infer-owner-checker.test.mjs",
+      "path": "scripts/infer-owner-checker.test.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "924c39dbd8f8a0b341d4b341a81d2d1d87a39184292be1839eca6f2ce8f5c932",
       "line": 387,

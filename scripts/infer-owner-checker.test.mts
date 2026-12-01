@@ -23,7 +23,7 @@ import {installNodeModelContinuation} from '../adapters/host-node/installed-mode
 import {installRemoteCheckpoints} from '../adapters/host-node/client-checkpoints.mjs';
 import {openNodeInferCaptureCustody} from '../adapters/host-node/infer-capture-custody.mjs';
 
-import * as moon from
+import * as originalMoon from
   '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalText} from './check-canonical-json.mjs';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
@@ -42,15 +42,194 @@ import {inferPublicationExecution} from
 import {publishCompletedEffectFreeRun} from
   '../adapters/host-common/completed-run-publication.mjs';
 
+import type {TestContext} from 'node:test';
+import type {AddressInfo} from 'node:net';
+
+type MoonIssue = {$tag: number; _0: MoonIssue; _1?: unknown};
+type MoonVariant = {$tag: number; _0?: unknown};
+type MoonResult<Value> = {$tag: 0; _0: MoonIssue} | {$tag: 1; _0: Value};
+type WorkPoll = {$tag: 0; _0: bigint; _1?: undefined} | {$tag: 1 | 2 | 3; _0: unknown; _1: bigint};
+type InferPoll =
+  | {$tag: 0 | 1 | 2 | 6; _0: bigint; _1?: undefined}
+  | {$tag: 3 | 4; _0: unknown; _1: bigint}
+  | {$tag: 5; _0: MoonIssue; _1: bigint};
+type ModelObservation =
+  | {$tag: 0 | 1 | 2; _0: bigint; _1: bigint; _2?: undefined}
+  | {$tag: 3 | 4 | 6; _0: unknown; _1: bigint; _2: bigint}
+  | {$tag: 5; _0: MoonIssue; _1: bigint; _2: bigint};
+type ModelRequest = object;
+// These are the raw exports used by this fixture. Runtime-owned handles are
+// opaque here. The fixture examines only the returned variants and scalars.
+interface InferCheckerMoon {
+  clientPrepareInstalledSequenceContracts(arg0: string, arg1: string, arg2?: string | undefined, arg3?: string | undefined): MoonResult<unknown>;
+  clientProgramAcquireInferCapture(arg0: unknown): unknown | undefined;
+  clientProgramAcquireInferOutput(arg0: unknown): unknown | undefined;
+  clientProgramAdmitEffectDependencyBody(arg0: string, arg1: string | undefined, arg2: string, arg3: number, arg4: number, arg5: number): MoonResult<unknown>;
+  clientProgramAdmitInferEgress(arg0: unknown, arg1: number, arg2: unknown, arg3?: () => {_0: string; _1: string; _2: boolean; _3: boolean} | undefined): MoonResult<unknown>;
+  clientProgramAdmitInstalledStructuredSdkCapability(arg0: unknown, arg1: unknown, arg2: unknown): MoonResult<unknown>;
+  clientProgramAdmittedModelProvider(arg0: unknown, arg1: unknown): unknown | undefined;
+  clientProgramAdvanceInferCaptureExport(arg0: unknown, arg1: number): MoonResult<{_0: boolean; _1: string; _2: bigint}>;
+  clientProgramAdvanceInferExecution(arg0: unknown, arg1: number): MoonResult<InferPoll>;
+  clientProgramAdvanceInferInput(arg0: unknown, arg1: number): MoonResult<WorkPoll>;
+  clientProgramAdvanceInferObservationIssuance(arg0: unknown, arg1: number): MoonResult<{_0: boolean; _1: bigint}>;
+  clientProgramAdvanceInferObservationVerification(arg0: unknown, arg1: number): MoonResult<{_0: boolean; _1: bigint}>;
+  clientProgramAdvanceModelExecution(arg0: unknown, arg1: number): MoonResult<ModelObservation>;
+  clientProgramAdvanceModelOutput(arg0: unknown, arg1: number): MoonResult<WorkPoll>;
+  clientProgramBindInferSlotCapture(arg0: unknown, arg1: number, arg2: unknown): MoonResult<unknown>;
+  clientProgramCancelInferCaptureExport(arg0: unknown): boolean;
+  clientProgramCancelInferExecution(arg0: unknown): boolean;
+  clientProgramCancelInferInput(arg0: unknown): boolean;
+  clientProgramCancelInferObservationIssuance(arg0: unknown): boolean;
+  clientProgramCancelInferObservationVerification(arg0: unknown): boolean;
+  clientProgramCancelModelExecution(arg0: unknown): boolean;
+  clientProgramCancelModelOutput(arg0: unknown): boolean;
+  clientProgramCheckEnvironment(arg0: string, arg1: string, arg2: boolean, arg3: boolean, arg4: boolean, arg5: boolean, arg6: boolean, arg7: boolean, arg8: boolean): unknown | undefined;
+  clientProgramClaimInferNodePreparationLayout(arg0: unknown, arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown | undefined, arg5: unknown, arg6: string, arg7: string, arg8?: unknown | undefined): MoonResult<unknown>;
+  clientProgramCleanupInferCaptureExport(arg0: unknown): MoonResult<boolean>;
+  clientProgramCleanupInferExecution(arg0: unknown): MoonResult<boolean>;
+  clientProgramCleanupInferInput(arg0: unknown): MoonResult<boolean>;
+  clientProgramCleanupInferObservationIssuance(arg0: unknown): MoonResult<boolean>;
+  clientProgramCleanupInferObservationVerification(arg0: unknown): MoonResult<boolean>;
+  clientProgramCleanupModelExecution(arg0: unknown): MoonResult<boolean>;
+  clientProgramCleanupModelOutput(arg0: unknown): MoonResult<boolean>;
+  clientProgramCompileLocalInfer(arg0: unknown, arg1: unknown): MoonResult<unknown>;
+  clientProgramCompileLocalTasks(arg0: unknown): MoonResult<unknown>;
+  clientProgramCompleteModelOutput(arg0: unknown): MoonResult<unknown>;
+  clientProgramInferAttemptLeaf(arg0: unknown, arg1: string): unknown | undefined;
+  clientProgramInferAttemptRecords(arg0: unknown, arg1: unknown, arg2: unknown, arg3: unknown): unknown;
+  clientProgramInferCaptureCall(arg0: unknown, arg1: number): unknown | undefined;
+  clientProgramInferCaptureCallCount(arg0: unknown): number | undefined;
+  clientProgramInferCaptureExportIdentity(arg0: unknown): string | undefined;
+  clientProgramInferCaptureExportResponsePending(arg0: unknown): boolean;
+  clientProgramInferCaptureOutcome(arg0: unknown, arg1: number): string | undefined;
+  clientProgramInferExecutionCapture(arg0: unknown): unknown | undefined;
+  clientProgramInferExecutionHandoffPending(arg0: unknown): boolean;
+  clientProgramInferExecutionMaterial(arg0: unknown, arg1: unknown): MoonResult<unknown>;
+  clientProgramInferExecutionMaterialTemplateWire(arg0: unknown): string;
+  clientProgramInferExecutionMaterialWire(arg0: unknown): string;
+  clientProgramInferExecutionOutput(arg0: InferPoll): unknown | undefined;
+  clientProgramInferExecutionPollKind(arg0: InferPoll): string;
+  clientProgramInferExecutionRestoring(arg0: unknown): boolean;
+  clientProgramInferIdentityPending(arg0: unknown): boolean;
+  clientProgramInferInputRows(arg0: WorkPoll): unknown | undefined;
+  clientProgramInferInvocationBindingOutput(arg0: unknown): unknown | undefined;
+  clientProgramInferInvocationEvidence(arg0: unknown, arg1: number): unknown | undefined;
+  clientProgramInferObservationPending(arg0: unknown): boolean;
+  clientProgramInferOutcomesAccepted(arg0: unknown): boolean;
+  clientProgramInferOutcomesCall(arg0: unknown, arg1: number): unknown | undefined;
+  clientProgramInferOutcomesCount(arg0: unknown): number | undefined;
+  clientProgramInferOutcomesOutcome(arg0: unknown, arg1: number): string | undefined;
+  clientProgramInferOutputUse(arg0: unknown): unknown | undefined;
+  clientProgramInferPlanBoundary(arg0: unknown): {_0: number; _1: number; _2: number; _3: string};
+  clientProgramInferPlanGraph(arg0: unknown, arg1: number, arg2: unknown, arg3: string, arg4: string): MoonResult<unknown>;
+  clientProgramInferPlanGraphWire(arg0: unknown): string;
+  clientProgramInferPlanRequestWire(arg0: unknown): string;
+  clientProgramInferPrefixFragment(arg0: unknown, arg1: number, arg2: number): MoonResult<unknown>;
+  clientProgramInferPreparedCallCount(arg0: unknown): number | undefined;
+  clientProgramInferPublicationLedger(arg0: bigint, arg1: number): MoonResult<unknown>;
+  clientProgramInferPublicationUsage(arg0: unknown): {_0: number; _1: bigint};
+  clientProgramInferRequestPreflightPending(arg0: unknown): boolean;
+  clientProgramInferResultExportAdvance(arg0: unknown, arg1: number): MoonResult<{_0: boolean; _1: number}>;
+  clientProgramInferResultExportBegin(arg0: unknown, arg1: number, arg2: unknown): MoonResult<unknown>;
+  clientProgramInferResultExportClose(arg0: unknown): void;
+  clientProgramInferResultExportFinish(arg0: unknown): MoonResult<unknown>;
+  clientProgramInferResultExportNext(arg0: unknown): MoonResult<string | undefined>;
+  clientProgramInferResultExportSeal(arg0: unknown): MoonResult<string>;
+  clientProgramInferResultName(arg0: unknown): string;
+  clientProgramInferResultTask(arg0: unknown): number;
+  clientProgramInstallModelProvider(arg0: string, arg1?: (arg0: ModelRequest) => unknown | undefined): unknown | undefined;
+  clientProgramIssueTaskFragment(arg0: unknown, arg1: number): MoonResult<unknown>;
+  clientProgramModelCapture(arg0: ModelObservation): unknown | undefined;
+  clientProgramModelCaptureJson(arg0: unknown): string | undefined;
+  clientProgramModelPhysicalRequestPlan(arg0: unknown, arg1: bigint, arg2: bigint, arg3: bigint, arg4: bigint, arg5?: () => unknown | undefined): MoonResult<unknown>;
+  clientProgramModelRequestInput(arg0: ModelRequest, arg1: string): string | undefined;
+  clientProgramModelRequestPreflight(arg0: () => {_0: boolean; _1: unknown | undefined}, arg1: () => boolean): unknown;
+  clientProgramModelResponse(arg0: unknown, arg1: string, arg2: string, arg3: string, arg4: bigint, arg5: bigint, arg6: string): unknown | undefined;
+  clientProgramPreparationIssueCode(arg0: MoonVariant): string | undefined;
+  clientProgramPreparationReady(arg0: MoonVariant | undefined): unknown | undefined;
+  clientProgramPrepareEffectFreeWithParameters(arg0: string, arg1: string, arg2: unknown, arg3?: string | undefined): MoonVariant;
+  clientProgramPrepareInstalledStructuredSdkCapability(arg0: unknown, arg1: unknown, arg2: string, arg3: string, arg4: string, arg5: string, arg6: string, arg7: unknown): MoonResult<unknown>;
+  clientProgramReadInferCaptureBundle(arg0: string, arg1: string): MoonResult<unknown>;
+  clientProgramReadInferModelDependencies(arg0: unknown, arg1?: string | undefined, arg2?: string | undefined, arg3?: string | undefined): MoonResult<unknown>;
+  clientProgramReadInferModelExecution(arg0: unknown, arg1: number, arg2: string, arg3: string): MoonResult<unknown>;
+  clientProgramReleaseInferCapture(arg0: unknown): boolean;
+  clientProgramReleaseInferCaptureBundle(arg0: unknown): boolean;
+  clientProgramReleaseInferInvocationBinding(arg0: unknown): boolean;
+  clientProgramReleaseInferOutcomes(arg0: unknown): boolean;
+  clientProgramReleaseInferOutput(arg0: unknown): boolean;
+  clientProgramReleaseInferSlotReplay(arg0: unknown): boolean;
+  clientProgramReplayModelCapture(arg0: unknown, arg1: string, arg2: unknown): boolean;
+  clientProgramResultCount(arg0: unknown): number;
+  clientProgramResultName(arg0: unknown, arg1: number): string | undefined;
+  clientProgramSelectedInferStep(arg0: unknown): number | undefined;
+  clientProgramStartInferCaptureExport(arg0: unknown, arg1: number, arg2: number): MoonResult<unknown>;
+  clientProgramStartInferExecution(arg0: unknown, arg1: number, arg2: unknown, arg3: string, arg4: unknown, arg5: string): MoonResult<unknown>;
+  clientProgramStartInferInput(arg0: unknown, arg1: unknown, arg2: string, arg3: number): unknown | undefined;
+  clientProgramStartInferObservationVerification(arg0: unknown, arg1: unknown, arg2: readonly (unknown)[], arg3: number, arg4: number, arg5: number): MoonResult<unknown>;
+  clientProgramStartInferReplay(arg0: unknown, arg1: number, arg2: unknown, arg3: unknown, arg4: string, arg5: unknown, arg6: string, arg7: string): MoonResult<unknown>;
+  clientProgramStartModelExecution(arg0: unknown, arg1: unknown, arg2: string): MoonResult<unknown>;
+  clientProgramStartModelOutput(arg0: unknown, arg1: unknown, arg2: unknown): MoonResult<unknown>;
+  clientProgramStartRestoredInferReplay(arg0: unknown, arg1: number, arg2: unknown, arg3: unknown, arg4: string, arg5: unknown, arg6: string, arg7: string): MoonResult<unknown>;
+  clientProgramStartScopedInferExecution(arg0: unknown, arg1: number, arg2: unknown, arg3: unknown, arg4: string, arg5: unknown, arg6: string, arg7: string): MoonResult<unknown>;
+  clientProgramTaskFragmentWire(arg0: unknown): string;
+  executionAuthorizationAccountJson(arg0: unknown): string;
+  executionAuthorizationAdmit(arg0: string): unknown;
+  strategyRunEvidenceAdmit(arg0: string, arg1: string, arg2: number, arg3: number, arg4: number): MoonResult<object>;
+  strategyRunEvidenceJson(arg0: unknown): string;
+}
+type RuntimePorts = Parameters<typeof installModelProviders>[0] &
+  Parameters<typeof createAdmittedRegisteredSdkPreflight>[0]['moon'] &
+  Parameters<typeof createModelRawTransportPersistence>[0]['moon'] &
+  Parameters<typeof admitInstalledModelProvider>[0] &
+  Parameters<typeof admitInstalledModelProviderBinding>[0] &
+  Parameters<typeof openNodeInferOperation>[0]['moon'] &
+  Parameters<typeof installNodeModelContinuation>[0]['moon'] &
+  Parameters<typeof openNodeInferCaptureCustody>[0]['moon'] &
+  Parameters<typeof openFundedClientPreparation>[0]['moon'] &
+  Parameters<typeof fundedAuthoringContextOriginalFixture>[0] &
+  Parameters<typeof inferPublicationExecution>[0]['moon'];
+const moon: InferCheckerMoon & RuntimePorts = originalMoon as typeof originalMoon & InferCheckerMoon & RuntimePorts;
+type ProgramStep = {
+  as?: string; values?: {schema: Record<string, {type: string; nullable: boolean; [extra: string]: unknown}>; rows: ({id: string; text: string | null | number[]} & Record<string, unknown>)[]};
+  infer?: {contract: string; key: string; input: Record<string, unknown>; on_non_success?: string; max_items?: number | object};
+  [extra: string]: unknown;
+};
+type Program = {version: string; id: string; params?: object; stages: {id: string; inputs: object; steps: ProgramStep[];
+  results: Record<string, {from: string; fields: string[]}>}[];
+  results: Record<string, {from: {stage: string; result: string}}>};
+type SlotCapture = {
+  structured_response: {risk: string | number};
+  model_call_slot_cid: string; semantic_request_cid: string;
+  evidence: Record<string, string>;
+};
+type SlotMutation = [name: string, mutate: (slot: SlotCapture) => void, reseal: boolean, cause: number, evidenceCause?: number];
+type QuantityUsage = {consumed: {tokens: bigint}; uncertain: {duration_ms: bigint}; reserved: {tokens: bigint}};
+
+type InferOpen = Parameters<typeof openNodeInferOperation>[0];
+type InferOperation = ReturnType<typeof openNodeInferOperation>;
+type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
+type CheckerFailure = Error & {code?: string; cause?: MoonIssue; terminal?: unknown; cleanupPending?: boolean;
+  phase?: string; retryable?: boolean; cleanup?: unknown; cleanupHandle?: {status(): {pending: boolean}; retry(): Promise<boolean>}};
+type StructuredPreparation = Parameters<typeof createAdmittedRegisteredSdkPreflight>[0];
+type RawBinding = Parameters<NonNullable<StructuredPreparation['rawCaptureBinder']>>[0];
+type Continuation = Awaited<ReturnType<Awaited<ReturnType<typeof installNodeModelContinuation>>['open']>>;
+type OwnedIssuedObservation = {binding: object; observation?: {wire: string; identity: string};
+  invocation?: {wire: string; identity: string}};
+type DispatchOwner = ReturnType<typeof installNodeClientDispatchOwner>;
+
+type BindIssued = Parameters<InferOperation['bindIssuedInvocation']>[1];
+type CapturedHolding = Parameters<Parameters<typeof createModelRawTransportPersistence>[0]['retainHolding']>[0];
+
+
 // Reuse the independently hashed typing vector, not an execution result.
 const taskSource = readFileSync(new URL(
   '../src/stage_results/infer_program_test.mbt', import.meta.url), 'utf8');
-const task = JSON.parse(taskSource.match(/let body =\n\s+#\|(.+)/u)[1]);
+const task = JSON.parse(taskSource.match(/let body =\n\s+#\|(.+)/u)![1]);
 const {evidence_bundle_cid: ignored, ...baseEnvironment} = JSON.parse(
   readFileSync(new URL('../spec/local-check-environment.json',
     import.meta.url), 'utf8'));
 void ignored;
-const cid = value => `sha256:${createHash('sha256')
+const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalText(value)).digest('hex')}`;
 
 // The effective-policy contract preserves missing provenance as unknown.
@@ -62,7 +241,7 @@ const resultDataPolicyBody = {
 };
 const resultDataPolicy = Object.freeze({kind: 'data_policy',
   cid: cid(resultDataPolicyBody), wire: canonicalText(resultDataPolicyBody)});
-const inferPollKind = poll => moon.clientProgramInferExecutionPollKind(poll);
+const inferPollKind = (poll: InferPoll) => moon.clientProgramInferExecutionPollKind(poll);
 // Closed issue/observation tags below follow src/model_execution/execution.mbt;
 // exact nested refusal assertions remain separate from the outer Host issue.
 
@@ -73,7 +252,7 @@ const inferPollKind = poll => moon.clientProgramInferExecutionPollKind(poll);
 // Keep the original 200-step projection/order/metadata watchdog separately.
 const fixedInferResultSchemaPolls = 2 * (2 + 3 * 6 + 2 * 15 + 68) + 4;
 
-function environment(installTask = true, hostItems, installedTask = task,
+function environment(installTask = true, hostItems?: number, installedTask = task,
   capacityOverrides = {}) {
   const body = {...baseEnvironment,
     model_task_contracts: installTask ? [installedTask] : []};
@@ -88,7 +267,7 @@ function environment(installTask = true, hostItems, installedTask = task,
     false, false, true, false, false, false, false);
 }
 
-function program() {
+function program(): Program {
   return {version: 'actql/0.1', id: 'infer-owner-checker', stages: [{
     id: 'main', inputs: {}, steps: [
       {values: {schema: {
@@ -103,7 +282,7 @@ function program() {
   }], results: {answer: {from: {stage: 'main', result: 'captured'}}}};
 }
 
-const prepare = (source, owner) =>
+const prepare = (source: unknown, owner: unknown) =>
   moon.clientProgramPrepareEffectFreeWithParameters(
     canonicalText(source), 'json', owner, undefined);
 
@@ -116,17 +295,17 @@ const values = canonicalText(executionContracts['REL.values']);
 const fragment = canonicalText(
   executionContracts['ACTQL.expression_fragment/0.1']);
 const ordered = canonicalText(executionContracts['REL.derive.ordered']);
-const checked = value => {
+const checked = <Value,>(value: MoonResult<Value>): Value => {
   assert.equal(value?.$tag, 1, inspect(value, {depth: 3}));
-  return value._0;
+  return (value as Extract<MoonResult<Value>, {$tag: 1}>)._0;
 };
 // Install the same authored sequence closure once in this Common namespace.
 // A registry JSON wire is DATA, not the constructor's retained original.
 const registry = checked(moon.clientPrepareInstalledSequenceContracts(
   registryWire, values, fragment, ordered));
 
-async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = false,
-  rawFailure) {
+async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, loseCommitResponse = false,
+  rawFailure?: 'binder' | 'registration') {
   // Private connection evidence: actual Common preparation/binding/codec and
   // actual SDK/HTTP/Store. Installation applicability, funding coefficients
   // remain explicit fixture assumptions. The synchronous case uses a Bool
@@ -148,7 +327,7 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
   let savedBundleReads = 0;
   const server = createServer((request, response) => {
     requests++;
-    const chunks = [];
+    const chunks: Buffer[] = [];
     let bytes = 0;
     request.on('data', chunk => {
       bytes += chunk.length;
@@ -158,7 +337,7 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
     request.on('end', () => {
       assert.equal(request.method, 'POST');
       assert.equal(request.url, '/v1/chat/completions');
-      const sent = JSON.parse(Buffer.concat(chunks));
+      const sent = JSON.parse(Buffer.concat(chunks) as unknown as string);
       assert.deepEqual(sent.messages,[
         {role:'system',content:'Original checker instructions'},
         {role:'user',content:'{"text":"hello"}'},
@@ -177,8 +356,8 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   });
-  const endpoint = `http://127.0.0.1:${server.address().port}/v1/chat/completions`;
-  const sealOriginal = body => {
+  const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/chat/completions`;
+  const sealOriginal = (body: object) => {
     const self_cid = cid(body);
     return {wire:canonicalText({...body,self_cid}),cid:self_cid};
   };
@@ -191,8 +370,8 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
   taskBody.prompt_template_cid = prompt.cid;
   const installedTask={...taskBody,contract_cid:cid(taskBody)};
   const profileBody = structuredClone(JSON.parse(readFileSync(new URL(
-    '../portability/corpus/model-response-profiles.json', import.meta.url))).cases[0].body);
-  const bytesCid = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+    '../portability/corpus/model-response-profiles.json', import.meta.url)) as unknown as string).cases[0].body);
+  const bytesCid = (bytes: Uint8Array | string) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
   const builderCid = bytesCid(readFileSync(new URL(
     '../packages/provider-ai-sdk/_internal/openai-chat.mjs', import.meta.url)));
   const validatorCid = bytesCid(readFileSync(new URL(
@@ -239,7 +418,7 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
       connection: {all: true}, resource: {all: true},
       operation: {any_of: ['infer', 'model_raw_capture']}, exclusions: []}]});
   const account = moon.executionAuthorizationAdmit(accountConfiguration);
-  const accountFacts = JSON.parse(moon.executionAuthorizationAccountJson(account));
+  const accountFacts = JSON.parse(moon.executionAuthorizationAccountJson(account)!);
   assert.equal(accountFacts.state, 'admitted');
   const originals = ['retention_contract', 'metadata_retention_policy', 'clock_contract']
     .map(kind => {
@@ -258,9 +437,13 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
     metadataDeleteBy: '2026-10-02T03:00:00.000Z',
     selectionAvailable: () => rawFailure !== 'registration'};
   const io = createInferIoNotification();
-  let sdk, checkpoints, continuation, captureOwner, admission;
+  let sdk: ReturnType<typeof createAdmittedRegisteredSdkPreflight> | undefined,
+    checkpoints: Awaited<ReturnType<typeof installRemoteCheckpoints>> | undefined,
+    continuation: Continuation | undefined,
+    captureOwner: ReturnType<typeof openNodeInferCaptureCustody> | undefined,
+    admission: StructuredPreparation['admission'];
   let rawBindings = 0;
-  const retained = [];
+  const retained: CapturedHolding[] = [];
   const route={selector:installedTask.authored_model_selector,modelId:'gpt-4.1-nano',apiMode:'chat_completions',endpoint};
   const structuredCapability=Object.freeze({operation:'structured_generate',adapter:'supported',model:'supported'});
   const providerOptions=Object.freeze({openai:Object.freeze({})});
@@ -272,17 +455,18 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
   const registeredSdk={route,structuredCapability,providerOptions,sdkProvider,
     sdkPackage:installation.sdk.package_name,sdkVersion:installation.sdk.version,
     lockArtifactCid:lockCid,adapterArtifactCid:builderCid,
-    createLanguageModel:fetch=>createOpenAI({baseURL:endpoint.slice(0,-'/chat/completions'.length),
+    createLanguageModel:(fetch: typeof globalThis.fetch)=>createOpenAI({baseURL:endpoint.slice(0,-'/chat/completions'.length),
       apiKey:'fixture-only',fetch}).chat(route.modelId),
-    verifyRequest:(body,options)=>verifyRequest(body,options,route,providerOptions),
-    readReportedUsage,readReportedResponse};
+    verifyRequest:(body: Parameters<typeof verifyRequest>[0],options: Parameters<typeof verifyRequest>[1])=>verifyRequest(body,options,route,providerOptions),
+    readReportedUsage,readReportedResponse} as unknown as StructuredPreparation['registeredSdk'];
   const physical = installModelProviders(moon, () => [{providerId: 'models/fixture',
-    validatePrompt: (taskCid,selector,payload) => taskCid===installedTask.contract_cid &&
+    validatePrompt: (taskCid: unknown,selector: unknown,payload: unknown) => taskCid===installedTask.contract_cid &&
       selector===route.selector && payload===canonicalText(JSON.parse(prompt.wire).payload),
     entryPersistence: 'async', rawCaptureSelection,bindingOriginals,
     quantityCapacity: {limits: {tokens: 33n, costUnits: 0n, durationMs: 500n},
       perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
-    physicalPreflight(request, originalIo, retainRawBinder) {
+    physicalPreflight(request: StructuredPreparation['request'], originalIo: typeof io,
+      retainRawBinder: (create: (registration: Parameters<RawBinding>[0]) => void) => unknown) {
       assert.equal(originalIo, io, 'same original operation, not a provider-global context');
       assert.equal(sdk, undefined, 'one physical preflight for this one-row Program');
       sdk = createAdmittedRegisteredSdkPreflight({moon, request, admission, registeredSdk, profile, installation,
@@ -292,9 +476,9 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
         quantities: {tokens: 33n, costUnits: 0n, durationMs: 500n},
         fetch(...args) {
           if (journalAck) {
-            const entry = continuation.entry(0);
+            const entry = continuation!.entry(0);
             assert.equal(entry.state, 'EnteredUnknown', 'durable Entry precedes transport');
-            assert.equal(checkpoints.journal.readModelCalls(continuation.inventory)
+            assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory)
               .slots[0].state, 'EnteredUnknown');
           }
           fetches++;
@@ -307,48 +491,48 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
             rawBindings++;
             if (rawFailure === 'binder') throw new Error('FixtureRawBinderRefused');
             bind(registration,createModelRawTransportPersistence({store, moon, registration,
-              retainHolding: original => retained.push(original), notify: originalIo.notify}));
+              retainHolding: original => retained.push(original), notify: originalIo.notify}) as Parameters<RawBinding>[1]);
           });
         },
         notify: io.notify, checked(result) {
-          if (result?.$tag !== 1) t.diagnostic(`physical plan: ${inspect(result, {depth: 5})}`);
-          return checked(result);
+          if ((result as MoonVariant | undefined)?.$tag !== 1) t.diagnostic(`physical plan: ${inspect(result, {depth: 5})}`);
+          return checked(result as MoonResult<unknown>);
         }, observeAt: now});
       return sdk.preflight;
     }}]).get('models/fixture');
   const dependencies=checked(moon.clientProgramReadInferModelDependencies(execution,prompt.wire,retry.wire,backoff.wire));
-  const originalProvider=admitInstalledModelProvider(moon,execution,dependencies,new Map([['models/fixture',physical]]));
+  const originalProvider=admitInstalledModelProvider(moon,execution,dependencies,new Map([['models/fixture',physical!]]));
   const providerBinding=admitInstalledModelProviderBinding(moon,'models/fixture',physical);
   const capability=checked(moon.clientProgramPrepareInstalledStructuredSdkCapability(
-    physical.provider,providerBinding.value,bindingOriginals.configuration.wire,
+    physical!.provider,providerBinding.value,bindingOriginals.configuration.wire,
     route.selector,route.modelId,route.apiMode,endpoint,profile));
   admission=checked(moon.clientProgramAdmitInstalledStructuredSdkCapability(capability,originalProvider,installation));
   const operation = openNodeInferOperation({moon, preparedProgram: prepared,
     step: 2, graph, registry, values, fragment, ordered, provider: moon.clientProgramAdmittedModelProvider(originalProvider,execution), quantum: 1,
-    durableCalls: true, ioNotification: io, quantityCapacity: physical.quantityCapacity,
-    physicalPreflight: physical.physicalPreflight});
+    durableCalls: true, ioNotification: io, quantityCapacity: physical!.quantityCapacity,
+    physicalPreflight: physical!.physicalPreflight});
   t.after(() => operation.close());
   operation.bindRun(control, plan);
-  const runOriginal = async phase => {
+  const runOriginal = async (phase: string) => {
     try { return await operation.run(); }
     catch (error) {
-      t.diagnostic(`${phase}: ${inspect(error.cause, {depth: 5})}`);
+      t.diagnostic(`${phase}: ${inspect((error as CheckerFailure).cause, {depth: 5})}`);
       throw error;
     }
   };
   const waiting = await runOriginal('prepare original call');
-  assert.equal(waiting.status, 'waiting');
+  assert.equal(waiting!.status, 'waiting');
   assert.equal(fetches, 0);
-  const facts = operation.preparedFacts(waiting.preparedCallSet);
+  const facts = operation.preparedFacts(waiting!.preparedCallSet);
   const boundary = moon.clientProgramInferPlanBoundary(graph);
   const expectedBoundary = {unit_id: facts.unitId, task_index: boundary._0,
     strategy_revision: boundary._2, inference_barrier_cid: boundary._3,
     account_id: accountFacts.account_id, configuration_cid: accountFacts.configuration_cid,
     entry_id: 'model-policy', principal: 'fixture-principal', connection: facts.providerId,
     resource: facts.modelTaskCid, context_cid: root,
-    installation_revision_cid: physical.bindingOriginals.installationRevision.cid,
-    configuration_contract_cid: physical.bindingOriginals.configurationContract.cid,
-    provider_configuration_cid: physical.bindingOriginals.configuration.cid};
+    installation_revision_cid: physical!.bindingOriginals!.installationRevision.cid,
+    configuration_contract_cid: physical!.bindingOriginals!.configurationContract.cid,
+    provider_configuration_cid: physical!.bindingOriginals!.configuration.cid};
   const input = control.admitRunEvidence('model_input_artifact', facts.inputArtifactWire,
     {maxWireBytes: 16384, maxNodes: 1024, maxDepth: 20});
   const scope = control.sealRunEvidence('model_invocation_scope', canonicalText({
@@ -367,7 +551,7 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
   if (journalAck) {
     const controller = await installNodeModelContinuation({moon, control, store,
       storeAuthorityCid: root, namespaceId: 'original-sdk', authorityScopeCid: root,
-      now, getCheckpoints: () => checkpoints});
+      now, getCheckpoints: () => checkpoints!});
     const keys = generateKeyPairSync('ed25519');
     checkpoints = await installRemoteCheckpoints({root: join(directory, 'checkpoints'),
       namespaceId: 'original-sdk', authorityScopeCid: root,
@@ -378,35 +562,35 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
         reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: 'fixture-principal',
           publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
         hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}}});
-    t.after(() => checkpoints.close());
+    t.after(() => checkpoints!.close());
     continuation = await controller.open({operation,
-      preparedCallSet: waiting.preparedCallSet, plan, principalId: 'fixture-principal',
+      preparedCallSet: waiting!.preparedCallSet!, plan, principalId: 'fixture-principal',
       selected: {graph, step: 2, providerBinding, observeAccount: () => account,
         currentProvider: () => true, egressAdmission, entryPersistence: 'async',
-        rawCaptureSelection: physical.rawCaptureSelection},
+        rawCaptureSelection: physical!.rawCaptureSelection} as unknown as Parameters<Awaited<ReturnType<typeof installNodeModelContinuation>>['open']>[0]['selected'],
       declaredResults: ['answer'], submission: {fixture: 'original-sdk-journal'}});
     if (rawFailure !== undefined) {
-      let refusal;
+      let refusal: CheckerFailure | undefined;
       await assert.rejects(continuation.authorize(), error => {
-        refusal = error;
-        return rawFailure === 'binder' ? error.message === 'FixtureRawBinderRefused'
-          : error.code === 'InstalledModelRawOriginalsUnavailable';
+        refusal = error as CheckerFailure;
+        return rawFailure === 'binder' ? (error as CheckerFailure).message === 'FixtureRawBinderRefused'
+          : (error as CheckerFailure).code === 'InstalledModelRawOriginalsUnavailable';
       });
       // Availability is a fresh pre-attempt current check, not an attempted
       // registration's cached construction failure. The binder remains sticky.
       await assert.rejects(continuation.authorize(), error => rawFailure === 'binder'
-        ? error === refusal : error.code === 'InstalledModelRawOriginalsUnavailable');
+        ? error === refusal : (error as CheckerFailure).code === 'InstalledModelRawOriginalsUnavailable');
       assert.equal(rawBindings, rawFailure === 'binder' ? 1 : 0);
       assert.equal(fetches, 0);
       assert.equal(requests, 0);
       assert.equal(continuation.entry(0), undefined);
       if (rawFailure === 'binder') {
-        assert.equal(checkpoints.journal.readModelCalls(continuation.inventory).slots[0].state, 'Unsent');
+        assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0].state, 'Unsent');
       } else {
         // Current refusal precedes Approval and scope registration entirely.
         // Keep the actual Common call prepared; do not invent an Unsent row.
-        assert.equal(moon.clientProgramInferPreparedCallCount(waiting.preparedCallSet), 1);
-        assert.deepEqual(checkpoints.journal.discoverModelCallSets({
+        assert.equal(moon.clientProgramInferPreparedCallCount(waiting!.preparedCallSet), 1);
+        assert.deepEqual(checkpoints!.journal.discoverModelCallSets({
           runId: continuation.inventory.runId, limit: 1}), []);
       }
       assert.equal(continuation.close(), false, 'original operation still owes cleanup');
@@ -428,7 +612,7 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
     assert.deepEqual(await continuation.authorize(), {status: 'dispatch'});
     assert.equal(rawBindings, 1, 'same continuation binds raw physical custody once');
     assert.equal(fetches, 0);
-    assert.equal(checkpoints.journal.readModelCalls(continuation.inventory).slots[0].state, 'Unsent');
+    assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0].state, 'Unsent');
     captureOwner = openNodeInferCaptureCustody({moon, control, operation, plan,
       store, storeAuthorityCid: root, durableCalls: true, captureOnly: true,
       faultInjection(boundary) {
@@ -443,9 +627,9 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
     const scopedProvider=control.admitRunEvidence('model_provider_binding',providerBinding.wire,
       {maxWireBytes:16384,maxNodes:1024,maxDepth:20});
     assert.equal(scopedProvider.identity,providerBinding.identity);
-    bound = operation.bindModelScope(control, plan, waiting.preparedCallSet,
+    bound = operation.bindModelScope(control, plan, waiting!.preparedCallSet,
       {scope, provider:scopedProvider, expectedBoundary});
-    dispatch = operation.bindModelDispatch(control, plan, waiting.preparedCallSet, bound,
+    dispatch = operation.bindModelDispatch(control, plan, waiting!.preparedCallSet, bound,
       {account, principalId: 'fixture-principal', at: now(), observeAccount: () => account,
         observeAt: now, enterCall() { entrySaves++; return true; }});
     // Historical synchronous Bool fixture remains separate from the actual
@@ -454,11 +638,12 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
       {...rawCaptureSelection, storeAuthorityCid: root});
     const registration = control.registerCheckedClientInferRawCapture(compiled, runDefinition, dispatch, bound,
       {policy: rawPolicy, profile, installation, account, at: now(), storeAuthorityCid: root,
-        selectionAvailable: () => true, observeAccount: () => account, observeAt: now});
-    operation.bindModelRawCapture(registration);
+        selectionAvailable: () => true, observeAccount: () => account, observeAt: now} as
+          Parameters<PublicationControl['registerCheckedClientInferRawCapture']>[4]);
+    (operation.bindModelRawCapture as (registration: unknown) => unknown)(registration);
   }
   const settled = await runOriginal('dispatch and save original raw');
-  assert.equal(settled.status, 'settling');
+  assert.equal(settled!.status, 'settling');
   assert.equal(fetches, 1);
   assert.equal(requests, 1);
   assert.equal(entrySaves, journalAck ? 0 : 1);
@@ -466,30 +651,30 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
   const {semanticCid, holdingCid, wire: rawWire, contentCid, byteCount} = retained[0].holding.binding;
   const saved = await store.confirmModelRawEvidence({semanticCid, holdingCid,
     wire: rawWire, contentCid, byteCount});
-  assert.deepEqual(saved.bytes, Buffer.from(wire));
+  assert.deepEqual(saved!.bytes, Buffer.from(wire));
   if (journalAck) {
-    const entry = continuation.entry(0);
+    const entry = continuation!.entry(0);
     if (loseCommitResponse) {
-      await assert.rejects(captureOwner.persistSettlement(settled.settlement, entry),
+      await assert.rejects(captureOwner!.persistSettlement(settled!.settlement, entry),
         /FixtureSettlementCommitResponseLost/u);
-      assert.equal(checkpoints.journal.readModelCalls(continuation.inventory).slots[0].state,
+      assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0].state,
         'SavedSuccess', 'lost reply does not erase the durable settlement');
       assert.equal(fetches, 1);
     }
-    await captureOwner.persistSettlement(settled.settlement, entry);
-    const slot = checkpoints.journal.readModelCalls(continuation.inventory).slots[0];
+    await captureOwner!.persistSettlement(settled!.settlement, entry);
+    const slot = checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0];
     assert.equal(slot.state, 'SavedSuccess');
     assert.equal(slot.attempts.length, 1);
     assert.equal(slot.attempts[0].attemptCid, entry.attemptCid);
     for (let read = 0; read < 2; read++) {
-      assert.equal((await continuation.observe(entry)).state, 'SavedSuccess');
-      const original = await continuation.evaluationInventory().readBundle(0);
+      assert.equal((await continuation!.observe(entry)).state, 'SavedSuccess');
+      const original = (await continuation!.evaluationInventory().readBundle(0))!;
       assert.equal(original.cid, slot.attempts[0].settlement.evidence.model_capture_bundle.cid);
       assert.equal(JSON.parse(original.wire).version, 'actql-model-capture-bundle/0.2');
       savedBundleReads++;
       assert.equal(fetches, 1, 'Store re-verification does not dispatch');
     }
-  } else operation.acknowledgeSettlement(settled.settlement);
+  } else operation.acknowledgeSettlement(settled!.settlement);
   const completed = await runOriginal('complete original output');
   assert.deepEqual(await inferExportRows(prepared, completed),
     [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
@@ -501,17 +686,17 @@ async function originalSdkStoreConnection(t, journalAck, loseCommitResponse = fa
   assert.equal(evidence.output_tokens, 2);
   assert.equal(evidence.raw_response_artifact_cid, retained[0].holding.binding.semanticCid);
   if (journalAck) {
-    captureOwner.retainCompleted();
-    await captureOwner.custody.close();
-    assert.equal(continuation.close(), true);
-    assert.equal(continuation.cleanupPending(), false);
+    captureOwner!.retainCompleted();
+    await captureOwner!.custody.close();
+    assert.equal(continuation!.close(), true);
+    assert.equal(continuation!.cleanupPending(), false);
   } else await operation.close();
   assert.equal(operation.cleanupPending(), false);
   assert.equal(fetches, 1);
   await store.retirePhysicalHolding(retained[0].holding.binding.holdingCid);
   t.diagnostic(JSON.stringify({originalEntrySaves: entrySaves,
     actualFetchStarts: fetches, loopbackRequests: requests,
-    confirmedRawBytes: saved.bytes.byteLength, inputTokens: evidence.input_tokens,
+    confirmedRawBytes: saved!.bytes.byteLength, inputTokens: evidence.input_tokens,
     outputTokens: evidence.output_tokens, originalCleanupPending: operation.cleanupPending(),
     entryPersistence: journalAck ? 'actual-sqlite' : 'sync-bool-fixture',
     commitResponsesLost, savedBundleReads}));
@@ -529,9 +714,9 @@ test('installed raw physical binder refusal is fixed once with original cleanup 
   {timeout: 10000}, t => originalSdkStoreConnection(t, true, false, 'binder'));
 
 test('original Node layout control preserves nominal compiled and definition domains before claim', () => {
-  const claims = [];
+  const claims: Parameters<InferCheckerMoon['clientProgramClaimInferNodePreparationLayout']>[] = [];
   const consumingMoon = {...moon,
-    clientProgramClaimInferNodePreparationLayout(...args) {
+    clientProgramClaimInferNodePreparationLayout(...args: Parameters<InferCheckerMoon['clientProgramClaimInferNodePreparationLayout']>) {
       claims.push(args);
       return moon.clientProgramClaimInferNodePreparationLayout(...args);
     }};
@@ -560,14 +745,14 @@ test('original Node layout control preserves nominal compiled and definition dom
   // The real Core reads the optional layout first and returns Unavailable;
   // this negative fixture supplies no original read token or capacity grant.
   assert.throws(() => control.claimCheckedClientInferNodePreparationLayout(
-    compiled, definition, graph, undefined, selected), error => error.code === 'MoonBitHostFailure');
+    compiled, definition, graph, undefined, selected), error => (error as CheckerFailure).code === 'MoonBitHostFailure');
   assert.equal(claims.length, 1);
   assert.notEqual(claims[0][1], compiled, 'consume the original nominal compiled Run, not its JS view');
   assert.notEqual(claims[0][2], definition, 'consume the original nominal definition, not its JS view');
   assert.equal(claims[0][3], graph);
-  assert.throws(() => control.startCheckedClientInferOriginalPreparation(
+  assert.throws(() => (control.startCheckedClientInferOriginalPreparation as (...args: unknown[]) => unknown)(
     foreignCompiled, definition, prepared, 2, graph), /Foreign Client compiled Infer preparation/u);
-  assert.throws(() => control.startCheckedClientInferOriginalPreparation(
+  assert.throws(() => (control.startCheckedClientInferOriginalPreparation as (...args: unknown[]) => unknown)(
     compiled, foreignDefinition, prepared, 2, graph), /Foreign publication contract/u);
 });
 
@@ -622,8 +807,8 @@ test('normal Program emits a model barrier without pretending it is pure AoA', (
     {text: {field: 'text'}});
   assert.equal(executionMaterial.program.stages[0].steps[2].infer.contract,
     'model-task:risk-score.v1');
-  const graph = JSON.parse(moon.clientProgramInferPlanGraphWire(compiled));
-  assert.deepEqual(graph.nodes.map(node => node.kind),
+  const graph = JSON.parse(moon.clientProgramInferPlanGraphWire(compiled)!);
+  assert.deepEqual(graph.nodes.map((node: {kind: string}) => node.kind),
     ['aoa_fragment', 'acquisition_barrier']);
   const [prefix, acquisition] = graph.nodes;
   const request = {text: {op: 'field', body: 'text'}};
@@ -696,8 +881,8 @@ test('normal Program emits a model barrier without pretending it is pure AoA', (
   assert.equal(admitted.kind, 'infer');
   assert.equal(admitted.inferGraph, compiled);
   assert.equal(admitted.compiledPlan.identity, run.compiledPlan.identity);
-  assert.equal(admitted.observation, undefined);
-  assert.equal(admitted.invocation, undefined);
+  assert.equal((admitted as typeof admitted & {observation?: unknown}).observation, undefined);
+  assert.equal((admitted as typeof admitted & {invocation?: unknown}).invocation, undefined);
   control.checkClientCompiledRunOwner(admitted.compiled, prepared);
   const restored = inferTaskRunAdmission({...options,
     now: () => '2026-10-01T00:05:00.000Z',
@@ -741,7 +926,7 @@ test('Infer compilation retains the same pure prefix as bounded execution', () =
   assert.deepEqual(prefix.output_contracts, pureFragment.output_contracts);
 
   const strict = program();
-  strict.stages[0].steps[2].infer.on_non_success = 'fail';
+  strict.stages[0].steps[2].infer!.on_non_success = 'fail';
   const strictPrepared = moon.clientProgramPreparationReady(
     prepare(strict, environment()));
   assert.ok(strictPrepared);
@@ -790,9 +975,9 @@ async function acceptedModel() {
   return {prepared, input, rows, active, calls: () => calls};
 }
 
-function scopedInferGraph(prepared, installedTask = task, capacity = {},
-  retainExecution) {
-  const step = moon.clientProgramSelectedInferStep(prepared);
+function scopedInferGraph(prepared: unknown, installedTask = task, capacity = {},
+  retainExecution?: (value: unknown) => void) {
+  const step = moon.clientProgramSelectedInferStep(prepared)!;
   assert.ok(Number.isInteger(step));
   // Admit a two-request envelope: 2 * (1000 + 65536). Retry/backoff pins
   // still exercise binding only, not executable policy/egress admission.
@@ -812,7 +997,7 @@ function scopedInferGraph(prepared, installedTask = task, capacity = {},
     execution, `sha256:${'b'.repeat(64)}`, `sha256:${'c'.repeat(64)}`));
 }
 
-function ownedInfer(source = program(), onInvoke, options = {}) {
+function ownedInfer(source: Program = program(), onInvoke?: (active: unknown) => void, options: {installedTask?: typeof task; hostItems?: number; capacityOverrides?: object; parameters?: object; responseBody?: string; scoped?: boolean} = {}) {
   const installedTask = options.installedTask ?? task;
   const preparation = moon.clientProgramPrepareEffectFreeWithParameters(
       canonicalText(source), 'json', environment(true, options.hostItems, installedTask,
@@ -820,9 +1005,9 @@ function ownedInfer(source = program(), onInvoke, options = {}) {
       options.parameters === undefined ? undefined : canonicalText(options.parameters));
   const prepared = moon.clientProgramPreparationReady(preparation);
   assert.ok(prepared, inspect(preparation, {depth: 4}));
-  const step = moon.clientProgramSelectedInferStep(prepared);
+  const step = moon.clientProgramSelectedInferStep(prepared)!;
   assert.ok(Number.isInteger(step));
-  let active;
+  let active: unknown;
   let calls = 0;
   const provider = moon.clientProgramInstallModelProvider('models/fixture',
     request => {
@@ -845,7 +1030,7 @@ function ownedInfer(source = program(), onInvoke, options = {}) {
   return {prepared, active, calls: () => calls};
 }
 
-async function modelTerminal(active, initialWork = 0n) {
+async function modelTerminal(active: unknown, initialWork = 0n) {
   let lastWork = initialWork;
   for (let poll = 0; poll < 20000; poll++) {
     const value = checked(moon.clientProgramAdvanceModelExecution(active, 1));
@@ -853,7 +1038,7 @@ async function modelTerminal(active, initialWork = 0n) {
     assert.ok(work >= lastWork && work - lastWork <= 1n);
     lastWork = work;
     if (value.$tag !== 0) return value;
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.fail('model did not reach its independent finite poll ceiling');
 }
@@ -881,17 +1066,17 @@ test('a macrotask cancellation stops nested response admission without replaying
   for (let poll = 0; poll < 2000 && calls === 0; poll++) {
     assert.equal(inferPollKind(checked(
       moon.clientProgramAdvanceInferExecution(active, 1))), 'continue');
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(calls, 1);
   for (let poll = 0; poll < 64; poll++) {
     assert.equal(inferPollKind(checked(
       moon.clientProgramAdvanceInferExecution(active, 1))), 'continue');
     assert.equal(moon.clientProgramInferExecutionCapture(active), undefined);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(checked(moon.clientProgramCleanupInferExecution(active)), false);
-  await new Promise(resolve => setImmediate(() => {
+  await new Promise<void>(resolve => setImmediate(() => {
     assert.equal(moon.clientProgramCancelInferExecution(active), true);
     resolve();
   }));
@@ -904,7 +1089,7 @@ test('a macrotask cancellation stops nested response admission without replaying
   assert.equal(calls, 1);
 });
 
-async function ownedInferTerminal(active, atYield, maxPolls = 2000) {
+async function ownedInferTerminal(active: unknown, atYield?: () => unknown, maxPolls = 2000) {
   let lastWork = 0n;
   for (let poll = 0; poll < maxPolls; poll++) {
     const value = checked(moon.clientProgramAdvanceInferExecution(active, 1));
@@ -913,15 +1098,15 @@ async function ownedInferTerminal(active, atYield, maxPolls = 2000) {
     // Settling/Complete/Failed also carry a slot, output or issue before work.
     assert.ok(['continue', 'waiting', 'settling', 'complete', 'failed', 'stopped']
       .includes(kind), inspect(value));
-    const work = ['continue', 'waiting', 'stopped'].includes(kind)
-      ? value._0 : value._1;
+    const work = (['continue', 'waiting', 'stopped'].includes(kind)
+      ? value._0 : value._1) as bigint;
     assert.equal(typeof work, 'bigint');
     assert.ok(work >= lastWork && work - lastWork <= 1n,
       'child transitions preserve cumulative work and the quantum');
     lastWork = work;
     if (kind !== 'continue') return value;
     atYield?.();
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.fail('owned inference failed to settle within the finite poll bound');
 }
@@ -935,15 +1120,15 @@ test('actual Host request ceilings reject a late row before any dispatch', async
   assert.equal(exact.calls(), 1);
   assert.equal(checked(moon.clientProgramCleanupInferExecution(exact.active)), true);
   const late = structuredClone(source);
-  late.stages[0].steps[0].values.rows.push({id: 'b', text: 'longer'});
-  for (const [candidate, requestBytes] of [[source, 15], [late, 16]]) {
+  late.stages[0].steps[0].values!.rows.push({id: 'b', text: 'longer'});
+  for (const [candidate, requestBytes] of [[source, 15], [late, 16]] as const) {
     const {active, calls} = ownedInfer(candidate, undefined, {capacityOverrides: {
       max_model_request_bytes_per_item: requestBytes,
     }});
     const failed = await ownedInferTerminal(active);
     assert.equal(inferPollKind(failed), 'failed', inspect(failed));
-    assert.equal(failed._0.$tag, 2, 'the common model owner rejects preflight');
-    assert.equal(failed._0._0.$tag, 15, 'exact Model(RequestLimit) cause');
+    assert.equal((failed._0 as MoonIssue).$tag, 2, 'the common model owner rejects preflight');
+    assert.equal((failed._0 as MoonIssue)._0.$tag, 15, 'exact Model(RequestLimit) cause');
     assert.equal(calls(), 0);
     assert.equal(moon.clientProgramInferExecutionCapture(active), undefined);
     assert.equal(moon.clientProgramAcquireInferOutput(active), undefined);
@@ -958,8 +1143,8 @@ test('macrotask cancellation stops nested request preflight before model access'
   const arrayTask = structuredClone(task);
   const inputType = {type: 'array', nullable: true, max_items: 1024,
     items: {type: 'number', nullable: false}};
-  source.stages[0].steps[0].values.schema.text = inputType;
-  source.stages[0].steps[0].values.rows[0].text =
+  source.stages[0].steps[0].values!.schema.text = inputType;
+  source.stages[0].steps[0].values!.rows[0].text =
     Array.from({length: 1024}, (_, index) => index);
   arrayTask.input_contract.fields.text = inputType;
   arrayTask.input_schema_cid = cid(arrayTask.input_contract);
@@ -984,26 +1169,26 @@ test('macrotask cancellation stops nested request preflight before model access'
   for (let poll = 0; poll < 50000; poll++) {
     const observation = checked(moon.clientProgramAdvanceInferExecution(active, 1));
     assert.equal(inferPollKind(observation), 'continue', inspect(observation));
-    assert.ok(observation._0 >= last && observation._0 - last <= 1n);
-    last = observation._0;
+    assert.ok((observation._0 as bigint) >= last && (observation._0 as bigint) - last <= 1n);
+    last = observation._0 as bigint;
     if (moon.clientProgramInferRequestPreflightPending(active)) {
       reached = true;
       break;
     }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(reached, true, 'the normal Program reached model preflight');
   for (let poll = 0; poll < 64; poll++) {
     const observation = checked(moon.clientProgramAdvanceInferExecution(active, 1));
     assert.equal(inferPollKind(observation), 'continue');
-    assert.ok(observation._0 >= last && observation._0 - last <= 1n);
-    last = observation._0;
+    assert.ok((observation._0 as bigint) >= last && (observation._0 as bigint) - last <= 1n);
+    last = observation._0 as bigint;
     assert.equal(moon.clientProgramInferRequestPreflightPending(active), true);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(calls, 0);
   assert.equal(checked(moon.clientProgramCleanupInferExecution(active)), false);
-  await new Promise(resolve => setImmediate(() => {
+  await new Promise<void>(resolve => setImmediate(() => {
     assert.equal(moon.clientProgramCancelInferExecution(active), true);
     resolve();
   }));
@@ -1042,7 +1227,7 @@ test('one MoonBit owner executes the checked prefix, model and Result output', a
     const state = checked(moon.clientProgramInferResultExportAdvance(transform, 1));
     assert.equal(state._1, 1, 'one physical preparation step per poll');
     if (state._0) { ready = true; break; }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(ready, true, 'fixed Result preparation must complete before finish');
   const stream = checked(moon.clientProgramInferResultExportFinish(transform));
@@ -1057,7 +1242,7 @@ test('one MoonBit owner executes the checked prefix, model and Result output', a
     {id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}},
   ]);
   const capture = moon.clientProgramInferExecutionCapture(active);
-  assert.equal(JSON.parse(moon.clientProgramModelCaptureJson(capture))
+  assert.equal(JSON.parse(moon.clientProgramModelCaptureJson(capture)!)
     .captures.length, 1);
   moon.clientProgramInferResultExportClose(stream);
   assert.equal(checked(moon.clientProgramCleanupInferExecution(active)), false);
@@ -1081,13 +1266,13 @@ test('scoped normal inference reconstructs a stable slot from its completed inpu
     assert.equal(inferPollKind(terminal), 'complete', inspect(terminal));
     assert.equal(calls(), 1);
     const capture = JSON.parse(moon.clientProgramModelCaptureJson(
-      moon.clientProgramInferExecutionCapture(active)));
+      moon.clientProgramInferExecutionCapture(active))!);
     assert.equal(capture.captures.length, 1);
     assert.equal(capture.captures[0].input_key_cid,
       'sha256:042a400915c1e3c348ec713c0e6b496f28dcde211e33c64fbada352b6e6e7011');
     const admittedEvidence = moon.clientProgramInferInvocationEvidence(active, 0);
     assert.ok(admittedEvidence);
-    const evidence = JSON.parse(moon.strategyRunEvidenceJson(admittedEvidence));
+    const evidence = JSON.parse(moon.strategyRunEvidenceJson(admittedEvidence)!);
     const {model_invocation_evidence_cid: evidenceCid, ...preimage} = evidence;
     assert.equal(evidenceCid, cid(preimage));
     assert.equal(evidence.model_task_contract_cid, task.contract_cid);
@@ -1116,7 +1301,7 @@ test('scoped normal inference reconstructs a stable slot from its completed inpu
   assert.equal(slots[0], slots[1]);
 });
 
-async function inferExportRows(prepared, completed) {
+async function inferExportRows(prepared: unknown, completed: unknown) {
   const transform = checked(moon.clientProgramInferResultExportBegin(
     prepared, 0, completed));
   let ready = false;
@@ -1125,7 +1310,7 @@ async function inferExportRows(prepared, completed) {
       ready = true;
       break;
     }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(ready, true);
   const stream = checked(moon.clientProgramInferResultExportFinish(transform));
@@ -1142,8 +1327,9 @@ async function inferExportRows(prepared, completed) {
   }
 }
 
-function supervisedInferFixture(signal, onInvoke, responseBody = '{"reason":null,"risk":"high"}',
-  source = program(), quantityCapacity, physicalPreflight, observeEgress, originalPrepared) {
+function supervisedInferFixture(signal?: AbortSignal, onInvoke?: () => void, responseBody = '{"reason":null,"risk":"high"}',
+  source = program(), quantityCapacity?: InferOpen['quantityCapacity'], physicalPreflight?: InferOpen['physicalPreflight'],
+  observeEgress?: Parameters<InferCheckerMoon['clientProgramAdmitInferEgress']>[3], originalPrepared?: unknown) {
   const preparation = originalPrepared === undefined ? prepare(source, environment()) : undefined;
   const prepared = originalPrepared ?? moon.clientProgramPreparationReady(preparation);
   assert.ok(prepared, inspect(preparation));
@@ -1181,20 +1367,20 @@ test('Node Infer rechecks the retained Host egress observation before I/O', asyn
       }));
     try {
       if (changed) {
-        await assert.rejects(fixture.operation.run(), error =>
-          error.code === 'MoonBitHostFailure' && error.cause !== undefined);
-        assert.equal(fixture.operation.acquireOutput(), undefined);
-        assert.equal(fixture.operation.acquireCapture(), undefined);
+        await assert.rejects(fixture!.operation.run(), error =>
+          (error as CheckerFailure).code === 'MoonBitHostFailure' && (error as CheckerFailure).cause !== undefined);
+        assert.equal(fixture!.operation.acquireOutput(), undefined);
+        assert.equal(fixture!.operation.acquireCapture(), undefined);
       } else {
-        assert.ok(await fixture.operation.run());
+        assert.ok(await fixture!.operation.run());
       }
       // Admission, dispatch current and the final physical-start current.
       // A changed observation refuses at the first current check.
       assert.equal(observations, changed ? 2 : 3);
       assert.equal(fixture.calls(), changed ? 0 : 1);
     } finally {
-      await fixture.operation.close();
-      assert.equal(fixture.operation.cleanup(), true);
+      await fixture!.operation.close();
+      assert.equal(fixture!.operation.cleanup(), true);
     }
     assert.equal(fixture.calls(), changed ? 0 : 1);
   }
@@ -1221,11 +1407,11 @@ test('Node Infer yields during exact physical preparation and uses its retained 
     return {_0: true, _1: plan};
   }, () => { cleanups++; return true; }));
   try {
-    assert.ok(await fixture.operation.run());
+    assert.ok(await fixture!.operation.run());
     assert.equal(calls, 1);
     assert.equal(fixture.calls(), 0);
   } finally {
-    await fixture.operation.close();
+    await fixture!.operation.close();
   }
   assert.equal(cleanups, 1);
   assert.equal(calls, 1);
@@ -1243,21 +1429,21 @@ test('Node Infer delivers cancellation between physical preflight units', async 
       setImmediate(() => abort.abort(new Error('PreflightInterrupted')));
       return {_0: false, _1: undefined};
     }, () => { cleanups++; return true; }));
-  await assert.rejects(fixture.operation.run(), /PreflightInterrupted/u);
+  await assert.rejects(fixture!.operation.run(), /PreflightInterrupted/u);
   assert.equal(advances, 1);
   assert.equal(fixture.calls(), 0);
-  assert.equal(fixture.operation.acquireOutput(), undefined);
-  await fixture.operation.close();
-  assert.equal(fixture.operation.physicalStopped(), true);
-  assert.equal(fixture.operation.cleanupPending(), false);
+  assert.equal(fixture!.operation.acquireOutput(), undefined);
+  await fixture!.operation.close();
+  assert.equal(fixture!.operation.physicalStopped(), true);
+  assert.equal(fixture!.operation.cleanupPending(), false);
   assert.equal(cleanups, 1);
   assert.equal(fixture.calls(), 0);
 });
 
 // Component harness for the common bounded issuer. This is not a replacement
 // for installed Host dispatch, capture custody or committed Result publication.
-async function issueOwnedInferObservation(operation, control, compiled,
-  runDefinition) {
+async function issueOwnedInferObservation(operation: InferOperation, control: PublicationControl, compiled: BindIssued['compiled'],
+  runDefinition: BindIssued['runDefinition']) {
   const ledger = checked(moon.clientProgramInferPublicationLedger(262272n, 3));
   const active = operation.startObservation({ledger, maxSlots: 1,
     maxWireBytes: 16384, maxWork: 3});
@@ -1269,9 +1455,9 @@ async function issueOwnedInferObservation(operation, control, compiled,
       if (progress._0) {
         const issued = operation.bindIssuedInvocation(control,
           {compiled, runDefinition, issued: active});
-        return {...issued, active, ledger};
+        return {...(issued as OwnedIssuedObservation), active, ledger};
       }
-      await new Promise(resolve => setImmediate(resolve));
+      await new Promise<void>(resolve => setImmediate(resolve));
     }
     assert.fail('the declared three-step observation did not complete');
   } catch (error) {
@@ -1288,7 +1474,7 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
   const preparation = await openFundedClientPreparation({moon, environment: environment()});
   t.after(preparation.close);
   const originalPrepared = await preparation.prepare({kind: 'program', input: program(),
-    parameters: null, maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64});
+    parameters: null, maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64} as Parameters<typeof preparation.prepare>[0]);
   const fixture = supervisedInferFixture(undefined, undefined, undefined, undefined,
     undefined, undefined, undefined, originalPrepared);
   const {prepared, graph, operation} = fixture;
@@ -1321,9 +1507,9 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
       moon.strategyRunEvidenceJson(operation.invocationEvidence(0)),
       {maxWireBytes: 16384, maxNodes: 1024, maxDepth: 20});
     publication = inferTaskPublicationPlan({...options, admitted, operation,
-      issuance: issued.active, modelEvidence: [evidence]});
+      issuance: issued.active, modelEvidence: [evidence]} as unknown as Parameters<typeof inferTaskPublicationPlan>[0]);
     const execution = inferPublicationExecution({moon, core, operation,
-      binding: publication.binding, compiled: admitted.compiled,
+      binding: publication!.binding, compiled: admitted.compiled,
       preparedProgram: prepared});
     assert.deepEqual(execution.resultInventory.map(item => item.name), ['answer']);
     store = await openLocalPublicationStore({directory, storeAuthorityCid: scope,
@@ -1331,7 +1517,7 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
       maxContractNodes: 100000, maxContractDepth: 100}, control);
     const plan = publication.plan;
     stored = await execution.storePublicationResult(0, store, {
-      ...plan.results[0], outputLimits: plan.outputLimits,
+      ...plan.results[0], outputLimits: plan.outputLimits as Parameters<typeof execution.storePublicationResult>[2]['outputLimits'],
       contractLimits: plan.contractLimits, runDefinition: plan.runDefinition,
       invocation: plan.invocation});
     let text = '';
@@ -1341,17 +1527,17 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
     assert.deepEqual(JSON.parse(text),
       [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
     assert.equal(stored.occurrence.name, 'answer');
-    assert.equal(stored.publication.artifact.name, 'result_artifact');
+    assert.equal((stored.publication.artifact as {name: string}).name, 'result_artifact');
     await stored.prepared.release();
     stored = undefined;
     const published = await publishCompletedEffectFreeRun({
-      ...plan, execution, store, control, signal: undefined});
-    assert.equal(published.results.length, 1);
+      ...plan, execution, store, control, signal: undefined} as unknown as Parameters<typeof publishCompletedEffectFreeRun>[0]);
+    assert.equal(published!.results.length, 1);
     const key = {namespaceId: 'infer-store', authorityScopeCid: scope,
       runDefinitionCid: admitted.runDefinition.identity};
     assert.notEqual(await store.confirmCommittedIndex(key), undefined);
-    const definitionCid = published.evidence.definitions[0].identity;
-    const chunks = [];
+    const definitionCid = published!.evidence.definitions[0].identity;
+    const chunks: Buffer[] = [];
     const consumed = await store.consumeCommittedResult(key, definitionCid,
       request => request.runDefinitionCid === key.runDefinitionCid &&
         request.resultDefinitionCid === definitionCid,
@@ -1362,11 +1548,11 @@ test('issued INFER output uses the ordinary retained Result exporter', async t =
     assert.equal(fixture.calls(), 1);
   } catch (error) {
     t.diagnostic(inspect(error, {depth: 5}));
-    await error.cleanupHandle?.retry();
+    await (error as CheckerFailure).cleanupHandle?.retry();
     throw error;
   } finally {
     await stored?.prepared.release();
-    if (publication) moon.clientProgramReleaseInferInvocationBinding(publication.binding);
+    if (publication) moon.clientProgramReleaseInferInvocationBinding(publication!.binding);
     if (issued) {
       moon.clientProgramReleaseInferInvocationBinding(issued.binding);
       assert.equal(checked(moon.clientProgramCleanupInferObservationIssuance(
@@ -1444,7 +1630,7 @@ test('Node Infer binds existing account authority and reads common issued attemp
       assert.equal(operation.cleanupPending(), false);
       assert.equal(fixture.calls(), outcome === 'allow' ? 1 : 0);
       if (outcome === 'allow') {
-        const usage = operation.quantityUsage();
+        const usage = operation.quantityUsage() as QuantityUsage;
         assert.equal(usage.consumed.tokens, 3n);
         assert.equal(usage.uncertain.duration_ms, 500n);
         assert.equal(usage.reserved.tokens, 0n);
@@ -1466,7 +1652,7 @@ test('Node Infer rechecks account and clock observations immediately before mode
     const runDefinition = control.defineCheckedClientCompiledRun(compiled,
       {namespaceId: 'infer-refresh-test', runId: changed,
         createdAt: '2026-10-02T00:00:00.000Z', validUntil: policy.expiresAt});
-    const account = outcome => moon.executionAuthorizationAdmit(canonicalText({
+    const account = (outcome: 'allow' | 'deny') => moon.executionAuthorizationAdmit(canonicalText({
       version: 'actql-execution-account-config/0.1', account_id: 'model-account',
       entries: [{entry_id: 'infer-policy', outcome, principal: {all: true},
         connection: {all: true}, resource: {all: true},
@@ -1485,10 +1671,10 @@ test('Node Infer rechecks account and clock observations immediately before mode
         observeAt: () => changed === 'expiry'
           ? '2100-01-01T00:00:00.000Z' : '2026-10-02T00:00:00.000Z'});
       await assert.rejects(operation.run(), failure => {
-        assert.equal(failure.code, 'MoonBitHostFailure');
-        assert.equal(failure.cause?.$tag, 2, 'Host Model issue');
-        assert.equal(failure.cause?._0?.$tag, 17, 'Model Authorization issue');
-        assert.equal(failure.cause?._0?._0?.$tag,
+        assert.equal((failure as CheckerFailure).code, 'MoonBitHostFailure');
+        assert.equal((failure as CheckerFailure).cause?.$tag, 2, 'Host Model issue');
+        assert.equal((failure as CheckerFailure).cause?._0?.$tag, 17, 'Model Authorization issue');
+        assert.equal((failure as CheckerFailure).cause?._0?._0?.$tag,
           changed === 'expiry' ? 1 : 2, 'expiry or changed configuration');
         return true;
       });
@@ -1532,7 +1718,7 @@ test('issued Infer Result custody outlives Store cancellation and cleanup retry'
   await operation.run();
   const issued = await issueOwnedInferObservation(operation, control,
     compiled, runDefinition);
-  let pendingCleanup;
+  let pendingCleanup: {status(): {pending: boolean}; retry(): Promise<boolean>} | undefined;
   t.after(async () => {
     await pendingCleanup?.retry();
     moon.clientProgramReleaseInferInvocationBinding(issued.binding);
@@ -1559,10 +1745,10 @@ test('issued Infer Result custody outlives Store cancellation and cleanup retry'
       return JSON.parse(wire);
     }), [{id: 'a', outcome: 'ok', value: {reason: null, risk: 'high'}}]);
 
-  let entered;
-  const reached = new Promise(resolve => { entered = resolve; });
-  let settle;
-  const physicalEnd = new Promise(resolve => { settle = resolve; });
+  let entered!: () => void;
+  const reached = new Promise<void>(resolve => { entered = resolve; });
+  let settle!: () => void;
+  const physicalEnd = new Promise<void>(resolve => { settle = resolve; });
   const stop = new AbortController();
   let storePending = true;
   let retryCount = 0;
@@ -1590,19 +1776,19 @@ test('issued Infer Result custody outlives Store cancellation and cleanup retry'
     issued.active)), false, 'abort is not permission to release Store custody');
   settle();
   await assert.rejects(exporting, failure => {
-    assert.equal(failure.cause, storeFailure);
-    assert.equal(failure.code, 'EIO');
-    pendingCleanup = failure.cleanupHandle;
+    assert.equal((failure as CheckerFailure).cause, storeFailure);
+    assert.equal((failure as CheckerFailure).code, 'EIO');
+    pendingCleanup = (failure as CheckerFailure).cleanupHandle;
     return true;
   });
-  assert.equal(pendingCleanup.status().pending, true);
-  await assert.rejects(pendingCleanup.retry(), /temporary cleanup failure/u);
+  assert.equal(pendingCleanup!.status().pending, true);
+  await assert.rejects(pendingCleanup!.retry(), /temporary cleanup failure/u);
   assert.equal(checked(moon.clientProgramCleanupInferObservationIssuance(
     issued.active)), false);
   assert.equal(fixture.calls(), 1);
-  assert.equal(await pendingCleanup.retry(), true);
-  assert.equal(pendingCleanup.status().pending, false);
-  assert.equal(await pendingCleanup.retry(), false);
+  assert.equal(await pendingCleanup!.retry(), true);
+  assert.equal(pendingCleanup!.status().pending, false);
+  assert.equal(await pendingCleanup!.retry(), false);
   assert.equal(checked(moon.clientProgramCleanupInferObservationIssuance(
     issued.active)), true);
   assert.equal(fixture.calls(), 1, 'Store cleanup never re-enters Model dispatch');
@@ -1615,7 +1801,7 @@ test('physical Infer preflight enforces the selected contract before dispatch', 
     [{max_total_attempts: 2, max_total_wire_bytes: 133071}, 4],
   ]) {
     const source = program();
-    source.stages[0].steps[0].values.rows.push({id: 'b', text: 'hello'});
+    source.stages[0].steps[0].values!.rows.push({id: 'b', text: 'hello'});
     const prepared = moon.clientProgramPreparationReady(prepare(source, environment()));
     assert.ok(prepared);
     const graph = scopedInferGraph(prepared, task, capacity);
@@ -1638,10 +1824,10 @@ test('physical Infer preflight enforces the selected contract before dispatch', 
       assert.equal(calls, 2);
     } else {
       await assert.rejects(operation.run(), error => {
-        assert.equal(error.code, 'MoonBitHostFailure');
-        assert.equal(error.cause?.$tag, 2, 'Host Model issue');
-        assert.equal(error.cause?._0?.$tag, 11, 'Model Ledger issue');
-        assert.equal(error.cause?._0?._0, ledgerIssue,
+        assert.equal((error as CheckerFailure).code, 'MoonBitHostFailure');
+        assert.equal((error as CheckerFailure).cause?.$tag, 2, 'Host Model issue');
+        assert.equal((error as CheckerFailure).cause?._0?.$tag, 11, 'Model Ledger issue');
+        assert.equal((error as CheckerFailure).cause?._0?._0, ledgerIssue,
           ledgerIssue === 2 ? 'AttemptLimit' : 'TransferLimit');
         return true;
       });
@@ -1666,7 +1852,7 @@ test('compiled Run binding retains the actual Infer output without preparing or 
     const {operation, prepared, graph} = fixture;
     let compiles = 0;
     const control = runtimeCore({...moon,
-      clientProgramCompileLocalInfer(...args) {
+      clientProgramCompileLocalInfer(...args: Parameters<InferCheckerMoon['clientProgramCompileLocalInfer']>) {
         compiles++;
         return moon.clientProgramCompileLocalInfer(...args);
       },
@@ -1683,7 +1869,7 @@ test('compiled Run binding retains the actual Infer output without preparing or 
     operation.bindRun(control, {compiled, runDefinition});
     const completed = await operation.run();
     const capture = operation.acquireCapture();
-    let verification, binding, consumer;
+    let verification: unknown, binding: unknown, consumer: unknown;
     t.after(async () => {
       if (verification !== undefined) {
         moon.clientProgramCancelInferObservationVerification(verification);
@@ -1748,7 +1934,7 @@ test('compiled Run binding retains the actual Infer output without preparing or 
     const args = {compiled, runDefinition, verification, invocation,
       dataPolicyCid: resultDataPolicy.cid};
     assert.throws(() => operation.bindInvocation(control, args), error =>
-      error.code === 'MoonBitHostFailure' && error.cause?.$tag === 2);
+      (error as CheckerFailure).code === 'MoonBitHostFailure' && (error as CheckerFailure).cause?.$tag === 2);
     assert.equal(checked(moon.clientProgramAdvanceInferObservationVerification(
       verification, 1))._0, false);
     assert.equal(checked(moon.clientProgramAdvanceInferObservationVerification(
@@ -1779,13 +1965,13 @@ test('compiled Run binding retains the actual Infer output without preparing or 
 });
 
 test('the existing Host dispatch owner retains Infer custody and never reruns cleanup', async () => {
-  const supervisor = installNodeClientDispatchOwner({});
-  const ref = {runDefinitionCid: cid({fixture: 'supervised-infer'})};
-  let fixture;
+  const supervisor = installNodeClientDispatchOwner({} as Parameters<typeof installNodeClientDispatchOwner>[0]);
+  const ref = {runDefinitionCid: cid({fixture: 'supervised-infer'})} as Parameters<DispatchOwner['track']>[0];
+  let fixture: ReturnType<typeof supervisedInferFixture> | undefined;
   let saved;
   let rows;
   let runEntries = 0;
-  const stopped = [];
+  const stopped: (string | null)[] = [];
   const execution = supervisor.track(ref, {
     async run(physical) {
       runEntries++;
@@ -1813,7 +1999,7 @@ test('the existing Host dispatch owner retains Infer custody and never reruns cl
       assert.equal(moon.clientProgramInferCaptureCallCount(saved), 1);
       const call = moon.clientProgramInferCaptureCall(saved, 0);
       assert.ok(call);
-      const body = JSON.parse(moon.strategyRunEvidenceJson(call));
+      const body = JSON.parse(moon.strategyRunEvidenceJson(call)!);
       const observation = JSON.parse(moon.strategyRunEvidenceJson(
         operation.invocationEvidence(0)));
       assert.equal(body.model_call_slot_cid, observation.model_call_slot_cid);
@@ -1829,98 +2015,98 @@ test('the existing Host dispatch owner retains Infer custody and never reruns cl
     run() { assert.fail('a second caller cannot dispatch the same Run'); },
     observeStopped() { assert.fail('the original observer retains custody'); },
   }), execution);
-  await assert.rejects(execution, /ClientDispatchCleanupPending/u);
+  await assert.rejects(execution!, /ClientDispatchCleanupPending/u);
   assert.deepEqual(rows, [{id: 'a', outcome: 'ok',
     value: {reason: null, risk: 'high'}}]);
   assert.equal(runEntries, 1);
-  assert.equal(fixture.calls(), 1);
-  assert.equal(fixture.operation.physicalStopped(), true);
-  assert.equal(fixture.operation.cleanupPending(), true);
+  assert.equal(fixture!.calls(), 1);
+  assert.equal(fixture!.operation.physicalStopped(), true);
+  assert.equal(fixture!.operation.cleanupPending(), true);
   assert.equal(supervisor.live(ref), false);
   assert.equal(supervisor.operation(ref), execution);
   await assert.rejects(supervisor.drain(), {code: 'ClientDispatchCleanupPending'});
-  assert.equal(fixture.calls(), 1);
+  assert.equal(fixture!.calls(), 1);
   assert.equal(runEntries, 1);
   assert.deepEqual(stopped, []);
   assert.equal(moon.clientProgramReleaseInferCapture(saved), true);
   assert.equal(moon.clientProgramInferCaptureCallCount(saved), undefined);
   assert.equal(moon.clientProgramInferCaptureCall(saved, 0), undefined);
   await supervisor.drain();
-  assert.equal(fixture.operation.cleanupPending(), false);
+  assert.equal(fixture!.operation.cleanupPending(), false);
   assert.deepEqual(stopped, [null]);
   assert.equal(supervisor.operation(ref), undefined);
-  assert.equal(fixture.calls(), 1);
+  assert.equal(fixture!.calls(), 1);
   assert.equal(runEntries, 1);
-  await assert.rejects(fixture.operation.run(), /InferOperationClosed/u);
+  await assert.rejects(fixture!.operation.run(), /InferOperationClosed/u);
 });
 
 test('Host cancellation is delivered after a model response and before output handoff', async () => {
-  const supervisor = installNodeClientDispatchOwner({});
-  const ref = {runDefinitionCid: cid({fixture: 'supervised-infer-cancel'})};
-  let fixture;
-  let cancellationObserved;
-  const delivered = new Promise(resolve => { cancellationObserved = resolve; });
+  const supervisor = installNodeClientDispatchOwner({} as Parameters<typeof installNodeClientDispatchOwner>[0]);
+  const ref = {runDefinitionCid: cid({fixture: 'supervised-infer-cancel'})} as Parameters<DispatchOwner['track']>[0];
+  let fixture: ReturnType<typeof supervisedInferFixture> | undefined;
+  let cancellationObserved!: () => void;
+  const delivered = new Promise<void>(resolve => { cancellationObserved = resolve; });
   let stopped = 0;
   const execution = supervisor.track(ref, {
     async run(physical) {
       fixture = supervisedInferFixture(physical.signal, () => {
         setImmediate(() => {
-          assert.equal(fixture.operation.physicalStopped(), false);
+          assert.equal(fixture!.operation.physicalStopped(), false);
           supervisor.cancel(ref);
-          assert.equal(fixture.operation.physicalStopped(), false,
+          assert.equal(fixture!.operation.physicalStopped(), false,
             'request delivery is not physical settlement');
-          assert.equal(fixture.operation.cleanup(), false);
+          assert.equal(fixture!.operation.cleanup(), false);
           cancellationObserved();
         });
       });
-      physical.retainExecution(fixture.operation);
+      physical.retainExecution(fixture!.operation);
       physical.beginPhysicalWork();
-      return fixture.operation.run();
+      return fixture!.operation.run();
     },
     async observeStopped() {
-      assert.equal(fixture.operation.physicalStopped(), true);
+      assert.equal(fixture!.operation.physicalStopped(), true);
       stopped++;
     },
   });
   await delivered;
-  await assert.rejects(execution, /ClientRunCancellationRequested/u);
-  assert.equal(fixture.operation.acquireOutput(), undefined);
-  assert.equal(fixture.operation.acquireCapture(), undefined);
-  assert.equal(fixture.operation.physicalStopped(), true);
-  assert.equal(fixture.operation.cleanupPending(), false);
+  await assert.rejects(execution!, /ClientRunCancellationRequested/u);
+  assert.equal(fixture!.operation.acquireOutput(), undefined);
+  assert.equal(fixture!.operation.acquireCapture(), undefined);
+  assert.equal(fixture!.operation.physicalStopped(), true);
+  assert.equal(fixture!.operation.cleanupPending(), false);
   await supervisor.drain();
   assert.equal(stopped, 1);
-  assert.equal(fixture.calls(), 1);
+  assert.equal(fixture!.calls(), 1);
 });
 
 test('closing an unstarted physical Infer owner cannot dispatch or report request as stop', async () => {
   const fixture = supervisedInferFixture();
-  assert.equal(fixture.operation.cleanup(), false);
-  assert.equal(fixture.operation.physicalStopped(), false);
-  await fixture.operation.close();
-  assert.equal(fixture.operation.physicalStopped(), true);
-  assert.equal(fixture.operation.cleanupPending(), false);
+  assert.equal(fixture!.operation.cleanup(), false);
+  assert.equal(fixture!.operation.physicalStopped(), false);
+  await fixture!.operation.close();
+  assert.equal(fixture!.operation.physicalStopped(), true);
+  assert.equal(fixture!.operation.cleanupPending(), false);
   assert.equal(fixture.calls(), 0);
-  await assert.rejects(fixture.operation.run(), /InferOperationClosed/u);
+  await assert.rejects(fixture!.operation.run(), /InferOperationClosed/u);
   assert.equal(fixture.calls(), 0);
 });
 
 test('the physical Infer wrapper preserves a typed model failure and cleans without redispatch', async () => {
   const source = program();
-  source.stages[0].steps[2].infer.on_non_success = 'fail';
+  source.stages[0].steps[2].infer!.on_non_success = 'fail';
   const fixture = supervisedInferFixture(undefined, undefined,
     '{"reason":null,"risk":123}', source);
-  await assert.rejects(fixture.operation.run(), error => {
-    assert.equal(error.code, 'MoonBitHostFailure');
-    assert.equal(error.cause?.$tag, 2, 'Host Model issue');
-    assert.equal(error.cause?._0?.$tag, 6, 'Model Provider issue');
-    assert.equal(error.cause?._0?._0, 2, 'ProviderError from invalid response');
+  await assert.rejects(fixture!.operation.run(), error => {
+    assert.equal((error as CheckerFailure).code, 'MoonBitHostFailure');
+    assert.equal((error as CheckerFailure).cause?.$tag, 2, 'Host Model issue');
+    assert.equal((error as CheckerFailure).cause?._0?.$tag, 6, 'Model Provider issue');
+    assert.equal((error as CheckerFailure).cause?._0?._0, 2, 'ProviderError from invalid response');
     return true;
   });
-  assert.equal(fixture.operation.physicalStopped(), true);
-  assert.equal(fixture.operation.acquireOutput(), undefined);
-  assert.equal(fixture.operation.acquireCapture(), undefined);
-  const outcomes = fixture.operation.acquireOutcomes();
+  assert.equal(fixture!.operation.physicalStopped(), true);
+  assert.equal(fixture!.operation.acquireOutput(), undefined);
+  assert.equal(fixture!.operation.acquireCapture(), undefined);
+  const outcomes = fixture!.operation.acquireOutcomes();
   assert.ok(outcomes);
   assert.equal(moon.clientProgramInferOutcomesAccepted(outcomes), false);
   assert.equal(moon.clientProgramInferOutcomesCount(outcomes), 1);
@@ -1928,39 +2114,39 @@ test('the physical Infer wrapper preserves a typed model failure and cleans with
     'failed:provider_error');
   assert.ok(moon.clientProgramInferOutcomesCall(outcomes, 0));
   assert.equal(moon.clientProgramInferOutcomesCall(outcomes, 1), undefined);
-  await assert.rejects(fixture.operation.close(),
+  await assert.rejects(fixture!.operation.close(),
     {code: 'ClientDispatchCleanupPending'});
-  assert.equal(fixture.operation.physicalStopped(), true);
-  assert.equal(fixture.operation.cleanupPending(), true);
+  assert.equal(fixture!.operation.physicalStopped(), true);
+  assert.equal(fixture!.operation.cleanupPending(), true);
   assert.equal(fixture.calls(), 1);
   assert.equal(moon.clientProgramReleaseInferOutcomes(outcomes), true);
   assert.equal(moon.clientProgramReleaseInferOutcomes(outcomes), false);
   assert.equal(moon.clientProgramInferOutcomesCount(outcomes), undefined);
-  assert.equal(fixture.operation.cleanup(), true);
-  assert.equal(fixture.operation.cleanupPending(), false);
+  assert.equal(fixture!.operation.cleanup(), true);
+  assert.equal(fixture!.operation.cleanupPending(), false);
   assert.equal(fixture.calls(), 1);
-  assert.equal(fixture.operation.cleanup(), true);
+  assert.equal(fixture!.operation.cleanup(), true);
   assert.equal(fixture.calls(), 1);
 });
 
 test('outcome-mode failures retain a real key and NULL value without a success response', async () => {
   const fixture = supervisedInferFixture(undefined, undefined,
     '{"reason":null,"risk":123}');
-  const completed = await fixture.operation.run();
+  const completed = await fixture!.operation.run();
   assert.deepEqual(await inferExportRows(fixture.prepared, completed),
     [{id: 'a', outcome: 'failed:provider_error', value: null}]);
   assert.equal(fixture.calls(), 1);
-  const capture = fixture.operation.acquireCapture();
+  const capture = fixture!.operation.acquireCapture();
   assert.ok(capture);
   assert.equal(moon.clientProgramInferCaptureCallCount(capture), 1);
   assert.equal(moon.clientProgramInferCaptureOutcome(capture, 0),
     'failed:provider_error');
   assert.ok(moon.clientProgramInferCaptureCall(capture, 0));
-  assert.equal(fixture.operation.invocationEvidence(0), undefined);
-  assert.equal(fixture.operation.cleanup(), false);
+  assert.equal(fixture!.operation.invocationEvidence(0), undefined);
+  assert.equal(fixture!.operation.cleanup(), false);
   assert.equal(moon.clientProgramReleaseInferCapture(capture), true);
-  await fixture.operation.close();
-  assert.equal(fixture.operation.cleanupPending(), false);
+  await fixture!.operation.close();
+  assert.equal(fixture!.operation.cleanupPending(), false);
   assert.equal(fixture.calls(), 1);
 });
 
@@ -1968,15 +2154,15 @@ test('invalid or already cancelled opening performs no physical Infer start', ()
   const controller = new AbortController();
   const cause = new Error('CancelledBeforePhysicalStart');
   controller.abort(cause);
-  assert.throws(() => openNodeInferOperation({moon: {}, provider: {},
-    signal: controller.signal}), error => error === cause);
+  assert.throws(() => openNodeInferOperation({moon: {} as InferOpen['moon'], provider: {},
+    signal: controller.signal} as InferOpen), error => error === cause);
   for (const quantum of [0, -1, 0.5, NaN, Infinity, 2147483648]) {
-    assert.throws(() => openNodeInferOperation({moon: {}, provider: {}, quantum}),
+    assert.throws(() => openNodeInferOperation({moon: {} as InferOpen['moon'], provider: {}, quantum} as InferOpen),
       /InvalidInstalledInferOperation/u);
   }
   for (const inputs of [{}, {provider: {}, savedCapture: {}},
     {provider: {}, savedSlots: {}}, {savedCapture: {}, savedSlots: {}}]) {
-    assert.throws(() => openNodeInferOperation({moon: {}, ...inputs}),
+    assert.throws(() => openNodeInferOperation({moon: {} as InferOpen['moon'], ...inputs} as InferOpen),
       /InvalidInstalledInferOperation/u);
   }
 });
@@ -2010,11 +2196,11 @@ test('failed slot custody survives encrypted Store reopen and replays without di
   assert.deepEqual(await inferExportRows(original.prepared, completed),
     [{id: 'a', outcome: 'failed:provider_error', value: null}]);
   const saved = original.operation.acquireCapture();
-  let publication;
+  let publication: Awaited<ReturnType<typeof issueOwnedInferObservation>> | undefined;
   t.after(async () => {
     if (publication !== undefined) {
-      moon.clientProgramReleaseInferInvocationBinding(publication.binding);
-      checked(moon.clientProgramCleanupInferObservationIssuance(publication.active));
+      moon.clientProgramReleaseInferInvocationBinding(publication!.binding);
+      checked(moon.clientProgramCleanupInferObservationIssuance(publication!.active));
     }
     moon.clientProgramReleaseInferCapture(saved);
     if (original.operation.cleanupPending()) await original.operation.close();
@@ -2048,10 +2234,10 @@ test('failed slot custody survives encrypted Store reopen and replays without di
   };
   publication = await issueOwnedInferObservation(original.operation, control,
     compiled, runDefinition);
-  const observationWire = publication.observation.wire;
+  const observationWire = publication!.observation!.wire;
   assert.equal(observationWire, canonicalText({...observationBody,
     observation_set_cid: cid(observationBody)}));
-  assert.equal(publication.invocation.identity, cid({
+  assert.equal(publication!.invocation!.identity, cid({
     version: 'actql-run-invocation/0.1',
     invocation_template_cid: compiled.template.identity,
     observation_set_cid: cid(observationBody)}));
@@ -2064,7 +2250,7 @@ test('failed slot custody survives encrypted Store reopen and replays without di
   };
   let rejectConfirmationSync = false;
   const durability = Object.freeze({
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === join(directory, 'physical-holdings') && rejectConfirmationSync) {
         rejectConfirmationSync = false;
         throw Object.assign(new Error('injected slot confirmation failure'),
@@ -2082,9 +2268,9 @@ test('failed slot custody survives encrypted Store reopen and replays without di
     const bindings = [];
     for (const [name, wire, semanticCid] of [
       ['model_slot_capture', slotWire, identity],
-      ['model_capture_bundle', exported.wire, exported.identity],
-      ['observation_set', observationWire, publication.observation.identity],
-      ['run_invocation', publication.invocation.wire, publication.invocation.identity],
+      ['model_capture_bundle', exported.wire, exported.identity!],
+      ['observation_set', observationWire, publication!.observation!.identity],
+      ['run_invocation', publication!.invocation!.wire, publication!.invocation!.identity],
       ...leaves.map(({kind, body, wire}) => [
         {attempt: 'model_call_attempt', accounting: 'model_attempt_accounting',
           outcome: 'model_attempt_outcome', authority: 'model_dispatch_authority'}[
@@ -2123,9 +2309,9 @@ test('failed slot custody survives encrypted Store reopen and replays without di
     {code: 'PublicationPrivateEvidenceUnavailable'});
     assert.equal(checked(moon.clientProgramCleanupInferCaptureExport(exported.active)), true);
     assert.equal(moon.clientProgramReleaseInferCapture(saved), true);
-    assert.equal(moon.clientProgramReleaseInferInvocationBinding(publication.binding), true);
-    assert.equal(checked(moon.clientProgramCleanupInferObservationIssuance(publication.active)), true);
-    assert.deepEqual(moon.clientProgramInferPublicationUsage(publication.ledger),
+    assert.equal(moon.clientProgramReleaseInferInvocationBinding(publication!.binding), true);
+    assert.equal(checked(moon.clientProgramCleanupInferObservationIssuance(publication!.active)), true);
+    assert.deepEqual(moon.clientProgramInferPublicationUsage(publication!.ledger),
       {_0: 3, _1: 0n});
     await original.operation.close();
     assert.equal(original.operation.cleanupPending(), false);
@@ -2262,7 +2448,7 @@ test('failed slot custody survives encrypted Store reopen and replays without di
   }
 });
 
-async function exportedModelCapture(saved, {maxBytes = 100000, maxWork = 10000} = {}) {
+async function exportedModelCapture(saved: unknown, {maxBytes = 100000, maxWork = 10000} = {}) {
   const active = checked(moon.clientProgramStartInferCaptureExport(saved, maxBytes, maxWork));
   let wire = '';
   let work = 0n;
@@ -2277,7 +2463,7 @@ async function exportedModelCapture(saved, {maxBytes = 100000, maxWork = 10000} 
       return {active, wire, identity: moon.clientProgramInferCaptureExportIdentity(active)};
     }
     assert.equal(moon.clientProgramInferCaptureExportIdentity(active), undefined);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.fail('capture export exceeded its independent finite poll ceiling');
 }
@@ -2311,7 +2497,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
   assert.equal(exact.wire, expectedWire);
   assert.equal(checked(moon.clientProgramCleanupInferCaptureExport(exact.active)), true);
   const oneShort = await exportedModelCapture(saved, {maxBytes: exactBytes - 1});
-  assert.equal(oneShort.failure.$tag, 7, 'exact OutputValue serialization failure');
+  assert.equal(oneShort.failure!.$tag, 7, 'exact OutputValue serialization failure');
   assert.equal(moon.clientProgramInferCaptureExportIdentity(oneShort.active), undefined);
   assert.equal(checked(moon.clientProgramCleanupInferCaptureExport(oneShort.active)), true);
 
@@ -2325,11 +2511,11 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
   const control = createPublicationContractControlFixture();
   let rejectConfirmationSync = false;
   const durability = Object.freeze({
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === join(directory, 'physical-holdings') && rejectConfirmationSync) {
         rejectConfirmationSync = false;
         const error = new Error('injected model capture confirmation failure');
-        error.code = 'EIO';
+        (error as CheckerFailure).code = 'EIO';
         throw error;
       }
       const handle = await open(path, 'r');
@@ -2341,7 +2527,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
   try {
     store = await openLocalPublicationStore(configuration, control, durability);
     const prepared = await store.preparePrivateEvidence(
-      'model_capture_bundle', exported.wire, exported.identity);
+      'model_capture_bundle', exported.wire, exported.identity!);
     const holdingCid = cid({fixture: 'capture-holding', bundle: exported.identity});
     const record = {
       version: 'actql-local-physical-holding/0.1', namespace: 'publication-private',
@@ -2350,7 +2536,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
     };
     await store.commitPhysicalHolding(record, [prepared.prepared]);
     assert.equal(prepared.prepared.status().pending, false);
-    const ciphertext = [];
+    const ciphertext: Uint8Array[] = [];
     await store.consumeObject(prepared.physicalCid, chunk => ciphertext.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(ciphertext).includes(Buffer.from('fixture-risk-model')), false);
     assert.equal(checked(moon.clientProgramCleanupInferExecution(original.active)), false,
@@ -2368,13 +2554,13 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
     store = await openLocalPublicationStore(configuration, control, durability);
     rejectConfirmationSync = true;
     await assert.rejects(store.confirmPrivateEvidence(binding),
-      error => error?.code === 'EIO');
+      error => (error as CheckerFailure | undefined)?.code === 'EIO');
     assert.equal(checked(moon.clientProgramCleanupInferExecution(original.active)), false,
       'uncertain durability retains the existing capture owner');
     assert.equal(original.calls(), 1, 'confirmation failure cannot redispatch');
     assert.deepEqual(await store.confirmPrivateEvidence(binding), record);
     await assert.rejects(store.confirmPrivateEvidence({...binding, wire: '{}'}),
-      error => error?.code === 'PublicationPrivateEvidenceConflict');
+      error => (error as CheckerFailure | undefined)?.code === 'PublicationPrivateEvidenceConflict');
     assert.equal(original.calls(), 1);
     assert.equal(checked(moon.clientProgramCleanupInferCaptureExport(exported.active)), true);
     assert.equal(moon.clientProgramReleaseInferCapture(saved), true);
@@ -2383,7 +2569,7 @@ test('checked capture serializes its formal bundle and survives encrypted Store 
     const recoveredCapture = checked(moon.clientProgramReadInferCaptureBundle(
       recovered.toString('utf8'), exported.identity));
     const fresh = moon.clientProgramPreparationReady(prepare(program(), environment()));
-    const replay = openNodeInferOperation({moon, preparedProgram: fresh, step: 2,
+    const replay: InferOperation = openNodeInferOperation({moon, preparedProgram: fresh, step: 2,
       graph: scopedInferGraph(fresh), registry, values, fragment, ordered,
       savedCapture: recoveredCapture,
       quantum: 1});
@@ -2507,16 +2693,16 @@ test('a macrotask stops nested capture serialization without releasing its owner
       reached = true;
       break;
     }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(reached, true);
   for (let poll = 0; poll < 64; poll++) {
     assert.equal(checked(moon.clientProgramAdvanceInferCaptureExport(stream, 1))._0, false);
     assert.equal(moon.clientProgramInferCaptureExportResponsePending(stream), true);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(moon.clientProgramInferCaptureExportIdentity(stream), undefined);
-  await new Promise(resolve => setImmediate(() => {
+  await new Promise<void>(resolve => setImmediate(() => {
     assert.equal(moon.clientProgramCancelInferCaptureExport(stream), true);
     resolve();
   }));
@@ -2545,7 +2731,7 @@ test('restored replay validates records and typed responses rather than acceptin
 
   // Reconstructed response/key observation identity is checked by
   // check_model_replayed_observation before the later OutputIdentity fence.
-  const cases = [
+  const cases: SlotMutation[] = [
     ['raw response', slot => { slot.structured_response.risk = 'low'; }, false, 16, 6],
     ['typed response', slot => { slot.structured_response.risk = 42; }, false, 7],
     ['key payload', slot => { slot.evidence.input_row_identity = 'b'; }, true, 16, 6],
@@ -2597,10 +2783,10 @@ test('restored replay validates records and typed responses rather than acceptin
     assert.equal(moon.clientProgramReleaseInferCaptureBundle(read), true);
     const terminal = await ownedInferTerminal(replay);
     assert.equal(inferPollKind(terminal), 'failed', name);
-    assert.equal(terminal._0.$tag, 2, `${name}: model cause`);
-    assert.equal(terminal._0._0.$tag, cause, `${name}: exact typed cause`);
+    assert.equal((terminal._0 as MoonIssue).$tag, 2, `${name}: model cause`);
+    assert.equal((terminal._0 as MoonIssue)._0.$tag, cause, `${name}: exact typed cause`);
     if (evidenceCause !== undefined) {
-      assert.equal(terminal._0._0._0.$tag, evidenceCause, `${name}: exact evidence identity mismatch`);
+      assert.equal((terminal._0 as MoonIssue)._0._0.$tag, evidenceCause, `${name}: exact evidence identity mismatch`);
     }
     assert.equal(moon.clientProgramInferExecutionOutput(terminal), undefined);
     assert.equal(moon.clientProgramAcquireInferCapture(replay), undefined);
@@ -2624,7 +2810,7 @@ test('restored nested response remains private and cancellable during reconstruc
     original.active, undefined, 100000)), 'complete');
   const capture = moon.clientProgramAcquireInferCapture(original.active);
   const exported = await exportedModelCapture(capture);
-  const saved = checked(moon.clientProgramReadInferCaptureBundle(exported.wire, exported.identity));
+  const saved = checked(moon.clientProgramReadInferCaptureBundle(exported.wire, exported.identity!));
   assert.equal(checked(moon.clientProgramCleanupInferCaptureExport(exported.active)), true);
   assert.equal(moon.clientProgramReleaseInferCapture(capture), true);
   assert.equal(checked(moon.clientProgramCleanupInferExecution(original.active)), true);
@@ -2639,18 +2825,18 @@ test('restored nested response remains private and cancellable during reconstruc
     const observed = checked(moon.clientProgramAdvanceInferExecution(replay, 1));
     assert.equal(inferPollKind(observed), 'continue');
     if (moon.clientProgramInferExecutionRestoring(replay)) { reached = true; break; }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(reached, true);
   for (let poll = 0; poll < 64; poll++) {
     assert.equal(inferPollKind(checked(
       moon.clientProgramAdvanceInferExecution(replay, 1))), 'continue');
     assert.equal(moon.clientProgramInferExecutionRestoring(replay), true);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(moon.clientProgramAcquireInferCapture(replay), undefined);
   assert.equal(checked(moon.clientProgramCleanupInferExecution(replay)), false);
-  await new Promise(resolve => setImmediate(() => {
+  await new Promise<void>(resolve => setImmediate(() => {
     assert.equal(moon.clientProgramCancelInferExecution(replay), true);
     resolve();
   }));
@@ -2673,7 +2859,7 @@ test('a fresh normal preparation replays opaque checked observations without dis
   assert.ok(prepared);
   assert.notEqual(prepared, original.prepared);
   // No physical provider is installed or accepted by this replay API.
-  const replay = checked(moon.clientProgramStartInferReplay(prepared, 2,
+  const replay: unknown = checked(moon.clientProgramStartInferReplay(prepared, 2,
     scopedInferGraph(prepared), registry, values, saved, fragment, ordered));
   assert.equal(moon.clientProgramReleaseInferCapture(saved), true);
   assert.equal(moon.clientProgramReleaseInferCapture(saved), false);
@@ -2695,7 +2881,7 @@ test('a fresh normal preparation replays opaque checked observations without dis
 
 test('scoped execution and restored replay evaluate a filtered input prefix', async () => {
   const source = program();
-  source.stages[0].steps[0].values.rows.push({id: 'b', text: 'ignored'});
+  source.stages[0].steps[0].values!.rows.push({id: 'b', text: 'ignored'});
   source.stages[0].steps.splice(2, 0,
     {derive: {selected_id: {field: 'id'}}},
     {filter: {eq: [{field: 'selected_id'}, {literal: 'a'}]}});
@@ -2721,7 +2907,7 @@ test('scoped execution and restored replay evaluate a filtered input prefix', as
   assert.ok(fresh);
   assert.equal(moon.clientProgramSelectedInferStep(fresh), step);
   const read = checked(moon.clientProgramReadInferCaptureBundle(
-    exported.wire, exported.identity));
+    exported.wire, exported.identity!));
   const replay = checked(moon.clientProgramStartRestoredInferReplay(fresh, step,
     scopedInferGraph(fresh), registry, values, read, fragment, ordered));
   assert.equal(moon.clientProgramReleaseInferCaptureBundle(read), true);
@@ -2745,18 +2931,18 @@ test('replay rejects changed input and task instead of redispatching a model', a
   delete changedTask.contract_cid;
   changedTask.contract_cid = cid(changedTask);
   const changedInput = program();
-  changedInput.stages[0].steps[0].values.rows[0].text = 'changed';
-  for (const [source, installedTask] of [[changedInput, task], [program(), changedTask]]) {
+  changedInput.stages[0].steps[0].values!.rows[0].text = 'changed';
+  for (const [source, installedTask] of [[changedInput, task], [program(), changedTask]] as const) {
     const prepared = moon.clientProgramPreparationReady(
       prepare(source, environment(true, undefined, installedTask)));
     assert.ok(prepared);
-    const replay = checked(moon.clientProgramStartInferReplay(prepared, 2,
+    const replay: unknown = checked(moon.clientProgramStartInferReplay(prepared, 2,
       scopedInferGraph(prepared, installedTask), registry, values, saved,
       fragment, ordered));
     const terminal = await ownedInferTerminal(replay);
     assert.equal(inferPollKind(terminal), 'failed', inspect(terminal));
-    assert.equal(terminal._0.$tag, 2, 'Model issue');
-    assert.equal(terminal._0._0.$tag, 8, 'exact OutputIdentity cause');
+    assert.equal((terminal._0 as MoonIssue).$tag, 2, 'Model issue');
+    assert.equal((terminal._0 as MoonIssue)._0.$tag, 8, 'exact OutputIdentity cause');
     assert.equal(moon.clientProgramAcquireInferOutput(replay), undefined);
     assert.equal(moon.clientProgramAcquireInferCapture(replay), undefined);
     assert.equal(checked(moon.clientProgramCleanupInferExecution(replay)), true);
@@ -2776,13 +2962,13 @@ test('stopping between checked response and sealed observation issues no complet
       reached = true;
       break;
     }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(reached, true);
   assert.equal(calls(), 1);
   assert.equal(moon.clientProgramInferExecutionCapture(active), undefined);
   assert.equal(moon.clientProgramInferInvocationEvidence(active, 0), undefined);
-  await new Promise(resolve => setImmediate(() => {
+  await new Promise<void>(resolve => setImmediate(() => {
     assert.equal(moon.clientProgramCancelInferExecution(active), true);
     resolve();
   }));
@@ -2797,10 +2983,10 @@ test('stopping between checked response and sealed observation issues no complet
 
 test('a macrotask stops unused nested input identity before scoped model dispatch', async () => {
   const source = program();
-  source.stages[0].steps[0].values.schema.payload = {
+  source.stages[0].steps[0].values!.schema.payload = {
     type: 'array', nullable: false,
     items: {type: 'number', nullable: false}};
-  source.stages[0].steps[0].values.rows[0].payload = Array(500).fill(0);
+  source.stages[0].steps[0].values!.rows[0].payload = Array(500).fill(0);
   const {active, calls} = ownedInfer(source, undefined, {scoped: true,
     capacityOverrides: {max_nested_value_bytes: 10000, max_artifact_bytes: 10000}});
   let reached = false;
@@ -2811,17 +2997,17 @@ test('a macrotask stops unused nested input identity before scoped model dispatc
       reached = true;
       break;
     }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(reached, true);
   for (let poll = 0; poll < 100; poll++) {
     assert.equal(inferPollKind(checked(
       moon.clientProgramAdvanceInferExecution(active, 1))), 'continue');
     assert.equal(moon.clientProgramInferIdentityPending(active), true);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.equal(calls(), 0);
-  await new Promise(resolve => setImmediate(() => {
+  await new Promise<void>(resolve => setImmediate(() => {
     assert.equal(moon.clientProgramCancelInferExecution(active), true);
     resolve();
   }));
@@ -2867,34 +3053,34 @@ test('owned inference observes cancellation at model and output handoffs', async
 
 test('owned inference closes an empty checked input without model dispatch', async () => {
   const source = program();
-  source.stages[0].steps[0].values.rows = [];
+  source.stages[0].steps[0].values!.rows = [];
   const {active, calls} = ownedInfer(source);
   assert.equal(inferPollKind(await ownedInferTerminal(active)), 'complete');
   assert.equal(calls(), 0);
   assert.deepEqual(JSON.parse(moon.clientProgramModelCaptureJson(
-    moon.clientProgramInferExecutionCapture(active))).captures, []);
+    moon.clientProgramInferExecutionCapture(active))!).captures, []);
   assert.equal(checked(moon.clientProgramCleanupInferExecution(active)), true);
 });
 
 test('normal Infer dispatch respects actual Host and bound author item ceilings', async () => {
   const two = program();
-  two.stages[0].steps[0].values.rows.push({id: 'b', text: 'hello'});
+  two.stages[0].steps[0].values!.rows.push({id: 'b', text: 'hello'});
   const guarded = structuredClone(two);
-  guarded.stages[0].steps[2].infer.max_items = 1;
+  guarded.stages[0].steps[2].infer!.max_items = 1;
   const parameterized = structuredClone(two);
   parameterized.params = {limit: {type: 'number', nullable: false}};
-  parameterized.stages[0].steps[2].infer.max_items = {$param: 'limit'};
+  parameterized.stages[0].steps[2].infer!.max_items = {$param: 'limit'};
   for (const [source, options] of [
     [two, {hostItems: 1}],
     [guarded, {}],
     [parameterized, {parameters: {limit: 1}}],
-  ]) {
+  ] as const) {
     const {active, calls} = ownedInfer(source, undefined, options);
     const terminal = await ownedInferTerminal(active);
     assert.equal(inferPollKind(terminal), 'failed', inspect(terminal, {depth: 4}));
     // Exact typed Model(ItemLimit), not a coincidental downstream failure.
-    assert.equal(terminal._0.$tag, 2);
-    assert.equal(terminal._0._0.$tag, 2);
+    assert.equal((terminal._0 as MoonIssue).$tag, 2);
+    assert.equal((terminal._0 as MoonIssue)._0.$tag, 2);
     assert.equal(calls(), 0);
     assert.equal(moon.clientProgramInferExecutionOutput(terminal), undefined);
     assert.equal(checked(moon.clientProgramCleanupInferExecution(active)), true);
@@ -2924,7 +3110,7 @@ test('only accepted model output enters the original checked Result transform', 
     last = work;
     if (observation.$tag === 1) { complete = true; break; }
     assert.equal(observation.$tag, 0, inspect(observation));
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.ok(complete);
   const completed = checked(moon.clientProgramCompleteModelOutput(output));
@@ -2938,7 +3124,7 @@ test('only accepted model output enters the original checked Result transform', 
     assert.equal(state._1, 1, 'one physical preparation step per poll');
     assert.equal(typeof state._0, 'boolean', inspect(state));
     if (state._0) { ready = true; break; }
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.ok(ready);
   const stream = checked(moon.clientProgramInferResultExportFinish(transform));
@@ -3013,7 +3199,7 @@ test('model output refuses unaccepted executions and a foreign prepared input ow
 test('a response arriving after cancellation cannot authorize model output', async () => {
   const input = startInput();
   const rows = await mappedRows(input);
-  let active;
+  let active: unknown;
   let calls = 0;
   const provider = moon.clientProgramInstallModelProvider('models/fixture',
     request => {
@@ -3041,7 +3227,7 @@ test('a response arriving after cancellation cannot authorize model output', asy
   assert.equal(calls, 1);
 });
 
-async function mappedRows(input) {
+async function mappedRows(input: unknown) {
   let lastWork = 0n;
   for (let poll = 0; poll < 2000; poll++) {
     const value = checked(moon.clientProgramAdvanceInferInput(input, 1));
@@ -3052,7 +3238,7 @@ async function mappedRows(input) {
     if (rows !== undefined) return rows;
     assert.equal(value.$tag, 0, inspect(value, {depth: 3}));
     // A macrotask boundary can deliver cancellation, unlike a microtask loop.
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.fail('input did not reach a terminal outcome');
 }
@@ -3086,10 +3272,10 @@ test('normal checked Relation completion feeds a registered ModelTask', async ()
     bundle = moon.clientProgramModelCapture(observation);
     if (bundle !== undefined) break;
     assert.equal(observation.$tag, 0, inspect(observation, {depth: 5}));
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   assert.ok(bundle);
-  const captured = JSON.parse(moon.clientProgramModelCaptureJson(bundle));
+  const captured = JSON.parse(moon.clientProgramModelCaptureJson(bundle)!);
   assert.equal(calls, 1);
   assert.equal(captured.task_cid, task.contract_cid);
   assert.equal(captured.captures.length, 1);
@@ -3103,7 +3289,7 @@ test('normal checked Relation completion feeds a registered ModelTask', async ()
   assert.equal(moon.clientProgramReplayModelCapture(rows,
     `sha256:${'2'.repeat(64)}`, bundle), false);
   const changed = program();
-  changed.stages[0].steps[0].values.rows[0].id = 'b';
+  changed.stages[0].steps[0].values!.rows[0].id = 'b';
   const changedInput = startInput(changed);
   const changedRows = await mappedRows(changedInput);
   assert.equal(moon.clientProgramReplayModelCapture(changedRows,
@@ -3116,7 +3302,7 @@ test('normal checked Relation completion feeds a registered ModelTask', async ()
   assert.equal(moon.clientProgramReplayModelCapture(rows,
     `sha256:${'1'.repeat(64)}`, bundle), false,
   'reclaimed input cannot be used to admit replay');
-  assert.deepEqual(JSON.parse(moon.clientProgramModelCaptureJson(bundle))
+  assert.deepEqual(JSON.parse(moon.clientProgramModelCaptureJson(bundle)!)
     .captures[0].value, {reason: null, risk: 'high'},
   'transferred capture material survives releasing the execution owner');
   assert.equal(calls, 1, 'cleanup must not dispatch again');
@@ -3137,7 +3323,7 @@ test('a foreign physical provider is refused before invocation', async () => {
 
 test('empty completed input captures no slots and invokes no provider', async () => {
   const source = program();
-  source.stages[0].steps[0].values.rows = [];
+  source.stages[0].steps[0].values!.rows = [];
   const input = startInput(source);
   const rows = await mappedRows(input);
   let calls = 0;
@@ -3148,7 +3334,7 @@ test('empty completed input captures no slots and invokes no provider', async ()
   const observation = await modelTerminal(active);
   const bundle = moon.clientProgramModelCapture(observation);
   assert.ok(bundle);
-  assert.deepEqual(JSON.parse(moon.clientProgramModelCaptureJson(bundle))
+  assert.deepEqual(JSON.parse(moon.clientProgramModelCaptureJson(bundle)!)
     .captures, []);
   assert.equal(calls, 0);
   assert.equal(checked(moon.clientProgramCleanupModelExecution(active)), true);
@@ -3159,7 +3345,7 @@ test('empty completed input captures no slots and invokes no provider', async ()
 
 test('the actual prefix key assertion runs before any model dispatch', async () => {
   const source = program();
-  source.stages[0].steps[0].values.rows.push({id: 'a', text: 'duplicate'});
+  source.stages[0].steps[0].values!.rows.push({id: 'a', text: 'duplicate'});
   const input = startInput(source);
   let failed = false;
   for (let poll = 0; poll < 2000; poll++) {

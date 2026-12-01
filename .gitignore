@@ -8808,3 +8808,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/packed-readme-ci.test.mjs
 /scripts/packed-readme-ci.test.d.mts
+
+/scripts/infer-owner-checker.test.mjs
+/scripts/infer-owner-checker.test.d.mts

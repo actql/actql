@@ -62917,7 +62917,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "scripts/infer-owner-checker.test.mjs",
+                "path": "scripts/infer-owner-checker.test.mts",
                 "anchor": "issued Infer Result custody outlives Store cancellation and cleanup retry"
               }
             ]
