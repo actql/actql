@@ -71,6 +71,54 @@ function checkReviewedGitInput(snapshot: SourceTree, input: ReviewedGitInput) {
   assert.equal(hash(bytes), input.sha256, input.path);
 }
 
+type NativePackageInputReview = {
+  source: string;
+  previousRevision: string;
+  target: string;
+  rule: string;
+  toolchain: ReviewedGitInput;
+  configuration: ReviewedGitInput;
+  previousConfiguration: ReviewedGitInput;
+  addedSelectors: Record<string, string[]>;
+  addedImports: Record<string, string>;
+  retainedInputs: ReviewedGitInput[];
+};
+const sqliteJournalBatchReview: NativePackageInputReview = readReview(new URL(
+  '../../docs/reviews/2026-12-01-session-sqlite-journal-batch-configuration-review.json', import.meta.url));
+
+function reviewNativePackageInputs(review: NativePackageInputReview, authored: SourceTree) {
+  const {path, sha256: digest} = review.configuration;
+  const previous = gitTree(root, review.previousRevision);
+  assert.equal(review.target, 'js');
+  assert.equal(review.toolchain.sha256, toolchainDigest);
+  assert.equal(review.previousConfiguration.path, path);
+  assert.deepEqual(currentPackageConfigurations[path], {digest, rule: review.rule, revision: review.source});
+  checkReviewedGitInput(previous, review.toolchain);
+  checkReviewedGitInput(previous, review.previousConfiguration);
+  for (const input of [review.toolchain, review.configuration, ...review.retainedInputs]) {
+    checkReviewedGitInput(authored, input);
+    checkReviewedGitInput(currentTree, input);
+  }
+  const addedImports = Object.keys(review.addedImports);
+  const addedLines = [
+    ...Object.entries(review.addedImports).map(([dependency, alias]) => `  "${dependency}" @${alias},\n`),
+    ...Object.entries(review.addedSelectors).map(([file, targets]) =>
+      `    "${file}": [ ${targets.map(target => JSON.stringify(target)).join(', ')} ],\n`),
+  ];
+  const body = authored.read(path).toString();
+  const prior = previous.read(path).toString();
+  let reconstructed = body;
+  for (const line of addedLines) {
+    assert.equal(reconstructed.split(line).length, 2, line);
+    reconstructed = reconstructed.replace(line, '');
+    assert.equal(currentPackageConfigurationReviewFor(request(path, hash(body.replace(line, '')))), null);
+  }
+  assert.equal(reconstructed, prior);
+  assert.deepEqual(packageImports(body).imports, [...packageImports(prior).imports, ...addedImports].sort());
+  assert.equal(currentPackageConfigurationReviewFor(request(path, review.previousConfiguration.sha256)), null);
+  return prior;
+}
+
 const taskAuthorityPaths = ['src/client_local_host/moon.pkg', 'src/physical_strategy_host/moon.pkg'];
 const retainedRequestRevision = 'b58d8581136cf7b6783d38031e5753d80d47b2e5';
 const request = (path: string, digest: string) => ({path, digest, target: 'js', toolchainDigest});
@@ -122,8 +170,9 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
       const imported = 'actql/actql/capacity_arithmetic';
       const importLine = `  "${imported}" @arithmetic,
 `;
-      assert.equal(body.split(importLine).length, 2);
-      assert.equal(body.replace(importLine, ''), reviewedSelector);
+      const previousBody = reviewNativePackageInputs(sqliteJournalBatchReview, selectedTree);
+      assert.equal(previousBody.split(importLine).length, 2);
+      assert.equal(previousBody.replace(importLine, ''), reviewedSelector);
       assert.equal(hash(body), entry.digest);
       assert.deepEqual(packageImports(body).imports, [...packageImports(prior).imports, imported].sort());
       assert.equal(currentTree.read(path).toString(), body);
@@ -132,6 +181,9 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
       }
       const selected = packageSourceInputs({tree: currentTree, packages: ['src/platform_native/sqlite'], target: 'js'});
       assert.deepEqual(selected.unresolved, []);
+      assert.equal(selected.packageConfigurations.find(value => value.path === path)?.review.revision,
+        sqliteJournalBatchReview.source);
+      for (const input of sqliteJournalBatchReview.retainedInputs) assert(selected.paths.includes(input.path));
       const common = 'src/capacity_arithmetic';
       const members = [...currentTree.entries.keys()].filter(member =>
         member.startsWith(`${common}/`) && !member.slice(common.length + 1).includes('/')).sort();

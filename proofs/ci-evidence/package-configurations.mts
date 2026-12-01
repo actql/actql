@@ -188,7 +188,8 @@ export const currentPackageConfigurations: Readonly<Record<string, ReviewedConfi
   'src/platform_native/signature/moon.pkg': Object.freeze({digest: '0d1a2b5edbd15f8f19232819cdf6e7947ce3d5c53491b25397e61c51ba25f872', rule: 'literal-native-options-with-bound-source-membership', revision: 'f86f409e62d39511380497cb0fe5639d5259f191'}),
   // One literal Common capacity_arithmetic import on the reviewed key-capacity
   // descriptor. Its full package membership is part of the selected input.
-  'src/platform_native/sqlite/moon.pkg': Object.freeze({digest: '89b8f42a7fd17decf2451d0d7a361b1ec86040d72513e0ca55c5336921861305', rule: 'literal-native-options-with-bound-source-membership', revision: '39dd62b8c546a0240ca472f1d940076921f3afce'}),
+  // See docs/reviews/2026-12-01-session-sqlite-journal-batch-configuration-review.json.
+  'src/platform_native/sqlite/moon.pkg': Object.freeze({digest: '3d6b0ed6dc45a9b5de848f245f3a08ea0de541598addc3727186906fa480da0a', rule: 'literal-native-options-with-bound-source-membership', revision: '48bfe98346f300b974e69977eec776b9b5288d06'}),
   'src/platform_native/trusted_clock/moon.pkg': Object.freeze({digest: '19f2c6b1beb2a401a9152b82e679f0df352d11da6efeb1bc79f56ab516537ab0', rule: 'literal-native-options-with-bound-source-membership'}),
   'src/query_integration/moon.pkg': Object.freeze({digest: '85c6a9e865217e88e0322ca57208d43cc60742d508da3f04d5be00c724f8c15b', rule: 'literal-native-options-with-bound-source-membership', revision: 'd0a65454c66690c3725c9cfbcc31ee84fdd4c3f1'}),
   'src/connectors/kintone/host/moon.pkg': Object.freeze({digest: '23ed01e36e53c962cbe05b3be0555ce78a511cd44735c3faa35543f5442a4f8b', rule: 'literal-target-selectors-with-bound-source-membership', revision: '0e2eec632ffb99c4efc4e986bd068afc57768720'}),
