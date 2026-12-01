@@ -15,6 +15,10 @@ type ActQLFixture = {stages: {steps: FixtureStep[]; inputs?: Record<string, unkn
   effects?: {save: {update: {mapping: string}}}}[]};
 type CustodyObservation = {pendingScratch?: boolean; name: string;
   resourceUsage?: {transferredBytes?: string}};
+export type ComputationCustody = {resourceUsage: {
+  heldBytes: string; reservedExecutionBytes: string; transferredBytes: string; planningWork: string;
+}};
+type RetainedResult = {name: string; rows: number};
 
 // Explicit Host Result Policy admitted by #339's common owner. This original
 // records unknown provenance; it is separate from the Model egress contract.
@@ -105,4 +109,46 @@ export function computationCustodySince(contents: string, offset: number) {
   assert.ok(Number.isSafeInteger(offset) && offset >= 0);
   return contents.trim().split('\n').filter(Boolean).slice(offset).map(line => JSON.parse(line) as CustodyObservation)
     .filter(record => record.pendingScratch);
+}
+
+export function assertReleasedComputationCleanup(completed: ComputationCustody | undefined, released: ComputationCustody | undefined) {
+  assert.ok(completed && released,
+    'the same completed computation owner must report its actual release');
+  assert.equal(released.resourceUsage.heldBytes, '0',
+    'temporary computation holdings must be released');
+  // These snapshots cover the shared Request Ledger. Preview and control
+  // reservations can remain after the computation's actual custody retires;
+  // its later Preview read may also charge transfer and work. Neither that
+  // progress nor cleanup may refund cumulative use. The caller separately
+  // verifies original Model/Source call counts and no unapproved Effect send.
+  for (const name of ['transferredBytes', 'planningWork'] as const) {
+    assert.ok(BigInt(released.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
+      name + ' must not be refunded by cleanup');
+  }
+}
+
+export async function observeGraphCompositionAcceptance({installedSourceProfiles, retainedNamedResults,
+  custodyBefore, readCustody, readJournal, runDefinitionCid}: {
+  installedSourceProfiles: number; retainedNamedResults: readonly RetainedResult[]; custodyBefore: number;
+  readCustody: () => Promise<string>; readJournal: () => readonly Record<string, unknown>[];
+  runDefinitionCid: string;
+}) {
+  assert.equal(installedSourceProfiles, 0,
+    'source-free Graph acceptance must not borrow an unused Source Policy');
+  const custody = (await readCustody()).trim().split('\n').filter(Boolean).slice(custodyBefore)
+    .map(line => JSON.parse(line) as ComputationCustody & {name: string});
+  const completed = custody.find(item => item.name === 'effect_computation_completed');
+  const released = custody.find(item => item.name === 'effect_computation_cleanup_completed');
+  assert.ok(released, 'the original owner confirms cleanup before the capture-waiting crash');
+  assertReleasedComputationCleanup(completed, released);
+  assert.deepEqual(retainedNamedResults.map(({name, rows}) => ({name, rows})),
+    [{name:'classified', rows:2}, {name:'updates', rows:1}]);
+  const retained = readJournal().find(row => row.run_definition_cid === runDefinitionCid);
+  assert.ok(retained, 'the same Run retains its accepted Policy dependency');
+  const evidence: {resultPolicyOriginal?: unknown} = JSON.parse(retained.run_admission_evidence_json as string);
+  assert.deepEqual(evidence.resultPolicyOriginal, graphResultDataPolicy,
+    'restart uses the exact accepted Policy original, without a current Host binding');
+  return {temporaryRetention: {cleanupConfirmed:true, resourceUsage:released.resourceUsage},
+    namedResultRetention: retainedNamedResults, installedSourceProfiles,
+    resultPolicyOriginal: evidence.resultPolicyOriginal, recoveryHostPolicy: 'absent'};
 }
