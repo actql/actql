@@ -4513,8 +4513,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/effectful-static-plan-contract.test.mjs
 /scripts/explanation-facts-contract.d.mts
 /scripts/explanation-facts-contract.mjs
-/scripts/fixtures/packed-explorer-effectful-static-plan.d.mts
-/scripts/fixtures/packed-explorer-effectful-static-plan.mjs
 /scripts/fixtures/packed-explorer-saved-context.d.mts
 /scripts/fixtures/packed-explorer-saved-context.mjs
 /scripts/fixtures/packed-explorer-stop.d.mts
@@ -5595,10 +5593,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/source-query.test.mjs
 /packages/sdk/operation-validation.test.d.mts
 /packages/sdk/operation-validation.test.mjs
-/scripts/release-graph-argument-check-cases.d.mts
-/scripts/release-graph-argument-check-cases.mjs
-/scripts/release-graph-argument-check-cases.test.d.mts
-/scripts/release-graph-argument-check-cases.test.mjs
 /packages/sdk/check-presentation.test.d.mts
 /packages/sdk/check-presentation.test.mjs
 /packages/sdk/packed-package.fixture.d.mts
