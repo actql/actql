@@ -8013,3 +8013,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/bounded-session/evidence.test.mjs
 /proofs/bounded-session/evidence.test.d.mts
+
+/proofs/ci-evidence/receipts.mjs
+/proofs/ci-evidence/receipts.d.mts

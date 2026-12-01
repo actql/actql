@@ -179,6 +179,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 const migratedTooling = new Map<string, string>([
   ...proofEvidenceTypeScript.map(({path, authoredPath}) => [path, authoredPath] as const),
   ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/actions.mts'],
+  ['proofs/ci-evidence/receipts.mjs', 'proofs/ci-evidence/receipts.mts'],
   ['proofs/ci-evidence/isolated-execution.mjs', 'proofs/ci-evidence/isolated-execution.mts'],
   ['proofs/ci-evidence/execution-recipes.mjs', 'proofs/ci-evidence/execution-recipes.mts'],
   ['proofs/ci-evidence/costs.mjs', 'proofs/ci-evidence/costs.mts'],
