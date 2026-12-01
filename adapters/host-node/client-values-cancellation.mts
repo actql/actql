@@ -2,11 +2,11 @@ import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../ho
 import {bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64, stageSdkDeliveryStoragePlan}
   from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {bindNodeValuesSavedRead} from './client-values-saved-original.mjs';
+import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {WireCancellationAttempt, WireCancellationLookup, WireRequestCancellation, WireRunRef} from '../../packages/client-wire/index.js';
 
-type SavedRead = ReturnType<typeof bindNodeValuesSavedRead>;
+type SavedRead = ReturnType<typeof bindJournalSavedRunRead>;
 type Rows = Parameters<SavedRead>[1];
 type Funding = Parameters<SavedRead>[3] & Readonly<{
   encode(bytes: number, nodes: number, depth: number): boolean;
@@ -59,7 +59,7 @@ function physicalReads(rows: Rows, fund: Funding): readonly [ReadRows, ReadRows]
 
 export function installNodeValuesCancellation(moon: unknown, journal: NodeValuesJournal) {
   const runtime = moon as Runtime;
-  const readSaved = bindNodeValuesSavedRead(moon);
+  const readSaved = bindJournalSavedRunRead(moon);
   const {maxRecords} = journal.submissionLimits;
   function selected<Value extends SynchronousRuntimeData>(rows: Rows, target: Lookup, fund: Funding,
     current: () => boolean, use: (saved: object, reads: readonly [ReadRows, ReadRows]) => Value): Value {
@@ -67,7 +67,11 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
         target.expectedRevision < 0 || target.expectedRevision > 2147483647) throw unavailable();
     return journal.withPublisherInstallation(moon, (_, policy) => {
       if (policy === undefined) throw unavailable();
-      return use(readSaved(target, rows, current, fund, policy).original, physicalReads(rows, fund));
+      const saved = readSaved(target, rows, current, fund, policy);
+      if (!saved.supported) {
+        throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
+      }
+      return use(saved.original, physicalReads(rows, fund));
     });
   }
   function observe(rows: Rows, target: Lookup, fund: Funding, current: () => boolean) {

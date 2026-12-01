@@ -2,7 +2,7 @@
 /// Observe Result metadata on the original Saved Run and installed Store.
 /// This never starts a delivery, admits a Named grant, or reads payload bytes.
 pub fn[E] observe_local_node_values_run_availability(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,
@@ -20,7 +20,7 @@ pub fn[E] observe_local_node_values_run_availability(
     !names.is_empty() && names.length() <= max_results else {
     return Err(ChangedOriginal)
   }
-  let policy = match @host.client_local_node_values_saved_publication_policy(saved) {
+  let policy = match saved.publication_policy_original() {
     None => None
     Some(wire) =>
       match @host.read_client_run_policy_originals(wire, fund=Some(fund_policy)) {

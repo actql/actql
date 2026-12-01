@@ -243,25 +243,34 @@ pub fn[R] client_cancellation_append_rows(
 }
 
 ///|
-/// Build the existing cancellation group from the exact Run selected by the
-/// append. A terminal or already requested action leaves that Run untouched.
-pub fn client_cancellation_append_physical_mutations(
-  plan : ClientCancellationJournalAppend[ClientJournalPhysicalRow],
-  fund_run : (ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ],
+/// The append selected this exact physical row under the same Write.
+pub fn client_cancellation_append_saved_physical_mutations(
+  plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
+  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
+  let saved = plan.run
+  let (row, run) = saved.run()
+  cancellation_append_physical_mutations(
+    plan,
+    row,
+    run,
+    Some(saved.run_policy_wire),
+    Some(saved.run_observation_wire),
+    fund_encode,
+  )
+}
+
+///|
+fn[R] cancellation_append_physical_mutations(
+  plan : ClientCancellationJournalAppend[R],
+  row : ClientJournalPhysicalRow,
+  record : ClientRunJournalEncoding,
+  policy : String?,
+  observation : String?,
   fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
   let writes : Array[ClientJournalPhysicalMutation] = []
   if client_cancellation_append_accepted_head(plan) is Some(head) {
-    guard decode_client_run_journal_row_with_observation_originals(
-        plan.run.body,
-        before_construction=Some(fund_run),
-      )
-      is Ok((record, policy, observation)) else {
-      return Err(Encoding)
-    }
     let body = match
       client_run_journal_row_body(
         { ..record, cancellation_head: Some(head), },
@@ -273,8 +282,8 @@ pub fn client_cancellation_append_physical_mutations(
       Err(issue) => return Err(issue)
     }
     writes.push({
-      target: { namespace_name: "client_runs", key: plan.run.key, },
-      expected_revision: Some(plan.run.revision),
+      target: { namespace_name: "client_runs", key: row.key, },
+      expected_revision: Some(row.revision),
       body,
     })
   }

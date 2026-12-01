@@ -62,7 +62,7 @@ pub fn[E] read_client_waiting_effect_original(
           materials_wire.length() <= 131072 else {
           return Err(custody_lost)
         }
-        match fund(wire.length() * 3 + materials_wire.length() * 6, 4128, 64) {
+        match fund_client_run_nested_originals(Some(wire), Some(materials_wire), fund) {
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
@@ -86,10 +86,7 @@ pub fn[E] read_client_waiting_effect_original(
           !checkpoint.settlement_only &&
           read_client_effect_material_journal_packet(materials_wire)
           is Ok(materials) &&
-          materials.request_scope_cid == row.key &&
-          materials.run_definition_cid == definition_cid &&
-          materials.materials_cid ==
-          "sha256:" + @sha.hex(@utf8.encode(materials.materials_wire)) else {
+          materials.matches_run(row.key, definition_cid) else {
           return Err(custody_lost)
         }
         original.val = Some((run, checkpoint, materials))
@@ -108,9 +105,7 @@ pub fn[E] read_client_waiting_effect_original(
   }
   let record = client_saved_submission_record(submission)
   guard original.val is Some((run, checkpoint, materials)) &&
-    materials.intent_cid == client_submitted_intent_cid(record.intent) &&
-    materials.submission_reference ==
-    client_submission_reference_record_wire(record.reference) else {
+    materials.matches_submission(record) else {
     return Err(custody_lost)
   }
   match
@@ -137,6 +132,17 @@ pub fn[E] read_client_waiting_effect_original(
       row.body == expected => Ok({ submission, run, checkpoint, materials, })
     _ => Err(custody_lost)
   }
+}
+
+///|
+fn[E] fund_client_run_nested_originals(
+  checkpoint : String?,
+  materials : String?,
+  fund : (Int, Int, Int) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  let checkpoint_units = checkpoint.map(wire => wire.length()).unwrap_or(0)
+  let material_units = materials.map(wire => wire.length()).unwrap_or(0)
+  fund(checkpoint_units * 3 + material_units * 6, 4128, 64)
 }
 
 ///|

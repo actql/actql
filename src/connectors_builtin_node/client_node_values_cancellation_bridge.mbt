@@ -168,7 +168,7 @@ fn node_values_cancellation_original(
 ///|
 #export_name("clientPrepareNodeValuesCancellation")
 pub fn client_prepare_node_values_cancellation(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   namespace_id : String,
   cancel_id : String,
   expected_revision : Int,
@@ -181,25 +181,11 @@ pub fn client_prepare_node_values_cancellation(
   fund_encode : (Int, Int, Int) -> Bool,
   current : () -> Bool,
 ) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool), Int] {
-  let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
-    saved,
-  )
-  guard current() &&
-    @publication_host.client_saved_submission_run_row(snapshot) is Some(row) else {
-    return Err(1)
-  }
-  let run = match node_values_cancellation_run(row, fund_run) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  guard current() else { return Err(1) }
+  let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
-  let was_terminal = match
-    @publication_host.client_saved_submission_retained_state_original(snapshot) {
-    Some(original) =>
-      original.resolve() is Ok(value) && value.is_unpublished_terminal()
-    None => false
-  }
+  let was_terminal = client_restore_journal_saved_run_state(saved) is Ok(Some(_))
   let plan = @publication_host.prepare_client_cancellation_journal_append(
     run.request,
     namespace_id,
@@ -216,7 +202,7 @@ pub fn client_prepare_node_values_cancellation(
         fund_run,
       )
     },
-    () => Ok(Some(row)),
+    () => Ok(Some(saved)),
     _ => node_values_cancellation_facts(row, run),
     key => node_values_cancellation_original(point, key),
     _ => Ok(terminal || was_terminal),
@@ -235,9 +221,8 @@ pub fn client_prepare_node_values_cancellation(
           original, attempt_id,
         )
         is Some(wire) &&
-        @publication_host.client_cancellation_append_physical_mutations(
+        @publication_host.client_cancellation_append_saved_physical_mutations(
           append,
-          stage => client_fund_node_run_journal_decode(stage, fund_run),
           (bytes, nodes, depth) => {
             if fund_encode(bytes, nodes, depth) {
               Ok(())
@@ -347,7 +332,7 @@ pub fn client_confirm_node_values_cancellation(
 ///|
 #export_name("clientObserveNodeValuesCancellation")
 pub fn client_observe_node_values_cancellation(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   namespace_id : String,
   cancel_id : String,
   expected_revision : Int,
@@ -357,17 +342,8 @@ pub fn client_observe_node_values_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
 ) -> Result[String?, Int] {
-  let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
-    saved,
-  )
-  guard current() &&
-    @publication_host.client_saved_submission_run_row(snapshot) is Some(row) else {
-    return Err(1)
-  }
-  let run = match node_values_cancellation_run(row, fund_run) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  guard current() else { return Err(1) }
+  let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
   match

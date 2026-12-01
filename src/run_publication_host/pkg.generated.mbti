@@ -483,11 +483,11 @@ pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppe
 
 pub fn[R] client_cancellation_append_original(ClientCancellationJournalAppend[R]) -> R
 
-pub fn client_cancellation_append_physical_mutations(ClientCancellationJournalAppend[ClientJournalPhysicalRow], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue]
-
 pub fn[R] client_cancellation_append_record(ClientCancellationJournalAppend[R]) -> ClientCancellationJournalEncoding
 
 pub fn[R] client_cancellation_append_rows(ClientCancellationJournalAppend[R]) -> (String, Bytes, Bytes, Int64, Bytes)?
+
+pub fn client_cancellation_append_saved_physical_mutations(ClientCancellationJournalAppend[ClientLocalSavedRunOriginal], (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue]
 
 pub fn client_cancellation_attempt_wire(ClientCancellationJournalEncoding, String) -> String?
 
@@ -1427,12 +1427,6 @@ pub fn client_local_node_values_ready_write_successor(ClientLocalNodeValuesReady
 
 pub fn client_local_node_values_retention_parameters(ClientLocalNodeValuesInstalledPolicy, String) -> (String, String, String, String, String, String, String)?
 
-pub fn client_local_node_values_saved_originals(ClientLocalNodeValuesSaved) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
-
-pub fn client_local_node_values_saved_publication_binding(ClientLocalNodeValuesSaved) -> String?
-
-pub fn client_local_node_values_saved_publication_policy(ClientLocalNodeValuesSaved) -> String?
-
 pub fn client_local_node_values_start_step_rows(ClientLocalNodeValuesStartStep) -> (Array[ClientJournalPhysicalExactRow], ClientJournalPhysicalRow, Bytes)
 
 pub fn client_local_node_values_submission_originals(ClientLocalNodeValuesSubmission) -> (ClientSavedSubmissionSnapshot, (String, Int64)?)
@@ -1945,6 +1939,8 @@ pub fn client_saved_run_reference_locator(ClientSubmissionReferenceRecord, Clien
 
 pub fn client_saved_run_reference_locator_key(String, String, String) -> String
 
+pub fn client_saved_run_reference_point_extent(String, Int64) -> Int64?
+
 pub fn client_saved_run_state_update_candidate_wire(ClientSavedRunStateUpdate) -> String
 
 pub fn client_saved_run_state_update_construction_capacity() -> (Int64, Int64)?
@@ -2436,6 +2432,8 @@ pub fn[E] inspect_client_cancellation_journal_inventory(Int, (String, String) ->
 pub fn[E] inspect_client_cancellation_journal_inventory_with_run_identity(Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow, (ClientRequestIdentity, @run_publication.PublicationContract)?) -> Result[ClientCancellationRunJournalInspection, E], E, fund_row? : ((Int64) -> Result[Unit, E])?) -> Result[(Int, Int64), E]
 
 pub fn[E] inspect_client_empty_cancellation_inventory(Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], E, E) -> Result[Unit, E]
+
+pub fn[E] inspect_client_local_saved_run_reference(ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientSubmittedIntent, (ClientLocalRunPolicyProfile, String, String), (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, fund_nested? : ((Int, Int, Int) -> Result[Unit, E])?) -> Result[ClientSavedRunInspection[ClientLocalSavedRunOriginal, E], E]
 
 pub fn inspect_client_named_submitted_original(ClientSubmittedNameKey, String, ClientSubmittedIntent, ClientSubmittedNameBinding, ClientSubmissionReferenceRecord?, ClientSubmittedIntent?) -> Result[ClientSubmissionReferenceRecord, ClientSubmittedNameIssue]
 
@@ -3437,8 +3435,6 @@ pub fn read_client_local_initial_signing_payload(Bytes) -> Result[ClientLocalIni
 
 pub fn[E] read_client_local_node_values_pending_start(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord, ClientRequestIdentity, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientLocalNodeValuesPendingStart, E]
 
-pub fn[E] read_client_local_node_values_saved(String, String, String, ClientLocalNodeValuesInstalledPolicy, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, fund_task_read~ : (Int64) -> Result[Unit, E], missing_locator? : E?) -> Result[ClientLocalNodeValuesSaved, E]
-
 pub fn[E] read_client_local_node_values_settled_owner(ClientLocalNodeValuesStartStep, ClientLocalNodeValuesExecutionOwnerReceipt, ClientSavedSubmissionSnapshot, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, fund_run? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientLocalNodeValuesSettledOwner, E]
 
 pub fn[E] read_client_local_node_values_submission(String, ClientSubmissionReferenceRecord, ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientLocalNodeValuesSubmission?, E]
@@ -3466,6 +3462,8 @@ pub fn read_client_run_policy_originals(String, fund? : ((ClientTaskPolicyConstr
 pub fn[E] read_client_saved_run_by_id(String, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord) -> Result[(ClientRequestIdentity, @run_publication.PublicationContract), E]) -> Result[(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract), ClientSavedRunIdLocatorIssue[E]]
 
 pub fn[E] read_client_saved_run_reference(String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])?) -> Result[ClientSavedSubmissionSnapshot, E]
+
+pub fn[Original, E] read_client_saved_run_reference_for_original(String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[ClientSavedRunInspection[Original, E], E], E, read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_task_read? : ((Int64) -> Result[Unit, E])?) -> Result[Original, E]
 
 pub fn[E] read_client_saved_submission(ClientSubmissionReferenceRecord, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
 
@@ -5850,6 +5848,7 @@ type ClientLocalNodeValuesExecutionOwnerReceipt
 type ClientLocalNodeValuesFirstWrite
 
 type ClientLocalNodeValuesInstalledPolicy
+pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(Self) -> (ClientLocalRunPolicyProfile, String, String)
 
 type ClientLocalNodeValuesObservedStartStep
 
@@ -5864,8 +5863,6 @@ pub(all) enum ClientLocalNodeValuesReadyIssue {
 }
 
 type ClientLocalNodeValuesReadyWrite
-
-type ClientLocalNodeValuesSaved
 
 type ClientLocalNodeValuesSettledOwner
 
@@ -6083,6 +6080,22 @@ pub struct ClientLocalSDKReadPreimages {
   authorization : (String, String)
   ceiling : (String, String)
   egress : (String, String)
+}
+
+type ClientLocalSavedRunOriginal
+pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
+pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
+pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
+pub fn ClientLocalSavedRunOriginal::publication_policy_original(Self) -> String?
+pub fn[E] ClientLocalSavedRunOriginal::restore_state(Self, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
+pub fn ClientLocalSavedRunOriginal::run(Self) -> (ClientJournalPhysicalRow, ClientRunJournalEncoding)
+pub fn ClientLocalSavedRunOriginal::support(Self) -> ClientLocalSavedRunSupport?
+
+pub(all) enum ClientLocalSavedRunSupport {
+  SavedModelOwnerRequired
+  SavedCheckpointOwnerRequired
+  SavedEffectOwnerRequired
+  SavedSourceOwnerRequired
 }
 
 type ClientLocalSigningBootstrapIssue
@@ -7275,6 +7288,8 @@ pub struct ClientSavedRunIdLocatorPlan {
   previous : ClientJournalPhysicalRow?
   mutation : ClientJournalPhysicalMutation?
 }
+
+type ClientSavedRunInspection[Original, E]
 
 pub struct ClientSavedRunOriginal {
   run : ClientRunJournalEncoding

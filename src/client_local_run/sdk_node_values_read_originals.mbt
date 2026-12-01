@@ -45,7 +45,7 @@ fn node_values_sdk_read_authorization_wire(
 ///|
 /// The physical scope has reobserved the authorized Run and Publisher.
 fn observe_node_values_sdk_read_materials(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
@@ -54,12 +54,10 @@ fn observe_node_values_sdk_read_materials(
   (@host.ClientRequestIdentity, @publication.ObservedResultReadMaterials),
   LocalSDKReadOriginalsIssue,
 ] {
-  let (snapshot, policy, _) = @host.client_local_node_values_saved_originals(
-    saved,
-  )
+  let (snapshot, policy, _) = saved.originals()
   guard @host.client_saved_submission_run_identity(snapshot)
     is Some((request, definition)) &&
-    @host.client_local_node_values_saved_publication_binding(saved) is Some(_) &&
+    saved.publication_binding() is Some(_) &&
     !result_name.is_empty() else {
     return Err(InvalidOriginal)
   }
@@ -89,7 +87,7 @@ fn observe_node_values_sdk_read_materials(
 /// result when applicable. Check its stored Run, publication chain and own
 /// finite Node retention before deriving the existing evidence and grant.
 fn prepare_node_values_sdk_read_original(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   clock : @host.ClientLocalNodeReadClock,
@@ -142,7 +140,7 @@ fn describe_node_values_sdk_read_original(
 /// Publication Write. The Host separately acknowledges the physical outcome
 /// before the original delivery can offer any bytes.
 pub fn[E] prepare_local_node_values_sdk_first_delivery(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,

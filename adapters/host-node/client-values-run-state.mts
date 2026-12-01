@@ -1,13 +1,13 @@
-import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, journalNonnegativeI64, stageSdkDeliveryStoragePlan}
   from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {bindNodeValuesSavedRead} from './client-values-saved-original.mjs';
+import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {borrowNodeValuesSettledStop, type NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
-type ReadSaved = ReturnType<typeof bindNodeValuesSavedRead>;
+type ReadSaved = ReturnType<typeof bindJournalSavedRunRead>;
 type Funding = Parameters<ReadSaved>[3] & Readonly<{
   state(retainedLow: number, retainedHigh: number, workingLow: number, workingHigh: number): boolean;
   encode?(bytes: number, nodes: number, depth: number): boolean;
@@ -20,6 +20,7 @@ type ReadPhysical = (namespace: string, key: string, low: number, high: number,
   missing: SynchronousRuntimeData) => SynchronousRuntimeData;
 type CheckPhysical = (namespace: string, key: string, low: number, high: number, body: Uint8Array) => boolean;
 type Runtime = Readonly<{
+  clientRestoreJournalSavedRunState(saved: object): unknown;
   clientPrepareNodeRunStateStorageUpdate(
     before: object, beforeMark: DataStamp, currentMark: DataStamp, read: () => object,
     manifest: object | undefined, wire: string, fund: Funding['state'],
@@ -33,15 +34,16 @@ type Runtime = Readonly<{
     observed: DataStamp | undefined, read: () => object, checkOwner: CheckPhysical): unknown;
 }>;
 type RunStateObservation = Readonly<{
-  wire: string;
-  manifest?: object;
   withCurrent<Value extends SynchronousRuntimeData>(use: () => Value): Value;
-}>;
+}> & (Readonly<{wire: string; manifest?: object}> | Readonly<{issue: 'invalid' | 'unavailable'}>);
+type RetainedRunState =
+  | Readonly<{kind: 'terminal'; wire: string}>
+  | Readonly<{kind: 'invalid' | 'unavailable'}>;
 type Operation = Readonly<{
   ref: WireRunRef;
   authorize(): boolean | PromiseLike<boolean>;
   current(): boolean;
-  observe(saved: object): RunStateObservation | PromiseLike<RunStateObservation>;
+  observe(saved: object, retained: RetainedRunState | undefined): RunStateObservation | PromiseLike<RunStateObservation>;
   fund: Funding;
   settled?: NodeValuesSettledStop;
   readOnly?: true;
@@ -55,12 +57,21 @@ const fail = (code: string) => Object.assign(new Error(code), {code});
 export function bindNodeValuesRunState(moon: unknown,
   journal: Pick<NodeValuesJournal, 'facts' | 'withPublisherInstallation'>) {
   const runtime = moon as Runtime;
-  if (typeof runtime?.clientPrepareNodeRunStateStorageUpdate !== 'function' ||
+  if (typeof runtime?.clientRestoreJournalSavedRunState !== 'function' ||
+      typeof runtime.clientPrepareNodeRunStateStorageUpdate !== 'function' ||
       typeof runtime.clientVisitNodeRunStateStorageUpdate !== 'function' ||
       typeof runtime.clientConfirmNodeRunStateStorageUpdate !== 'function') {
     throw fail('RunStateObservationUnavailable');
   }
-  const readSaved = bindNodeValuesSavedRead(moon);
+  const readSaved = bindJournalSavedRunRead(moon);
+  function restoreUnpublished(saved: object): RetainedRunState | undefined {
+    const restored = runtime.clientRestoreJournalSavedRunState(saved);
+    if (runtimeIsError(restored)) {
+      return Object.freeze({kind: runtimeField(restored, 0) === 4 ? 'unavailable' : 'invalid'});
+    }
+    const wire = runtimeUnboxedReferenceOption(checked(restored)) as string | undefined;
+    return wire === undefined ? undefined : Object.freeze({kind: 'terminal', wire});
+  }
   return async ({ref: originalRef, current, authorize, observe, fund, settled, readOnly}: Operation): Promise<WireRunState> => {
     const ref = Object.freeze({...originalRef});
     const assertCurrent = () => {
@@ -86,12 +97,19 @@ export function bindNodeValuesRunState(moon: unknown,
     };
 
     if (await authorize() !== true) throw fail('RunStateAccessDenied');
-    const before = journal.facts.read((rows, mark) =>
-      withRead(rows, read => Object.freeze({saved: read(), mark})));
-    const observation = await observe(before.saved.original);
-    const {wire, manifest} = observation;
+    const before = journal.facts.read((rows, mark) => withRead(rows, read => {
+      const saved = read();
+      if (!saved.supported) throw fail('ClientOperationUnavailable');
+      const retained = settled === undefined ? restoreUnpublished(saved.original) : undefined;
+      return Object.freeze({saved, retained, mark});
+    }));
+    const observation = await observe(before.saved.original, before.retained);
     if (await authorize() !== true) throw fail('RunStateAccessDenied');
     assertCurrent();
+    if ('issue' in observation) return observation.withCurrent(() => {
+      throw fail(observation.issue === 'unavailable' ? 'ClientOperationUnavailable' : 'RunStateObservationUnavailable');
+    });
+    const {wire, manifest} = observation;
 
     const selected = journal.facts.read((rows, mark) => withRead(rows, read => {
       const physicalRead = bindDeliveryStorageRead(rows, fund.body);

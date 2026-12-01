@@ -247,6 +247,13 @@ pub(all) enum ClientSavedRunStateRestoreIssue[E] {
 }
 
 ///|
+fn ClientRetainedRunStateOriginal::requires_model_proof(
+  self : ClientRetainedRunStateOriginal,
+) -> Bool {
+  self.model_locator is Some(_)
+}
+
+///|
 pub struct ClientSavedRunState {
   original : ClientRunStateOriginal?
   state_wire : String

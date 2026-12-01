@@ -26,7 +26,7 @@ fn stage_node_values_terminal_rows(
 pub fn client_stage_node_values_sdk_success(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload,
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -88,7 +88,7 @@ pub fn client_observe_node_values_sdk_terminal(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload,
   terminal : @client_local_run.LocalSDKDeliveryTerminal,
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,

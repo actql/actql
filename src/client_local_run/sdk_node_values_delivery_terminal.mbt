@@ -5,7 +5,7 @@
 pub fn[E] prepare_local_node_values_sdk_success(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -83,7 +83,7 @@ pub fn[E] observe_local_node_values_sdk_terminal(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
   terminal : LocalSDKDeliveryTerminal,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,

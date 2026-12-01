@@ -9,6 +9,18 @@ struct ClientLocalNodeValuesInstalledPolicy {
 }
 
 ///|
+/// The finite installed originals required by the scoped Saved Run reader.
+pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(
+  self : ClientLocalNodeValuesInstalledPolicy,
+) -> (ClientLocalRunPolicyProfile, String, String) {
+  (
+    self.profile,
+    self.adoption_cid,
+    @publication.local_sdk_result_read_selection_cid(self.read),
+  )
+}
+
+///|
 pub fn select_client_local_node_values_installed_policy(
   installation : ClientLocalJournalInstallationOriginal,
   originals : ClientLocalProductCommonOriginals,

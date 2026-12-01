@@ -150,9 +150,15 @@ fn verify_node_values_settled_control(
   guard cancelled is AppendCancellation(plan) else {
     fail("Expected an accepted cancellation")
   }
-  let cancellations = client_cancellation_append_physical_mutations(
+  let (before, policy, observation) = decode_client_run_journal_row_with_observation_originals(
+    run.body,
+  ).unwrap()
+  let cancellations = cancellation_append_physical_mutations(
     plan,
-    _ => Ok(()),
+    run,
+    before,
+    policy,
+    observation,
     (_, _, _) => Ok(()),
   ).unwrap()
   assert_eq(cancellations.length(), 4)

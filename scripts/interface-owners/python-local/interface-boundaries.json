@@ -103866,7 +103866,10 @@
             "[R,E]prepare_client_cancellation_journal_append",
             "[R]client_cancellation_append_original",
             "[R]client_cancellation_append_record",
-            "[R]client_cancellation_append_rows"
+            "[R]client_cancellation_append_rows",
+            "[R]cancellation_append_physical_mutations",
+            "[R]client_cancellation_append_accepted_head",
+            "client_cancellation_append_saved_physical_mutations"
           ],
           "exports": [],
           "attributes": {
@@ -103969,7 +103972,7 @@
           }
         }
       ],
-      "sha256": "f8e5bb79c9766184e627217badcd624600f41bf8387a040ecd9b63a3bd64cf2c",
+      "sha256": "a0de2dfa69699174fa61f08423caf73ee9b13c79cfe7236cfbae092d23cb276b",
       "exports": [],
       "operations": [
         {
@@ -103985,6 +103988,14 @@
           "declaration": "[ R , E ] prepare_client_cancellation_journal_append ( request : ClientRequestIdentity , namespace_id : String , cancel_id : String , expected_revision : Int , max_records : Int , publication_binding : String ? , census : ( ) - > Result [ ( Int , Int64 ) , E ] , retained : ( ) - > Result [ R ? , E ] , facts : ( R ) - > ClientCancellationRunOperationFacts , read_original : ( String ) - > Result [ ClientCancellationJournalEncoding ? , E ] , observe_terminal : ( R ) - > Result [ Bool , E ] , current : ( ) - > Bool , ) - > Result [ ClientCancellationJournalAppendPlan [ R ] , ClientCancellationJournalOperationIssue [ E ] , ]"
         },
         {
+          "name": "[R]cancellation_append_physical_mutations",
+          "declaration": "[ R ] cancellation_append_physical_mutations ( plan : ClientCancellationJournalAppend [ R ] , row : ClientJournalPhysicalRow , record : ClientRunJournalEncoding , policy : String ? , observation : String ? , fund_encode : ( Int , Int , Int ) - > Result [ Unit , ClientJournalEncodingIssue ] , ) - > Result [ Array [ ClientJournalPhysicalMutation ] , ClientJournalEncodingIssue ]"
+        },
+        {
+          "name": "[R]client_cancellation_append_accepted_head",
+          "declaration": "[ R ] client_cancellation_append_accepted_head ( plan : ClientCancellationJournalAppend [ R ] , ) - > ClientAcceptedCancellationHead ?"
+        },
+        {
           "name": "[R]client_cancellation_append_original",
           "declaration": "[ R ] client_cancellation_append_original ( plan : ClientCancellationJournalAppend [ R ] , ) - > R"
         },
@@ -103995,6 +104006,10 @@
         {
           "name": "[R]client_cancellation_append_rows",
           "declaration": "[ R ] client_cancellation_append_rows ( plan : ClientCancellationJournalAppend [ R ] , ) - > ( String , Bytes , Bytes , Int64 , Bytes ) ?"
+        },
+        {
+          "name": "client_cancellation_append_saved_physical_mutations",
+          "declaration": "client_cancellation_append_saved_physical_mutations ( plan : ClientCancellationJournalAppend [ ClientLocalSavedRunOriginal ] , fund_encode : ( Int , Int , Int ) - > Result [ Unit , ClientJournalEncodingIssue ] , ) - > Result [ Array [ ClientJournalPhysicalMutation ] , ClientJournalEncodingIssue ]"
         }
       ]
     },
@@ -104423,11 +104438,19 @@
     },
     {
       "module": "src/run_publication_host/client_effect_material_journal_packet.mbt",
-      "sha256": "a679b140c9cba7b974246a58932e4770f67353c0cb0e793d6b8ae508eb3d9d96",
+      "sha256": "14e95f88ca9055faa32b1cd8daf4773cafe2ae825945adc1d550e27ba261dfc1",
       "operations": [
         {
           "name": "client_effect_material_journal_packet_wire",
           "declaration": "client_effect_material_journal_packet_wire ( packet : ClientEffectMaterialJournalPacket , ) - > Result [ String , ClientJournalEncodingIssue ]"
+        },
+        {
+          "name": "ClientEffectMaterialJournalPacket::matches_run",
+          "declaration": "ClientEffectMaterialJournalPacket : : matches_run ( self : ClientEffectMaterialJournalPacket , request_scope_cid : String , definition_cid : String , ) - > Bool"
+        },
+        {
+          "name": "ClientEffectMaterialJournalPacket::matches_submission",
+          "declaration": "ClientEffectMaterialJournalPacket : : matches_submission ( self : ClientEffectMaterialJournalPacket , record : ClientSubmittedJournalEncoding , ) - > Bool"
         },
         {
           "name": "effect_material_journal_text",
@@ -104448,7 +104471,9 @@
             "<module>",
             "client_effect_material_journal_packet_wire",
             "effect_material_journal_text",
-            "read_client_effect_material_journal_packet"
+            "read_client_effect_material_journal_packet",
+            "ClientEffectMaterialJournalPacket::matches_run",
+            "ClientEffectMaterialJournalPacket::matches_submission"
           ],
           "exports": [],
           "attributes": {
@@ -106037,7 +106062,9 @@
             "restore_client_run_state_original",
             "validate_client_historical_run_state_original",
             "prepare_client_dependent_model_unknown_run_state_original",
-            "[E]restore_client_saved_run_state"
+            "[E]restore_client_saved_run_state",
+            "ClientRetainedRunStateOriginal::requires_model_proof",
+            "ClientRunStateOriginal::is_unpublished_terminal"
           ],
           "exports": [],
           "attributes": {
@@ -106140,7 +106167,7 @@
           }
         }
       ],
-      "sha256": "9b4002c6c5140a5772058a5e8af98b85b6d736cf0bb0e99ff44aeb4eb2c6c0bd",
+      "sha256": "70ff5899112d3925c6180e09c157295e1432435e41710dfc783ea6a4e629b7c5",
       "exports": [],
       "operations": [
         {
@@ -106156,8 +106183,16 @@
           "declaration": "ClientRetainedRunStateOriginal : : matches ( self : Self , definition : @ publication . PublicationContract , wire : String , revision : Int64 , key : String , ) - > Bool"
         },
         {
+          "name": "ClientRetainedRunStateOriginal::requires_model_proof",
+          "declaration": "ClientRetainedRunStateOriginal : : requires_model_proof ( self : ClientRetainedRunStateOriginal , ) - > Bool"
+        },
+        {
           "name": "ClientRetainedRunStateOriginal::resolve",
           "declaration": "ClientRetainedRunStateOriginal : : resolve ( self : Self , resolve_model_failure ? : ( ( String , String ) - > @ publication . BoundModelHttpFailure ? ) ?"
+        },
+        {
+          "name": "ClientRunStateOriginal::is_unpublished_terminal",
+          "declaration": "ClientRunStateOriginal : : is_unpublished_terminal ( self : ClientRunStateOriginal , ) - > Bool"
         },
         {
           "name": "ClientRunStateOriginal::original_manifest",
@@ -106493,7 +106528,7 @@
     },
     {
       "module": "src/run_publication_host/client_saved_submission_snapshot.mbt",
-      "sha256": "f3ed381f18f86aad4716e9c7a3b6c5ebfdcc9a1fb4db8bc2d657c3dc8a1c25d8",
+      "sha256": "ae8a0585ce8f409ae34bad87fa39ee3259fcad5ce56074e6f82150f12bbb7830",
       "exports": [],
       "operations": [
         {
@@ -106509,6 +106544,10 @@
           "declaration": "[ E ] inspect_client_saved_submission ( reference : ClientSubmissionReferenceRecord , max_records : Int , scan : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow ) - > Result [ ClientRunJournalInspection , E , ] , confirm_cancellation : ( ) - > Result [ Unit , E ] , custody_lost : E , task_material_count ? : ( ( Int ) - > Result [ Bool ? , E ] ) ?"
         },
         {
+          "name": "[E]inspect_client_saved_submission_state_original",
+          "declaration": "[ E ] inspect_client_saved_submission_state_original ( record : ClientSubmittedJournalEncoding , definition : @ publication . PublicationContract ? , custody_lost : E , ) - > Result [ ClientRetainedRunStateOriginal ? , E ]"
+        },
+        {
           "name": "[E]read_client_saved_submission",
           "declaration": "[ E ] read_client_saved_submission ( reference : ClientSubmissionReferenceRecord , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , before_construction ? : ( ( ClientSubmittedJournalConstruction ) - > Result [ Unit , ClientJournalDecodingIssue , ] ) ?"
         },
@@ -106522,11 +106561,15 @@
         },
         {
           "name": "[Plan,E]read_client_saved_submission_row_with_task_original",
-          "declaration": "[ Plan , E ] read_client_saved_submission_row_with_task_original ( row : ClientJournalPhysicalRow , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , task_original : ClientTaskMaterialsOriginal [ Plan ] ? , before_construction ? : ( ( ClientSubmittedJournalConstruction ) - > Result [ Unit , ClientJournalDecodingIssue , ] ) ?"
+          "declaration": "[ Plan , E ] read_client_saved_submission_row_with_task_original ( row : ClientJournalPhysicalRow , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow , ClientSubmittedIntent ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , task_original : ClientTaskMaterialsOriginal [ Plan ] ? , before_construction ? : ( ( ClientSubmittedJournalConstruction ) - > Result [ Unit , ClientJournalDecodingIssue , ] ) ?"
         },
         {
           "name": "[Plan,E]read_client_saved_submission_with_task_original",
           "declaration": "[ Plan , E ] read_client_saved_submission_with_task_original ( reference : ClientSubmissionReferenceRecord , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , task_original : ClientTaskMaterialsOriginal [ Plan ] ? , before_construction ? : ( ( ClientSubmittedJournalConstruction ) - > Result [ Unit , ClientJournalDecodingIssue , ] ) ?"
+        },
+        {
+          "name": "[Plan,E]read_client_saved_submission_with_task_original_for_intent",
+          "declaration": "[ Plan , E ] read_client_saved_submission_with_task_original_for_intent ( reference : ClientSubmissionReferenceRecord , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow , ClientSubmittedIntent ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , task_original : ClientTaskMaterialsOriginal [ Plan ] ? , before_construction ? : ( ( ClientSubmittedJournalConstruction ) - > Result [ Unit , ClientJournalDecodingIssue , ] ) ?"
         },
         {
           "name": "[Plan,E]read_client_scanned_submission_with_task_original",
@@ -106534,7 +106577,7 @@
         },
         {
           "name": "[Plan,E]read_decoded_client_saved_submission_row",
-          "declaration": "[ Plan , E ] read_decoded_client_saved_submission_row ( row : ClientJournalPhysicalRow , record : ClientSubmittedJournalEncoding , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , task_original : ClientTaskMaterialsOriginal [ Plan ] ? , expected_reference ? : ClientSubmissionReferenceRecord ?"
+          "declaration": "[ Plan , E ] read_decoded_client_saved_submission_row ( row : ClientJournalPhysicalRow , record : ClientSubmittedJournalEncoding , read : ( String , String ) - > Result [ ClientJournalPhysicalRow ? , E ] , validate_run : ( ClientJournalPhysicalRow , ClientSubmittedIntent ) - > Result [ ClientRunJournalInspection , E , ] , custody_lost : E , task_original : ClientTaskMaterialsOriginal [ Plan ] ? , expected_reference ? : ClientSubmissionReferenceRecord ?"
         },
         {
           "name": "client_saved_submission_record",
@@ -106551,6 +106594,10 @@
         {
           "name": "client_saved_submission_row",
           "declaration": "client_saved_submission_row ( value : ClientSavedSubmissionSnapshot , ) - > ClientJournalPhysicalRow"
+        },
+        {
+          "name": "client_saved_submission_run_identity",
+          "declaration": "client_saved_submission_run_identity ( value : ClientSavedSubmissionSnapshot , ) - > ( ClientRequestIdentity , @ publication . PublicationContract ) ?"
         },
         {
           "name": "client_saved_submission_run_row",
@@ -106580,7 +106627,10 @@
             "client_saved_submission_retained_state_original",
             "client_saved_submission_task_materials_original",
             "[E]confirm_client_saved_submission_cancellation",
-            "[E]confirm_client_saved_submission_locator"
+            "[E]confirm_client_saved_submission_locator",
+            "[E]inspect_client_saved_submission_state_original",
+            "[Plan,E]read_client_saved_submission_with_task_original_for_intent",
+            "client_saved_submission_run_identity"
           ],
           "exports": [],
           "attributes": {

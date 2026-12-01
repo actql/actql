@@ -1,5 +1,5 @@
 ///|
-fn verify_node_values_saved_originals(
+fn verify_local_saved_run_original(
   first : ClientLocalNodeValuesAdmission,
   installed : ClientLocalNodeValuesInstalledPolicy,
   first_rows : Array[(String, ClientJournalPhysicalRow)],
@@ -12,29 +12,60 @@ fn verify_node_values_saved_originals(
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
   let points : Array[(String, Int64)] = []
   let task_funding : Array[Int64] = []
+  let task_decode_funding : Array[(Int, Int, Int)] = []
+  let refuse_task_decode = Ref(false)
   fn observe_with(rows, selected_namespace : String, fund_tasks : Bool) {
     points.clear()
     task_funding.clear()
-    read_client_local_node_values_saved(
+    task_decode_funding.clear()
+    fn read(table, key) {
+      guard client_saved_run_reference_point_extent(
+          table,
+          CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Some(limit) else {
+        return Err("foreign")
+      }
+      points.push((table, limit))
+      match inventory_read(rows, table, key) {
+        Ok(Some(row)) if row.body.length().to_int64() > limit => Err("foreign")
+        observed => observed
+      }
+    }
+    read_client_saved_run_reference_for_original(
       selected_namespace,
       scope,
       definition_cid,
-      installed,
-      (table, key, limit) => {
-        points.push((table, limit))
-        inventory_read(rows, table, key)
+      read,
+      (reference, row, intent) => {
+        inspect_client_local_saved_run_reference(
+          reference,
+          row,
+          intent,
+          installed.saved_policy(),
+          read,
+          _ => Ok(()),
+          "foreign",
+          fund_nested=Some((bytes, nodes, depth) => {
+            task_decode_funding.push((bytes, nodes, depth))
+            if refuse_task_decode.val {
+              Err("no task decode workspace")
+            } else {
+              Ok(())
+            }
+          }),
+        )
       },
-      _ => Ok(()),
-      _ => Ok(()),
       "foreign",
-      fund_task_read=bytes => {
+      before_construction=Some(_ => Ok(())),
+      fund_task_read=Some(bytes => {
         task_funding.push(bytes)
         if fund_tasks {
           Ok(())
         } else {
           Err("no task workspace")
         }
-      },
+      }),
     )
   }
 
@@ -54,21 +85,109 @@ fn verify_node_values_saved_originals(
     { ..preparing, revision: preparing.revision + 1L, body: ready, },
   )
   let observed = observe(settled).unwrap()
+  assert_true(observed.support() is None)
   assert_true(task_funding.is_empty())
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
     ("client_submitted_intents", 262144L),
     ("client_runs", 131072L),
   ])
-  let (snapshot, policy, observation) = client_local_node_values_saved_originals(
-    observed,
-  )
+  let (snapshot, policy, observation) = observed.originals()
   assert_eq(
     client_saved_submission_run_row(snapshot).unwrap().body,
     first_rows[1].1.body,
   )
   assert_eq(source.wire().unwrap(), observation.wire().unwrap())
-  let held_row = client_saved_submission_run_row(snapshot).unwrap()
+  let (held_row, held_run) = observed.run()
+  let restored : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = observed.restore_state()
+  assert_true(restored is Ok(None))
+  let run_id = @publication.run_definition_run_id(definition).unwrap()
+  let terminal_wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-10-12T00:00:01.000Z",
+    ["main"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    observed_terminal_outcome=Some(@publication.Failed),
+  ).unwrap()
+  let prepared_state = @publication.prepare_run_state_observation(
+    terminal_wire, run_id, 0L, 65536, 8192, 64,
+  ).unwrap()
+  let state_wire = prepared_state.wire(0L).unwrap()
+  let state_original = prepare_client_unpublished_run_state_original(
+    definition, state_wire,
+  ).unwrap()
+  let state_rows = settled.copy()
+  let state_row = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+    run_state_original=Some(state_original.wire()),
+    run_state_observation=Some((0L, Some(prepared_state.key()))),
+  ).unwrap()
+  state_rows[1] = ("client_runs", { ..held_row, revision: 9L, })
+  state_rows[3] = (
+    "client_submitted_intents",
+    { ..settled[3].1, body: state_row, },
+  )
+  let state : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = observe(state_rows).unwrap().restore_state()
+  let state = state.unwrap().unwrap()
+  assert_eq(state.control_revision, 9L)
+  assert_eq(state.state_wire, state_wire)
+  assert_true(state.original.unwrap().is_unpublished_terminal())
+  let unknown_wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-10-12T00:00:01.000Z",
+    ["main"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    execution_unknown=true,
+  ).unwrap()
+  let prepared_unknown = @publication.prepare_run_state_observation(
+    unknown_wire, run_id, 0L, 65536, 8192, 64,
+  ).unwrap()
+  let model_state = prepare_client_dependent_model_unknown_run_state_original(
+    definition,
+    prepared_unknown.wire(0L).unwrap(),
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+  ).unwrap()
+  let model_row = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+    run_state_original=Some(model_state.wire()),
+    run_state_observation=Some((0L, Some(prepared_unknown.key()))),
+  ).unwrap()
+  state_rows[3] = (
+    "client_submitted_intents",
+    { ..state_rows[3].1, body: model_row, },
+  )
+  let model = observe(state_rows).unwrap()
+  assert_true(model.support() is Some(SavedModelOwnerRequired))
+  let deferred : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = model.restore_state()
+  assert_true(deferred is Err(SavedModelProofRequired))
+  assert_true(
+    model.restore_state(
+      model=Some(((_, _) => Err("unselected"), (_, _) => Err("read lost"))),
+    )
+    is Err(SavedModelObservation("read lost")),
+  )
   let original = inspect_client_saved_run_original(
     reference,
     held_row,
@@ -79,6 +198,7 @@ fn verify_node_values_saved_originals(
     original,
   )
   assert_eq(revision, held_row.revision)
+  assert_eq(client_request_scope_cid(held_run.request), held_row.key)
   assert_eq(client_request_scope_cid(original_run.request), held_row.key)
   assert_eq(original_observation.wire().unwrap(), observation.wire().unwrap())
   assert_eq(validate_client_saved_run_original_policy(original), Ok(()))
@@ -220,7 +340,7 @@ fn verify_node_values_saved_originals(
   let task_slot_index = task_rows.length()
   task_rows.push((task_table, first_slot))
   let original = observe(task_rows).unwrap()
-  let (task_snapshot, _, _) = client_local_node_values_saved_originals(original)
+  let (task_snapshot, _, _) = original.originals()
   assert_eq(
     client_saved_submission_task_materials_original(task_snapshot),
     Some(material),
@@ -312,17 +432,43 @@ fn verify_node_values_saved_originals(
     )
     is Ok(_),
   )
-  let other_ready = client_submitted_intent_journal_row_body(
-    client_submission_reference_record_wire(reference),
-    intent,
-    run_admission=Some((foreign_input, definition_cid, 0L)),
+  let other_intent = prepare_client_submitted_intent(
+    (
+      #|{"kind":"aql","input":{"format":"sql","text":"SELECT 2 AS n"},"parameters":null}
+    ),
+    65536,
+    8192,
+    64,
   ).unwrap()
+  assert_false(
+    captured_task_input_matches_submission(foreign_input, other_intent),
+  )
+  fn replace_submitted_intent(selected : ClientSubmittedIntent) {
+    let body = client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(reference),
+      selected,
+      run_admission=Some((foreign_input, definition_cid, 0L)),
+    ).unwrap()
+    task_rows[3] = (settled[3].0, { ..settled[3].1, body, })
+  }
   task_rows[2] = locator
   task_rows[1] = (run.0, foreign_run)
-  task_rows[3] = (settled[3].0, { ..settled[3].1, body: other_ready, })
+  replace_submitted_intent(other_intent)
   assert_true(observe(task_rows) is Err("foreign"))
   assert_false(points.any(point => point.0 == task_table))
   assert_true(task_funding.is_empty())
+  assert_true(task_decode_funding.is_empty())
+
+  // The matching intent can acquire its own Task slots, but a byte-authentic
+  // non-codec body must still fail instead of becoming an unsupported Run.
+  replace_submitted_intent(intent)
+  assert_true(observe(task_rows) is Err("foreign"))
+  assert_eq(points.filter(point => point.0 == task_table).length(), 4)
+  assert_eq(task_decode_funding, [(material.length(), 32, 2)])
+  refuse_task_decode.val = true
+  assert_true(observe(task_rows) is Err("no task decode workspace"))
+  assert_eq(task_decode_funding, [(material.length(), 32, 2)])
+  refuse_task_decode.val = false
 
   let cancel_id = "values-cancel"
   let cancellation_key = client_cancellation_journal_index(

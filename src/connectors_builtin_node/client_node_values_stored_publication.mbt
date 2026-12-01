@@ -39,7 +39,7 @@ fn node_values_stored_publication_row(
 /// Publication Read. The Host owns current Account and both physical scopes.
 #export_name("clientWithNodeValuesStoredPublication")
 pub fn client_with_node_values_stored_publication(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   installation : ClientNodeLocalJournalInstallation,
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   namespace_id : String,
@@ -53,11 +53,9 @@ pub fn client_with_node_values_stored_publication(
     @publication.PublicationContract,
   ) -> Bool,
 ) -> Result[Int, ClientNodeValuesStoredPublicationIssue] {
-  let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
-    saved,
-  )
+  let (snapshot, _, _) = saved.originals()
   guard current() &&
-    @publication_host.client_local_node_values_saved_publication_binding(saved)
+    saved.publication_binding()
     is Some(binding) &&
     binding == @publication_host.client_local_publication_store_binding(store) &&
     @publication_host.client_saved_submission_run_identity(snapshot)
@@ -348,7 +346,7 @@ pub fn client_read_node_values_result_description_originals(
 #export_name("clientAuthorizeNodeValuesInstalledResult")
 pub fn client_authorize_node_values_installed_result(
   selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   account : AuthorizationAccount,
@@ -368,9 +366,7 @@ pub fn client_authorize_node_values_installed_result(
     ) else {
     return false
   }
-  let (snapshot, finite, _) = @publication_host.client_local_node_values_saved_originals(
-    saved,
-  )
+  let (snapshot, finite, _) = saved.originals()
   let (principal, connection, _) = @publication_host.client_local_node_values_installed_control(
     selected,
   )

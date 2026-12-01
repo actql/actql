@@ -43,7 +43,7 @@ fn[E] node_values_payload_original_issue(
 ///|
 fn[E] validate_node_values_sdk_delivery_binding(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -90,7 +90,7 @@ fn[E] validate_node_values_sdk_delivery_binding(
 /// and the first delivery owner must remain the same.
 fn[E] observe_node_values_sdk_payload_current(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -148,7 +148,7 @@ fn[E] observe_node_values_sdk_payload_current(
 /// uses the returned material identity and extent to admit its file reader.
 pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -248,7 +248,7 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
 pub fn[E] validate_local_node_values_sdk_payload_current(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,

@@ -61,7 +61,7 @@ import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
 import {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
-import {bindNodeValuesSavedRead, type SavedReadPoint} from './client-values-saved-original.mjs';
+import {bindJournalSavedRunRead, type SavedReadPoint} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
 import {installOrdinaryValuesRunSubmission} from './ordinary-values-run-submission.mjs';
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
@@ -3626,7 +3626,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
           authorize: () => readAuthorization.run(facts, facts),
-          observe(savedOriginal) {
+          observe(savedOriginal, retainedState) {
             const at = now();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
               (owner, view, _index, read, current, saved) => {
@@ -3669,8 +3669,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               });
             if (observation.stored.kind !== 'found') {
               if (settled?.publicationCommitted) throw clientOperationError('RunStateObservationChanged');
+              if (retainedState?.kind === 'terminal') {
+                return Object.freeze({wire: retainedState.wire, withCurrent: observation.withCurrent});
+              }
+              if (retainedState !== undefined) {
+                return Object.freeze({issue: retainedState.kind, withCurrent: observation.withCurrent});
+              }
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
-                dispatch.operation(ref) !== undefined, settled !== undefined, settled?.causes.failureObserved === true, fund.run));
+                dispatch.operation(ref) !== undefined, settled !== undefined, settled?.causes.failureObserved === true));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }
@@ -3699,7 +3705,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
-    const readSaved = bindNodeValuesSavedRead(moon);
+    const readSaved = bindJournalSavedRunRead(moon);
     type MetadataRequest = HostRequest<'inspect-run' | 'owner-observations'>;
     async function withRunMetadata<Value>(request: MetadataRequest, use: (original: Readonly<{
       authorize(): Promise<boolean>;
@@ -3715,7 +3721,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (policy === undefined || !authorizedCurrent()) throw clientOperationError('RunObservationAccessDenied');
         const saved = readSaved(ref, rows, authorizedCurrent, bindNodeJournalReadFunding(workspace, request), policy,
           point => points.push(point));
-        const raw = checked(moon.clientNodeValuesSavedRunMetadata(saved.original));
+        if (!saved.supported) throw clientOperationError('ClientOperationUnavailable');
+        const raw = moon.clientJournalSavedRunMetadata(saved.original);
         const definitionWire = runtimeField(raw, 0), programDefinitionCid = runtimeField(raw, 1);
         const prepared = runtimeField(raw, 2), authorization = runtimeField(raw, 3);
         if (typeof definitionWire !== 'string' || typeof programDefinitionCid !== 'string' ||

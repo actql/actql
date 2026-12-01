@@ -86,39 +86,38 @@ pub fn client_prepare_node_run_state_storage_update(
 }
 
 ///|
+/// Reuse the authenticated state from the same saved Journal observation.
+#export_name("clientRestoreJournalSavedRunState")
+pub fn client_restore_journal_saved_run_state(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+) -> Result[String?, Int] {
+  let restored : Result[
+    @publication_host.ClientSavedRunState?,
+    @publication_host.ClientSavedRunStateRestoreIssue[Unit],
+  ] = saved.restore_state()
+  match restored {
+    Ok(Some(state)) if state.original is Some(original) &&
+      original.is_unpublished_terminal() => Ok(Some(state.state_wire))
+    Ok(_) => Ok(None)
+    Err(@publication_host.SavedModelProofRequired) => Err(4)
+    Err(_) => Err(2)
+  }
+}
+
+///|
 /// The original Publisher confirmed absence in this observation. The Run's
 /// cancellation head and the actual execution owner determine unpublished
 /// outcomes through the existing portable state issuer.
 #export_name("clientObserveNodeUnpublishedRunState")
 pub fn client_observe_node_unpublished_run_state(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   at : String,
   live : Bool,
   settled : Bool,
   failed : Bool,
-  fund_run : ClientNodeJournalDecodeFunding,
 ) -> Result[String, Int] {
-  let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
-    saved,
-  )
-  if !settled &&
-    @publication_host.client_saved_submission_retained_state_original(snapshot)
-    is Some(retained) {
-    match retained.resolve() {
-      Ok(value) if value.is_unpublished_terminal() =>
-        return Ok(value.state_wire())
-      _ => ()
-    }
-  }
-  guard @publication_host.client_saved_submission_run_row(snapshot) is Some(row) &&
-    @publication_host.decode_client_run_journal_row_with_observation_originals(
-      row.body,
-      before_construction=Some(stage => {
-        client_fund_node_run_journal_decode(stage, fund_run)
-      }),
-    )
-    is Ok((record, _, _)) &&
-    @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
+  let (_, record) = saved.run()
+  guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
   }
   let cancelled = record.cancellation_requested()
@@ -208,7 +207,7 @@ pub fn client_observe_node_published_run_state(
 ///|
 #export_name("clientObserveNodeValuesRunAvailability")
 pub fn client_observe_node_values_run_availability(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,

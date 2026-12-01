@@ -43403,7 +43403,7 @@
     {
       "module": "adapters/host-node/client-run-attach.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "bb0f20b39a24a0a1d177818c340659ce71ae08f173b6649adeba15d785b98ebe",
+      "sha256": "1a198d4b66547c308b27e06e90fec90218a92e36510a0d1a2d34985d4846c0b4",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
@@ -43543,7 +43543,7 @@
               },
               {
                 "path": "adapters/host-node/client-run-attach.mts",
-                "anchor": "const read = installNodeValuesAttachOriginal(moon, journal);"
+                "anchor": "const read = installJournalSavedRunAttach(moon, journal);"
               }
             ],
             "synchronization": [
@@ -43779,7 +43779,7 @@
       ],
       "referenceQualification": "Existing functional facet only. References are not copied contracts or evidence that these tests ran; no new Owner or runtime support is inferred.",
       "imports": [
-        "./client-values-saved-original.mjs"
+        "./client-saved-run-original.mjs"
       ],
       "compilerFields": [],
       "unresolvedSyntax": []
@@ -102512,7 +102512,7 @@
     {
       "module": "adapters/host-node/result-access.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "37ecab68a8cb17ccacef899aaa4ae7ecbf1724081c4f22c34fc2e9e97d432545",
+      "sha256": "7ec72a8f98105ec891b6df76422a1dbe2ab7a419887aac708573be0d29a1aa33",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
@@ -102541,6 +102541,15 @@
           "name": "bindNodeJournalReadFunding/init:body/init:body",
           "parameters": [
             "extent"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeJournalReadFunding/init:nested/init:nested",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
           ],
           "async": false
         },
@@ -102870,7 +102879,8 @@
             "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:current/init:current",
             "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:read/init:read",
             "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:read/init:read/observation/observation",
-            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:sampleClock/init:sampleClock"
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:sampleClock/init:sampleClock",
+            "bindNodeJournalReadFunding/init:nested/init:nested"
           ],
           "exports": [
             "deliverAuthorizedResult",
@@ -156909,24 +156919,23 @@
       ]
     },
     {
-      "module": "adapters/host-node/client-values-saved-original.mjs",
+      "module": "adapters/host-node/client-saved-run-original.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "9a343f23639dcb2ceb6c5cf932957d3f5fe3071dfc55fd028c0181df1193f201",
+      "sha256": "53349054c37a67a70dc59f6fe7a53753fa1d16ea2fbc070b1c4a5f0a85ddd9d8",
       "exports": [
-        "bindNodeValuesSavedRead",
-        "installNodeValuesAttachOriginal",
-        "installNodeValuesSavedOriginal"
+        "bindJournalSavedRunRead",
+        "installJournalSavedRunAttach"
       ],
       "operations": [
         {
-          "name": "bindNodeValuesSavedRead",
+          "name": "bindJournalSavedRunRead",
           "parameters": [
             "moon"
           ],
           "async": false
         },
         {
-          "name": "bindNodeValuesSavedRead/bindNodeValuesSavedRead",
+          "name": "bindJournalSavedRunRead/bindJournalSavedRunRead",
           "parameters": [
             "ref",
             "rows",
@@ -156938,7 +156947,7 @@
           "async": false
         },
         {
-          "name": "installNodeValuesAttachOriginal",
+          "name": "installJournalSavedRunAttach",
           "parameters": [
             "moon",
             "journal"
@@ -156946,7 +156955,7 @@
           "async": false
         },
         {
-          "name": "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+          "name": "installJournalSavedRunAttach/installJournalSavedRunAttach",
           "parameters": [
             "ref",
             "current",
@@ -156955,7 +156964,7 @@
           "async": false
         },
         {
-          "name": "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+          "name": "installJournalSavedRunAttach/installJournalSavedRunAttach/installJournalSavedRunAttach",
           "parameters": [
             "_",
             "policy"
@@ -156963,42 +156972,9 @@
           "async": false
         },
         {
-          "name": "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
+          "name": "installJournalSavedRunAttach/installJournalSavedRunAttach/installJournalSavedRunAttach/installJournalSavedRunAttach",
           "parameters": [
             "rows"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeValuesSavedOriginal",
-          "parameters": [
-            "moon",
-            "journal"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
-          "parameters": [
-            "ref",
-            "current",
-            "fund"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
-          "parameters": [
-            "_",
-            "policy"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
-          "parameters": [
-            "rows",
-            "stamp"
           ],
           "async": false
         },
@@ -157041,87 +157017,78 @@
         {
           "operations": [
             "<module>",
-            "bindNodeValuesSavedRead",
-            "bindNodeValuesSavedRead/bindNodeValuesSavedRead",
-            "installNodeValuesAttachOriginal",
-            "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
-            "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
-            "installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal/installNodeValuesAttachOriginal",
-            "installNodeValuesSavedOriginal",
-            "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
-            "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
-            "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
             "readOriginal/readOriginal",
             "readOriginal/readOriginal#2",
-            "readOriginal/readOriginal#3"
+            "readOriginal/readOriginal#3",
+            "bindJournalSavedRunRead",
+            "bindJournalSavedRunRead/bindJournalSavedRunRead",
+            "installJournalSavedRunAttach",
+            "installJournalSavedRunAttach/installJournalSavedRunAttach",
+            "installJournalSavedRunAttach/installJournalSavedRunAttach/installJournalSavedRunAttach",
+            "installJournalSavedRunAttach/installJournalSavedRunAttach/installJournalSavedRunAttach/installJournalSavedRunAttach"
           ],
           "exports": [
-            "bindNodeValuesSavedRead",
-            "installNodeValuesAttachOriginal",
-            "installNodeValuesSavedOriginal"
+            "bindJournalSavedRunRead",
+            "installJournalSavedRunAttach"
           ],
           "attributes": {
             "responsibility": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "export function bindNodeValuesSavedRead"
+                "path": "adapters/host-node/client-saved-run-original.mts",
+                "anchor": "export function bindJournalSavedRunRead"
               },
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "export function installNodeValuesAttachOriginal"
-              },
-              {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "export function installNodeValuesSavedOriginal"
+                "path": "adapters/host-node/client-saved-run-original.mts",
+                "anchor": "export function installJournalSavedRunAttach"
               }
             ],
             "inputsOutputs": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "const read = bindDeliveryStorageRead(rows, fund.body);"
               },
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "Object.freeze({snapshot, policy, observation, original})"
+                "path": "adapters/host-node/client-saved-run-original.mts",
+                "anchor": "return Object.freeze({original, snapshot: runtimeField(answer, 1) as object,"
               }
             ],
             "identity": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original"
               },
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "rows.matchExact([]);"
               }
             ],
             "ownership": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "journal.withPublisherInstallation(moon"
               },
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "journal.store.readStamped"
               }
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "if (current() !== true)"
+                "path": "adapters/host-node/client-saved-run-original.mts",
+                "anchor": "rows.matchExact([]);"
               },
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "return current() === true;"
               }
             ],
             "failure": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "ClientRequestJournalCorrupt"
               },
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "ClientRequestLookupUnknown"
               }
             ],
@@ -157130,20 +157097,20 @@
             },
             "resources": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
+                "path": "adapters/host-node/client-saved-run-original.mts",
                 "anchor": "fund.submission, fund.run"
               }
             ],
             "extension": [
               {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "runtime.clientReadNodeValuesSavedOriginal"
+                "path": "adapters/host-node/client-saved-run-original.mts",
+                "anchor": "runtime.clientReadJournalSavedRunOriginal"
               }
             ],
             "verification": [
               {
-                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
-                "anchor": "fn verify_node_values_saved_originals"
+                "path": "src/run_publication_host/client_local_saved_run_original_wbtest.mbt",
+                "anchor": "fn verify_local_saved_run_original"
               }
             ]
           }
@@ -158673,7 +158640,7 @@
     },
     {
       "module": "adapters/host-node/client-values-cancellation.mjs",
-      "sha256": "9aa580184a09ec5c74bfe96d19c40df85b48956c792d1500211b0965d8a9e723",
+      "sha256": "5fb69d8c0eebb1ed764fc7d896e2394b8a80c5d09042c2f180c8e3b089d67e4d",
       "exports": [
         "installNodeValuesCancellation"
       ],
@@ -158681,7 +158648,7 @@
         "../host-common/compiler-binding.generated.mjs",
         "../host-common/runtime-result-delivery-control.mjs",
         "../host-common/runtime-result.mjs",
-        "./client-values-saved-original.mjs"
+        "./client-saved-run-original.mjs"
       ],
       "operations": [
         {
@@ -158921,7 +158888,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-values-cancellation.mts",
-                "anchor": "return use(readSaved(target, rows, current, fund, policy).original, physicalReads(rows, fund));"
+                "anchor": "return use(saved.original, physicalReads(rows, fund));"
               }
             ],
             "ownership": [
@@ -159933,7 +159900,7 @@
     },
     {
       "module": "adapters/host-node/client-values-publication-installation.mjs",
-      "sha256": "bd5188e2425acd5ca4fe9d51974828d1f61183c63162f67b21e96af528cb7cfb",
+      "sha256": "68bcf6cd64232f498127eb737e760a3befc5b79a5814c8ce914e9f4f51663783",
       "exports": [
         "bindNodeValuesPublicationInstallation"
       ],
@@ -159943,10 +159910,10 @@
         "../host-common/result-delivery.mjs",
         "../host-common/runtime-result-delivery-control.mjs",
         "../host-common/runtime-result.mjs",
+        "./client-saved-run-original.mjs",
         "./client-values-delivery-write.mjs",
         "./client-values-manifest-read.mjs",
         "./client-values-publication-commit.mjs",
-        "./client-values-saved-original.mjs",
         "node:crypto"
       ],
       "operations": [
@@ -160885,8 +160852,8 @@
             ],
             "verification": [
               {
-                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
-                "anchor": "fn verify_node_values_saved_originals("
+                "path": "src/run_publication_host/client_local_saved_run_original_wbtest.mbt",
+                "anchor": "fn verify_local_saved_run_original("
               }
             ]
           }
@@ -161075,8 +161042,8 @@
             ],
             "verification": [
               {
-                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
-                "anchor": "fn verify_node_values_saved_originals("
+                "path": "src/run_publication_host/client_local_saved_run_original_wbtest.mbt",
+                "anchor": "fn verify_local_saved_run_original("
               }
             ]
           }
@@ -161264,7 +161231,7 @@
     },
     {
       "module": "adapters/host-node/client-values-run-state.mjs",
-      "sha256": "bc838a5a145db79eb2c33cf7cbc7c8d83a403ee66a4c46f007cc8caa2d0a2c4d",
+      "sha256": "aa1c1f4dbcb28aa512462a502c8fa1534ee44a641a058c10a2d5e6c115b54bfe",
       "exports": [
         "bindNodeValuesRunState"
       ],
@@ -161272,8 +161239,8 @@
         "../host-common/compiler-binding.generated.mjs",
         "../host-common/runtime-result-delivery-control.mjs",
         "../host-common/runtime-result.mjs",
-        "./client-values-dispatch-reservation.mjs",
-        "./client-values-saved-original.mjs"
+        "./client-saved-run-original.mjs",
+        "./client-values-dispatch-reservation.mjs"
       ],
       "operations": [
         {
@@ -161314,9 +161281,7 @@
         },
         {
           "name": "bindNodeValuesRunState/bindNodeValuesRunState/bindNodeValuesRunState",
-          "parameters": [
-            "rows"
-          ],
+          "parameters": [],
           "async": false
         },
         {
@@ -161334,11 +161299,18 @@
         },
         {
           "name": "bindNodeValuesRunState/bindNodeValuesRunState/bindNodeValuesRunState#2",
-          "parameters": [],
+          "parameters": [
+            "rows"
+          ],
           "async": false
         },
         {
           "name": "bindNodeValuesRunState/bindNodeValuesRunState/bindNodeValuesRunState#3",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesRunState/bindNodeValuesRunState/bindNodeValuesRunState#4",
           "parameters": [
             "rows"
           ],
@@ -161460,7 +161432,8 @@
             "bindNodeValuesRunState/bindNodeValuesRunState/selected/selected/selected/plan/plan#2",
             "bindNodeValuesRunState/bindNodeValuesRunState/selected/selected/selected/selected",
             "bindNodeValuesRunState/bindNodeValuesRunState/withRead/withRead/withRead",
-            "bindNodeValuesRunState/bindNodeValuesRunState/withRead/withRead/withRead/withRead"
+            "bindNodeValuesRunState/bindNodeValuesRunState/withRead/withRead/withRead/withRead",
+            "bindNodeValuesRunState/bindNodeValuesRunState/bindNodeValuesRunState#4"
           ],
           "exports": [
             "bindNodeValuesRunState"
@@ -161475,7 +161448,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/client-values-run-state.mts",
-                "anchor": "const observation = await observe(before.saved.original);"
+                "anchor": "const observation = await observe(before.saved.original, before.retained);"
               }
             ],
             "identity": [

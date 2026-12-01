@@ -8,7 +8,7 @@ import {captureCompletedEffectFreePublicationEvidence} from '../host-common/comp
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
-import {bindNodeValuesSavedRead, type SavedReadPoint} from './client-values-saved-original.mjs';
+import {bindJournalSavedRunRead, type SavedReadPoint} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {finishResultDeliverySink, ResultDeliveryError, SinkWriteFailure, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -68,7 +68,7 @@ type PublicationControl = Pick<ReturnType<typeof runtimeCore>['publicationContro
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Stage = 'request' | 'commit' | 'return_committed';
 type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit>['confirmCommittedOriginal']>[0];
-type SavedFunding = Parameters<ReturnType<typeof bindNodeValuesSavedRead>>[3];
+type SavedFunding = Parameters<ReturnType<typeof bindJournalSavedRunRead>>[3];
 type ReadPhysical = (namespace: string, key: string, low: number, high: number,
   present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
   missing: SynchronousRuntimeData) => SynchronousRuntimeData;
@@ -320,7 +320,7 @@ export function bindNodeValuesPublicationInstallation(
     const current = () => ref.namespaceId === namespace && authorizedCurrent() === true &&
       database.observePhysical() === selectedPhysical && observeAuthority() === authority;
     if (!current()) throw new TypeError('Publication Store original changed');
-    const readSaved = bindNodeValuesSavedRead(moon);
+    const readSaved = bindJournalSavedRunRead(moon);
     return journal.facts.read(journalRows => journal.withPublisherInstallation(moon, (installation, policy) => {
       if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
       const saved = readSaved(ref, journalRows, current, fund, policy, retainJournalPoint);
@@ -340,6 +340,9 @@ export function bindNodeValuesPublicationInstallation(
                 if (observeAccount === undefined || typeof runtime.clientAuthorizeNodeValuesInstalledResult !== 'function' ||
                     runtime.clientAuthorizeNodeValuesInstalledResult(policy.original, saved.original,
                       owner, view, observeAccount(), requiredResult) !== true || !scopedCurrent()) deny();
+              }
+              if (requiredResult !== undefined && !saved.supported) {
+                throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
               }
               observation = {value: consume(saved.original, owner, view, index, rows, scopedCurrent, read)};
               return true;

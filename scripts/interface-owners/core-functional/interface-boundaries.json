@@ -24801,78 +24801,6 @@
         },
         {
           "operations": [
-            "bindNodeSavedRunOriginal",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/authorized/authorized",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/read/read"
-          ],
-          "exports": [
-            "bindNodeSavedRunOriginal"
-          ],
-          "attributes": {
-            "responsibility": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "export function bindNodeSavedRunOriginal("
-              }
-            ],
-            "inputsOutputs": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "reference.namespaceId, reference.authorityScopeCid, reference.runDefinitionCid"
-              }
-            ],
-            "identity": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "return Object.freeze({stamp, original: original as NodeSavedRunSnapshot});"
-              }
-            ],
-            "ownership": [
-              {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "export function installNodeValuesSavedOriginal("
-              }
-            ],
-            "synchronization": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "if (!authorized()) throw new Error('NodeSavedRunCurrentRefused');"
-              }
-            ],
-            "failure": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "InvalidNodeSavedRunOriginal"
-              }
-            ],
-            "cancellation": {
-              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
-            },
-            "resources": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "const point = bindDeliveryStoragePoints(rows, fundBody);"
-              }
-            ],
-            "extension": {
-              "notApplicable": "The Saved projection neither dispatches work nor issues replacement originals."
-            },
-            "verification": [
-              {
-                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
-                "anchor": "verify_node_values_saved_originals("
-              },
-              {
-                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
-                "anchor": "test \"Read points follow the returned scope and invalidate per database\""
-              }
-            ]
-          }
-        },
-        {
-          "operations": [
             "createSdkDeliveryStorageWrite",
             "createSdkDeliveryStorageWrite/assertCurrent/assertCurrent/assertCurrent",
             "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted",
@@ -25042,7 +24970,6 @@
         "bindDeliveryStoragePoints",
         "bindDeliveryStorageRead",
         "bindNodeJournalFactStore",
-        "bindNodeSavedRunOriginal",
         "checkNodePublicationCapacity",
         "createResultDeliveryControls",
         "createSdkDeliveryStorageWrite",
@@ -25103,47 +25030,6 @@
           "parameters": [
             "moon",
             "store"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal",
-          "parameters": [
-            "moon",
-            "journal",
-            "inspect",
-            "fundBody"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-          "parameters": [
-            "reference",
-            "current"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/authorized/authorized",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-          "parameters": [
-            "rows",
-            "stamp"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/read/read",
-          "parameters": [
-            "namespace_name",
-            "key",
-            "material",
-            "missing"
           ],
           "async": false
         },
@@ -25745,7 +25631,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "8b49814b3fb6c6a76b81168aff03cba6ba2cda54ab06df86bc4f9a90ee22dc02"
+      "sha256": "8dfdf126d5d52f2e63a9b62e733b8744dcbd8a607244dd7c3c9c6525f847982e"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",

@@ -328,6 +328,63 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     ("client_effect_custody", witness),
     ("client_checkpoint_id_index", cp_location),
   ]
+  let early_rows = actual_rows.copy()
+  early_rows[2] = ("client_runs", inventory_row(key, body))
+  let selected_policy = (
+    profile, "sha256:" + "b".repeat(64), "sha256:" + "c".repeat(64),
+  )
+  fn observe_unsupported(rows : Array[(String, ClientJournalPhysicalRow)]) {
+    let read = (table, id) => inventory_read(rows, table, id)
+    read_client_saved_run_reference_for_original(
+      "local",
+      scope,
+      definition_cid,
+      read,
+      (reference, row, intent) => {
+        inspect_client_local_saved_run_reference(
+          reference,
+          row,
+          intent,
+          selected_policy,
+          read,
+          _ => Ok(()),
+          "custody",
+          fund_nested=Some((_, _, _) => Ok(())),
+        )
+      },
+      "custody",
+    )
+  }
+  assert_true(
+    observe_unsupported(early_rows).unwrap().support()
+    is Some(SavedEffectOwnerRequired),
+  )
+  assert_true(
+    observe_unsupported(actual_rows).unwrap().support()
+    is Some(SavedCheckpointOwnerRequired),
+  )
+  let (before_decision, policy, observation) = decode_client_run_journal_row_with_observation_originals(
+    waiting.body,
+  ).unwrap()
+  let waiting_checkpoint = before_decision.checkpoint.unwrap()
+  let (foreign_checkpoint, _) = checkpoint_journal_test_original()
+  for invalid in [
+    { ..before_decision, checkpoint: Some(waiting_checkpoint + " "), },
+    {
+      ..before_decision,
+      checkpoint: Some(client_checkpoint_journal_row_body(foreign_checkpoint).unwrap()),
+    },
+    { ..before_decision, effect_material_originals: Some("{}"), },
+  ] {
+    let changed = actual_rows.copy()
+    let body = client_run_journal_row_body(
+      invalid,
+      local_run_policy_originals=policy,
+      run_observation_originals=observation,
+    ).unwrap()
+    changed[2] = ("client_runs", { ..waiting, body, })
+    assert_true(observe_unsupported(changed) is Err("custody"))
+  }
   fn observe(rows, store, fund) {
     read_client_waiting_effect_original(
       "local",
@@ -406,9 +463,6 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     resolution_cid: Some(resolution.resolution_cid),
     verified_wire: Some(resolution.wire),
   }).unwrap()
-  let (before_decision, policy, observation) = decode_client_run_journal_row_with_observation_originals(
-    waiting.body,
-  ).unwrap()
   let decided_run = { ..before_decision, checkpoint: Some(checkpoint), }
   let decided = inventory_row(
     key,

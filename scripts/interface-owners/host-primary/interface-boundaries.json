@@ -15473,76 +15473,6 @@
           }
         },
         {
-          "operations": [],
-          "exports": [],
-          "attributes": {
-            "responsibility": [
-              {
-                "path": "docs/design/check-sdk.md",
-                "anchor": "Installed short UPDATE names follow the same metadata-read boundary"
-              }
-            ],
-            "inputsOutputs": [
-              {
-                "path": "src/client_local_preparation/client_check_program.mbt",
-                "anchor": "pub fn client_program_project_original_static_effect_check("
-              }
-            ],
-            "identity": [
-              {
-                "path": "src/client_local_host/preparation_request_native_document.mbt",
-                "anchor": "physical_equal(selected.publication, publication)"
-              }
-            ],
-            "ownership": [
-              {
-                "path": "adapters/host-node/installed-row-effect-owner-projection.mts",
-                "anchor": "const retained = rowInstallations.get(adapter as object);"
-              }
-            ],
-            "synchronization": [
-              {
-                "path": "src/client_local_host/preparation_request_check_observation.mbt",
-                "anchor": "physical_equal(current_result, result)"
-              }
-            ],
-            "failure": [
-              {
-                "path": "src/client_local_preparation/client_check.mbt",
-                "anchor": "fn check_static_effect_type_issue("
-              }
-            ],
-            "cancellation": [
-              {
-                "path": "adapters/host-node/installed-effect-inventory.mts",
-                "anchor": "signal?.throwIfAborted();"
-              }
-            ],
-            "resources": [
-              {
-                "path": "src/client_local_host/preparation_program_check_layout.mbt",
-                "anchor": "5H/7R/4W = 168 bytes"
-              },
-              {
-                "path": "src/client_local_host/preparation_request_check_observation.mbt",
-                "anchor": "record_headers: 12L * count"
-              }
-            ],
-            "extension": [
-              {
-                "path": "docs/design/check-sdk.md",
-                "anchor": "no synthetic"
-              }
-            ],
-            "verification": [
-              {
-                "path": "src/client_local_host/preparation_request_native_document_js_wbtest.mbt",
-                "anchor": "test \"static Native UPDATE keeps one original semantic check"
-              }
-            ]
-          }
-        },
-        {
           "operations": [
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/captureDefinitionExplanation",
             "openPreparedInstalledHost/preparation/init:captureEffectRunExplanation/init:captureEffectRunExplanation",
@@ -30490,7 +30420,8 @@
         {
           "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe",
           "parameters": [
-            "savedOriginal"
+            "savedOriginal",
+            "retainedState"
           ],
           "async": false
         },
@@ -32901,7 +32832,6 @@
         }
       ],
       "imports": [
-        "../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
         "../../packages/client-wire/index.mjs",
         "../../packages/sdk/host-port.mjs",
         "../../packages/sdk/internal/private-source-preparation.mjs",
@@ -32948,7 +32878,11 @@
         "./client-run-inspect.mjs",
         "./client-run-plan.mjs",
         "./client-run-start.mjs",
+        "./client-saved-run-original.mjs",
         "./client-submission.mjs",
+        "./client-values-cancellation.mjs",
+        "./client-values-publication-installation.mjs",
+        "./client-values-run-state.mjs",
         "./compile-cache.mjs",
         "./effect-capture-resources.mjs",
         "./effect-run-recovery.mjs",
@@ -32991,7 +32925,6 @@
         "./installed-update-originals.mjs",
         "./local-account-config.mjs",
         "./local-checkpoint-answer.mjs",
-        "./local-continuation-evidence.mjs",
         "./local-files-native.mjs",
         "./local-preparation-registry.mjs",
         "./local-result-authorization.mjs",
@@ -33006,6 +32939,7 @@
         "./ordinary-local-account.mjs",
         "./ordinary-mock-account.mjs",
         "./ordinary-source-binding.mjs",
+        "./ordinary-values-run-submission.mjs",
         "./result-access.mjs",
         "./source-alias-construction.mjs",
         "./source-alias-publication.mjs",
@@ -33021,8 +32955,10 @@
         "node:url"
       ],
       "compilerFields": [],
-      "unresolvedSyntax": [],
-      "sha256": "31eaa325d8bbf79b808ec2259b33cc4d17a215fefd2846926b9fed1b077d5251"
+      "unresolvedSyntax": [
+        "runtime-dependent module dependency requires original owner/artifact mapping"
+      ],
+      "sha256": "d52b1420344a3f3e13399264df3901e62e51cb34ca442d0693c17cce7d2dbc1d"
     },
     {
       "module": "adapters/host-node/initial-control-host-input.mjs",
