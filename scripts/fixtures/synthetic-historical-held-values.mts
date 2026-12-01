@@ -10,15 +10,55 @@ import {join, resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 
+export interface HeldFixtureAuthorization {
+  readonly siteKey?: string;
+  readonly accountConfiguration: string;
+  readonly checkpointTtlMs?: number;
+  readonly answeringAuthorities?: readonly string[];
+  readonly reviewers: readonly Readonly<{keyId: string; reviewerId: string}>[];
+}
+
+export interface HeldFixtureAccount {
+  readonly account_id: string;
+  readonly entries: readonly Readonly<{
+    entry_id: string;
+    outcome: string;
+    operation: Readonly<{any_of?: readonly string[]}>;
+  }>[];
+}
+
+export interface HeldFixtureInput {
+  readonly directory: string;
+  readonly document: string;
+  readonly requestId: string;
+  readonly authorization: HeldFixtureAuthorization;
+  readonly runtimeRootUrl: string | URL;
+  readonly now?: number;
+}
+
+interface HeldValuesInput extends HeldFixtureInput {
+  readonly mode?: 'local' | 'remote';
+  readonly append?: boolean;
+  readonly effectEnvironmentWire?: string;
+  readonly hostCapacityPolicy?: Readonly<Record<string, number>>;
+  readonly expressionContractUrl?: string | URL;
+}
+
+interface HeldValuesStage {
+  readonly effects?: Readonly<Record<string, object>>;
+  readonly steps: readonly object[];
+  readonly results: Readonly<Record<string, object>>;
+}
+
 // Independent finite fixture encoder. No product sealer or acceptance output
 // supplies the expected identities. The selected inputs use canonical names;
 // document text is deliberately retained byte-for-byte as a JSON string.
-const wire = value => value === null || typeof value !== 'object'
+const wire = (value: unknown): string => value === null || typeof value !== 'object'
   ? JSON.stringify(value) : Array.isArray(value)
     ? `[${value.map(wire).join(',')}]`
-    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire(value[key])}`).join(',')}}`;
-const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const cid = value => hash(wire(value));
+    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire((value as Record<string, unknown>)[key])}`).join(',')}}`;
+const hash = (bytes: string | Buffer): string => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (value: unknown) => hash(wire(value));
 
 export const heldValuesProgram = Object.freeze({version: 'actql/0.1', id: 'client-values',
   stages: [{id: 'source', inputs: {}, steps: [{values: {
@@ -30,8 +70,12 @@ export const heldValuesExpected = Object.freeze([{id: 1}, {id: 2}]);
 export async function writeSyntheticHistoricalHeldValues({directory, document,
   requestId, authorization, runtimeRootUrl, now = Date.now(), mode = 'local', append = false,
   effectEnvironmentWire, hostCapacityPolicy, expressionContractUrl = new URL(
-    'spec/contracts/actql-expressions.json', runtimeRootUrl)}) {
-  const program = JSON.parse(document);
+    'spec/contracts/actql-expressions.json', runtimeRootUrl)}: HeldValuesInput) {
+  const program: Readonly<{
+    id: string;
+    stages: readonly [HeldValuesStage];
+    results: Readonly<Record<string, object>>;
+  }> = JSON.parse(document);
   const originalStage = program.stages?.[0];
   const {effects, ...valuesStage} = originalStage ?? {};
   if (effectEnvironmentWire !== undefined) {
@@ -48,17 +92,17 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
   const principalId = userInfo().username;
   const namespaceId = 'local', siteKey = 'actql-remote-host', realizationKey = 'source-free-values';
   assert.equal(authorization.siteKey ?? siteKey, siteKey);
-  const account = JSON.parse(authorization.accountConfiguration);
+  const account: HeldFixtureAccount = JSON.parse(authorization.accountConfiguration);
   // Extra read entries do not replace this fixed original delegation.
   const delegates = account.entries.filter(entry => entry.entry_id === 'run-acceptance');
   assert.equal(delegates.length, 1, 'The historical fixture requires one original run-acceptance entry');
   const [delegate] = delegates;
-  assert.equal(delegate.outcome, 'delegate');
+  assert.equal(delegate!.outcome, 'delegate');
   const configurationCid = cid(account);
   const contextCid = cid({host: 'actql-local-host', principal: principalId, account_id: account.account_id});
   // This existing Host identity uses its original ordered JSON preimage, not
   // sorted artifact encoding or a realpath rewrite of the selected root.
-  const effectiveHostCapacityPolicy = hostCapacityPolicy === undefined ? undefined : {
+  const effectiveHostCapacityPolicy: Readonly<Record<string, number>> | undefined = hostCapacityPolicy === undefined ? undefined : {
     max_graph_construction_edges: 1000, max_graph_construction_input_rows: 1000,
     max_graph_construction_nodes: 1000, ...hostCapacityPolicy};
   const authorityScopeCid = hash(JSON.stringify({version: 'actql-local-owner-scope/0.1', root, principalId,
@@ -115,7 +159,7 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
   const state = join(root, 'checkpoints');
   const key = await readFile(join(state, 'private-evidence.key'));
   const keyId = hash(key);
-  const reference = (name, original) => {
+  const reference = (name: string, original: string) => {
     const semanticCid = hash(original);
     return {name, semantic_cid: semanticCid, holding_cid: hash(JSON.stringify({
       version: 'actql-local-continuation-holding/0.1', prepare_attempt_id: prepareAttemptId,
@@ -126,7 +170,7 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
     {name: 'prepared_invocation', wire: wire(invocation)},
     {name: 'review_projection', wire: reviewWire}];
   const decisionSubject = {account_id: account.account_id, configuration_cid: configurationCid,
-    entry_id: delegate.entry_id, principal: principalId, connection: siteKey,
+    entry_id: delegate!.entry_id, principal: principalId, connection: siteKey,
     resource: realizationKey, operation: 'write', boundary: 'preparation', subject_cid: cid(subject),
     context_cid: contextCid};
   const continuation = {version: 'actql-remote-continuation/0.1', prepare_attempt_id: prepareAttemptId,
@@ -173,17 +217,17 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
   // All its handles must be closed before these synthetic original bytes exist.
   const requests = new DatabaseSync(join(root, 'requests/client-requests.sqlite3'));
   try {
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get()!.n, 0);
   } finally {requests.close();}
   const database = new DatabaseSync(join(state, 'journal/checkpoint-journal.sqlite3'),
     {enableForeignKeyConstraints: true});
   try {
-    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get().value,
+    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get()!.value,
       'actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1;model-current-cut-link=1;model-current-cut-invalidation=1');
     for (const table of ['runs', 'resolutions', 'resume_intents', 'resume_admissions',
       ...(append ? [] : ['preparations', 'checkpoints'])]) {
-      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
     }
     assert.deepEqual(database.prepare("SELECT status FROM preparations WHERE status != 'waiting_checkpoint'").all(), []);
     database.exec('BEGIN IMMEDIATE');
@@ -202,9 +246,9 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
 
   // Reuse only physical encryption/holding storage for the authored bytes.
   // No authorization, Checkpoint sealer, acceptRun, or resume operation runs.
-  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl));
-  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl));
-  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl));
+  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl).href);
+  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl).href);
+  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl).href);
   const evidence = openContinuationEvidence({stateDirectory: state, key, keyId,
     contractControl: runtimeCore(moon).publicationControl,
     preparation: () => undefined, isTerminalRunOutcome: () => false});
@@ -223,7 +267,10 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
     originalHashes: Object.fromEntries(items.map(item => [item.name, hash(item.wire)]))});
 }
 
-export async function syntheticHeldSnapshot(directory, original) {
+export async function syntheticHeldSnapshot(directory: string, original: Readonly<{
+  prepareAttemptId: string;
+  originalHashes: Readonly<Record<string, string>>;
+}>) {
   const database = new DatabaseSync(join(directory, 'checkpoints/journal/checkpoint-journal.sqlite3'), {readOnly: true});
   const requests = new DatabaseSync(join(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
   try {
@@ -232,10 +279,13 @@ export async function syntheticHeldSnapshot(directory, original) {
     const accepted = requests.prepare(`SELECT caller_request_id, logical_request_scope_cid, intent_fingerprint_cid,
       program_definition_cid, parameter_values_cid, caller_input_intent_cid, run_definition_cid,
       physical_start_reserved FROM client_requests`).all().map(row => ({...row}));
-    const intents = requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n;
-    const ledger = JSON.parse(await readFile(join(directory, 'checkpoints/attempts', `${original.prepareAttemptId}.json`), 'utf8'));
+    const intents = requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get()!.n;
+    const ledger: Readonly<{
+      prepare_attempt_id: string;
+      holdings: readonly Readonly<{name: string; semantic_cid: string; holding_cid: string; state: string}>[];
+    }> = JSON.parse(await readFile(join(directory, 'checkpoints/attempts', `${original.prepareAttemptId}.json`), 'utf8'));
     assert.equal(ledger.prepare_attempt_id, original.prepareAttemptId);
-    const physicalHoldings = {};
+    const physicalHoldings: Record<string, boolean> = {};
     for (const item of ledger.holdings) {
       assert.equal(item.semantic_cid, original.originalHashes[item.name]);
       assert.equal(item.holding_cid, hash(JSON.stringify({version: 'actql-local-continuation-holding/0.1',
@@ -243,7 +293,7 @@ export async function syntheticHeldSnapshot(directory, original) {
       try {
         physicalHoldings[item.name] = (await stat(join(directory, 'checkpoints/private-store/physical-holdings',
           `${item.holding_cid.slice(7)}.json`))).isFile();
-      } catch (error) {if (error.code !== 'ENOENT') throw error; physicalHoldings[item.name] = false;}
+      } catch (error) {if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; physicalHoldings[item.name] = false;}
     }
     const pendingPhysicalDeletions = (await readdir(join(directory,
       'checkpoints/private-store/physical-holding-deletions'))).filter(name => name.endsWith('.json')).length;

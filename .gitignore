@@ -8469,3 +8469,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/health-monitor-release.d.mts
 /scripts/health-monitor.mjs
 /scripts/health-monitor.d.mts
+
+/scripts/fixtures/synthetic-historical-held-query.mjs
+/scripts/fixtures/synthetic-historical-held-query.d.mts
+/scripts/fixtures/synthetic-historical-held-salesforce.mjs
+/scripts/fixtures/synthetic-historical-held-salesforce.d.mts
+/scripts/fixtures/synthetic-historical-held-typed-values.mjs
+/scripts/fixtures/synthetic-historical-held-typed-values.d.mts
+/scripts/fixtures/synthetic-historical-held-values.mjs
+/scripts/fixtures/synthetic-historical-held-values.d.mts

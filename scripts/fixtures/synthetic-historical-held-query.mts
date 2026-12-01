@@ -9,21 +9,58 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import type {HeldFixtureAccount, HeldFixtureInput} from './synthetic-historical-held-values.mjs';
+
+interface HeldQueryInput extends HeldFixtureInput {
+  readonly sourceProfile: Readonly<{
+    version: string;
+    sourceRef: string;
+    accountConfigurationWire: string;
+    checkEnvironmentWire: string;
+    database: string;
+    schema: string;
+    table: string;
+  }>;
+  readonly mode?: 'local' | 'remote';
+  readonly runHeld?: boolean;
+  readonly effectEnvironmentWire?: string;
+  readonly modelEnvironmentWire?: string;
+  readonly hostCapacityPolicy?: Readonly<Record<string, number>>;
+  readonly expressionContractUrl?: string | URL;
+}
+
+interface HeldSourceEnvironment {
+  readonly evidence_bundle_cid: string;
+  readonly version: string;
+  host_policy_profile: {capacity: Record<string, number>};
+  connector_manifest?: {version: string; connectors: readonly object[]};
+  command_contracts: readonly object[];
+  connector_capabilities: readonly object[];
+  connector_catalogs: readonly object[];
+  contract_registry: readonly object[];
+  mapping_contracts: readonly object[];
+  model_task_contracts: readonly object[];
+  schema_snapshots: readonly object[];
+  source_views: readonly Readonly<{
+    contract_cid: string;
+    output: Readonly<{schema: {cid: string}; data_policy: {cid: string}}>;
+  }>[];
+}
 
 // Independent finite fixture encoder. No product sealer or acceptance output
 // supplies the expected identities. The selected inputs use canonical names;
 // document text is deliberately retained byte-for-byte as a JSON string.
-const wire = value => value === null || typeof value !== 'object'
+const wire = (value: unknown): string => value === null || typeof value !== 'object'
   ? JSON.stringify(value) : Array.isArray(value)
     ? `[${value.map(wire).join(',')}]`
-    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire(value[key])}`).join(',')}}`;
-const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const normalized = value => typeof value === 'string' ? value.normalize('NFC')
+    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire((value as Record<string, unknown>)[key])}`).join(',')}}`;
+const hash = (bytes: string | Buffer): string => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const normalized = (value: unknown): unknown => typeof value === 'string' ? value.normalize('NFC')
   : Array.isArray(value) ? value.map(normalized) : value && typeof value === 'object'
     ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key.normalize('NFC'), normalized(child)])) : value;
-const identityWire = value => wire(normalized(value));
-const cid = value => hash(identityWire(value));
-const dataCid = value => hash(wire(value));
+const identityWire = (value: unknown) => wire(normalized(value));
+const cid = (value: unknown) => hash(identityWire(value));
+const dataCid = (value: unknown) => hash(wire(value));
 
 // Meaning authored independently from the fixed four-stage example. The
 // Program Definition uses the independently authored finite preimage, never a
@@ -32,8 +69,8 @@ const dataCid = value => hash(wire(value));
 export async function writeSyntheticHistoricalHeldQuery({directory, document,
   requestId, authorization, sourceProfile, runtimeRootUrl, now = Date.now(), mode = 'remote', runHeld, effectEnvironmentWire, modelEnvironmentWire,
   hostCapacityPolicy,
-  expressionContractUrl = new URL('spec/contracts/actql-expressions.json', runtimeRootUrl)}) {
-  const program = JSON.parse(document);
+  expressionContractUrl = new URL('spec/contracts/actql-expressions.json', runtimeRootUrl)}: HeldQueryInput) {
+  const program: typeof expectedProgram = JSON.parse(document);
   const model = modelEnvironmentWire !== undefined;
   assert.ok(!model || effectEnvironmentWire === undefined);
   const expectedProgram = model
@@ -63,15 +100,15 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
   const principalId = userInfo().username;
   const namespaceId = 'local', siteKey = 'actql-remote-host', realizationKey = 'duckdb-acquired';
   assert.equal(authorization.siteKey ?? siteKey, siteKey);
-  const account = JSON.parse(authorization.accountConfiguration);
+  const account: HeldFixtureAccount = JSON.parse(authorization.accountConfiguration);
   const writeEntries = account.entries.filter(entry => entry.operation.any_of?.includes('write'));
   assert.equal(writeEntries.length, 1);
   const [runEntry] = writeEntries;
-  assert.ok(['allow', 'delegate'].includes(runEntry.outcome));
-  const runHold = runHeld ?? runEntry.outcome === 'delegate';
-  const sourceAccount = JSON.parse(sourceProfile.accountConfigurationWire);
+  assert.ok(['allow', 'delegate'].includes(runEntry!.outcome));
+  const runHold = runHeld ?? runEntry!.outcome === 'delegate';
+  const sourceAccount: HeldFixtureAccount = JSON.parse(sourceProfile.accountConfigurationWire);
   assert.equal(sourceAccount.entries.length, 1);
-  if (!runHold) assert.equal(sourceAccount.entries[0].outcome, 'delegate');
+  if (!runHold) assert.equal(sourceAccount.entries[0]!.outcome, 'delegate');
   const sourceConfigurationCid = cid(sourceAccount);
   const sourceContextCid = hash(JSON.stringify({version: 'actql-installed-source-context/0.1',
     root, principalId}));
@@ -91,7 +128,7 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
   let programDefinitionCid;
   if (model) {
     const expressionCid = cid(JSON.parse(await readFile(new URL(expressionContractUrl), 'utf8')));
-    const stage = program.stages[0];
+    const stage = program.stages[0]!;
     const local = {version: 'actql-stage-semantics/0.1', binding_references: [], bindings: {},
       parameter_references: [], parameters: {}, expression_contract_cid: expressionCid,
       local_body: {effects: {}, inputs: stage.inputs, results: stage.results,
@@ -105,7 +142,7 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
     // The same finite normative Program preimage as tasksDependencyOracle,
     // kept portable for a package-external consumer. No runtime issuer runs.
     const expressionCid = cid(JSON.parse(await readFile(new URL(expressionContractUrl), 'utf8')));
-    const parameterReferences = [{name: 'minimum', path: '/steps/0/filter/gt/1', type: program.params.minimum}];
+    const parameterReferences = [{name: 'minimum', path: '/steps/0/filter/gt/1', type: program.params!.minimum}];
     const stages = program.stages.map((stage, index) => {
       const expression = {[index === 3 ? 'lt' : 'gt']: [{field: 'id'},
         index === 0 ? {$param: 'minimum'} : {literal: [null, 2, 0, 9][index]}]};
@@ -134,7 +171,7 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
     version: 'actql-logical-request-intent/0.1'});
   const prepareAttemptId = `prepare-${cid({authority_scope_cid: authorityScopeCid,
     namespace_id: namespaceId, request_id: requestId}).slice(7, 47)}`;
-  const sourceDeclaration = JSON.parse(sourceProfile.checkEnvironmentWire).source_views[0];
+  const sourceDeclaration = (JSON.parse(sourceProfile.checkEnvironmentWire) as HeldSourceEnvironment).source_views[0]!;
   const {contract_cid: sourceContractCid, ...sourceBody} = sourceDeclaration;
   assert.equal(cid(sourceBody), sourceContractCid);
   if (!model) assert.equal(sourceContractCid, 'sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3');
@@ -200,7 +237,7 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
   const state = join(root, 'checkpoints');
   const key = await readFile(join(state, 'private-evidence.key'));
   const keyId = hash(key);
-  const reference = (name, original) => {
+  const reference = (name: string, original: string) => {
     const semanticCid = hash(original);
     return {name, semantic_cid: semanticCid, holding_cid: hash(JSON.stringify({
       version: 'actql-local-continuation-holding/0.1', prepare_attempt_id: prepareAttemptId,
@@ -216,7 +253,7 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
       resource: realizationKey, operation: 'write', boundary: 'preparation', subject_cid: cid(subject),
       context_cid: contextCid}
     : {account_id: sourceAccount.account_id, configuration_cid: sourceConfigurationCid,
-      entry_id: sourceAccount.entries[0].entry_id, principal: principalId,
+      entry_id: sourceAccount.entries[0]!.entry_id, principal: principalId,
       ...acquisition.readTuple, boundary: 'acquisition', subject_cid: invocationCid, context_cid: sourceContextCid};
   const continuation = {version: 'actql-remote-continuation/0.1', prepare_attempt_id: prepareAttemptId,
     boundary: runHold ? 'preparation' : 'acquisition', invocation_cid: invocationCid, request_subject_cid: cid(subject),
@@ -234,25 +271,28 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
     created_at: createdAt, expires_at: expiresAt};
   const checkpointCid = cid(checkpointBody);
   const checkpointWire = identityWire({...checkpointBody, checkpoint_cid: checkpointCid});
-  const {evidence_bundle_cid: _ignored, ...sourceEnvironment} = JSON.parse(sourceProfile.checkEnvironmentWire);
+  const {evidence_bundle_cid: _ignored, ...sourceEnvironment} = JSON.parse(sourceProfile.checkEnvironmentWire) as HeldSourceEnvironment;
   void _ignored;
   let environmentBody = sourceEnvironment;
   const additionalEnvironmentWire = modelEnvironmentWire ?? effectEnvironmentWire;
   if (additionalEnvironmentWire !== undefined) {
-    const {evidence_bundle_cid: _effectIgnored, ...effectEnvironment} = JSON.parse(additionalEnvironmentWire);
+    const {evidence_bundle_cid: _effectIgnored, ...effectEnvironment} = JSON.parse(additionalEnvironmentWire) as HeldSourceEnvironment;
     void _effectIgnored;
     assert.deepEqual(effectEnvironment.host_policy_profile, sourceEnvironment.host_policy_profile);
     assert.equal(effectEnvironment.version, sourceEnvironment.version);
     const sections = ['command_contracts', 'connector_capabilities', 'connector_catalogs',
-      'contract_registry', 'mapping_contracts', 'model_task_contracts', 'schema_snapshots', 'source_views'];
-    const merge = (left, right) => [...new Map([...left, ...right].map(value => [identityWire(value), value])).values()]
+      'contract_registry', 'mapping_contracts', 'model_task_contracts', 'schema_snapshots', 'source_views'] as const;
+    const merge = <Item,>(left: readonly Item[], right: readonly Item[]) => [...new Map([...left, ...right].map(value => [identityWire(value), value])).values()]
       .sort((left, right) => cid(left) < cid(right) ? -1 : cid(left) > cid(right) ? 1 : 0);
     environmentBody = {...sourceEnvironment};
-    for (const section of sections) environmentBody[section] = merge(sourceEnvironment[section], effectEnvironment[section]);
+    for (const section of sections) {
+      (environmentBody as Record<typeof sections[number], readonly object[]>)[section] =
+        merge(sourceEnvironment[section], effectEnvironment[section]);
+    }
     if (sourceEnvironment.connector_manifest || effectEnvironment.connector_manifest) {
       const left = sourceEnvironment.connector_manifest, right = effectEnvironment.connector_manifest;
       if (left && right) assert.equal(left.version, right.version);
-      environmentBody.connector_manifest = {version: (left ?? right).version,
+      environmentBody.connector_manifest = {version: (left ?? right)!.version,
         connectors: merge(left?.connectors ?? [], right?.connectors ?? [])};
     }
   }
@@ -282,16 +322,16 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
   // its handles must be closed before these synthetic original bytes exist.
   const requests = new DatabaseSync(join(root, 'requests/client-requests.sqlite3'));
   try {
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get()!.n, 0);
   } finally {requests.close();}
   const database = new DatabaseSync(join(state, 'journal/checkpoint-journal.sqlite3'),
     {enableForeignKeyConstraints: true});
   try {
-    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get().value,
+    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get()!.value,
       'actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1;model-current-cut-link=1;model-current-cut-invalidation=1');
     for (const table of ['runs', 'resolutions', 'resume_intents', 'resume_admissions', 'preparations', 'checkpoints']) {
-      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
     }
     assert.deepEqual(database.prepare("SELECT status FROM preparations WHERE status != 'waiting_checkpoint'").all(), []);
     database.exec('BEGIN IMMEDIATE');
@@ -310,9 +350,9 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
 
   // Reuse only physical encryption/holding storage for the authored bytes.
   // No authorization, Checkpoint sealer, acceptRun, or resume operation runs.
-  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl));
-  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl));
-  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl));
+  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl).href);
+  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl).href);
+  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl).href);
   const evidence = openContinuationEvidence({stateDirectory: state, key, keyId,
     contractControl: runtimeCore(moon).publicationControl,
     preparation: () => undefined, isTerminalRunOutcome: () => false});

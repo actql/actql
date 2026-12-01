@@ -9,16 +9,23 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import type {HeldFixtureAccount, HeldFixtureInput} from './synthetic-historical-held-values.mjs';
+
+interface HeldTypedValuesInput extends HeldFixtureInput {
+  readonly parameters: Readonly<{suffix: string}>;
+  readonly mode?: 'local' | 'remote';
+  readonly expressionContractUrl?: string | URL;
+}
 
 // Independent finite fixture encoder. No product sealer or acceptance output
 // supplies the expected identities. The selected inputs use canonical names;
 // document text is deliberately retained byte-for-byte as a JSON string.
-const wire = value => value === null || typeof value !== 'object'
+const wire = (value: unknown): string => value === null || typeof value !== 'object'
   ? JSON.stringify(value) : Array.isArray(value)
     ? `[${value.map(wire).join(',')}]`
-    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire(value[key])}`).join(',')}}`;
-const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const cid = value => hash(wire(value));
+    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire((value as Record<string, unknown>)[key])}`).join(',')}}`;
+const hash = (bytes: string | Buffer): string => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (value: unknown) => hash(wire(value));
 
 const typedValuesProgram = {
   version: 'actql/0.1', id: 'held-exact-values', params: {suffix: {type: 'string'}},
@@ -35,8 +42,8 @@ const typedValuesParameters = {suffix: 'e\u0301\r\n'};
 
 export async function writeSyntheticHistoricalHeldTypedValues({directory, document,
   parameters, requestId, authorization, runtimeRootUrl, now = Date.now(), mode = 'local',
-  expressionContractUrl = new URL('spec/contracts/actql-expressions.json', runtimeRootUrl)}) {
-  const program = JSON.parse(document);
+  expressionContractUrl = new URL('spec/contracts/actql-expressions.json', runtimeRootUrl)}: HeldTypedValuesInput) {
+  const program: typeof typedValuesProgram = JSON.parse(document);
   assert.deepEqual(program, typedValuesProgram,
     'This independent identity vector supports only the fixed exact typed-value original');
   assert.deepEqual(parameters, typedValuesParameters);
@@ -46,11 +53,11 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
   const principalId = userInfo().username;
   const namespaceId = 'local', siteKey = 'actql-remote-host', realizationKey = 'source-free-values';
   assert.equal(authorization.siteKey ?? siteKey, siteKey);
-  const account = JSON.parse(authorization.accountConfiguration);
+  const account: HeldFixtureAccount = JSON.parse(authorization.accountConfiguration);
   const delegates = account.entries.filter(entry => entry.entry_id === 'acceptance');
   assert.equal(delegates.length, 1);
-  assert.equal(delegates[0].outcome, 'delegate');
-  assert.deepEqual(delegates[0].operation, {any_of: ['write']});
+  assert.equal(delegates[0]!.outcome, 'delegate');
+  assert.deepEqual(delegates[0]!.operation, {any_of: ['write']});
   const configurationCid = cid(account);
   const contextCid = cid({host: 'actql-local-host', principal: principalId, account_id: account.account_id});
   // This existing Host identity uses its original ordered JSON preimage, not
@@ -62,14 +69,14 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
   // Contract pins come from the selected source's normative input, never
   // compiler output. Packed callers carry its exact bytes with the fixture.
   const expressionCid = cid(JSON.parse(await readFile(new URL(expressionContractUrl), 'utf8')));
-  const stage = program.stages[0];
+  const stage = program.stages[0]!;
   const parameterReferences = [{name: 'suffix', path: '/steps/1/derive/supplied',
     type: {type: 'string'}}];
   const stageSemantics = {version: 'actql-stage-semantics/0.1',
     binding_references: [], bindings: {}, parameter_references: parameterReferences, parameters: program.params,
     expression_contract_cid: expressionCid,
     local_body: {effects: {}, inputs: {}, results: stage.results,
-      steps: [stage.steps[0], {...stage.steps[1], derive: {...stage.steps[1].derive, supplied: {$param: 'suffix'}}}]}};
+      steps: [stage.steps[0], {...stage.steps[1], derive: {...stage.steps[1]!.derive, supplied: {$param: 'suffix'}}}]}};
   const semantics = {version: 'actql-program-semantics/0.1', actql_version: 'actql/0.1',
     expression_contract_cid: expressionCid, parameters: program.params,
     parameter_references: parameterReferences.map(value => ({...value, path: `/stages/0${value.path}`})),
@@ -116,7 +123,7 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
   const state = join(root, 'checkpoints');
   const key = await readFile(join(state, 'private-evidence.key'));
   const keyId = hash(key);
-  const reference = (name, original) => {
+  const reference = (name: string, original: string) => {
     const semanticCid = hash(original);
     return {name, semantic_cid: semanticCid, holding_cid: hash(JSON.stringify({
       version: 'actql-local-continuation-holding/0.1', prepare_attempt_id: prepareAttemptId,
@@ -127,7 +134,7 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
     {name: 'prepared_invocation', wire: wire(invocation)},
     {name: 'review_projection', wire: reviewWire}];
   const decisionSubject = {account_id: account.account_id, configuration_cid: configurationCid,
-    entry_id: account.entries[0].entry_id, principal: principalId, connection: siteKey,
+    entry_id: account.entries[0]!.entry_id, principal: principalId, connection: siteKey,
     resource: realizationKey, operation: 'write', boundary: 'preparation', subject_cid: cid(subject),
     context_cid: contextCid};
   const continuation = {version: 'actql-remote-continuation/0.1', prepare_attempt_id: prepareAttemptId,
@@ -171,17 +178,17 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
   // its handles must be closed before these synthetic original bytes exist.
   const requests = new DatabaseSync(join(root, 'requests/client-requests.sqlite3'));
   try {
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get()!.n, 0);
   } finally {requests.close();}
   const database = new DatabaseSync(join(state, 'journal/checkpoint-journal.sqlite3'),
     {enableForeignKeyConstraints: true});
   try {
-    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get().value,
+    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get()!.value,
       'actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1;model-current-cut-link=1;model-current-cut-invalidation=1');
     for (const table of ['runs', 'resolutions', 'resume_intents', 'resume_admissions',
       'preparations', 'checkpoints']) {
-      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
     }
     assert.deepEqual(database.prepare("SELECT status FROM preparations WHERE status != 'waiting_checkpoint'").all(), []);
     database.exec('BEGIN IMMEDIATE');
@@ -200,9 +207,9 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
 
   // Reuse only physical encryption/holding storage for the authored bytes.
   // No authorization, Checkpoint sealer, acceptRun, or resume operation runs.
-  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl));
-  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl));
-  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl));
+  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl).href);
+  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl).href);
+  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl).href);
   const evidence = openContinuationEvidence({stateDirectory: state, key, keyId,
     contractControl: runtimeCore(moon).publicationControl,
     preparation: () => undefined, isTerminalRunOutcome: () => false});

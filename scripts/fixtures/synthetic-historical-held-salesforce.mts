@@ -7,24 +7,44 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import type {HeldFixtureAccount, HeldFixtureInput} from './synthetic-historical-held-values.mjs';
 
-const wire = value => value === null || typeof value !== 'object'
+interface HeldSalesforceInput extends HeldFixtureInput {
+  readonly sourceProfile: Readonly<{version: string; publicationPath: string; accountConfigurationWire: string}>;
+  readonly siteProfile: Readonly<{
+    version: string;
+    orgId: string;
+    instanceOrigin: string;
+    siteKey: string;
+    siteGeneration: number;
+    connectionRevision: string;
+  }>;
+  readonly expressionContractUrl: string | URL;
+}
+
+interface PublishedSalesforceCatalog {
+  readonly catalog_cid: string;
+  readonly connector_id: string;
+  readonly resources: readonly string[];
+}
+
+const wire = (value: unknown): string => value === null || typeof value !== 'object'
   ? JSON.stringify(value) : Array.isArray(value) ? `[${value.map(wire).join(',')}]`
-    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire(value[key])}`).join(',')}}`;
-const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const cid = value => hash(wire(value));
+    : `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${wire((value as Record<string, unknown>)[key])}`).join(',')}}`;
+const hash = (bytes: string | Buffer): string => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (value: unknown) => hash(wire(value));
 const identityWire = wire, dataCid = cid;
 
 // Finite independent declaration for the mock's exact three string fields.
 // The installed publisher must produce this Catalog; no returned compiler,
 // prepare, sealer or acceptance identity supplies these expected bodies.
-async function declaredSource(runtimeRootUrl, publication) {
+async function declaredSource(runtimeRootUrl: string | URL, publication: PublishedSalesforceCatalog) {
   const connectorId = 'crm-main', revision = 'salesforce/0.1';
   const sourceRef = 'connector://crm-main/Test_Record__c#records';
   const fields = {External_Key__c: {nullable: false, type: 'string'},
     Id: {nullable: false, type: 'string'}, Name: {nullable: false, type: 'string'}};
-  const envelopes = [];
-  const envelope = (name, kind, body) => {
+  const envelopes: {schema: string; id: string; version: string; kind: string; body: object; cid: string}[] = [];
+  const envelope = (name: string, kind: string, body: object) => {
     const entry = {schema: 'actql.contract/0.1', id: `${connectorId}/Test_Record__c/records/${name}`,
       version: revision, kind, body};
     const sealed = {...entry, cid: cid(entry)};
@@ -77,17 +97,21 @@ async function declaredSource(runtimeRootUrl, publication) {
 
 // This current authored Host has separate observation and Run permissions.
 // Keep both exact purposes in the synthetic historical snapshot's real CID.
-function assertSyntheticSalesforceHostAccount(account) {
+function assertSyntheticSalesforceHostAccount(account: HeldFixtureAccount) {
   assert.deepEqual(account.entries.map(entry => entry.entry_id), ['host-results', 'host-run']);
   assert.equal(account.entries.every(entry => entry.outcome === 'allow'), true);
-  assert.deepEqual(account.entries[0].operation, {any_of: ['read']});
-  assert.deepEqual(account.entries[1].operation, {any_of: ['write']});
+  assert.deepEqual(account.entries[0]!.operation, {any_of: ['read']});
+  assert.deepEqual(account.entries[1]!.operation, {any_of: ['write']});
 }
 
 export async function writeSyntheticHistoricalHeldSalesforce({directory, document,
   requestId, authorization, sourceProfile, siteProfile, runtimeRootUrl,
-  expressionContractUrl, now = Date.now()}) {
-  const program = JSON.parse(document);
+  expressionContractUrl, now = Date.now()}: HeldSalesforceInput) {
+  const program: Readonly<{
+    id: string;
+    stages: readonly Readonly<{id: string; inputs: object; results: object; steps: readonly object[]}>[];
+    results: object;
+  }> = JSON.parse(document);
   assert.deepEqual(program, {version: 'actql/0.1', id: 'salesforce-read', stages: [
     {id: 'acquire', inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
       steps: [{filter: "Name <> 'record-2'", as: 'filtered'},
@@ -108,11 +132,11 @@ export async function writeSyntheticHistoricalHeldSalesforce({directory, documen
   const declaration = await declaredSource(runtimeRootUrl, publication);
   const root = resolve(directory), principalId = userInfo().username;
   const namespaceId = 'local', siteKey = 'actql-remote-host', realizationKey = 'salesforce-acquired';
-  const account = JSON.parse(authorization.accountConfiguration);
+  const account: HeldFixtureAccount = JSON.parse(authorization.accountConfiguration);
   assertSyntheticSalesforceHostAccount(account);
-  const sourceAccount = JSON.parse(sourceProfile.accountConfigurationWire);
+  const sourceAccount: HeldFixtureAccount = JSON.parse(sourceProfile.accountConfigurationWire);
   assert.equal(sourceAccount.entries.length, 1);
-  assert.equal(sourceAccount.entries[0].outcome, 'delegate');
+  assert.equal(sourceAccount.entries[0]!.outcome, 'delegate');
   const sourceConfigurationCid = cid(sourceAccount), configurationCid = cid(account);
   const sourceContextCid = hash(JSON.stringify({version: 'actql-installed-salesforce-context/0.1', root, principalId}));
   const authorityScopeCid = hash(JSON.stringify({version: 'actql-local-owner-scope/0.1', root, principalId}));
@@ -192,7 +216,7 @@ export async function writeSyntheticHistoricalHeldSalesforce({directory, documen
   const state = join(root, 'checkpoints');
   const key = await readFile(join(state, 'private-evidence.key'));
   const keyId = hash(key);
-  const reference = (name, original) => {
+  const reference = (name: string, original: string) => {
     const semanticCid = hash(original);
     return {name, semantic_cid: semanticCid, holding_cid: hash(JSON.stringify({
       version: 'actql-local-continuation-holding/0.1', prepare_attempt_id: prepareAttemptId,
@@ -203,7 +227,7 @@ export async function writeSyntheticHistoricalHeldSalesforce({directory, documen
     {name: 'prepared_invocation', wire: identityWire(invocation)},
     {name: 'review_projection', wire: reviewWire}];
   const decisionSubject = {account_id: sourceAccount.account_id, configuration_cid: sourceConfigurationCid,
-    entry_id: sourceAccount.entries[0].entry_id, principal: principalId,
+    entry_id: sourceAccount.entries[0]!.entry_id, principal: principalId,
     ...acquisition.readTuple, boundary: 'acquisition', subject_cid: invocationCid, context_cid: sourceContextCid};
   const continuation = {version: 'actql-remote-continuation/0.1', prepare_attempt_id: prepareAttemptId,
     boundary: 'acquisition', invocation_cid: invocationCid, request_subject_cid: cid(subject),
@@ -238,16 +262,16 @@ export async function writeSyntheticHistoricalHeldSalesforce({directory, documen
   // its handles must be closed before these synthetic original bytes exist.
   const requests = new DatabaseSync(join(root, 'requests/client-requests.sqlite3'));
   try {
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get()!.n, 0);
   } finally {requests.close();}
   const database = new DatabaseSync(join(state, 'journal/checkpoint-journal.sqlite3'),
     {enableForeignKeyConstraints: true});
   try {
-    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get().value,
+    assert.equal(database.prepare("SELECT value FROM journal_metadata WHERE key = 'schema_version'").get()!.value,
       'actql-checkpoint-journal/0.1;model-call-provenance=1;effect-settlement=1;model-current-cut-link=1;model-current-cut-invalidation=1');
     for (const table of ['runs', 'resolutions', 'resume_intents', 'resume_admissions', 'preparations', 'checkpoints']) {
-      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+      assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
     }
     assert.deepEqual(database.prepare("SELECT status FROM preparations WHERE status != 'waiting_checkpoint'").all(), []);
     database.exec('BEGIN IMMEDIATE');
@@ -266,9 +290,9 @@ export async function writeSyntheticHistoricalHeldSalesforce({directory, documen
 
   // Reuse only physical encryption/holding storage for the authored bytes.
   // No authorization, Checkpoint sealer, acceptRun, or resume operation runs.
-  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl));
-  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl));
-  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl));
+  const {openContinuationEvidence} = await import(new URL('adapters/host-node/local-continuation-evidence.mjs', runtimeRootUrl).href);
+  const {runtimeCore} = await import(new URL('adapters/host-common/runtime-core.mjs', runtimeRootUrl).href);
+  const moon = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', runtimeRootUrl).href);
   const evidence = openContinuationEvidence({stateDirectory: state, key, keyId,
     contractControl: runtimeCore(moon).publicationControl,
     preparation: () => undefined, isTerminalRunOutcome: () => false});
