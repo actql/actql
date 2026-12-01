@@ -131,6 +131,8 @@
     "proofs/ci-evidence/archive-fixture.mts",
     "proofs/ci-evidence/session-module-boundary.test.mts",
     "proofs/bounded-session/proof-check.test.mts",
+    "proofs/managed-retained/check.mts",
+    "proofs/relation-capacity/check.mts",
     "proofs/relation-capacity/proof-check.test.mts",
     "proofs/relation-chain/proof-check.test.mts",
     "proofs/relation-chain/retirement-proof-check.test.mts",

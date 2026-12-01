@@ -7497,3 +7497,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/package-frontiers.test.d.mts
 /scripts/profile-session-input-frontiers.mjs
 /scripts/profile-session-input-frontiers.d.mts
+
+/proofs/managed-retained/check.mjs
+/proofs/managed-retained/check.d.mts
+/proofs/relation-capacity/check.mjs
+/proofs/relation-capacity/check.d.mts
