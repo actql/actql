@@ -251,7 +251,7 @@
                 "anchor": "test \"Slack identity preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/remaining-row-requests.test.mjs",
+                "path": "adapters/connectors/slack/test/remaining-row-requests.test.mts",
                 "anchor": "zero remaining rows refuse before another grant or send"
               }
             ]
@@ -1759,7 +1759,7 @@
                 "anchor": "test \"Slack history conversations reject malformed discriminants and unselected known fields\""
               },
               {
-                "path": "adapters/connectors/slack/test/remaining-row-requests.test.mjs",
+                "path": "adapters/connectors/slack/test/remaining-row-requests.test.mts",
                 "anchor": "zero remaining rows refuse before another grant or send"
               }
             ]
@@ -2776,7 +2776,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               }
             ]

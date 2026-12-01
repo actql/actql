@@ -7022,7 +7022,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -13179,7 +13179,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -14625,7 +14625,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -23489,11 +23489,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -23541,11 +23541,11 @@
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks"
               },
               {
@@ -24309,11 +24309,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -25444,11 +25444,11 @@
               },
               {
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget",
-                "path": "adapters/host-node/installed-source-child-use.test.mjs"
+                "path": "adapters/host-node/installed-source-child-use.test.mts"
               },
               {
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks",
-                "path": "adapters/host-node/installed-source-child-use.test.mjs"
+                "path": "adapters/host-node/installed-source-child-use.test.mts"
               },
               {
                 "anchor": "## Verification",

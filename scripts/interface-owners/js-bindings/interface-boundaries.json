@@ -24763,7 +24763,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -25904,7 +25904,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -25926,7 +25926,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -25984,7 +25984,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -26060,7 +26060,7 @@
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -26471,7 +26471,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -29840,7 +29840,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -30544,7 +30544,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -33719,7 +33719,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -33741,7 +33741,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -33799,7 +33799,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -33875,7 +33875,7 @@
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -72759,11 +72759,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -72815,15 +72815,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -89800,11 +89800,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -89880,15 +89880,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -93908,7 +93908,7 @@
                 "anchor": "Model input release is exact-token guarded and preserves another consumer"
               },
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "original journal installation rejects replacement checkpoints and journal identity before preparation"
               }
             ]
@@ -98981,7 +98981,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -107321,7 +107321,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -117243,11 +117243,11 @@
                 "anchor": "test('shared native sequence prepares from the same original facts without doing provider IO'"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks"
               },
               {
@@ -118844,11 +118844,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {

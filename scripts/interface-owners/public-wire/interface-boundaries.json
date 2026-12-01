@@ -628,11 +628,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -743,11 +743,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -849,11 +849,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -954,11 +954,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -1101,11 +1101,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1287,11 +1287,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1477,11 +1477,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1675,11 +1675,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -2472,11 +2472,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -2583,11 +2583,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -2785,11 +2785,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -2904,11 +2904,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3135,11 +3135,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3246,11 +3246,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3352,11 +3352,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3448,11 +3448,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3657,11 +3657,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3771,11 +3771,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3869,11 +3869,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3967,11 +3967,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4069,11 +4069,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4177,11 +4177,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4526,11 +4526,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4635,11 +4635,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4741,11 +4741,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4847,11 +4847,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4949,11 +4949,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -5051,11 +5051,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -5157,11 +5157,11 @@
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]

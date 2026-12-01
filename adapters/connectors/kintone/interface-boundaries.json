@@ -1144,7 +1144,7 @@
                 "anchor": "kintone before projection retains the exact original API ID and revision guard"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-preview.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-preview.test.mts",
                 "anchor": "actual original before refuses equal foreign Form, incomplete selection and missing output bound"
               },
               {
