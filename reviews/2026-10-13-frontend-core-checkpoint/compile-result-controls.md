@@ -35,3 +35,5 @@ compile cases plus the original six consuming files and two independent Node
 controls. New external-installed E2E0; full Core, Heavy, Native/Wasm execution,
 package/provider campaign and Hosted CI0. Selected success is not full frontend
 or current-main acceptance.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/208742c49589dcb1c3dfd1bc2f9b702af125f0c3/reviews/2026-10-13-frontend-core-checkpoint/compile-result-oracle.test.mjs) for this review revision.

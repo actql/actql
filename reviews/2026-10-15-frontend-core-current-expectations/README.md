@@ -45,3 +45,5 @@ are separate from the next shared release cohort and are not new gates for
 its unchanged F03/window/Explorer installed cases. No full Core, Native/Wasm,
 normal package producer, physical Host/Source/Provider or public E2E is started
 by preparing this finite repair.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/510baf3de323459a94d6afff949e47ccdc065e05/reviews/2026-10-15-frontend-core-current-expectations/independent-oracle.test.mjs) for this review revision.
