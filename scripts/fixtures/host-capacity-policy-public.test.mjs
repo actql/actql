@@ -8,10 +8,20 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {connect} from '@actql/node';
 
-const canonical = value => value !== null && typeof value === 'object'
-  ? '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}'
-  : JSON.stringify(value);
-const hash = wire => 'sha256:' + createHash('sha256').update(wire).digest('hex');
+const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+
+async function installedScope(directory) {
+  const [account, adoption, selection] = await Promise.all([
+    readFile(join(directory, 'state', 'account.json')),
+    readFile(join(directory, 'state', 'journal-custody.json')),
+    readFile(join(directory, 'source', 'sdk-read.json'), 'utf8'),
+  ]);
+  assert.equal(JSON.parse(adoption).version, 'actql-native-local-journal-custody/0.1');
+  const {principal, connection} = JSON.parse(selection);
+  assert.equal(principal, userInfo().username);
+  return hash(JSON.stringify({account_configuration_cid: hash(account), adoption_cid: hash(adoption),
+    connection, principal, version: 'actql-native-local-authority-scope/0.1'}));
+}
 
 test('installed Node package snapshots Host policy before loading Local and binds its effective identity', async t => {
   const base = JSON.parse(await readFile(new URL('./spec/local-check-environment.json',
@@ -31,10 +41,7 @@ test('installed Node package snapshots Host policy before loading Local and bind
   assert.equal(reads, 1, '[host-policy:node-pre-await]');
   Object.defineProperty(supplied, 'max_effect_items', {value: 4321});
   client = await pending;
-  const effective = {max_graph_construction_edges: 1000,
-    max_graph_construction_input_rows: 1000, max_graph_construction_nodes: 1000, ...selected};
-  const scope = hash(JSON.stringify({version: 'actql-local-owner-scope/0.1', root: directory,
-    principalId: userInfo().username, hostCapacityPolicyCid: hash(canonical(effective))}));
+  const scope = await installedScope(directory);
   // A new public SQL Source without RESULT exports main, not an answer alias.
   const run = await client.startSource('SELECT 1 AS n', {format: 'sql', requestId: 'packed-policy'});
   assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
@@ -59,13 +66,17 @@ for (const initial of ['absent', 'undefined']) {
     options.installation = installation;
     const client = await pending;
     t.after(async () => {await client.close(); await rm(directory, {recursive: true, force: true});});
-    const scope = hash(JSON.stringify({version: 'actql-local-owner-scope/0.1', root: directory,
-      principalId: userInfo().username}));
+    const scope = await installedScope(directory);
     const run = await client.startSource('SELECT 1 AS n', {format: 'sql', requestId: 'captured-default'});
     assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
     assert.deepEqual(await run.result('main').all(), [{n: 1}]);
     assert.equal(run.ref.authorityScopeCid, scope, '[host-policy:node-captured-absence]');
     assert.equal(client.profile.scopeRef, scope);
+    const same = await connect({mode: 'local', owner: 'local', installation: {directory}});
+    try {assert.equal(same.profile.scopeRef, scope);}
+    finally {await same.close();}
+    await assert.rejects(connect({mode: 'local', owner: 'local', installation}),
+      {message: 'InstalledHostConfigurationMismatch'});
   });
 }
 
