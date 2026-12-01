@@ -7697,3 +7697,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/release-pre-run-refusal.d.mts
 /scripts/fixtures/release-sdk-only.mjs
 /scripts/fixtures/release-sdk-only.d.mts
+
+/scripts/ci-artifacts-restoration-original.test.mjs
+/scripts/ci-artifacts-restoration-original.test.d.mts

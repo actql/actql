@@ -2,10 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {projectCampaign} from './ci-artifacts.mjs';
 
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+type Campaign = Parameters<typeof projectCampaign>[0];
+type Result = NonNullable<Campaign['results']>[number];
+type Execution = NonNullable<NonNullable<Result['postRestore']>['executions']>[number];
+type RetainedReport = Campaign & {restorationOwner: {id: string}; workspaces: {mutable: {id: string}};
+  source: {digest: string}; results: (Result & {postRestore: {executions: (Execution & {
+    receipt: NonNullable<Execution['receipt']> & {boundary: {workspace: string}}})[]}})[]};
+
+const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 
 test('the retained main original exposes all twelve new-owner restoration receipts and their costs', () => {
   // Lossless historical report; this is read-only replay of its projection,
@@ -13,7 +20,7 @@ test('the retained main original exposes all twelve new-owner restoration receip
   const original = gunzipSync(readFileSync(new URL('../docs/reviews/evidence/2026-10-06-pipeline-main-37198759659-L-M0-fixed.json.gz', import.meta.url)),
     {maxOutputLength: 4 * 1024 * 1024});
   assert.equal(sha(original), '5ce6b98807105317e43a3496e08045ff403afad2081d9e8dfeca61ea146d9e22');
-  const report = JSON.parse(original);
+  const report = JSON.parse(original as unknown as string) as RetainedReport;
   assert.equal(report.revision, '7c4bcb61b8d7e7c37b4be8eb986e1811842d345b');
   const expected = {fixed: ['handoff-wrong-port', 'stable-tie-reversed', 'rename-nullability-widened', 'rename-type-changed'],
     targets: ['js', 'wasm', 'native']};
