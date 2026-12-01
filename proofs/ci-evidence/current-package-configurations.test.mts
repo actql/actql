@@ -27,6 +27,24 @@ const sqliteCapacityReview = readReview(new URL(
   '../../docs/reviews/2026-11-19-session-sqlite-key-capacity-selector-review.json', import.meta.url));
 const taskAuthorityReview = JSON.parse(currentTree.read(
   'docs/reviews/2026-11-25-session-explorer-task-authority-review.json').toString('utf8'));
+type ReviewedGitInput = {path: string; mode: string; object: string; bytes: number; sha256: string};
+type LocalPortableContentReview = {
+  source: string;
+  tree: string;
+  previousRevision: string;
+  target: string;
+  rule: string;
+  toolchain: ReviewedGitInput;
+  configuration: ReviewedGitInput;
+  previousConfiguration: ReviewedGitInput;
+  whiteboxImport: {package: string; alias: string};
+  previousFixture: Pick<ReviewedGitInput, 'path' | 'mode' | 'object'> & {targets: string[]};
+  fixture: ReviewedGitInput & {targets: string[]};
+  bridge: {directory: string; imports: string[]; members: ReviewedGitInput[]};
+  retainedAuthorityInputs: ReviewedGitInput[];
+};
+const portableContentReview: LocalPortableContentReview = readReview(new URL(
+  '../../docs/reviews/2026-12-01-session-local-portable-content-configuration-review.json', import.meta.url));
 const taskAuthorityPaths = ['src/client_local_host/moon.pkg', 'src/physical_strategy_host/moon.pkg'];
 const retainedRequestRevision = 'b58d8581136cf7b6783d38031e5753d80d47b2e5';
 const request = (path: string, digest: string) => ({path, digest, target: 'js', toolchainDigest});
@@ -411,12 +429,12 @@ test('current Node foreign library moves only the five reviewed carrier imports 
   }
 });
 
-test('current Local JS review binds task authorization, retained Request imports and existing fixture selectors', () => {
+test('prior Local JS review binds task authorization, retained Request imports and original fixture selectors', () => {
   const review = readReview(new URL(
     '../../docs/reviews/2026-11-21-session-local-namespace-quote-selector-review.json', import.meta.url));
   const path = review.path;
-  const entry = currentPackageConfigurations[path];
-  assert.ok(entry);
+  const {previousRevision, previousConfiguration} = portableContentReview;
+  const successor = gitTree(root, previousRevision);
   const reviewedTree = gitTree(root, review.source);
   const historical = reviewedTree.read(path).toString();
   const previous = gitTree(root, review.previousRevision).read(path).toString();
@@ -449,8 +467,9 @@ test('current Local JS review binds task authorization, retained Request imports
   }
   assert.deepEqual(packageImports(historical).imports, packageImports(previous).imports);
   const intakeTree = gitTree(root, retainedRequestRevision);
-  const body = currentTree.read(path).toString();
-  assert.equal(hash(body), entry.digest);
+  const body = successor.read(path).toString();
+  assert.equal(hash(body), previousConfiguration.sha256);
+  assert.equal(currentPackageConfigurationReviewFor(request(path, hash(body))), null);
   const utf8 = '  "moonbitlang/core/encoding/utf8",\n';
   const string = '  "moonbitlang/core/string",\n';
   const json = '  "moonbitlang/core/json",\n';
@@ -467,9 +486,8 @@ test('current Local JS review binds task authorization, retained Request imports
   assert.equal(authority.split(local.addedImport).length, 2);
   assert.equal(authority.replace(local.addedImport, ''), retainedRequest,
     'Task authority adds one import and preserves every option and target selector');
-  assert.ok(entry.revision);
   const terminalRevision = '76ac22a416ed852573c1c66e68961637260d9e89';
-  for (const revision of [terminalRevision, entry.revision]) {
+  for (const revision of [terminalRevision, previousRevision]) {
     execFileSync('git', ['merge-base', '--is-ancestor', revision, 'HEAD'], {cwd: root});
   }
   const terminalReview = gitTree(root, terminalRevision);
@@ -481,9 +499,7 @@ test('current Local JS review binds task authorization, retained Request imports
   assert.equal(terminalBody.split(terminalSelector).length, 2);
   assert.equal(terminalBody.replace(terminalSelector, ''), authority,
     'Terminal SQL parity adds only its JS selector');
-  const successor = gitTree(root, entry.revision);
   const binding = '  "actql/actql/effect_program_binding" @effect_binding,\n';
-  assert.equal(body, successor.read(path).toString());
   assert.equal(Buffer.byteLength(body), 13328);
   assert.equal(body.split(binding).length, 2);
   assert.equal(body.replace(binding, ''), terminalBody);
@@ -494,27 +510,23 @@ test('current Local JS review binds task authorization, retained Request imports
   assert.deepEqual(packageImports(body).imports,
     [...packageImports(terminalBody).imports, 'actql/actql/effect_program_binding'].sort());
   assert.equal(currentPackageConfigurationReviewFor(request(path, review.sha256)), null);
-  const selected = packageSourceInputs({tree: currentTree, packages: ['src/client_local_host'], target: 'js'});
-  assert.deepEqual(selected.unresolved, []);
-  assert(selected.packageConfigurations.some(value => value.path === path && value.digest === entry.digest));
+  const selected = packageSourceInputs({tree: successor, packages: ['src/client_local_host'], target: 'js'});
   assert(selected.paths.includes('src/execution_authorization/moon.pkg'));
   const bindingManifest = 'src/effect_program_binding/moon.pkg';
   assert(selected.paths.includes(bindingManifest));
-  assert.equal(currentTree.entries.get(bindingManifest)?.mode, '100644');
-  assert.deepEqual(currentTree.read(bindingManifest), successor.read(bindingManifest));
+  assert.equal(successor.entries.get(bindingManifest)?.mode, '100644');
   const intake = 'src/client_local_host/preparation_request_retained_intent.mbt';
   assert(selected.paths.includes(intake));
-  assert.equal(currentTree.entries.get(intake)?.mode, '100644');
+  assert.equal(successor.entries.get(intake)?.mode, '100644');
   assert.deepEqual(terminalReview.read(intake), intakeTree.read(intake));
-  assert.deepEqual(currentTree.read(intake), successor.read(intake));
   const terminalPath = 'src/client_local_host/' + terminalFixture;
-  assert.deepEqual(currentTree.read(terminalPath), terminalReview.read(terminalPath));
+  assert.deepEqual(successor.read(terminalPath), terminalReview.read(terminalPath));
   const fixtures = [...review.addedSelectors.map((selector: {file: string}) => selector.file), terminalFixture];
   for (const fixture of fixtures) {
     const source = 'src/client_local_host/' + fixture;
     assert(selected.paths.includes(source));
-    assert.equal(currentTree.entries.get(source)?.kind, 'blob');
-    assert.equal(currentTree.entries.get(source)?.mode, '100644');
+    assert.equal(successor.entries.get(source)?.kind, 'blob');
+    assert.equal(successor.entries.get(source)?.mode, '100644');
   }
   for (const changed of [
     ...fixtures.flatMap(fixture => {
@@ -532,16 +544,105 @@ test('current Local JS review binds task authorization, retained Request imports
   ]) {
     assert.notEqual(changed, body);
     assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
+    const changedTree = {...successor, read(file: string) {
+      return file === path ? Buffer.from(changed) : successor.read(file);
+    }};
+    assert(packageSourceInputs({tree: changedTree, packages: ['src/client_local_host'], target: 'js'})
+      .unresolved.includes('Unreviewed package configuration: ' + path));
+  }
+  for (const changed of [{target: 'native'}, {toolchainDigest: '0'.repeat(64)}, {path: 'src/foreign/moon.pkg'}]) {
+    assert.equal(currentPackageConfigurationReviewFor({...request(path, hash(body)), ...changed}), null);
+  }
+  assert.equal(currentPackageConfigurationReviewFor(request(path, review.previousSha256)), null);
+});
+
+test('current Local portable Content review binds whitebox input and its complete memory package', () => {
+  const review = portableContentReview;
+  const {path} = review.configuration;
+  assert.equal(path, 'src/client_local_host/moon.pkg');
+  assert.equal(review.previousConfiguration.path, path);
+  const authored = gitTree(root, review.source);
+  const previous = gitTree(root, review.previousRevision);
+  execFileSync('git', ['merge-base', '--is-ancestor', review.source, 'HEAD'], {cwd: root});
+  assert.equal(execFileSync('git', ['rev-parse', review.source + '^{tree}'], {cwd: root, encoding: 'utf8'}).trim(),
+    review.tree);
+  const check = (snapshot: SourceTree, input: ReviewedGitInput) => {
+    const member = snapshot.entries.get(input.path);
+    assert.equal(member?.mode, input.mode, input.path);
+    assert.equal(member?.object, input.object, input.path);
+    const bytes = snapshot.read(input.path);
+    assert.equal(bytes.length, input.bytes, input.path);
+    assert.equal(hash(bytes), input.sha256, input.path);
+  };
+  check(previous, review.previousConfiguration);
+  check(previous, review.toolchain);
+  for (const input of [review.configuration, review.toolchain, review.fixture, ...review.bridge.members,
+    ...review.retainedAuthorityInputs]) {
+    check(authored, input);
+    check(currentTree, input);
+  }
+  for (const input of review.retainedAuthorityInputs) check(previous, input);
+  assert.equal(review.target, 'js');
+  assert.equal(review.toolchain.sha256, toolchainDigest);
+  assert.deepEqual(currentPackageConfigurations[path], {
+    digest: review.configuration.sha256, rule: review.rule, revision: review.source,
+  });
+  assert.equal(currentPackageConfigurationReviewFor(request(path, review.previousConfiguration.sha256)), null);
+  const body = currentTree.read(path).toString();
+  const prior = previous.read(path).toString();
+  const {package: dependency, alias} = review.whiteboxImport;
+  const memoryImport = `  "${dependency}" @${alias},\n`;
+  const previousSelector = `    "${review.previousFixture.path.split('/').at(-1)}": [ "js" ],\n`;
+  const portableFilename = review.fixture.path.split('/').at(-1);
+  assert(portableFilename);
+  const oldFixture = previous.entries.get(review.previousFixture.path);
+  assert.equal(oldFixture?.mode, review.previousFixture.mode);
+  assert.equal(oldFixture?.object, review.previousFixture.object);
+  assert.deepEqual(review.previousFixture.targets, ['js']);
+  assert.deepEqual(review.fixture.targets, ['js', 'wasm', 'native']);
+  assert.equal(currentTree.entries.has(review.previousFixture.path), false);
+  assert.equal(body.split(memoryImport).length, 2);
+  const whiteboxBlock = body.split('import {\n').find(block => block.includes('} for "wbtest"'));
+  assert(whiteboxBlock?.startsWith(memoryImport));
+  assert(body.includes('supported_targets = "+js+wasm+native"'));
+  assert(!body.includes(portableFilename) && !body.includes(previousSelector));
+  assert.equal(prior.split(previousSelector).length, 2);
+  assert.equal(body.replace(memoryImport, ''), prior.replace(previousSelector, ''));
+  assert.deepEqual(packageImports(body).imports, [...packageImports(prior).imports, dependency].sort());
+  const bridgeRoot = review.bridge.directory;
+  assert.deepEqual(packageImports(currentTree.read(`${bridgeRoot}/moon.pkg`).toString()),
+    {imports: review.bridge.imports, unknown: null});
+  const selected = packageSourceInputs({tree: currentTree, packages: ['src/client_local_host'], target: 'js'});
+  assert(selected.packageConfigurations.some(value =>
+    value.path === path && value.digest === review.configuration.sha256));
+  assert.deepEqual(selected.directories.find(directory => directory.path === `${bridgeRoot}/*`)?.members,
+    review.bridge.members.map(input => input.path));
+  for (const input of [review.fixture, ...review.bridge.members, ...review.retainedAuthorityInputs]) {
+    assert(selected.paths.includes(input.path), input.path);
+  }
+  for (const changed of [prior, body.replace(memoryImport, ''), body.replace(`@${alias},`, '@foreign,'),
+    body.replace('} for "wbtest"', '} for "test"'), body.replace('} for "wbtest"', '}'),
+    body.replace('  targets: {\n', '  targets: {\n' + previousSelector),
+    body.replace('  targets: {\n', `  targets: {\n    "${portableFilename}": [ "js" ],\n`),
+    body.replace('  targets: {\n', `  targets: {\n    "${portableFilename}": [ "native" ],\n`),
+    body + '\noptions(pre_build: "unreviewed-hook")\n']) {
+    assert.notEqual(changed, body);
+    assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
     const changedTree = {...currentTree, read(file: string) {
       return file === path ? Buffer.from(changed) : currentTree.read(file);
     }};
     assert(packageSourceInputs({tree: changedTree, packages: ['src/client_local_host'], target: 'js'})
       .unresolved.includes('Unreviewed package configuration: ' + path));
   }
-  for (const changed of [{target: 'native'}, {toolchainDigest: '0'.repeat(64)}, {path: 'src/foreign/moon.pkg'}]) {
-    assert.equal(currentPackageConfigurationReviewFor({...request(path, entry.digest), ...changed}), null);
+  for (const changed of [{target: 'wasm'}, {target: 'native'}, {toolchainDigest: '0'.repeat(64)},
+    {path: 'src/foreign/moon.pkg'}]) {
+    assert.equal(currentPackageConfigurationReviewFor({...request(path, hash(body)), ...changed}), null);
   }
-  assert.equal(currentPackageConfigurationReviewFor(request(path, review.previousSha256)), null);
+});
+
+test('current Local JS review has a closed combined package input', () => {
+  const selected = packageSourceInputs({tree: currentTree, packages: ['src/client_local_host'], target: 'js'});
+  assert.deepEqual(selected.unresolved, []);
 });
 
 test('task authority preserves reviewed old manifests and admits only the exact current JS strategy fixture', () => {

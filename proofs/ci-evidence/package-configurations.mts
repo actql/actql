@@ -148,7 +148,9 @@ export const currentPackageConfigurations: Readonly<Record<string, ReviewedConfi
   // See docs/reviews/2026-11-25-session-explorer-task-authority-review.json.
   // The terminal Content SQL parity fixture adds only a literal JS selector.
   // Portable Model retains the exact existing package rules and adds one in-tree dependency.
-  'src/client_local_host/moon.pkg': Object.freeze({digest: '51810036d1e9e55f09f581066463cb8a11ce7041e35b851141ce9e47985f3c99', rule: 'literal-target-selectors-with-bound-source-membership', revision: 'bbd440aaa040412885d3b3974c9eec09597af733'}),
+  // Terminal Content parity borrows the portable in-memory Journal in whitebox only.
+  // See docs/reviews/2026-12-01-session-local-portable-content-configuration-review.json.
+  'src/client_local_host/moon.pkg': Object.freeze({digest: '81258269defe3b20e883af92cd7ad932917705f5db72c87b2b121a8770931202', rule: 'literal-target-selectors-with-bound-source-membership', revision: '6d2d750040a41e304aeb65f2c4f4107864be4a41'}),
   'src/physical_strategy_host/moon.pkg': Object.freeze({digest: 'ae3a826d73c8fe1b62f16bd442324dc88719309bd469e9a92b80d6e87051ab2c', rule: 'literal-target-selectors-with-bound-source-membership', revision: '207548ec659716c0e8bb181a63e014fd024a0153'}),
   // The five literal carrier imports move into the in-tree installed family
   // package. The foreign-library target, kind and test options remain exact.
