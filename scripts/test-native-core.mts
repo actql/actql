@@ -2,7 +2,7 @@
 // A caller-supplied root is a parent, never a directory we adopt or remove.
 import {spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {mkdirSync, realpathSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -194,6 +194,8 @@ const fixtureEnvironment = {
     `node-bindings-${process.platform}-${process.arch}`,
     process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so'),
   ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
+  ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: requiresFixture('src/platform_native/client_host')
+    ? userInfo().username : undefined,
   ...(requiresFixture('src/platform_native/bounded_files')
     ? {ACTQL_TEST_NATIVE_BOUNDED_FILES_ROOT: join(namespace, 'bounded-files')} : {}),
 };

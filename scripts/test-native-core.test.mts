@@ -1643,6 +1643,12 @@ if (['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
 }
 const root = process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT;
 console.log('CHILD_ROOT=' + root);
+if (process.argv.includes('src/platform_native/client_host/local_adoption_wbtest.mbt')) {
+  assert.equal(process.env.ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR, require('node:os').userInfo().username);
+}
+if (process.argv.includes('src/platform_native/filesystem/private_root_wbtest.mbt')) {
+  assert.equal(process.env.ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR, undefined);
+}
 const cliParent = process.env.ACTQL_TEST_NATIVE_CLI_PARENT_ROOT;
 assert.equal(cliParent, join(root, 'cli-parent'));
 assert.equal(statSync(cliParent).mode & 0o777, 0o700);
@@ -1912,12 +1918,14 @@ test('selected Native bounded files and loader cleanup receive only their owned 
 
 test('selected Native filesystem and client Host provision owned private-root counterexamples', t => {
   for (const source of ['src/platform_native/filesystem/private_root_wbtest.mbt',
-    'src/platform_native/client_host/local_adoption_open_custody_wbtest.mbt']) {
+    'src/platform_native/client_host/local_adoption_open_custody_wbtest.mbt',
+    'src/platform_native/client_host/local_adoption_wbtest.mbt']) {
     const f = fixture(t);
     const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs',
       '--deny-warn', source],
     {cwd: f.checkout, encoding: 'utf8', env: {...f.env,
-      ACTQL_TEST_NATIVE_PRIVATE_ROOT: f.parent}});
+      ACTQL_TEST_NATIVE_PRIVATE_ROOT: f.parent,
+      ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: 'unrelated-actor'}});
     const path = /Native core SQLite namespace: (.*)/u.exec(result.stdout)?.[1];
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /PRIVATE_HOST_FIXTURE_PROVISIONED/u);
