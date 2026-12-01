@@ -8666,3 +8666,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/fixtures/audit-batch-driver.d.mts
 /proofs/relation-pipeline/fixtures/mutation-action-sample.mjs
 /proofs/relation-pipeline/fixtures/mutation-action-sample.d.mts
+
+/scripts/operation-performance.test.mjs
+/scripts/operation-performance.test.d.mts

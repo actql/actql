@@ -15,9 +15,59 @@ import {assessPythonDiagnostics} from './operation-performance-python-diagnostic
 import {pythonSqliteProfile} from './operation-performance-python-sqlite-profile.mjs';
 import {pythonCancellationPhaseFiles, verifyPythonCancellationPhases} from './python-performance-artifact.mjs';
 import {syntheticSQLiteBaseline} from './fixtures/operation-performance-comparison.mjs';
+type OperationSeries = Parameters<typeof rawAssessLatency>[0];
+type FixtureSample = ReturnType<typeof series>['samples'][number];
+type HistoryObservation = {size: number; operation?: string; fixtureSha256?: string; supported?: boolean; reason?: string;
+  [field: string]: unknown;
+  databaseReads?: number; unrelatedRunRows?: number; unrelatedEffectRows?: number;
+  targetRowsRead?: number;
+};
+type ChunkObservation = Parameters<typeof assessChunks>[0][number] & {hostCalls?: number};
+type BoundaryObservation = {case: string; [feature: string]: unknown};
+type NativeReportDraft = Omit<NativeFixture, 'firstQuery'> & {firstQuery?: NativeSample};
+type PythonRetentionInput = Parameters<typeof verifyRetainedPythonSeededCold>[0];
+type PythonRetention = Omit<PythonRetentionInput, 'measurementReports'> &
+  {measurementReports: {-readonly [Name in keyof PythonRetentionInput['measurementReports']]:
+    PythonRetentionInput['measurementReports'][Name]} & Record<string, string>};
+type PythonWheelProducer = {platform: string; artifactId: string; artifactDigest: string};
+type SqliteProfileBundle = readonly [object, object, object, object];
+type CollectedSample = Parameters<Parameters<typeof collectOperationSamples>[0]['emit']>[0] & {error?: string};
+type FullCheck = {
+  kind: string; fact?: string; revision?: string | number; required?: boolean; fullCalls?: number;
+  accountConfigurationCid?: string; policyRevision?: string; tuple?: Record<string, string | null>;
+  frame?: string; epoch?: string; entriesIncludingCacheHits?: number;
+};
+type StructureObservation = {operations: {accountEvaluations: {fullCalls: number; revision?: string | number;
+  traceContexts?: {run?: string | null; target?: string | null}[]}[]; activity: Record<string, number>; incompleteAttribution: string[]; fullCallsByKind: Record<string, number>}[]};
+type ExecFailure = Error & {status: number; stdout: Buffer; stderr: Buffer};
+type NativeCommand = {pid: number; code: number; wallNs: number; cwd: string; args: string[]; stdout?: string};
+type NativeSample = {
+  pid: number; publicOperationId: string; stateId: string; fixtureSha256?: string;
+  publicRunId?: string; runRefSha256?: string; resultRefSha256?: string;
+  expectedSha256?: string; actualSha256?: string; querySha256?: string;
+  queryPath?: string; queryFileSha256?: string; outputPath?: string; command?: NativeCommand;
+  publicResponse?: {run: {run_id: string; status: string}; delivery_status: string;
+    deliveries: {run_id: string; status: string; request: {result: string; result_cid: string; format: string; path: string}}[]};
+  [key: string]: unknown;
+};
+type PythonManifest = {source_sha: string; core_abi: number; platform: 'linux-x64' | 'darwin-arm64'; package_version: string;
+  module_sha256: string; image_sha256: string; wheels: ReturnType<typeof ordinaryReleaseWheels>};
+type InterpreterIdentity = {python: string; pythonExecutableSha256?: string} & Record<string, unknown>;
+type WheelConsumer = {venv?: string; sitePackages?: string; interpreterIdentity: InterpreterIdentity} & Record<string, unknown>;
+type OriginalArtifact = (member: string, value: unknown) => string;
+type PythonRunReference = {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
+type PythonColdOperation = 'first-init' | 'cold-existing' | 'cold-new-run';
+type NativeFixture = {
+  firstQuery: NativeSample; latency: {samples: NativeSample[]; [key: string]: unknown}[];
+  functional: {rows: {operation: string; fixtureSha256: string; completed: boolean; expectedSha256: string; actualSha256: string}[]};
+  initialization: {pid?: number; code: number; wallNs: number}; installedPayloadsUnchanged?: boolean;
+  publicCallAttempts: {init: number; run: number; result: number};
+  packageFailure: string | null; firstFailure?: {message: string};
+};
+
 const baseline = syntheticSQLiteBaseline();
 const comparison = {baseline, profile: calibrateSqliteComparisonProfile(baseline)};
-const assessLatency = value => rawAssessLatency(value, comparison);
+const assessLatency = (value: OperationSeries) => rawAssessLatency(value, comparison);
 // Synthetic evidence exercises the acceptance oracle, never product latency.
 const cohort = 'a'.repeat(64), fixture = 'b'.repeat(64), environment = comparison.profile.environmentSha256, protocol = 'e'.repeat(64);
 function series(operation = 'warm-select', count = operationTargets[operation].samples, ms = 4) {
@@ -37,7 +87,7 @@ function series(operation = 'warm-select', count = operationTargets[operation].s
     }))};
 }
 function publicOperation(operation = 'warm-result', id = 'public-call-1') {
-  const fullChecks = ['physical-validation', 'current-validation', 'row-admission', 'decode',
+  const fullChecks: FullCheck[] = ['physical-validation', 'current-validation', 'row-admission', 'decode',
     'parse', 'mac', 'hash', 'scope-digest', 'configuration-inventory'].map(kind => ({
       kind, fact: 'original-row', revision: 7, required: true, fullCalls: 1}));
   for (const resource of ['run', 'result/main']) fullChecks.push({kind: 'account-evaluation',
@@ -49,15 +99,17 @@ function publicOperation(operation = 'warm-result', id = 'public-call-1') {
     fullChecks, fullTotals: {'physical-validation': 1, 'current-validation': 1, 'account-evaluation': 2,
       'row-admission': 1, decode: 1, parse: 1, mac: 1, hash: 1, 'scope-digest': 1, 'configuration-inventory': 1},
     activity: {materialGetterCalls: 7, materialCacheHits: 6, decodeCalls: 1,
-      databaseReads: 3, sqlPrepares: 4}, unchangedStatus: true, statusWrites: 0, revisionBefore: 7, revisionAfter: 7};
+      databaseReads: 3, sqlPrepares: 4}, unchangedStatus: true, statusWrites: 0, revisionBefore: 7, revisionAfter: 7} as {id: string; operation: string; complete: boolean; overflow: boolean; unrelatedRunRows?: number; unrelatedEffectRows?: number;
+    fullChecks: FullCheck[]; fullTotals: Record<string, number>; activity: Record<string, number>; unchangedStatus: boolean;
+    statusWrites: number; revisionBefore: number; revisionAfter: number; authorityScope?: string};
 }
-const histories = () => Object.keys(operationTargets).filter(operation => operation.startsWith('warm-'))
+const histories = (): HistoryObservation[] => Object.keys(operationTargets).filter(operation => operation.startsWith('warm-'))
   .flatMap(operation => [1, 10, 100, 1000].map(size => ({operation, size, supported: true, fixtureSha256: fixture,
   targetRowsRead: 3, databaseReads: 3, sqlPrepares: 4, materialGetterCalls: 7, materialCacheHits: 6,
   fullPhysicalValidations: 1, fullCurrentValidations: 1, fullRowAdmissions: 3, decodeCalls: 3,
   fullParses: 1, fullMacValidations: 3, fullHashValidations: 3, fullScopeDigests: 1,
   fullConfigurationInventories: 1, fullAccountEvaluations: 1, unrelatedRunRows: 0, unrelatedEffectRows: 0})));
-const chunks = () => [1024, 16384, 262144].map(bytes => ({bytes, chunkBytes: 16384,
+const chunks = (): ChunkObservation[] => [1024, 16384, 262144].map(bytes => ({bytes, chunkBytes: 16384,
   chunks: Math.ceil(bytes / 16384), rows: 1, boundaries: 3, hostCalls: Math.ceil(bytes / 16384) + 4,
   scalarByteCalls: 0, complete: true, overflow: false}));
 
@@ -81,7 +133,7 @@ test('comparison retains public total, ratio and absolute delta without a false 
   const value = series('warm-join', 100, 9);
   const result = assessLatency(value);
   assert.equal(result.status, 'incomplete');
-  assert.deepEqual(result.diagnosticComparison.medianMs, {publicMs: 9, engineMs: 2,
+  assert.deepEqual(result.diagnosticComparison!.medianMs, {publicMs: 9, engineMs: 2,
     ratio: 4.5, deltaMs: 7, diagnosticLimitMs: 9, publicAcceptance: 'unmatched'});
   assert.equal(result.target.p95Ms, 200);
 });
@@ -97,8 +149,8 @@ test('functional failures are retained, not filtered into a faster passed popula
   assert.equal(result.verifiedSummary.count, 99); assert.equal(result.verifiedSummary.p95Ms, null);
 });
 test('rejects mixed artifacts, fixtures, duplicate samples and impossible durations', () => {
-  for (const mutate of [r => {r.cohortSha256 = 'd'.repeat(64);}, r => {r.fixtureSha256 = cohort;},
-    r => {r.iteration = 0;}, r => {r.wallNs = NaN;}, r => {r.cpuUserUs = -1;}]) {
+  for (const mutate of [(r: FixtureSample) => {r.cohortSha256 = 'd'.repeat(64);}, (r: FixtureSample) => {r.fixtureSha256 = cohort;},
+    (r: FixtureSample) => {r.iteration = 0;}, (r: FixtureSample) => {r.wallNs = NaN;}, (r: FixtureSample) => {r.cpuUserUs = -1;}]) {
     const rows = series(); mutate(rows.samples[1]); assert.throws(() => assessLatency(rows));
   }
 });
@@ -134,74 +186,74 @@ test('each required unchanged fact runs once across the whole public operation',
   }
 });
 test('an Account getter alias cannot split the same subject/permission/resource/Run/target', () => {
-  const row = publicOperation(), check = row.fullChecks.find(value => value.kind === 'account-evaluation');
+  const row = publicOperation(), check = row.fullChecks.find(value => value.kind === 'account-evaluation')!;
   row.fullChecks.push({...check, fact: 'renamed-helper-or-cache-eviction'});
   assert.equal(assessStructure({operations: [row]}).status, 'failed');
 });
 test('raw Account evaluation cannot reset its budget when incidental Run, target or row context changes', () => {
-  const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation');
+  const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation')!;
   original.tuple = {...original.tuple, run: null, target: null};
   row.fullChecks.push({...original, revision: 'newly-discovered-run-row-8',
     tuple: {...original.tuple, run: 'discovered-run', target: 'discovered-target'}});
   row.fullTotals['account-evaluation'] = 3;
-  const result = assessStructure({operations: [row]});
+  const result = assessStructure({operations: [row]}) as ReturnType<typeof assessStructure> & StructureObservation;
   assert.equal(result.status, 'failed');
-  const duplicate = result.operations[0].accountEvaluations.find(check => check.fullCalls === 2);
-  assert.deepEqual(duplicate.traceContexts.map(value => [value.run, value.target]),
+  const duplicate = (result as ReturnType<typeof assessStructure> & StructureObservation).operations[0].accountEvaluations.find(check => check.fullCalls === 2);
+  assert.deepEqual(duplicate!.traceContexts!.map(value => [value.run, value.target]),
     [[null, null], ['discovered-run', 'discovered-target']]);
-  assert.equal(duplicate.revision, 'actual-policy-7');
+  assert.equal(duplicate!.revision, 'actual-policy-7');
   row.fullChecks.filter(check => check.kind === 'account-evaluation').forEach(check => {delete check.policyRevision;});
   assert.equal(assessStructure({operations: [row]}).status, 'failed');
 });
 test('raw Account material and policy snapshots remain distinct while target-bound facts keep their own identity', () => {
   for (const changed of [{policyRevision: 'actual-policy-8'}, {accountConfigurationCid: 'sha256:' + '3'.repeat(64)}]) {
-    const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation');
+    const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation')!;
     row.fullChecks.push({...original, ...changed});
     row.fullTotals['account-evaluation'] = 3;
     assert.equal(assessStructure({operations: [row]}).status, 'passed');
   }
-  const row = publicOperation(), current = row.fullChecks.find(check => check.kind === 'current-validation');
+  const row = publicOperation(), current = row.fullChecks.find(check => check.kind === 'current-validation')!;
   row.fullChecks.push({...current, fact: 'different-original-bound-Run-and-target'});
   row.fullTotals['current-validation'] = 2;
   assert.equal(assessStructure({operations: [row]}).status, 'passed');
-  const accounts = row.fullChecks.filter(check => check.kind === 'account-evaluation');
+  const accounts = row.fullChecks.filter(check => check.kind === 'account-evaluation')!;
   accounts.forEach(check => {delete check.policyRevision; delete check.fact; delete check.revision;});
   assert.equal(assessStructure({operations: [row]}).status, 'passed');
   delete accounts[0].accountConfigurationCid;
   assert.equal(assessStructure({operations: [row]}).status, 'incomplete');
 });
 test('raw Account optional revision metadata cannot split the same evaluator inputs into passing budgets', () => {
-  const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation');
+  const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation')!;
   const missingRevision = {...original}; delete missingRevision.policyRevision;
   row.fullChecks.push(missingRevision); row.fullTotals['account-evaluation'] = 3;
-  const result = assessStructure({operations: [row]});
+  const result = assessStructure({operations: [row]}) as ReturnType<typeof assessStructure> & StructureObservation;
   assert.equal(result.status, 'incomplete');
   assert(result.missing.some(reason => reason.includes('consistent actual Account policy revision attribution')));
   assert(result.operations[0].incompleteAttribution.includes('account-evaluation'));
 });
 test('Account connections remain distinct while private frames cannot split one connection permission', () => {
-  const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation');
+  const row = publicOperation(), original = row.fullChecks.find(check => check.kind === 'account-evaluation')!;
   row.fullChecks = row.fullChecks.filter(check => check.kind !== 'account-evaluation');
   row.fullChecks.push(original, {...original, tuple: {...original.tuple, connection: 'configured-b'}});
   assert.equal(assessStructure({operations: [row]}).status, 'passed');
   row.fullChecks.push({...original, fact: 'another-private-getter', frame: 'after-trusted-read'});
   row.fullTotals['account-evaluation'] = 3;
   assert.equal(assessStructure({operations: [row]}).status, 'failed');
-  const absent = publicOperation(); delete absent.fullChecks.find(check => check.kind === 'account-evaluation').tuple.connection;
+  const absent = publicOperation(); delete absent.fullChecks.find(check => check.kind === 'account-evaluation')!.tuple!.connection;
   assert.throws(() => assessStructure({operations: [absent]}), /exact subject\/connection/u);
 });
 test('Account authority scopes are explicit or inherited only from the fixed public operation', () => {
   const row = publicOperation();
-  const original = row.fullChecks.find(check => check.kind === 'account-evaluation');
+  const original = row.fullChecks.find(check => check.kind === 'account-evaluation')!;
   row.fullChecks.push({...original, tuple: {...original.tuple, authorityScope: 'other-authority'}});
   row.fullTotals['account-evaluation'] = 3;
   assert.equal(assessStructure({operations: [row]}).status, 'passed');
   const fixed = publicOperation(); fixed.authorityScope = 'original-authority';
-  fixed.fullChecks.filter(check => check.kind === 'account-evaluation').forEach(check => {delete check.tuple.authorityScope;});
+  fixed.fullChecks.filter(check => check.kind === 'account-evaluation').forEach(check => {delete check.tuple!.authorityScope;});
   assert.equal(assessStructure({operations: [fixed]}).status, 'passed');
-  fixed.fullChecks.find(check => check.kind === 'account-evaluation').tuple.authorityScope = 'other-authority';
+  fixed.fullChecks.find(check => check.kind === 'account-evaluation')!.tuple!.authorityScope = 'other-authority';
   assert.throws(() => assessStructure({operations: [fixed]}), /differs from the fixed public operation/u);
-  delete row.fullChecks.find(check => check.kind === 'account-evaluation').tuple.authorityScope;
+  delete row.fullChecks.find(check => check.kind === 'account-evaluation')!.tuple!.authorityScope;
   assert.throws(() => assessStructure({operations: [row]}), /actual authority scope/u);
 });
 test('pure fact work runs zero heavy checks, without manufacturing an admission', () => {
@@ -217,7 +269,7 @@ test('material getters and cache hits are separate from full validation and actu
   const row = publicOperation(); row.activity = {...row.activity, materialGetterCalls: 100, materialCacheHits: 99,
     databaseReads: 20, sqlPrepares: 30};
   row.fullChecks.push({...row.fullChecks[0], fullCalls: 0});
-  const result = assessStructure({operations: [row]});
+  const result = assessStructure({operations: [row]}) as ReturnType<typeof assessStructure> & StructureObservation;
   assert.equal(result.status, 'passed');
   assert.equal(result.operations[0].fullCallsByKind['physical-validation'], 1);
   assert.equal(result.operations[0].activity.decodeCalls, 1);
@@ -235,29 +287,29 @@ test('decode calls cannot be hidden in DB reads or attributed only to cache entr
 });
 test('distinct permissions and changed relevant revisions are not collapsed into one Allow', () => {
   const row = publicOperation();
-  const auth = row.fullChecks.filter(check => check.kind === 'account-evaluation');
-  assert.deepEqual(auth.map(check => check.tuple.resource), ['run', 'result/main']);
+  const auth = row.fullChecks.filter(check => check.kind === 'account-evaluation')!;
+  assert.deepEqual(auth.map(check => check.tuple!.resource), ['run', 'result/main']);
   row.fullChecks.push({...auth[0], policyRevision: 'actual-policy-8'});
   row.fullTotals['account-evaluation'] = 3;
   assert.equal(assessStructure({operations: [row]}).status, 'passed');
   const second = publicOperation('warm-result', 'public-call-2');
-  second.fullChecks.find(check => check.kind === 'account-evaluation').fullCalls = 0;
+  second.fullChecks.find(check => check.kind === 'account-evaluation')!.fullCalls = 0;
   assert.equal(assessStructure({operations: [publicOperation(), second]}).status, 'failed');
   assert.throws(() => assessStructure({operations: [publicOperation(), publicOperation()]}), /public-operation identity/u);
 });
 test('Account tuple coverage and full count overflow cannot be replaced by frame identities', () => {
-  const row = publicOperation(); delete row.fullChecks.find(check => check.kind === 'account-evaluation').tuple.target;
+  const row = publicOperation(); delete row.fullChecks.find(check => check.kind === 'account-evaluation')!.tuple!.target;
   assert.throws(() => assessStructure({operations: [row]}), /exact subject/u);
   const huge = publicOperation(); huge.fullChecks[0].fullCalls = Number.MAX_SAFE_INTEGER;
   huge.fullChecks.push({...huge.fullChecks[0]});
   assert.throws(() => assessStructure({operations: [huge]}), /count overflow/u);
 });
 test('unrelated Run/Effect reads, counter overflow and invented zero admissions refuse', () => {
-  for (const key of ['unrelatedRunRows', 'unrelatedEffectRows']) {
+  for (const key of ['unrelatedRunRows', 'unrelatedEffectRows'] as const) {
     assert.equal(assessStructure({operations: [{...publicOperation(), [key]: 1}]}).status, 'failed');
   }
   assert.equal(assessStructure({operations: [{...publicOperation(), overflow: true}]}).status, 'incomplete');
-  const row = publicOperation(); row.fullChecks.find(check => check.kind === 'row-admission').fullCalls = 0;
+  const row = publicOperation(); row.fullChecks.find(check => check.kind === 'row-admission')!.fullCalls = 0;
   assert.equal(assessStructure({operations: [row]}).status, 'failed');
 });
 test('unchanged status cannot create a durable write or logical revision', () => {
@@ -281,7 +333,7 @@ test('history fixture changes and unrelated-row scans cannot hide behind latency
 test('history coverage requires new-query and saved-read operations independently', () => {
   const rows = histories();
   assert.equal(assessHistory(rows).status, 'passed');
-  const saved = rows.filter(row => ['warm-result', 'warm-status'].includes(row.operation));
+  const saved = rows.filter(row => ['warm-result', 'warm-status'].includes(row.operation as string));
   const partial = assessHistory(saved);
   assert.equal(partial.status, 'incomplete');
   for (const size of [1, 10, 100, 1000]) assert(partial.missing.includes(`history warm-select ${size}`));
@@ -296,7 +348,7 @@ test('history coverage requires new-query and saved-read operations independentl
   assert.equal(assessHistory(changed).status, 'passed');
   for (const key of ['unrelatedRunRows', 'unrelatedEffectRows']) {
     const failed = histories();
-    failed.find(row => row.operation === 'warm-select' && row.size === 1000)[key] = 1;
+    failed.find(row => row.operation === 'warm-select' && row.size === 1000)![key] = 1;
     assert.equal(assessHistory(failed).status, 'failed');
   }
   assert.throws(() => assessHistory([...rows, rows[0]]), /Duplicate/u);
@@ -310,33 +362,33 @@ test('bulk transfer gates scale by actual bounded chunks, never bytes', () => {
   const rows = chunks(); delete rows[2].hostCalls; assert.equal(assessChunks(rows).status, 'incomplete');
 });
 test('boundary gate keeps current Deny, used-row tamper, Unknown and no resend', () => {
-  const rows = Object.entries(boundaryExpectations).map(([name, expected]) => ({case: name, ...expected}));
+  const rows: BoundaryObservation[] = Object.entries(boundaryExpectations).map(([name, expected]) => ({case: name, ...expected}));
   assert.equal(assessBoundaries(rows).status, 'passed');
   for (const [name, key, value] of [['deny-before-operation', 'sends', 1], ['used-row-tamper', 'outcome', 'succeeded'],
     ['commit-unknown', 'outcome', 'succeeded'], ['send-reply-lost', 'blindResends', 1],
-    ['unrelated-row-corruption', 'targetUnrelatedRows', 1], ['unrelated-row-corruption', 'explicitIntegrityDetected', false]]) {
-    const changed = structuredClone(rows); changed.find(row => row.case === name)[key] = value;
+    ['unrelated-row-corruption', 'targetUnrelatedRows', 1], ['unrelated-row-corruption', 'explicitIntegrityDetected', false]] as const) {
+    const changed = structuredClone(rows); changed.find(row => row.case === name)![key] = value;
     assert.equal(assessBoundaries(changed).status, 'failed', name);
   }
   assert.equal(assessBoundaries(rows.slice(1)).status, 'incomplete');
 });
 test('collector awaits materialized completion and stops an obvious slow diagnostic', async () => {
-  const emitted = []; let calls = 0, clock = 0n;
+  const emitted: CollectedSample[] = []; let calls = 0, clock = 0n;
   const result = await collectOperationSamples({operation: 'warm-select', mode: 'diagnostic',
     identity: {cohortSha256: cohort, fixtureSha256: fixture, hostId: 'one'}, stateId: 'dedicated',
     now: () => clock, cpu: () => ({user: calls, system: 0}),
     execute: async () => {await Promise.resolve(); calls++; clock += 1_000_000_000n;},
     emit: row => {emitted.push(row);}});
   assert.equal(calls, 1); assert.equal(emitted[0].wallNs, 1e9);
-  assert.equal(result.stoppedEarly, true); assert.match(result.stopReason, /slow diagnostic/u);
+  assert.equal(result.stoppedEarly, true); assert.match(result.stopReason!, /slow diagnostic/u);
 });
 test('collector retains first functional error without retry', async () => {
-  let calls = 0; const rows = [];
+  let calls = 0; const rows: CollectedSample[] = [];
   const result = await collectOperationSamples({operation: 'warm-result', mode: 'final',
     identity: {cohortSha256: cohort, fixtureSha256: fixture}, stateId: 'dedicated', now: () => 0n,
     cpu: () => ({user: 0, system: 0}), execute: () => {calls++; throw new Error('Unknown; no resend');},
     emit: row => {rows.push(row);}});
-  assert.equal(calls, 1); assert.equal(rows[0].verified, false); assert.match(rows[0].error, /Unknown/u);
+  assert.equal(calls, 1); assert.equal(rows[0].verified, false); assert.match(rows[0].error!, /Unknown/u);
   assert.equal(result.stoppedEarly, true);
 });
 test('a partial packet is incomplete; different runtime cohorts cannot be combined', () => {
@@ -348,7 +400,7 @@ test('a partial packet is incomplete; different runtime cohorts cannot be combin
 });
 test('warm collector cannot manufacture cold child PID or first-init state samples', async () => {
   for (const operation of ['cold-existing', 'first-init']) {
-    await assert.rejects(collectOperationSamples({operation, mode: 'final', execute: () => assert.fail('must not execute')}), /warm operations only/u);
+    await assert.rejects(collectOperationSamples({operation, mode: 'final', execute: () => assert.fail('must not execute')} as Partial<Parameters<typeof collectOperationSamples>[0]> as Parameters<typeof collectOperationSamples>[0]), /warm operations only/u);
   }
 });
 test('full composition binds functional, latency, structural and faults to one cohort/environment/protocol', () => {
@@ -369,8 +421,8 @@ test('full composition binds functional, latency, structural and faults to one c
   assert(assessPerformanceEvidence(report).missing.some(value => value.includes('matched SQLite operation comparator')));
   const partialWork = structuredClone(report); partialWork.structure.operations.pop();
   assert.equal(assessPerformanceEvidence(partialWork).status, 'incomplete');
-  for (const section of ['functional', 'structure', 'history', 'chunks', 'boundaries']) {
-    for (const key of ['cohortSha256', 'environmentSha256', 'historyProtocolSha256']) {
+  for (const section of ['functional', 'structure', 'history', 'chunks', 'boundaries'] as const) {
+    for (const key of ['cohortSha256', 'environmentSha256', 'historyProtocolSha256'] as const) {
       const changed = structuredClone(report); changed[section][key] = 'f'.repeat(64);
       assert.throws(() => assessPerformanceEvidence(changed), section + key);
     }
@@ -387,24 +439,24 @@ test('CLI returns nonzero for incomplete evidence and distinguishes malformed co
   const report = {sourceSha: 'd'.repeat(40), cohortSha256: cohort, environmentSha256: environment,
     historyProtocolSha256: protocol, latency: [series('warm-select', 1)]};
   writeFileSync(path, JSON.stringify(report));
-  let incomplete;
+  let incomplete: ExecFailure | undefined;
   try { execFileSync(process.execPath, [new URL('./operation-performance.mjs', import.meta.url).pathname, '--input', path], {stdio: 'pipe'}); }
-  catch (error) { incomplete = error; }
-  assert.equal(incomplete.status, 1); assert.equal(JSON.parse(incomplete.stdout).status, 'incomplete');
+  catch (error) { incomplete = error as ExecFailure; }
+  assert.equal(incomplete!.status, 1); assert.equal(JSON.parse(incomplete!.stdout as unknown as string).status, 'incomplete');
   report.latency[0].environmentSha256 = cohort; writeFileSync(path, JSON.stringify(report));
-  let malformed;
+  let malformed: ExecFailure | undefined;
   try { execFileSync(process.execPath, [new URL('./operation-performance.mjs', import.meta.url).pathname, '--input', path], {stdio: 'pipe'}); }
-  catch (error) { malformed = error; }
-  assert.equal(malformed.status, 2); assert.match(malformed.stderr.toString(), /environment or history protocol/u);
+  catch (error) { malformed = error as ExecFailure; }
+  assert.equal(malformed!.status, 2); assert.match(malformed!.stderr.toString(), /environment or history protocol/u);
 });
 test('exported criteria are immutable and inherited object properties are not operations', () => {
   assert.throws(() => { operationTargets['warm-select'].comparison = 'fixed-200ms'; });
-  assert.throws(() => { boundaryExpectations['commit-unknown'].outcome = 'succeeded'; });
+  assert.throws(() => { (boundaryExpectations['commit-unknown'] as {outcome: string}).outcome = 'succeeded'; });
   assert.throws(() => assessLatency({...series(), operation: 'toString'}), /Unknown public operation/u);
 });
 
 
-const nativeHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const nativeHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function nativeReport(count = 100, ms = 80) {
   const mode = count === 100 ? 'final' : 'diagnostic';
   const environment = {platform: 'synthetic-native-process'};
@@ -415,7 +467,7 @@ function nativeReport(count = 100, ms = 80) {
   const report = {sourceSha: 'a'.repeat(40), ...binding, selection: 'native-operations', executionPath: 'native-cli',
     mode, environment, historyProtocol: protocol, initialization: {pid: 1, code: 0, wallNs: 1000000},
     cleanup: {closed: true}, packageFailure: null, installedPayloadsUnchanged: true,
-    publicCallAttempts: {init: 1, run: count + 1, result: count}, latency: [], functional: {...binding, rows: []}};
+    publicCallAttempts: {init: 1, run: count + 1, result: count}, latency: [], functional: {...binding, rows: []}} as NativeReportDraft;
   report.firstQuery = {pid: 2, publicOperationId: 'first', stateId: '/synthetic/project', publicRunId: 'run-0',
     completed: true, verified: true, command: {pid: 2, code: 0, wallNs: 1000000, cwd: '/synthetic/project',
       args: ['run', 'first.aql', '--output', 'first.jsonl', '--json']},
@@ -428,8 +480,8 @@ function nativeReport(count = 100, ms = 80) {
       format: 'jsonl', path: report.firstQuery.outputPath}}]};
   report.firstQuery.runRefSha256 = nativeHash({runId: 'run-0'});
   report.firstQuery.resultRefSha256 = nativeHash({runId: 'run-0', resultName: 'answer', resultCid: 'result-0'});
-  report.firstQuery.command.stdout = JSON.stringify(report.firstQuery.publicResponse);
-  const fresh = Array.from({length: count}, (_, index) => {
+  report.firstQuery.command!.stdout = JSON.stringify(report.firstQuery.publicResponse);
+  const fresh = Array.from({length: count}, (_, index): NativeSample => {
     const id = index + 1, runId = `run-${id}`, selected = {runId, resultName: 'answer', resultCid: `result-${id}`};
     return {...binding, iteration: index, publicOperationId: `new-${id}`, stateId: '/synthetic/project', pid: index + 3,
       publicRunId: runId, runRefSha256: nativeHash({runId}), resultRefSha256: nativeHash(selected),
@@ -447,11 +499,11 @@ function nativeReport(count = 100, ms = 80) {
     row.queryPath = `/synthetic/project/new-${index}.aql`;
     row.queryFileSha256 = createHash('sha256').update(`SELECT ${index + 1} AS id;\n`).digest('hex');
     row.outputPath = `/synthetic/project/new-${index}.jsonl`;
-    row.command.stdout = JSON.stringify(row.publicResponse);
+    row.command!.stdout = JSON.stringify(row.publicResponse);
   }
   const originals = fresh.slice(0, 3);
   for (const operation of ['cold-new-run', 'cold-result']) {
-    const values = operation === 'cold-new-run' ? fresh : Array.from({length: count}, (_, index) => {
+    const values: NativeSample[] = operation === 'cold-new-run' ? fresh : Array.from({length: count}, (_, index) => {
       const original = originals[index % originals.length], pid = count + index + 3;
       return {...binding, iteration: index, publicOperationId: `saved-${index}`, stateId: '/synthetic/project', pid,
         ...Object.fromEntries(['publicRunId', 'runRefSha256', 'resultRefSha256', 'expectedSha256', 'actualSha256'].map(key => [key, original[key]])),
@@ -459,7 +511,7 @@ function nativeReport(count = 100, ms = 80) {
         cpuUserUs: 1000, cpuSystemUs: 200, cpuScope: 'synthetic child',
         peakRssBytes: 1024, rssScope: 'synthetic child RSS',
         publicTiming: {kind: 'cli-result-exit', startNs: 1, exitNs: 2, observedNs: 3, endNs: 4},
-        command: {pid, code: 0, wallNs: (ms - 1) * 1e6, cwd: '/synthetic/project', args: ['result', original.publicRunId, '--result', 'answer', '--format', 'jsonl']}};
+        command: {pid, code: 0, wallNs: (ms - 1) * 1e6, cwd: '/synthetic/project', args: ['result', original.publicRunId!, '--result', 'answer', '--format', 'jsonl']}};
     });
     const workload = operation === 'cold-new-run' ? {kind: 'new-durable-run-result-file-rows',
       fixtures: protocol.queries.map(row => ({querySha256: nativeHash(row.text), expectedSha256: nativeHash(row.expected)}))}
@@ -472,7 +524,7 @@ function nativeReport(count = 100, ms = 80) {
     report.functional.rows.push({operation, fixtureSha256, completed: true,
       expectedSha256: nativeHash(values.map(row => row.expectedSha256)), actualSha256: nativeHash(values.map(row => row.actualSha256))});
   }
-  return report;
+  return report as NativeFixture;
 }
 
 test('Native public process gate keeps its targets and full acceptance separate', () => {
@@ -487,20 +539,20 @@ test('Native public process gate keeps its targets and full acceptance separate'
 });
 
 test('Native public process gate rejects mixed identities and replaced saved targets', () => {
-  for (const mutate of [report => { report.latency[0].samples[0].cohortSha256 = 'f'.repeat(64); },
-    report => { report.latency[1].samples[0].publicRunId = 'another-run'; },
-    report => { report.latency[0].samples[0].querySha256 = 'f'.repeat(64); },
-    report => { delete report.firstQuery.command; },
-    report => { report.latency[1].samples[0].command.wallNs = 1; }]) {
+  for (const mutate of [(report: NativeFixture) => { report.latency[0].samples[0].cohortSha256 = 'f'.repeat(64); },
+    (report: NativeFixture) => { report.latency[1].samples[0].publicRunId = 'another-run'; },
+    (report: NativeFixture) => { report.latency[0].samples[0].querySha256 = 'f'.repeat(64); },
+    (report: NativeFixture) => { delete report.firstQuery.command; },
+    (report: NativeFixture) => { report.latency[1].samples[0].command!.wallNs = 1; }]) {
     const report = nativeReport(); mutate(report); assert.throws(() => assessNativeOperations(report));
   }
   const reused = nativeReport(); reused.latency[1].samples[0].pid = reused.firstQuery.pid;
-  reused.latency[1].samples[0].command.pid = reused.firstQuery.pid;
+  reused.latency[1].samples[0].command!.pid = reused.firstQuery.pid;
   assert.equal(assessNativeOperations(reused).status, 'failed');
   const malformedState = nativeReport(); malformedState.latency[1].samples[0].stateId = 'another-project';
   assert.throws(() => assessNativeOperations(malformedState), /Saved Native target or rows differ/u);
   const state = nativeReport(); state.latency[1].samples[0].stateId = 'another-project';
-  state.latency[1].samples[0].command.cwd = 'another-project';
+  state.latency[1].samples[0].command!.cwd = 'another-project';
   const changedProject = assessNativeOperations(state);
   assert.equal(changedProject.status, 'failed');
   assert(changedProject.failures.includes('Native routes must retain the same actual project state'));
@@ -526,32 +578,32 @@ test('Native public process gate retains failed or missing original provenance a
 test('Native provenance binds the separate first returned Run and Result', () => {
   assert.equal(assessNativeOperations(nativeReport()).status, 'passed');
   for (const mutate of [
-    row => { delete row.publicRunId; delete row.publicResponse; },
-    row => { delete row.publicResponse; },
-    row => { row.publicResponse.run.run_id = 'another-run'; },
-    row => { row.resultRefSha256 = 'f'.repeat(64); },
-    row => { row.publicResponse.deliveries[0].request.result_cid = 'another-result'; },
-    row => { row.publicResponse.deliveries[0].request.path = '/another-output'; },
-    row => { row.command.args = ['result', 'another-run']; },
-    row => { delete row.queryFileSha256; },
+    (row: NativeSample) => { delete row.publicRunId; delete row.publicResponse; },
+    (row: NativeSample) => { delete row.publicResponse; },
+    (row: NativeSample) => { row.publicResponse!.run.run_id = 'another-run'; },
+    (row: NativeSample) => { row.resultRefSha256 = 'f'.repeat(64); },
+    (row: NativeSample) => { row.publicResponse!.deliveries[0].request.result_cid = 'another-result'; },
+    (row: NativeSample) => { row.publicResponse!.deliveries[0].request.path = '/another-output'; },
+    (row: NativeSample) => { row.command!.args = ['result', 'another-run']; },
+    (row: NativeSample) => { delete row.queryFileSha256; },
   ]) {
     const report = nativeReport(); mutate(report.firstQuery);
-    if (report.firstQuery.publicResponse) report.firstQuery.command.stdout = JSON.stringify(report.firstQuery.publicResponse);
+    if (report.firstQuery.publicResponse) report.firstQuery.command!.stdout = JSON.stringify(report.firstQuery.publicResponse);
     assert.throws(() => assessNativeOperations(report));
   }
 });
 
 test('Native provenance binds each NEW command query and output', () => {
   for (const mutate of [
-    row => { row.command.args = ['result', 'another-run']; },
-    row => { row.command.args[1] = 'new-1.aql'; },
-    row => { row.command.args[3] = 'new-1.jsonl'; },
-    row => { row.command.cwd = '/another-project'; },
-    row => { row.queryPath = '/another-query'; },
-    row => { row.queryFileSha256 = 'f'.repeat(64); },
-    row => { row.outputPath = '/another-output'; },
-    row => { row.publicResponse.deliveries[0].request.format = 'csv'; row.command.stdout = JSON.stringify(row.publicResponse); },
-    row => { row.command.stdout = JSON.stringify({run: {run_id: 'another-run'}}); },
+    (row: NativeSample) => { row.command!.args = ['result', 'another-run']; },
+    (row: NativeSample) => { row.command!.args[1] = 'new-1.aql'; },
+    (row: NativeSample) => { row.command!.args[3] = 'new-1.jsonl'; },
+    (row: NativeSample) => { row.command!.cwd = '/another-project'; },
+    (row: NativeSample) => { row.queryPath = '/another-query'; },
+    (row: NativeSample) => { row.queryFileSha256 = 'f'.repeat(64); },
+    (row: NativeSample) => { row.outputPath = '/another-output'; },
+    (row: NativeSample) => { row.publicResponse!.deliveries[0].request.format = 'csv'; row.command!.stdout = JSON.stringify(row.publicResponse); },
+    (row: NativeSample) => { row.command!.stdout = JSON.stringify({run: {run_id: 'another-run'}}); },
   ]) {
     const report = nativeReport(); mutate(report.latency[0].samples[0]);
     assert.throws(() => assessNativeOperations(report));
@@ -562,20 +614,20 @@ test('record-only retains slow verified repetitions without claiming acceptance 
   let clock = 0n;
   const collected = await collectOperationSamples({operation: 'warm-select', mode: 'record-only',
     now: () => clock, cpu: () => ({user: 0, system: 0}),
-    execute: () => {clock += 1_000_000_000n;}, emit: () => {}});
+    execute: () => {clock += 1_000_000_000n;}, emit: () => {}} as Partial<Parameters<typeof collectOperationSamples>[0]> as Parameters<typeof collectOperationSamples>[0]);
   assert.equal(collected.stoppedEarly, false);
-  const summary = recordOperationMeasurements({operation: 'warm-select', mode: 'record-only', ...collected});
+  const summary = recordOperationMeasurements({operation: 'warm-select', mode: 'record-only', ...collected} as Partial<Parameters<typeof recordOperationMeasurements>[0]> as Parameters<typeof recordOperationMeasurements>[0]);
   assert.equal(summary.count, 3); assert.equal(summary.medianMs, 1000);
   assert.equal(summary.maxMs, 1000); assert.equal(summary.p95Ms, null);
   assert.equal(summary.acceptanceAssessed, false); assert(summary.resources.rss.available);
-  assert.throws(() => recordOperationMeasurements({operation: 'warm-select', mode: 'record-only', samples: []}));
+  assert.throws(() => recordOperationMeasurements({operation: 'warm-select', mode: 'record-only', samples: []} as Partial<Parameters<typeof recordOperationMeasurements>[0]> as Parameters<typeof recordOperationMeasurements>[0]));
 });
 test('record-only stops failed public operation without retry and cannot summarize it as success', async () => {
   let calls = 0;
   const collected = await collectOperationSamples({operation: 'warm-result', mode: 'record-only',
-    execute: () => {calls++; throw new Error('Unknown');}, emit: () => {}});
+    execute: () => {calls++; throw new Error('Unknown');}, emit: () => {}} as Partial<Parameters<typeof collectOperationSamples>[0]> as Parameters<typeof collectOperationSamples>[0]);
   assert.equal(calls, 1); assert.equal(collected.stoppedEarly, true);
-  assert.throws(() => recordOperationMeasurements({operation: 'warm-result', mode: 'record-only', ...collected}));
+  assert.throws(() => recordOperationMeasurements({operation: 'warm-result', mode: 'record-only', ...collected} as Partial<Parameters<typeof recordOperationMeasurements>[0]> as Parameters<typeof recordOperationMeasurements>[0]));
 });
 
 test('ordinary Python command applies the fixed phase limits only to the selected package cohort', t => {
@@ -590,7 +642,7 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
     manifestSha256, manifestFile: 'cohort.json'}));
   const file = join(directory, 'report.json');
   const entry = new URL('./operation-performance.mjs', import.meta.url);
-  const run = (body, selected, operation, extra = []) => {
+  const run = (body: unknown, selected: boolean, operation: string, extra: string[] = []) => {
     writeFileSync(file, JSON.stringify(body));
     const args = selected ? ['--python-ordinary-packages', directory, '--python-ordinary-operation', operation] : [];
     const result = spawnSync(process.execPath, [entry.pathname, '--input', file, ...args, ...extra], {encoding: 'utf8'});
@@ -598,14 +650,14 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
     return result;
   };
   for (const [operation, p95Ms, maxMs] of [['warm-result', 500, 1000], ['warm-status', 500, 1000],
-    ['warm-select', 1000, 2000], ['cold-existing', 2000, 4000], ['first-init', 5000, 8000]]) {
+    ['warm-select', 1000, 2000], ['cold-existing', 2000, 4000], ['first-init', 5000, 8000]] as const) {
     const measured = series(operation, operationTargets[operation].samples, p95Ms);
     measured.cohortSha256 = manifestSha256;
     for (const row of measured.samples) {
       row.cohortSha256 = manifestSha256;
       if (!operation.startsWith('warm-')) {row.pid = row.iteration + 1; row.stateId = 'state-' + row.iteration;}
     }
-    measured.samples.at(-1).wallNs = maxMs * 1e6;
+    measured.samples.at(-1)!.wallNs = maxMs * 1e6;
     const input = {sourceSha, cohortSha256: manifestSha256, environmentSha256: environment,
       historyProtocolSha256: protocol, executionPath: 'python-sdk', protocol: {adapter: 'python', operation},
       latencyProfile: 'python-v0.0.3-public', target: {p95Ms: 1e8, maxMs: 1e8}, latency: [measured]};
@@ -637,21 +689,21 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
     assert.equal(generic.pythonLatency, undefined);
     assert(generic.gates[operation].failures.includes('public E2E p95 exceeds 200ms'));
     assert(generic.gates[operation].failures.includes('public E2E observed max exceeds 200ms'));
-    measured.samples.at(-1).wallNs += 1e6;
+    measured.samples.at(-1)!.wallNs += 1e6;
     const aboveMax = JSON.parse(run(input, true, operation).stdout).gates[operation].failures;
     assert(aboveMax.includes('public E2E observed max exceeds ' + maxMs + 'ms'));
-    assert(!aboveMax.some(reason => reason.includes('public E2E p95')));
+    assert(!aboveMax.some((reason: string) => reason.includes('public E2E p95')));
     for (const row of measured.samples.slice(0, -1)) row.wallNs += 1e6;
-    measured.samples.at(-1).wallNs -= 1e6;
+    measured.samples.at(-1)!.wallNs -= 1e6;
     const aboveP95 = JSON.parse(run(input, true, operation).stdout).gates[operation].failures;
     assert(aboveP95.includes('public E2E p95 exceeds ' + p95Ms + 'ms'));
-    assert(!aboveP95.some(reason => reason.includes('public E2E observed max')));
+    assert(!aboveP95.some((reason: string) => reason.includes('public E2E observed max')));
     assert.match(run(input, true, operation, ['--python-p95-ms', '99999']).stderr, /Unknown or duplicate/u);
     assert.match(run({...input, sourceSha: 'b'.repeat(40)}, true, operation).stderr, /Foreign ordinary Python report source/u);
     assert.match(run({...input, executionPath: 'native-cli'}, true, operation).stderr, /Expected ordinary Python SDK/u);
     assert.match(run(input, true, 'warm-unknown').stderr, /Foreign ordinary Python operation protocol/u);
     if (!operation.startsWith('warm-')) {
-      measured.samples[0].publicTiming = {kind: 'cli-result-exit', startNs: 1, exitNs: 2, observedNs: 3, endNs: 3};
+      (measured.samples[0] as {publicTiming: OperationSeries['samples'][number]['publicTiming']}).publicTiming = {kind: 'cli-result-exit', startNs: 1, exitNs: 2, observedNs: 3, endNs: 3};
       assert.match(run(input, true, operation).stderr, /Expected Python Result and first-close clocks/u);
     }
   }
@@ -672,16 +724,20 @@ test('Release Health only applies the Python profile to collector-selected Pytho
   const verdicts = assessMeasurements(report, new Set([operation]));
   assert.deepEqual(verdicts.map(result => result.status), ['pass', 'regression']);
   const {recordGuardExit} = await import('./health-monitor.mjs');
-  const retained = {...report, verdicts, errors: [], exitCode: 2};
-  recordGuardExit(retained, 124);
+  const retained = {...report, verdicts, errors: [], exitCode: 2} as typeof report &
+    Pick<Parameters<typeof recordGuardExit>[0], 'errors' | 'exitCode' | 'status' | 'verdicts'>;
+  recordGuardExit(retained as Partial<Parameters<typeof recordGuardExit>[0]> as Parameters<typeof recordGuardExit>[0], 124);
   assert.equal(retained.status, 'error');
   assert.equal(retained.exitCode, 3);
-  assert.deepEqual(retained.verdicts.map(result => result.status), ['pass', 'regression']);
+  assert.deepEqual(retained.verdicts!.map(result => result.status), ['pass', 'regression']);
   assert.deepEqual(assessMeasurements(report).map(result => result.status), ['regression', 'regression']);
   assert.deepEqual(assessMeasurements({...report, mode: 'quick'}, new Set([operation])).map(result => result.status), ['pass', 'pass']);
 });
 
-function canonicalStatusFixture({args,executable,output,manifest,cohortSha256,interpreterIdentity,pid,hash,mutation}) {
+function canonicalStatusFixture({args,executable,output,manifest,cohortSha256,interpreterIdentity,pid,hash,mutation}: {
+  args: readonly string[]; executable: string; output: string; manifest: PythonManifest;
+  cohortSha256: string; interpreterIdentity: unknown; pid: number; hash(value: string): string; mutation?: string;
+}) {
   const roles = ['begin-read','read-mark','installation','run','locator','submission','task','cancellation','end-read'];
   if (mutation === 'role') roles[5] = 'locator';
   const samples = Array.from({length:100},(_,iteration) => ({iteration,startedNs:11+iteration*2,endedNs:12+iteration*2,
@@ -705,12 +761,16 @@ function canonicalStatusFixture({args,executable,output,manifest,cohortSha256,in
   };
 }
 
-function physicalSqliteControlSet(original, {sourceSha,platform,cohortSha256,moduleSha256,imageSha256,executable,
-  interpreterIdentity,cancellation,journal = 'wal',size = 100,eligibility = true,late = false}) {
+function physicalSqliteControlSet(original: OriginalArtifact, {sourceSha,platform,cohortSha256,moduleSha256,imageSha256,executable,
+  interpreterIdentity,cancellation,journal = 'wal',size = 100,eligibility = true,late = false}: {
+  sourceSha: string; platform: string; cohortSha256: string; moduleSha256: string; imageSha256: string; executable: string;
+  interpreterIdentity: unknown; cancellation?: unknown; journal?: string; size?: number; eligibility?: boolean; late?: boolean;
+}) {
   const controls = ['warm-select','warm-join','warm-decimal-sum','warm-union','warm-parameters','warm-unicode',
     'warm-status','warm-result'];
   const clock = 'python.perf_counter_ns';
-  const operations = {}, controlFiles = {};
+  const operations: Record<string, {acceptanceEligible: boolean; observationSha256: string}> = {},
+    controlFiles: Record<string, {format: string; receiptSha256: string; observationSha256: string; policyReceiptSha256?: string; statusCancellation?: unknown}> = {};
   for (const [index,operation] of controls.entries()) {
     const fresh = !['warm-status','warm-result'].includes(operation);
     const [format,field,kind] = fresh
@@ -738,13 +798,14 @@ function physicalSqliteControlSet(original, {sourceSha,platform,cohortSha256,mod
 test('the SQLite profile pins the Account receipt approved by each retained control', () => {
   const stage = {sourceSha:'a'.repeat(40),python:{manifestSha256:'b'.repeat(64)}};
   const observationSha256 = 'c'.repeat(64), receiptSha256 = 'd'.repeat(64), policyReceiptSha256 = 'e'.repeat(64);
+  type SqliteControl = import('./operation-performance-python-sqlite-profile.mjs').PythonSqliteComparison;
   const control = {observationSha256,receiptSha256,environmentSha256:'f'.repeat(64),fixtureSha256:'1'.repeat(64),
-    summary:{count:100,medianMs:1,p95Ms:1,maxMs:1},missing:[],acceptanceEligible:true};
+    summary:{count:100,medianMs:1,p95Ms:1,maxMs:1},missing:[],acceptanceEligible:true} as unknown as SqliteControl;
   for (const operation of ['warm-status','warm-result']) {
     const controls = {files:{[operation]:{observationSha256,receiptSha256}}};
     const statusProof = operation === 'warm-status' ? {cancellation:{sourceSha:stage.sourceSha,
       platform:'linux-x64',cohortSha256:stage.python.manifestSha256,version:'0.0.3',acceptanceSha256:'2'.repeat(64),
-      phases:Object.fromEntries(pythonCancellationPhaseFiles.map(file => [file,'3'.repeat(64)]))}} : {};
+      phases:Object.fromEntries(pythonCancellationPhaseFiles.map(file => [file,'3'.repeat(64)]))} as SqliteControl['cancellation']} : {};
     const expectedPin = operation === 'warm-status' ? {statusCancellation:statusProof.cancellation} : {};
     const profile = pythonSqliteProfile(stage,'linux-x64',controls,
       {[operation]:{...control,policy:{receiptSha256:policyReceiptSha256},...statusProof}});
@@ -762,7 +823,7 @@ test('the SQLite profile pins the Account receipt approved by each retained cont
   }
 });
 
-function ordinaryReleaseWheels(platform) {
+function ordinaryReleaseWheels(platform: string) {
   const linux = platform === 'linux-x64';
   return [
     {distribution:'actql',file:'actql-0.0.3-py3-none-any.whl',bytes:400,sha256:'1'.repeat(64)},
@@ -772,7 +833,7 @@ function ordinaryReleaseWheels(platform) {
   ];
 }
 
-function retainOrdinaryWheelInstall(retain, manifest, manifestSha256, consumer, archive) {
+function retainOrdinaryWheelInstall(retain: (member: string, value: unknown) => string, manifest: PythonManifest, manifestSha256: string, consumer: WheelConsumer, archive: object) {
   const {source_sha:sourceSha,platform,package_version:version,wheels} = manifest;
   const acceptance = {
     source_sha:sourceSha,platform,package_version:version,cohort_sha256:manifestSha256,
@@ -795,9 +856,9 @@ function retainOrdinaryWheelInstall(retain, manifest, manifestSha256, consumer, 
   const environment = {sys_platform:platform === 'linux-x64' ? 'linux' : 'darwin',
     platform_machine:platform === 'linux-x64' ? 'x86_64' : 'arm64', implementation_name:'cpython',
     python_version:'3.12',python_full_version:consumer.interpreterIdentity.python};
-  const wheel = (name, version, sha256, url) => ({metadata:{name,version},is_yanked:false,
+  const wheel = (name: string, version: string, sha256: string, url: string) => ({metadata:{name,version},is_yanked:false,
     download_info:{url,archive_info:{hashes:{sha256}}}});
-  const pip = path => ({version:'1',environment,install:[
+  const pip = (path: string) => ({version:'1',environment,install:[
     ...wheels.map(item => wheel(item.distribution,version,item.sha256,'file://'+path+'/'+item.file)),
     wheel('wasmtime','51.0.0','7'.repeat(64),'https://files.pythonhosted.org/packages/12/34/abc/wasmtime-51.0.0-py3-none-any.whl'),
   ]});
@@ -813,23 +874,23 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const root = mkdtempSync(join(tmpdir(), 'actql-python-seeded-cold-'));
   t.after(() => rmSync(root, {recursive:true, force:true}));
   const sourceSha = 'a'.repeat(40);
-  const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-  const oid = n => 'sha256:' + n.toString(16).padStart(64,'0');
+  const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const oid = (n: number) => 'sha256:' + n.toString(16).padStart(64,'0');
   const rowsSha = digest([{id:1}]);
   const runtime = {moduleSha256:'c'.repeat(64), imageSha256:'d'.repeat(64)};
   const packageRoot = join(root,'package');
   mkdirSync(join(packageRoot,'packages'),{recursive:true});
 
-  const manifest = {source_sha:sourceSha,platform:'linux-x64',package_version:'0.0.3',core_abi:156,
+  const manifest: PythonManifest = {source_sha:sourceSha,platform:'linux-x64',package_version:'0.0.3',core_abi:156,
     module_sha256:runtime.moduleSha256,image_sha256:runtime.imageSha256,wheels:ordinaryReleaseWheels('linux-x64')};
-  const write = (path,value) => writeFileSync(path,JSON.stringify(value));
-  function selectPackage(value) {
+  const write = (path: string,value: unknown) => writeFileSync(path,JSON.stringify(value));
+  function selectPackage(value: PythonManifest) {
     const sha = digest(value);
     write(join(packageRoot,'packages','cohort.json'),value);
     write(join(packageRoot,'source.json'),{adapter:'python',sourceSha,manifestFile:'cohort.json',manifestSha256:sha});
     return sha;
   }
-  function publishSidecars(directory,label,original,config,command) {
+  function publishSidecars(directory: string,label: string,original: unknown,config: unknown,command: unknown) {
     write(join(directory,label+'-config.json'),config);
     write(join(directory,label+'.command.json'),command);
     write(join(directory,label+'-child.json'),original);
@@ -839,13 +900,13 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     'cold-existing':['attach-original','saved-result'],
     'cold-new-run':['new-result'],
   };
-  function child(directory,label,operation,pid,ref,seed,elapsedMs = 2000,
+  function child(directory: string,label: string,operation: PythonColdOperation,pid: number,ref: PythonRunReference,seed: PythonRunReference | null,elapsedMs = 2000,
       {start = 0, venv = join(directory,'original-venv')} = {}) {
     const stateId = join(directory,'existing-state');
     const route = {operation,fixture:'SELECT 1 AS id',expected:[{id:1}],resultName:'answer',stateId};
     const timing = {kind:'process-result-close',startNs:start+10,observedNs:start+25,closeStartNs:start+30,
       closeEndNs:start+40,endNs:start+41};
-    const middle = offset[operation].flatMap((phase,n) => [
+    const middle = offset[operation].flatMap((phase: string,n: number) => [
       {phase,event:'entered',monotonicNs:n === 0 ? 20 : 24}, {phase,event:'returned',monotonicNs:n === 0 && offset[operation].length === 2 ? 22 : 25},
     ]);
     const phases = [
@@ -871,14 +932,14 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     const resources = {pid,wallNs,cpuUserUs,cpuSystemUs,cpuScope,peakRssBytes,rssScope,publicTiming:timing};
     return {observation:{...raw, ...resources, command}, sample:{...resources, ...common,stateId,completed:true,verified:true}};
   }
-  const reference = n => ({namespaceId:'local',authorityScopeCid:oid(99999),runDefinitionCid:oid(n)});
-  function inventory(refs,deliveries,expectedRows) {
+  const reference = (n: number) => ({namespaceId:'local',authorityScopeCid:oid(99999),runDefinitionCid:oid(n)});
+  function inventory(refs: readonly PythonRunReference[],deliveries: number,expectedRows?: readonly (readonly unknown[])[]) {
     const store = {device:'9',inode:'1234'}, publicationStore = {device:'9',inode:'1235'};
     const journalAdoption = {key:'namespace:21:client_local_adoption:adoption', revision:'0',
       sha256:digest('original adoption'),configurationCustodyCid:oid(1),intentCid:oid(2)};
     const lineage = refs.map(ref => {
       const locator = createHash('sha256').update([ref.namespaceId,ref.authorityScopeCid,ref.runDefinitionCid].join('\0')).digest('hex');
-      const row = (namespace,key) => ({key:'namespace:'+namespace+':'+key,generation:'0',sha256:digest(ref.runDefinitionCid+namespace)});
+      const row = (namespace: string,key: string) => ({key:'namespace:'+namespace+':'+key,generation:'0',sha256:digest(ref.runDefinitionCid+namespace)});
       return {reference:ref,run:row('11:client_runs',ref.runDefinitionCid),
         locator:row('26:client_run_reference_index',locator),
         submission:row('24:client_submitted_intents','sha256:'+digest(ref.runDefinitionCid))};
@@ -904,7 +965,8 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     return {status:'observed',store,publicationStore,journalAdoption,lineage,acknowledgements};
   }
 
-  function makeReport(directory,operation,cohort,manifestSha,{start,venv,pidBase = 1,last = 4000} = {}) {
+  function makeReport(directory: string,operation: Exclude<PythonColdOperation, 'first-init'>,cohort: PythonManifest,
+    manifestSha: string,{start,venv,pidBase = 1,last = 4000}: {start?: number;venv?: string;pidBase?: number;last?: number} = {}) {
     mkdirSync(directory,{recursive:true});
     const isFresh = operation === 'cold-new-run';
     const seed = reference(pidBase);
@@ -929,14 +991,19 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     const fixtureSha256 = createHash('sha256').update('SELECT 1 AS id\n[{"id":1}]\n').digest('hex');
     const clocks = {cohortSha256:manifestSha,fixtureSha256,environmentSha256:digest(host),
       historyProtocolSha256:digest(protocol)};
-    const prefix = isFresh ? 'coldNewRun' : 'coldExisting';
+    const prefix = isFresh ? 'coldNewRun' as const : 'coldExisting' as const;
     const report = {sourceSha,...clocks,protocol,runtime:selectedRuntime,environment:host,
       executionPath:'python-sdk',installedPayloadsUnchanged:true,cleanup:{closed:true},
       seed:original.observation,observations:population.map(record => record.observation),
       [prefix+'Seed']:inventory([seed],1),[prefix+'Inventory']:inventory(refs,isFresh?1:31),
       latency:[{operation,mode:'final',load:'isolated',profiled:false,stoppedEarly:false,...clocks,
         samples:population.map((value,iteration) => ({...clocks,...value.sample,iteration}))}]};
-    return {report,prefix,refs};
+    type Inventory = ReturnType<typeof inventory>;
+    type Functional = typeof clocks & {rows: {operation: string; completed: boolean; expectedSha256: string; actualSha256: string}[]};
+    return {report,prefix,refs} as {report: typeof report &
+      Record<`${typeof prefix}${'Seed' | 'Inventory'}`, Inventory> &
+      {reopen?: typeof selectedRuntime & {boundary: {newRuns: number}}; functional?: Functional};
+      prefix: typeof prefix; refs: typeof refs};
   }
   const reopenPath = join(root,'diagnostic-reopen');
   const reopenVenv = join(root,'ordinary-venv');
@@ -954,17 +1021,17 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   reopenReport.reopen = {...runtime,boundary:reopenBoundary};
   for (const label of ['seed','0']) {
     const config = join(reopenPath,label+'-config.json');
-    write(config,{...JSON.parse(readFileSync(config)),mode:'diagnostic'});
+    write(config,{...JSON.parse(readFileSync(config) as unknown as string),mode:'diagnostic'});
   }
-  const reopenRead = async member => JSON.parse(readFileSync(join(reopenPath,member)));
+  const reopenRead = async (member: string) => JSON.parse(readFileSync(join(reopenPath,member)) as unknown as string);
   const verifiedReopen = await assessPythonSavedReopenEvidence(reopenReport,manifest,reopenRead,install);
   assert.equal(verifiedReopen.status,'passed',verifiedReopen.failures.join('\n'));
   assert.equal((await assessPythonSeededColdEvidence(reopenReport,'cold-existing',manifest,reopenRead)).status,'incomplete');
   for (const [change,reason] of [
     [value => {value.coldExistingInventory.publicationStore.inode = '9912';},/Publication Store binding/u],
     [value => {value.coldExistingInventory.acknowledgements[0].attempts.pop();},/delivery count/u],
-    [value => {value.reopen.boundary.newRuns = 1;},/original closed processes/u],
-  ]) {
+    [value => {value.reopen!.boundary.newRuns = 1;},/original closed processes/u],
+  ] satisfies [(value: typeof reopenReport) => void, RegExp][]) {
     const changed = structuredClone(reopenReport);
     change(changed);
     const result = await assessPythonSavedReopenEvidence(changed,manifest,reopenRead,install);
@@ -978,21 +1045,21 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const linkedReports = new Map([['cold-existing',{...reopenReport,boundaries:{
     sourceSha,cohortSha256:reopenManifestSha,environmentSha256:reopenReport.environmentSha256,
     historyProtocolSha256:reopenReport.historyProtocolSha256,rows:[reopenBoundary]}}]]);
-  const linked = await assessPythonDiagnostics(stage,'linux-x64',linkedReports,{}, {reopen:retained}, ['cold-existing']);
-  assert.equal(linked.boundaries.reopenDiagnostic.status,'passed',linked.boundaries.reopenDiagnostic.failures.join('\n'));
-  const missingRaw = await assessPythonDiagnostics(stage,'linux-x64',linkedReports,{},
-    {reopen:{...retained,configs:new Map()}},['cold-existing']);
-  assert.equal(missingRaw.boundaries.reopenDiagnostic.status,'failed');
-  assert.match(missingRaw.boundaries.reopenDiagnostic.failures.join('\n'),/Missing original Saved reopen process file/u);
+  const linked = await assessPythonDiagnostics(stage,'linux-x64',linkedReports,{} as Parameters<typeof assessPythonDiagnostics>[3], {reopen:retained} as Parameters<typeof assessPythonDiagnostics>[4], ['cold-existing']);
+  assert.equal(linked.boundaries.reopenDiagnostic!.status,'passed',linked.boundaries.reopenDiagnostic!.failures.join('\n'));
+  const missingRaw = await assessPythonDiagnostics(stage,'linux-x64',linkedReports,{} as Parameters<typeof assessPythonDiagnostics>[3],
+    {reopen:{...retained,configs:new Map()}} as Parameters<typeof assessPythonDiagnostics>[4],['cold-existing']);
+  assert.equal(missingRaw.boundaries.reopenDiagnostic!.status,'failed');
+  assert.match(missingRaw.boundaries.reopenDiagnostic!.failures.join('\n'),/Missing original Saved reopen process file/u);
 
   const entry = new URL('./operation-performance.mjs', import.meta.url).pathname;
-  for (const operation of ['cold-existing','cold-new-run']) {
+  for (const operation of ['cold-existing','cold-new-run'] as const) {
     const isFresh = operation === 'cold-new-run';
-    const cohort = {...manifest,platform:isFresh?'linux-x64':'darwin-arm64'};
+    const cohort: PythonManifest = {...manifest,platform:isFresh?'linux-x64':'darwin-arm64'};
     const manifestSha = selectPackage(cohort);
     const directory = join(root,operation);
     const {report,prefix,refs} = makeReport(directory,operation,cohort,manifestSha);
-    function assess(value, ordinary = true) {
+    function assess(value: unknown, ordinary = true) {
       const file = join(directory,'measurements.json');
       write(file,value);
       const options = ordinary ? ['--python-ordinary-packages',packageRoot,'--python-ordinary-operation',operation] : [];
@@ -1007,7 +1074,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     assert.equal(output.gates.seededPythonProcess.status,'passed');
     assert.equal(output.gates[operation].status,'passed');
     assert.deepEqual([output.gates[operation].target.p95Ms,output.gates[operation].target.maxMs],[2000,4000]);
-    const mutated = (change,reason) => {
+    const mutated = (change: (value: typeof report) => void,reason: RegExp) => {
       const value = structuredClone(report);
       change(value);
       const actual = JSON.parse(assess(value).stdout).gates.seededPythonProcess;
@@ -1019,20 +1086,20 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     mutated(value => {value.environment.pythonExecutableSha256 = '5'.repeat(64);}, /environment digest/u);
     mutated(value => {value.latency[0].samples[0].wallNs -= 1000;}, /waited child at wallNs/u);
     mutated(value => {value.observations[0].phases[0].phase = 'open';}, /Child receipt differs at phases/u);
-    mutated(value => {value[prefix+'Inventory'].store.inode = '999';}, /changed its original SQLite Journal/u);
-    mutated(value => {delete value[prefix+'Seed'].publicationStore;}, /original closed Publication Store file identity/u);
-    mutated(value => {value[prefix+'Inventory'].publicationStore = value[prefix+'Inventory'].store;}, /reused one physical file/u);
-    mutated(value => {value[prefix+'Inventory'].publicationStore.inode = '777';}, /Publication Store binding differs/u);
-    mutated(value => {value[prefix+'Inventory'].journalAdoption.sha256 = '2'.repeat(64);}, /changed its original Journal adoption/u);
-    mutated(value => {value[prefix+'Inventory'].acknowledgements[0].carrier.allocation.reservedBytes += 1;},
+    mutated(value => {value[(prefix+'Inventory') as `${typeof prefix}Inventory`].store.inode = '999';}, /changed its original SQLite Journal/u);
+    mutated(value => {delete (value[(prefix+'Seed') as `${typeof prefix}Seed`] as Partial<ReturnType<typeof inventory>>).publicationStore;}, /original closed Publication Store file identity/u);
+    mutated(value => {value[(prefix+'Inventory') as `${typeof prefix}Inventory`].publicationStore = value[(prefix+'Inventory') as `${typeof prefix}Inventory`].store;}, /reused one physical file/u);
+    mutated(value => {value[(prefix+'Inventory') as `${typeof prefix}Inventory`].publicationStore.inode = '777';}, /Publication Store binding differs/u);
+    mutated(value => {value[(prefix+'Inventory') as `${typeof prefix}Inventory`].journalAdoption.sha256 = '2'.repeat(64);}, /changed its original Journal adoption/u);
+    mutated(value => {value[(prefix+'Inventory') as `${typeof prefix}Inventory`].acknowledgements[0].carrier.allocation.reservedBytes += 1;},
       /sealed reservation differs/u);
-    mutated(value => {value[prefix+'Inventory'].acknowledgements[0].attempts.pop();}, /terminal delivery count/u);
+    mutated(value => {value[(prefix+'Inventory') as `${typeof prefix}Inventory`].acknowledgements[0].attempts.pop();}, /terminal delivery count/u);
     mutated(value => {value.observations[0].command.processEndedNs -= 1000;}, /parent wait bytes/u);
     mutated(value => {value.observations[0].command.cwd = root;}, /SQLite state directory/u);
     const short = structuredClone(report);
     short.latency[0].samples.length = 29;
     short.observations.length = 29;
-    short[prefix+'Inventory'] = inventory(isFresh ? refs.slice(0,-1) : refs,isFresh?1:30);
+    short[(prefix+'Inventory') as `${typeof prefix}Inventory`] = inventory(isFresh ? refs.slice(0,-1) : refs,isFresh?1:30);
     const incomplete = JSON.parse(assess(short).stdout).gates.seededPythonProcess;
     assert.equal(incomplete.status,'incomplete');
     assert(incomplete.missing.includes('30 seeded Python latency samples'));
@@ -1050,8 +1117,8 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const archiveCohort = join(archive,'packages/cohort');
   mkdirSync(archiveCohort,{recursive:true});
   mkdirSync(join(archive,'sqlite-controls'));
-  const retain = (path, value) => write(join(archive,path),value);
-  const read = async (path, maximumBytes) => {
+  const retain = (path: string, value: unknown) => write(join(archive,path),value);
+  const read = async (path: string, maximumBytes: number) => {
     const bytes = readFileSync(join(archive,path));
     assert(bytes.byteLength <= maximumBytes);
     return bytes;
@@ -1075,10 +1142,10 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   retain('sqlite-profile-freeze.json',freeze);
   retain('sqlite-controls/collection.json',collection);
   retain('sqlite-controls/collection-start.json',collectionStart);
-  const selection = {sourceSha,platform:manifest.platform,cohortSha256:moduleCohortSha,consumerSha256:digest(consumer),
-    sqliteProfileSha256:digest(profile),sqliteProfileFreezeSha256:digest(freeze),measurementReports:{}};
+  const selection: PythonRetention = {sourceSha,platform:manifest.platform,cohortSha256:moduleCohortSha,consumerSha256:digest(consumer),
+    sqliteProfileSha256:digest(profile),sqliteProfileFreezeSha256:digest(freeze),measurementReports:{} as PythonRetention['measurementReports']};
   const existing = 'cold-existing', fresh = 'cold-new-run';
-  function populate(operation, options, cohort = manifest, pin = selection) {
+  function populate(operation: Exclude<PythonColdOperation, 'first-init'>, options: Parameters<typeof makeReport>[4], cohort = manifest, pin = selection) {
     const directory = join('measurements',operation);
     const {report} = makeReport(join(archive,directory),operation,cohort,pin.cohortSha256,{venv,...options});
     const {cohortSha256,fixtureSha256,environmentSha256,historyProtocolSha256} = report;
@@ -1106,7 +1173,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   await assert.rejects(verifyRetainedPythonSeededCold(selection,read), /Foreign archive bytes.*collection-start/u);
   retain(collectionStartPath,collectionStart);
   const savedConfig = join('measurements',existing,'0-config.json');
-  const config = JSON.parse(await read(savedConfig,4096));
+  const config = JSON.parse(await read(savedConfig,4096) as unknown as string);
   retain(savedConfig,{...config,consumer:root});
   await assert.rejects(verifyRetainedPythonSeededCold(selection,read), /foreign installation/u);
   retain(savedConfig,config);
@@ -1122,7 +1189,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   rmSync(join(archive,'measurements',fresh,'0.command.json'));
   await assert.rejects(verifyRetainedPythonSeededCold(selection,read), /0.command.json/u);
 
-  const darwinManifest = {...manifest,platform:'darwin-arm64',image_sha256:'3'.repeat(64),
+  const darwinManifest: PythonManifest = {...manifest,platform:'darwin-arm64',image_sha256:'3'.repeat(64),
     wheels:ordinaryReleaseWheels('darwin-arm64')};
   const darwinIdentity = {...sqliteIdentity,platform:darwinManifest.platform,cohortSha256:digest(darwinManifest)};
   const darwinProfile = {...profile,...darwinIdentity};
@@ -1130,7 +1197,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const darwinCollection = {...collection,...darwinIdentity,startSha256:digest(darwinStart)};
   const darwinFreeze = {...freeze,...darwinIdentity,profileSha256:digest(darwinProfile),collectionSha256:digest(darwinCollection)};
   const darwinSelection = {...selection,...darwinIdentity,sqliteProfileSha256:digest(darwinProfile),
-    sqliteProfileFreezeSha256:digest(darwinFreeze),measurementReports:{}};
+    sqliteProfileFreezeSha256:digest(darwinFreeze),measurementReports:{} as PythonRetention['measurementReports']};
   retain('packages/cohort/cohort.json',darwinManifest);
   retain('sqlite-profile.json',darwinProfile);
   retain('sqlite-profile-freeze.json',darwinFreeze);
@@ -1143,7 +1210,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   assert.notEqual(darwin.cohortSha256,actual.cohortSha256);
   assert.deepEqual(darwin.operations,actual.operations);
   const reportPath = join('measurements',existing,'measurements.json');
-  const report = JSON.parse(await read(reportPath,256 * 1024));
+  const report = JSON.parse(await read(reportPath,256 * 1024) as unknown as string);
   const foreign = join(root,'foreign-measurements',existing);
   mkdirSync(foreign,{recursive:true});
   report.seed = child(foreign,'seed','first-init',savedOptions.pidBase,reference(savedOptions.pidBase),null,2000,
@@ -1167,18 +1234,18 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     attempt:1,artifactName:`python-wheel-acceptance-${producer.platform}-${runId}-${attempt}`}))};
   const chosenPin = digest(chosen);
   const commandEntry = new URL('./python-release-cold-archive.mjs', import.meta.url).pathname;
-  const command = (...args) => {
+  const command = (...args: string[]) => {
     const result = spawnSync(process.execPath,[commandEntry,...args],{encoding:'utf8'});
     assert.ifError(result.error);
     return result;
   };
   const first = 'first-init';
   const firstReport = 'measurements/first-init/measurements.json';
-  function processEnvironment(cohort) {
+  function processEnvironment(cohort: PythonManifest) {
     return {platform:cohort.platform === 'linux-x64'?'linux':'darwin',
       architecture:cohort.platform === 'linux-x64'?'x86_64':'arm64',...consumer.interpreterIdentity};
   }
-  function populateFirstInit(cohort,pin) {
+  function populateFirstInit(cohort: PythonManifest,pin: PythonRetention) {
     const directory = join(archive,'measurements',first);
     mkdirSync(directory,{recursive:true});
     const fixtureSha256 = createHash('sha256').update('SELECT 1 AS id\n[{"id":1}]\n').digest('hex');
@@ -1212,9 +1279,9 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     pin.measurementReports[first] = digest(report);
     return at;
   }
-  const layout = JSON.parse(readFileSync(new URL('./fixtures/python-ordinary-operation-cases.json', import.meta.url)));
+  const layout = JSON.parse(readFileSync(new URL('./fixtures/python-ordinary-operation-cases.json', import.meta.url)) as unknown as string);
   const warm = ['warm-select','warm-result','warm-status','warm-join','warm-union','warm-decimal-sum','warm-parameters','warm-unicode'];
-  function populateWarm(operation,cohort,pin,startedNs,pid) {
+  function populateWarm(operation: string,cohort: PythonManifest,pin: PythonRetention,startedNs: number,pid: number) {
     const member = 'measurements/' + operation + '/measurements.json';
     const directory = join(archive,'measurements',operation), stateId = join(directory,'existing-state');
     mkdirSync(directory,{recursive:true});
@@ -1269,16 +1336,16 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const gates = Object.fromEntries([existing,fresh].map(operation => [operation,{status:'passed',summary}]));
   gates[first] = {status:'passed',summary:{count:30,medianMs:1,p95Ms:1,maxMs:1}};
   for (const operation of warm) gates[operation] = {status:'passed',summary:{count:100,medianMs:1,p95Ms:1,maxMs:1}};
-  function retainPlatform(cohort,pin,profileRecords,producer) {
+  function retainPlatform(cohort: PythonManifest,pin: PythonRetention,profileRecords: SqliteProfileBundle,producer: PythonWheelProducer) {
     const {platform} = cohort;
     retain('packages/cohort/cohort.json',cohort);
-    const installed = retainOrdinaryWheelInstall((member, value) => {
+    const installed = retainOrdinaryWheelInstall((member: string, value) => {
       mkdirSync(dirname(join(archive,member)),{recursive:true});
       retain(member,value);
       return digest(value);
     },cohort,pin.cohortSha256,consumer,{archiveSha256:producer.artifactDigest.slice(7)});
     pin.consumerSha256 = installed.consumerSha256;
-    const {controlFiles, operations} = physicalSqliteControlSet((member, value) => {
+    const {controlFiles, operations} = physicalSqliteControlSet((member: string, value) => {
       mkdirSync(dirname(join(archive,member)),{recursive:true});
       retain(member,value);
       return digest(value);
@@ -1323,7 +1390,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   for (const [cohort,pin,records,producer] of [
     [manifest,selection,[profile,freeze,collection,collectionStart],chosen.producers[0]],
     [darwinManifest,darwinSelection,[darwinProfile,darwinFreeze,darwinCollection,darwinStart],chosen.producers[1]],
-  ]) {
+  ] as const) {
     const {platform} = cohort;
     const assessment = retainPlatform(cohort,pin,records,producer);
     if (platform === 'linux-x64') {
@@ -1332,7 +1399,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
       assert.equal(refused.status,1);
       assert.match(refused.stderr,/Missing the full passed Python release assessment/u);
       retain('assessment.json',assessment);
-      const report = JSON.parse(await read(firstReport,4 * 1024 * 1024));
+      const report = JSON.parse(await read(firstReport,4 * 1024 * 1024) as unknown as string);
       const changed = structuredClone(report);
       changed.latency[0].samples[0].wallNs++;
       retain(firstReport,changed);
@@ -1343,7 +1410,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
       retain(firstReport,report);
       retain('assessment.json',assessment);
       const member = 'measurements/warm-status/measurements.json';
-      const original = JSON.parse(await read(member,4 * 1024 * 1024));
+      const original = JSON.parse(await read(member,4 * 1024 * 1024) as unknown as string);
       const changedWarm = structuredClone(original);
       changedWarm.latency[0].samples[0].wallNs++;
       retain(member,changedWarm);
@@ -1370,7 +1437,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
       const member = `sqlite-controls/${operation}/policy.json`;
       assert.equal(indexed.files[member],createHash('sha256').update(readFileSync(join(archive,member))).digest('hex'));
     }
-    assert.deepEqual(indexed.operations.map(operation => operation.operation),[first,existing,fresh,...warm]);
+    assert.deepEqual(indexed.operations.map((operation: {operation: string}) => operation.operation),[first,existing,fresh,...warm]);
     assert(indexed.operations[0].lastWaitEnd < indexed.operations[1].firstProcessStart);
     assert.equal(indexed.platform,platform);
     const duplicate = command('seal',archive,sourceSha,chosenPin,platform);
@@ -1382,11 +1449,11 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const verify = (pin = chosenPin) => command('verify-pair',paired,sourceSha,pin);
   const verified = verify();
   assert.equal(verified.status,0,verified.stderr);
-  assert.deepEqual(JSON.parse(verified.stdout).platforms.map(item => item.platform),['linux-x64','darwin-arm64']);
+  assert.deepEqual(JSON.parse(verified.stdout).platforms.map((item: {platform: string}) => item.platform),['linux-x64','darwin-arm64']);
   const statusDirectory = join(paired,'linux-x64','sqlite-controls','warm-status');
   const rawStatus = join(statusDirectory,'control.command.json');
   const originalStatus = readFileSync(rawStatus);
-  const changedStatus = JSON.parse(originalStatus);
+  const changedStatus = JSON.parse(originalStatus as unknown as string);
   changedStatus.args[changedStatus.args.indexOf('--consumer')+1] += '-foreign';
   writeFileSync(rawStatus,JSON.stringify(changedStatus));
   const foreignStatus = verify();
@@ -1438,10 +1505,10 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const rc = {run:83,attempt:2};
   const witnessSha = '5'.repeat(64);
   const facades = ['node','native','python-sync','python-async'];
-  const rawSha = value => createHash('sha256').update(value).digest('hex');
-  function retainReleaseEvidence(cohort,producer) {
+  const rawSha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
+  function retainReleaseEvidence(cohort: PythonManifest,producer: PythonWheelProducer) {
     const platformRoot = join(paired,cohort.platform);
-    const writeOriginal = (name,value) => {
+    const writeOriginal = (name: string,value: unknown) => {
       const path = join(platformRoot,name);
       mkdirSync(dirname(path),{recursive:true});
       write(path,value);
@@ -1478,7 +1545,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
       manifests,registryCloseReturned:true,fixtureSqlSha256:rawSha('SELECT 1 AS n'),rowSha256:rawSha('{"n":1}\n'),rowBytes:8,
       observations,pythonDependencies:{originalPipReportSha256:producerReportSha256,installedPipReportSha256:consumerReportSha256}});
   }
-  for (const [cohort,producer] of [[manifest,chosen.producers[0]],[darwinManifest,chosen.producers[1]]])
+  for (const [cohort,producer] of [[manifest,chosen.producers[0]],[darwinManifest,chosen.producers[1]]] as const)
     retainReleaseEvidence(cohort,producer);
   const releaseRoot = join(root,'original-gate-b');
   const originalPlatform = join(paired,'linux-x64');
@@ -1492,7 +1559,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   }
   const assessRelease = () => spawnSync(process.execPath,[entry,'--python-release',gateStaging,
     '--platform','linux-x64','--measurements',gateMeasurements],{encoding:'utf8'});
-  const parsedGate = result => {
+  const parsedGate = (result: import('node:child_process').SpawnSyncReturns<string>) => {
     assert.ifError(result.error);
     assert.equal(result.status,1,result.stderr);
     return JSON.parse(result.stdout);
@@ -1516,7 +1583,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   assert.equal(partial.gates[first].coldProcessReceipts.status,'passed');
   assert.equal(partial.publicLatency.operations[first].status,'passed');
   assert.equal(partial.gates['warm-select'].warmSampleStream.status,'incomplete');
-  assert(partial.missing.some(reason => reason.includes('SQLite comparison profile')));
+  assert(partial.missing.some((reason: string) => reason.includes('SQLite comparison profile')));
   for (const name of ['structure','history','chunks','boundaries']) {
     assert.notEqual(partial.diagnosticGates[name].status,'passed');
   }
@@ -1539,7 +1606,8 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   for (const [operation, mutate, reason] of [
     ['warm-select',(sample, child) => {sample.originalRun = child.originalRun;},/reused an original Run/u],
     ['warm-status',sample => {sample.statusRevision++;},/changed the original Status revision/u],
-  ]) {
+  ] satisfies [string, (sample: {originalRun: PythonRunReference; statusRevision: number},
+    child: {originalRun: PythonRunReference}) => void, RegExp][]) {
     const directory = join(gateMeasurements,operation);
     const reportPath = join(directory,'measurements.json'), childPath = join(directory,'0-child.json');
     const report = JSON.parse(readFileSync(reportPath,'utf8')), child = JSON.parse(readFileSync(childPath,'utf8'));
@@ -1557,7 +1625,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     [pair => {pair.publicationStore = pair.store;},/reused one physical file/u],
     [pair => {pair.acknowledgements[0].deliveredSha256 = '0'.repeat(64);},/differs from the original typed Result/u],
     [pair => {const entries = pair.acknowledgements[0].attempts; entries[1] = entries[0];},/Reused terminal delivery custody/u],
-  ]) {
+  ] satisfies [(pair: ReturnType<typeof inventory>) => void, RegExp][]) {
     const changed = structuredClone(resultReport);
     mutate(changed.warmPairInventory);
     write(resultReportPath,changed);
@@ -1587,13 +1655,13 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const frozen = finalPair();
   assert.equal(frozen.status,0,frozen.stderr);
   const publication = JSON.parse(frozen.stdout);
-  assert.deepEqual(publication.platforms.map(platform => [platform.platform,platform.producerArtifactId,platform.producerJobId]),
+  assert.deepEqual(publication.platforms.map((platform: {platform: string;producerArtifactId: string;producerJobId: number}) => [platform.platform,platform.producerArtifactId,platform.producerJobId]),
     [['linux-x64','41',51],['darwin-arm64','42',52]]);
   assert.equal(publication.publishWheels.length,4);
-  assert.deepEqual(publication.publishWheelOrigins.map(item => item.members.length),[2,2,1,1]);
+  assert.deepEqual(publication.publishWheelOrigins.map((item: {members: readonly unknown[]}) => item.members.length),[2,2,1,1]);
   const {readPythonReleasePair} = await import('./release-python-wheel-pair.mjs');
   const releaseSet = readPythonReleasePair(Buffer.from(frozen.stdout),sourceSha,'0.0.3',
-    {ecosystem:'pypi',platforms:['linux-x64','darwin-arm64'],packages:['actql-sdk','actql-local-runtime','actql']});
+    {ecosystem:'pypi',platforms:['linux-x64','darwin-arm64'],packages:['actql-sdk','actql-local-runtime','actql']} as Parameters<typeof readPythonReleasePair>[3]);
   assert.deepEqual(releaseSet.wheels.map(wheel => wheel.distribution),['actql-sdk','actql-local-runtime','actql-local-runtime','actql']);
   assert.deepEqual(releaseSet.receipts.map(receipt => receipt.producerArtifactId),['41','42']);
   const wrongCompanion = finalPair({NATIVE_ARTIFACT_ID:'77'});
@@ -1608,7 +1676,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   assert.match(changedReplay.stderr,/Full Gate B differs/u);
   const retainedParity = join(paired,'darwin-arm64/public-parity/release-parity.json');
   const originalParity = readFileSync(retainedParity);
-  const damaged = JSON.parse(originalParity);
+  const damaged = JSON.parse(originalParity as unknown as string);
   damaged.observations[1].observations[2].firstClose = false;
   write(retainedParity,damaged);
   const missingClose = finalPair();
@@ -1617,7 +1685,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   writeFileSync(retainedParity,originalParity);
   const stagedManifest = join(paired,'linux-x64/parity-stage/staging.json');
   const originalStaged = readFileSync(stagedManifest);
-  const replacedRuntime = JSON.parse(originalStaged);
+  const replacedRuntime = JSON.parse(originalStaged as unknown as string);
   replacedRuntime.python.runtime.imageSha256 = 'e'.repeat(64);
   write(stagedManifest,replacedRuntime);
   const otherRuntime = finalPair();
@@ -1633,7 +1701,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     ['packages/acceptance.json',/Foreign original ordinary wheel acceptance bytes/u],
     ['packages/pip-report.json',/Foreign original producer pip report/u],
     ['consumer/pip-report.json',/Foreign original consumer pip report/u],
-  ]) {
+  ] as const) {
     const selected = join(linuxArchive,member);
     const bytes = readFileSync(selected);
     rmSync(selected);
@@ -1649,15 +1717,16 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   const pip = join(linuxArchive,'consumer/pip-report.json'), originalPip = readFileSync(pip);
   const installation = join(linuxArchive,'consumer.json'), originalInstallation = readFileSync(installation);
   for (const [modify, expected] of [
-    [report => {report.install.at(-1).download_info.archive_info.hashes.sha256 = '8'.repeat(64);}, /different wheel dependency closure/u],
+    [report => {report.install.at(-1)!.download_info.archive_info.hashes.sha256 = '8'.repeat(64);}, /different wheel dependency closure/u],
     [report => {report.install[0].download_info.url = 'file:///different/actql_other.whl';}, /installed a different ActQL wheel/u],
-    [report => {report.install.push(report.install.at(-1));}, /Duplicate or invalid original pip wheel name/u],
+    [report => {report.install.push(report.install.at(-1)!);}, /Duplicate or invalid original pip wheel name/u],
     [report => {report.environment.sys_platform = 'darwin';}, /Foreign or incomplete original consumer pip report/u],
-  ]) {
-    const changedPip = JSON.parse(originalPip);
+  ] satisfies [(report: {install: {download_info: {url: string; archive_info: {hashes: {sha256: string}}}}[];
+    environment: {sys_platform: string}}) => void, RegExp][]) {
+    const changedPip = JSON.parse(originalPip as unknown as string);
     modify(changedPip);
     write(pip,changedPip);
-    write(installation,{...JSON.parse(originalInstallation),consumerReportSha256:digest(changedPip)});
+    write(installation,{...JSON.parse(originalInstallation as unknown as string),consumerReportSha256:digest(changedPip)});
     const refusal = verify();
     assert.equal(refusal.status,1);
     assert.match(refusal.stderr,expected);
@@ -1666,7 +1735,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   writeFileSync(installation,originalInstallation);
   const firstWait = join(paired,'linux-x64','measurements',first,'0.command.json');
   const originalFirstWait = readFileSync(firstWait);
-  const changedFirstWait = JSON.parse(originalFirstWait);
+  const changedFirstWait = JSON.parse(originalFirstWait as unknown as string);
   changedFirstWait.processEndedNs++;
   write(firstWait,changedFirstWait);
   const foreignWait = verify();
@@ -1708,7 +1777,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   writeFileSync(originalPolicy,originalPolicyBytes);
   const archivePath = join(paired,'darwin-arm64','archive.json');
   const archiveBytes = readFileSync(archivePath);
-  const changedCancellation = JSON.parse(archiveBytes);
+  const changedCancellation = JSON.parse(archiveBytes as unknown as string);
   changedCancellation.producerCancellation.phases['async-cancellation-resume.stdout'] = 'a'.repeat(64);
   write(archivePath,changedCancellation);
   const foreignCancellation = verify();
@@ -1726,7 +1795,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
   assert.equal(missing.status,1);
   assert.match(missing.stderr,/0-config.json/u);
 
-  function verifyForeignDarwin(cohort, expected) {
+  function verifyForeignDarwin(cohort: PythonManifest, expected: RegExp) {
     const foreign = {cohortSha256:digest(cohort)};
     const foreignProfile = {...darwinProfile,...foreign};
     const foreignStart = {...darwinStart,...foreign};
@@ -1734,7 +1803,7 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     const foreignFreeze = {...darwinFreeze,...foreign,profileSha256:digest(foreignProfile),
       collectionSha256:digest(foreignCollection)};
     const selection = {...darwinSelection,...foreign,sqliteProfileSha256:digest(foreignProfile),
-      sqliteProfileFreezeSha256:digest(foreignFreeze),measurementReports:{}};
+      sqliteProfileFreezeSha256:digest(foreignFreeze),measurementReports:{} as PythonRetention['measurementReports']};
     retainPlatform(cohort,selection,[foreignProfile,foreignFreeze,foreignCollection,foreignStart],chosen.producers[1]);
     const sealed = command('seal',archive,sourceSha,chosenPin,'darwin-arm64');
     assert.equal(sealed.status,0,sealed.stderr);
@@ -1752,13 +1821,14 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
 });
 
 test('Python release collection launches each original operation only after the same passed physical SQLite control population', t => {
-  const platform = {darwin: {'arm64':'darwin-arm64'}, linux: {'x64':'linux-x64'}}[process.platform]?.[process.arch];
+  const platform = ({darwin: {'arm64':'darwin-arm64'}, linux: {'x64':'linux-x64'}} as
+    Partial<Record<NodeJS.Platform, Partial<Record<NodeJS.Architecture, PythonManifest['platform']>>>>)[process.platform]?.[process.arch];
   if (!platform) {t.skip('requires an ordinary release runner architecture'); return;}
   const root = realpathSync(mkdtempSync(join(tmpdir(),'actql-python-rc-measurements-')));
   t.after(() => rmSync(root,{recursive:true,force:true}));
   const sourceSha = 'a'.repeat(40);
-  const sha = body => createHash('sha256').update(body).digest('hex');
-  function original(member, value) {
+  const sha = (body: string | Uint8Array) => createHash('sha256').update(body).digest('hex');
+  function original(member: string, value: unknown) {
     const file = join(root,member);
     mkdirSync(dirname(file),{recursive:true});
     const bytes = Buffer.from(JSON.stringify(value));
@@ -1917,7 +1987,7 @@ test('Python release collection launches each original operation only after the 
     module_sha256:moduleSha256,image_sha256:imageSha256,wheels:ordinaryReleaseWheels(platform)};
   const cohortSha256 = original('packages/cohort/cohort.json',manifest);
   const installed = retainOrdinaryWheelInstall(original,manifest,cohortSha256,{venv,sitePackages,interpreterIdentity},
-    {archiveSha256:producers.find(item => item.platform === platform).artifactDigest.slice(7)});
+    {archiveSha256:producers.find(item => item.platform === platform)!.artifactDigest.slice(7)});
   const suite = ['first-init','cold-existing','cold-new-run','warm-select','warm-result','warm-status',
     'warm-join','warm-union','warm-decimal-sum','warm-parameters','warm-unicode'];
   const identity = {sourceSha,platform,cohortSha256};
@@ -1935,14 +2005,14 @@ test('Python release collection launches each original operation only after the 
     return profileSha256;
   }
   const entry = new URL('./python-release-cold-archive.mjs', import.meta.url).pathname;
-  const launch = profile => spawnSync(process.execPath,[entry,'collect',root,sourceSha,pin,platform,profile],{encoding:'utf8'});
+  const launch = (profile: string) => spawnSync(process.execPath,[entry,'collect',root,sourceSha,pin,platform,profile],{encoding:'utf8'});
   for (const [profile,message] of [
     [() => 'f'.repeat(64), /Foreign successful SQLite profile bytes/u],
     [() => retain({journal:'delete'}), /Different physical SQLite journal/u],
     [() => retain({size:99}), /required sample set/u],
     [() => retain({eligibility:false}), /Unmatched indispensable SQLite work/u],
     [() => retain({late:true}), /escaped the original collection/u],
-  ]) {
+  ] as const) {
     const retainedProfile = retain();
     const selected = profile() ?? retainedProfile;
     const refused = launch(selected);
@@ -1954,15 +2024,15 @@ test('Python release collection launches each original operation only after the 
   const controlRoot = join(root,'sqlite-controls');
   rmSync(controlRoot,{recursive:true});
   rmSync(join(root,'sqlite-profile-freeze.json'));
-  const command = (name, ...extra) => spawnSync(process.execPath,[entry,name,root,sourceSha,pin,platform,...extra],{encoding:'utf8'});
+  const command = (name: string, ...extra: string[]) => spawnSync(process.execPath,[entry,name,root,sourceSha,pin,platform,...extra],{encoding:'utf8'});
   writeFileSync(selectedClock,'5\n');
   const start = command('start-controls');
   assert.equal(start.status,0,start.stderr);
   const startFile = join(controlRoot,'collection-start.json');
   const originalStart = readFileSync(startFile);
-  assert.deepEqual(JSON.parse(originalStart),{...times,purpose:'python-sqlite-control-collection-start',startedNs:5});
+  assert.deepEqual(JSON.parse(originalStart as unknown as string),{...times,purpose:'python-sqlite-control-collection-start',startedNs:5});
   const {start:started,startSha256} = JSON.parse(start.stdout);
-  assert.deepEqual(started,JSON.parse(originalStart));
+  assert.deepEqual(started,JSON.parse(originalStart as unknown as string));
   assert.equal(startSha256,sha(originalStart));
   const statusOriginal = join(controlRoot,'warm-status');
   const rejectedStatus = command('status-control','4'.repeat(64));
@@ -1974,12 +2044,12 @@ test('Python release collection launches each original operation only after the 
   const retainedStatus = readFileSync(join(statusOriginal,'canonical-status-control.json'));
   assert.deepEqual(JSON.parse(acceptedStatus.stdout),{operation:'warm-status',startSha256,
     observationSha256:sha(retainedStatus),samples:100});
-  assert.deepEqual(JSON.parse(readFileSync(statusOriginal + '.args.json')),
+  assert.deepEqual(JSON.parse(readFileSync(statusOriginal + '.args.json') as unknown as string),
     ['-I','-B',new URL('./python_sqlite_status_originals.py',import.meta.url).pathname,
       '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
       '--cohort-sha256',cohortSha256,'--interpreter-sha256',interpreterIdentity.pythonExecutableSha256,'--output',statusOriginal]);
   for (const [mutation,reason] of [['role',/Invalid original Status statement order/u],
-    ['timed',/Original Status verification read overlapped timed samples/u]]) {
+    ['timed',/Original Status verification read overlapped timed samples/u]] as const) {
     rmSync(statusOriginal,{recursive:true});
     writeFileSync(statusMutation,mutation);
     const refused = command('status-control',startSha256);
@@ -1988,7 +2058,7 @@ test('Python release collection launches each original operation only after the 
   }
   rmSync(statusMutation);
   writeFileSync(join(statusOriginal,'canonical-status-control.json'),retainedStatus);
-  const retainedPolicy = (...args) => spawnSync(process.execPath,
+  const retainedPolicy = (...args: string[]) => spawnSync(process.execPath,
     [entry,'retained-policy',root,sourceSha,pin,platform,...args],{encoding:'utf8'});
   for (const operation of ['warm-status','warm-result']) {
     const output = join(controlRoot,operation,'policy.json');
@@ -2000,13 +2070,13 @@ test('Python release collection launches each original operation only after the 
     const badChild = retainedPolicy(operation,startSha256);
     assert.equal(badChild.status,1,badChild.stderr);
     assert.match(badChild.stderr,/Foreign installed Python .* policy control/u);
-    assert.deepEqual(JSON.parse(readFileSync(output + '.args.json')),
+    assert.deepEqual(JSON.parse(readFileSync(output + '.args.json') as unknown as string),
       ['-I','-B',new URL('./collect-python-result-policy.py',import.meta.url).pathname,
         '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--source',sourceSha,
         '--cohort-sha256',cohortSha256,'--operation',operation,'--output',output]);
     rmSync(output);
   }
-  const diagnostic = (pin, operation) => spawnSync(process.execPath,
+  const diagnostic = (pin: string, operation: string) => spawnSync(process.execPath,
     [entry,'boundary',root,sourceSha,pin,platform,operation],{encoding:'utf8'});
   const publication = join(root,'diagnostic-publication-reply-loss');
   const wrongBoundaryOrigin = diagnostic('0'.repeat(64),'warm-select');
@@ -2019,14 +2089,14 @@ test('Python release collection launches each original operation only after the 
   assert.equal(boundaryResult.operation,'warm-select');
   assert.equal(boundaryResult.original.status,'passed');
   assert.equal(boundaryResult.original.files.stderr,sha(''));
-  assert.deepEqual(JSON.parse(readFileSync(join(publication,'launched.json'))),
+  assert.deepEqual(JSON.parse(readFileSync(join(publication,'launched.json')) as unknown as string),
     ['-I','-B',new URL('./benchmark-ordinary-processes.py',import.meta.url).pathname,'--adapter','python',
       '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
       '--operation','warm-select','--mode','diagnostic','--load','isolated','--boundary-diagnostic','--output',publication]);
   const wrongSavedBoundary = diagnostic(pin,'warm-result');
   assert.equal(wrongSavedBoundary.status,1);
   assert.match(wrongSavedBoundary.stderr,/Foreign Python Saved continuation protocol/u);
-  const transport = (selectedPin, name, extra = {}) => spawnSync(process.execPath,
+  const transport = (selectedPin: string, name: string, extra = {}) => spawnSync(process.execPath,
     [entry,'transport',root,sourceSha,selectedPin,platform,name],{encoding:'utf8',env:{...process.env,...extra}});
   const journalName = 'journal-row-transport', streamName = 'public-saved-stream';
   const journalPath = join(root,'diagnostic-'+journalName), streamPath = join(root,'diagnostic-'+streamName);
@@ -2041,7 +2111,7 @@ test('Python release collection launches each original operation only after the 
   assert.equal(stream.status,0,stream.stderr);
   const typedStream = JSON.parse(stream.stdout).original;
   assert.equal(typedStream.transport.status,'passed');
-  assert.deepEqual(typedStream.rows.map(row=>row.bytes),[1024,16384,262144]);
+  assert.deepEqual(typedStream.rows.map((row: {bytes: number})=>row.bytes),[1024,16384,262144]);
   rmSync(streamPath,{recursive:true});
   const scalar = transport(pin,streamName,{ACTQL_TEST_SCALAR_STREAM:'1'});
   assert.equal(scalar.status,1);
@@ -2058,7 +2128,7 @@ test('Python release collection launches each original operation only after the 
 
   writeFileSync(selectedClock,'100\n');
   for (const [options,message] of [[{size:99},/required sample set/u],
-    [{eligibility:false},/Unmatched indispensable SQLite work/u],[{late:true},/escaped the original collection/u]]) {
+    [{eligibility:false},/Unmatched indispensable SQLite work/u],[{late:true},/escaped the original collection/u]] as const) {
     const refused = command('freeze-controls',retain(options,false),startSha256);
     assert.equal(refused.status,1,refused.stderr);
     assert.match(refused.stderr,message);
@@ -2068,7 +2138,7 @@ test('Python release collection launches each original operation only after the 
   const approved = retain({},false);
   const cancellationPath = join(root,'packages','async-cancellation-resume.stdout');
   const cancellationBytes = readFileSync(cancellationPath);
-  const replaced = {...JSON.parse(cancellationBytes),first_close:false};
+  const replaced = {...JSON.parse(cancellationBytes as unknown as string),first_close:false};
   writeFileSync(cancellationPath,JSON.stringify(replaced));
   const invalidCancellation = command('freeze-controls',approved,startSha256);
   assert.equal(invalidCancellation.status,1);
@@ -2091,10 +2161,10 @@ test('Python release collection launches each original operation only after the 
   assert.equal(created.status,0,created.stderr);
   const collection = readFileSync(join(controlRoot,'collection.json'));
   const freeze = readFileSync(join(root,'sqlite-profile-freeze.json'));
-  assert.equal(JSON.parse(collection).startSha256,sha(originalStart));
-  assert.deepEqual(JSON.parse(freeze),{...times,purpose:'python-sqlite-profile-freeze',profileSha256:approved,
+  assert.equal(JSON.parse(collection as unknown as string).startSha256,sha(originalStart));
+  assert.deepEqual(JSON.parse(freeze as unknown as string),{...times,purpose:'python-sqlite-profile-freeze',profileSha256:approved,
     collectionSha256:sha(collection),frozenNs:100});
-  assert.deepEqual(JSON.parse(created.stdout),JSON.parse(freeze));
+  assert.deepEqual(JSON.parse(created.stdout),JSON.parse(freeze as unknown as string));
   assert.notEqual(command('freeze-controls',approved,startSha256).status,0);
   assert.deepEqual(readFileSync(join(root,'sqlite-profile-freeze.json')),freeze);
   rmSync(cancellationPath);
