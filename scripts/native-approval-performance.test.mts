@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import {readFileSync, mkdtempSync, writeFileSync, existsSync, rmSync, symlinkSync} from 'node:fs';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {join} from 'node:path';
@@ -10,7 +11,27 @@ import * as performance from './native-approval-performance.mjs';
 import {parseCommands} from './verification-actions.mjs';
 import {openNativeMockCampaign} from './native-mock-campaign.mjs';
 import {approvalCallCounts, assertApprovalCallCounts, assessNativeApproval, approvalResources, approvalPhases,
-  nativeApprovalTarget} from './native-approval-performance.mjs';
+  nativeApprovalTarget, type NativeMockHarnessRecord} from './native-approval-performance.mjs';
+
+type WorkflowObservation = Parameters<typeof performance.nativeMockWorkflowTiming>[0];
+type HarnessTemplate = NonNullable<NativeMockHarnessRecord['template']>;
+type ScenarioObservation = WorkflowObservation['scenarios'][number];
+type CommandObservation = ScenarioObservation['commands'][number];
+type ApprovalReceipt = Parameters<typeof performance.publishNativeApprovalReceipt>[0]['receipt'];
+// The ordinary smoke fixtures exercise only the scenario portion of the receipt.
+type ReceiptFixture = Pick<ApprovalReceipt, 'scenarios'> & Partial<ApprovalReceipt>;
+type SmokeScenario = {template: HarnessTemplate; commands: CommandObservation[]};
+type MalformedCommandTiming = Omit<CommandObservation, 'wallNs'> & {wallNs?: string | number | null};
+type SharedFileScenario = Omit<ScenarioObservation, 'commands'> & {
+  commands: (CommandObservation & {acceptance: {writes: object[]}})[];
+};
+type SharedFileFixture = ApprovalReceipt & {harnessPhases: NativeMockHarnessRecord[]; scenarios: SharedFileScenario[]};
+type ReceiptEvent = {kind: 'receipt' | 'passed' | 'closed' | 'console'; path?: unknown;
+  value?: ApprovalReceipt; options?: {flag?: string}; message?: string};
+type WorkflowStep = {id?: string; run: string; if: string; env?: NodeJS.ProcessEnv; uses?: string;
+  'continue-on-error'?: boolean; 'timeout-minutes': number; with: {path: string}};
+type WorkflowFixture = {jobs: Record<string, {steps: WorkflowStep[]; 'timeout-minutes': number}>;
+  on: {schedule: {cron: string}[]}};
 
 const sourceSha = 'a'.repeat(40), fixtureSha256 = 'b'.repeat(64), runnerSha256 = 'c'.repeat(64);
 const series = () => ({mode: 'final', sourceSha, fixtureSha256, runnerSha256,
@@ -18,37 +39,37 @@ const series = () => ({mode: 'final', sourceSha, fixtureSha256, runnerSha256,
     runnerSha256, wallNs: 2000000000, cpuUserUs: 1000, cpuSystemUs: 1000, cpuScope: 'synthetic OS sample', peakRssBytes: 4096, rssScope: 'synthetic OS sample', completed: true, verified: true}))});
 
 test('Mock harness observation waits for the original operation and returns its original value', async () => {
-  const records = [], original = {installed: true};
-  let release;
+  const records: NativeMockHarnessRecord[] = [], original = {installed: true};
+  let release: ((value: typeof original) => void) | undefined;
   const pending = performance.observeNativeMockHarnessPhase(records, 'installation',
-    () => new Promise(resolve => { release = resolve; }));
-  assert.deepEqual(records, [{phase: 'installation', state: 'running'}]);
+    () => new Promise<typeof original>(resolve => { release = resolve; }));
+  assert.deepEqual<NativeMockHarnessRecord[]>(records, [{phase: 'installation', state: 'running'}]);
   assert.equal(Object.hasOwn(records[0], 'wallNs'), false);
-  release(original);
+  release!(original);
   assert.equal(await pending, original);
   assert.equal(records[0].state, 'completed');
-  assert(Number.isSafeInteger(records[0].wallNs) && records[0].wallNs >= 0);
+  assert(Number.isSafeInteger(records[0].wallNs) && records[0].wallNs! >= 0);
 });
 
 test('Mock harness observation uses the dedicated shared-file phase without any template', async () => {
-  const records = [], original = {sharedFile: true};
+  const records: NativeMockHarnessRecord[] = [], original = {sharedFile: true};
   const value = await performance.observeNativeMockHarnessPhase(records, 'shared-file-scenario',
     () => original);
   assert.equal(value, original);
   assert.equal(records[0].phase, 'shared-file-scenario');
   assert.equal(Object.hasOwn(records[0], 'template'), false);
   assert.equal(records[0].state, 'completed');
-  for (const [phase, label] of [['shared-file-scenario', 'deal-review-mock'], ['scenario', 'shared-file-mock']]) {
+  for (const [phase, label] of [['shared-file-scenario', 'deal-review-mock'], ['scenario', 'shared-file-mock']] as const) {
     await assert.rejects(performance.observeNativeMockHarnessPhase(records, phase,
-      () => {throw new Error('Invalid label must refuse before the original operation');}, label),
+      () => {throw new Error('Invalid label must refuse before the original operation');}, label as HarnessTemplate),
     /Mock harness template belongs only to its scenario/u);
   }
   assert.equal(records.length, 1);
 });
 
 test('Mock harness observation retains original failures including unconfirmed registry closure', async () => {
-  for (const [phase, template] of [['scenario', 'deal-review-mock'], ['registry-close', undefined]]) {
-    const records = [], primary = new Error('original failed operation');
+  for (const [phase, template] of [['scenario', 'deal-review-mock'], ['registry-close', undefined]] as const) {
+    const records: NativeMockHarnessRecord[] = [], primary = new Error('original failed operation');
     await assert.rejects(performance.observeNativeMockHarnessPhase(records, phase,
       () => { throw primary; }, template), error => error === primary);
     assert.equal(records[0].state, 'failed');
@@ -61,17 +82,17 @@ test('Mock workflow timing keeps harness and original command scopes separate an
   const receipt = {harnessPhases: [{phase: 'scenario', template: 'deal-review-mock', state: 'completed', wallNs: 100},
     {phase: 'registry-close', state: 'completed', wallNs: 7}], scenarios: [{template: 'deal-review-mock', commands: [
     {workflowPhase: 'approval', wallNs: 20, launcherTiming: {preparation: 2, child: 15, total: 17}},
-    {workflowPhase: 'saved-result', wallNs: 9}]}]};
+    {workflowPhase: 'saved-result', wallNs: 9}]}]} satisfies WorkflowObservation;
   const result = performance.nativeMockWorkflowTiming(receipt);
   assert.equal(result.harnessPhases, receipt.harnessPhases);
   assert.deepEqual(result.scenarios, receipt.scenarios);
   assert.equal(result.scenarios[0].commands[0].launcherTiming, receipt.scenarios[0].commands[0].launcherTiming);
   for (const mutate of [
-    value => { value.harnessPhases.pop(); },
-    value => { value.harnessPhases[0].state = 'running'; },
-    value => { value.harnessPhases[0].observationIssue = 'unavailable'; },
-    value => { delete value.scenarios[0].commands[0].wallNs; },
-    value => { delete value.scenarios[0].commands[1].workflowPhase; },
+    (value: typeof receipt) => { value.harnessPhases.pop(); },
+    (value: typeof receipt) => { (value.harnessPhases[0] as NativeMockHarnessRecord).state = 'running'; },
+    (value: typeof receipt) => { (value.harnessPhases[0] as NativeMockHarnessRecord).observationIssue = 'unavailable'; },
+    (value: typeof receipt) => { delete (value.scenarios[0].commands[0] as MalformedCommandTiming).wallNs; },
+    (value: typeof receipt) => { delete (value.scenarios[0].commands[1] as Partial<CommandObservation>).workflowPhase; },
   ]) {
     const changed = structuredClone(receipt); mutate(changed);
     assert.throws(() => performance.nativeMockWorkflowTiming(changed));
@@ -81,7 +102,7 @@ test('Mock workflow timing keeps harness and original command scopes separate an
 test('release timing projects only completed finite intervals and cannot supply acceptance evidence', () => {
   const phases = {sourcePreparation: {state: 'completed', wallNs: 17},
     artifactVerification: {state: 'completed', wallNs: 23}};
-  const line = value => 'ACTQL_NATIVE_RELEASE_PHASES ' + JSON.stringify(value) + '\n';
+  const line = (value: unknown) => 'ACTQL_NATIVE_RELEASE_PHASES ' + JSON.stringify(value) + '\n';
   const result = performance.nativeReleaseVerificationTiming('private child diagnostic\n' + line(phases));
   assert.deepEqual(result, {releaseVerificationPhases: phases});
   assert(!JSON.stringify(result).includes('private child diagnostic'));
@@ -139,19 +160,21 @@ test('formal collector refuses a diagnostic binding before any artifact or workf
   assert.doesNotMatch(run.stderr, /ENOENT/u); assert.equal(existsSync(output), false);
 });
 
-function smokeScenarios(wallNs = nativeApprovalTarget.maxMs * 1e6) {
-  return ['deal-review-mock', 'churn-risk-mock'].map(template => ({template,
+function smokeScenarios(wallNs = nativeApprovalTarget.maxMs * 1e6): SmokeScenario[] {
+  return (['deal-review-mock', 'churn-risk-mock'] as const).map(template => ({template,
     commands: [{args: ['original-launcher', 'approve', 'original-checkpoint', '--wait', '--json'],
       code: 0, signal: null, wallNs}]}));
 }
 
-async function installedReceiptTail(receipt, {measureResources = false, sharedFileMock = false, writeFailure} = {}) {
-  const events = [];
-  const pending = performance.publishNativeApprovalReceipt({receipt,
+async function installedReceiptTail(receipt: ReceiptFixture,
+  {measureResources = false, sharedFileMock = false, writeFailure}:
+    {measureResources?: boolean; sharedFileMock?: boolean; writeFailure?: Error} = {}) {
+  const events: ReceiptEvent[] = [];
+  const pending = performance.publishNativeApprovalReceipt({receipt: receipt as ApprovalReceipt,
     receiptFile: '/original-release/mock-install-linux-x64-gnu-1.json', measureResources, sharedFileMock,
     writeFile: async (path, bytes, options) => {
       if (writeFailure) throw writeFailure;
-      events.push({kind: 'receipt', path, value: JSON.parse(bytes), options});
+      events.push({kind: 'receipt', path, value: JSON.parse(bytes as string), options: options as {flag?: string}});
     },
     scratch: {passed: () => events.push({kind: 'passed'}), close: () => events.push({kind: 'closed'})},
     log: message => events.push({kind: 'console', message}),
@@ -159,11 +182,11 @@ async function installedReceiptTail(receipt, {measureResources = false, sharedFi
   return {receipt, events, pending};
 }
 
-function installedSmokeTail(scenarios, measureResources = false, writeFailure) {
+function installedSmokeTail(scenarios: SmokeScenario[], measureResources = false, writeFailure?: Error) {
   return installedReceiptTail({scenarios}, {measureResources, writeFailure});
 }
 
-function sharedFileReceipt() {
+function sharedFileReceipt(): SharedFileFixture {
   return {scope: 'local-shared-file-mock-approval-recovery', harnessPhases: [
     {phase: 'shared-file-scenario', state: 'completed'},
     {phase: 'installed-integrity', state: 'completed'},
@@ -184,7 +207,7 @@ test('explicit shared-file receipt reports its one approved scenario and closes 
     status: 'passed', approvalWallNs: 17, writeCount: 3, resultRows: 1,
     failures: [], formalAcceptance: false,
   }});
-  assert.equal(events[0].options.flag, 'wx');
+  assert.equal(events[0].options!.flag, 'wx');
 });
 
 test('shared-file receipt requires explicit mode and preserves failures before scratch close', async () => {
@@ -197,31 +220,31 @@ test('shared-file receipt requires explicit mode and preserves failures before s
   assert.deepEqual(measured.events, []);
 
   for (const change of [
-    receipt => {receipt.scenarios[0].template = 'deal-review-mock';},
-    receipt => {receipt.scenarios[0].lockPathAbsent = false;},
-    receipt => {receipt.scenarios[0].commands[0].code = 1;},
-    receipt => {receipt.scenarios[0].commands[0].acceptance.writes.pop();},
-    receipt => {receipt.harnessPhases.pop();},
+    (receipt: SharedFileFixture) => {receipt.scenarios[0].template = 'deal-review-mock';},
+    (receipt: SharedFileFixture) => {receipt.scenarios[0].lockPathAbsent = false;},
+    (receipt: SharedFileFixture) => {receipt.scenarios[0].commands[0].code = 1;},
+    (receipt: SharedFileFixture) => {receipt.scenarios[0].commands[0].acceptance.writes.pop();},
+    (receipt: SharedFileFixture) => {receipt.harnessPhases.pop();},
   ]) {
     const receipt = sharedFileReceipt();
     change(receipt);
     const failed = await installedReceiptTail(receipt, {sharedFileMock: true});
     await assert.rejects(failed.pending);
     assert.deepEqual(failed.events.map(event => event.kind), ['receipt']);
-    assert.equal(failed.events[0].value.sharedFileApproval.status, 'failed');
-    assert.deepEqual(failed.events[0].value.scenarios, receipt.scenarios);
+    assert.equal(failed.events[0].value!.sharedFileApproval!.status, 'failed');
+    assert.deepEqual(failed.events[0].value!.scenarios, receipt.scenarios);
   }
 });
 
 test('ordinary Native smoke persists the original slow approvals before rejecting and never marks them passed', async () => {
   const original = smokeScenarios(nativeApprovalTarget.maxMs * 1e6 + 1);
   const {events, pending} = await installedSmokeTail(original);
-  await assert.rejects(pending, error => error.message.includes(`approval maximum exceeds ${nativeApprovalTarget.maxMs} ms`));
+  await assert.rejects(pending, error => (error as Error).message.includes(`approval maximum exceeds ${nativeApprovalTarget.maxMs} ms`));
   assert.deepEqual(events.map(event => event.kind), ['receipt']);
-  assert.deepEqual(events[0].value.scenarios, original);
-  assert.equal(events[0].value.approvalSmoke.status, 'failed');
-  assert.equal(events[0].value.approvalSmoke.samples.length, 2);
-  assert.equal(events[0].options.flag, 'wx');
+  assert.deepEqual(events[0].value!.scenarios, original);
+  assert.equal(events[0].value!.approvalSmoke!.status, 'failed');
+  assert.equal(events[0].value!.approvalSmoke!.samples.length, 2);
+  assert.equal(events[0].options!.flag, 'wx');
 });
 
 test('ordinary Native smoke accepts its maximum and refuses one nanosecond above without a p95 claim', () => {
@@ -242,20 +265,20 @@ test('ordinary Native smoke accepts its maximum and refuses one nanosecond above
 
 test('ordinary Native smoke cannot pass missing invalid failed or duplicate original timing', () => {
   for (const wallNs of [undefined, null, 0, -1, NaN, Infinity, 1.5, '1000']) {
-    const selected = smokeScenarios(); selected[0].commands[0].wallNs = wallNs;
+    const selected = smokeScenarios(); (selected[0].commands[0] as MalformedCommandTiming).wallNs = wallNs;
     assert.equal(performance.assessOrdinaryNativeApprovalSmoke(selected).status, 'failed');
   }
-  for (const change of [command => {command.code = 1;}, command => {command.signal = 'SIGTERM';},
-    command => {delete command.signal;}, command => {command.killed = true;}]) {
+  for (const change of [(command: CommandObservation) => {command.code = 1;}, (command: CommandObservation) => {command.signal = 'SIGTERM';},
+    (command: CommandObservation) => {delete command.signal;}, (command: CommandObservation) => {command.killed = true;}]) {
     const selected = smokeScenarios(); change(selected[0].commands[0]);
     assert.equal(performance.assessOrdinaryNativeApprovalSmoke(selected).status, 'failed');
   }
   for (const selected of [null, [], smokeScenarios().slice(1), [...smokeScenarios(), smokeScenarios()[0]],
     [smokeScenarios()[0], smokeScenarios()[0]]]) {
-    assert.equal(performance.assessOrdinaryNativeApprovalSmoke(selected).status, 'failed');
+    assert.equal(performance.assessOrdinaryNativeApprovalSmoke(selected!).status, 'failed');
   }
   for (const commands of [null, [], [...smokeScenarios()[0].commands, ...smokeScenarios()[0].commands]]) {
-    const selected = smokeScenarios(); selected[0].commands = commands;
+    const selected = smokeScenarios(); (selected[0] as {commands: typeof commands}).commands = commands;
     assert.equal(performance.assessOrdinaryNativeApprovalSmoke(selected).status, 'failed');
   }
 });
@@ -263,20 +286,20 @@ test('ordinary Native smoke cannot pass missing invalid failed or duplicate orig
 test('ordinary Native smoke publishes inclusive-boundary success but retains invalid timing as failure', async () => {
   const passed = await installedSmokeTail(smokeScenarios()); await passed.pending;
   assert.deepEqual(passed.events.map(event => event.kind), ['receipt', 'passed', 'closed', 'console']);
-  assert.equal(passed.events[0].value.approvalSmoke.status, 'passed');
-  const invalid = smokeScenarios(); delete invalid[0].commands[0].wallNs;
+  assert.equal(passed.events[0].value!.approvalSmoke!.status, 'passed');
+  const invalid = smokeScenarios(); delete (invalid[0].commands[0] as MalformedCommandTiming).wallNs;
   const failed = await installedSmokeTail(invalid);
   await assert.rejects(failed.pending, /original approval timing missing or invalid/u);
   assert.deepEqual(failed.events.map(event => event.kind), ['receipt']);
-  assert.equal(failed.events[0].value.approvalSmoke.status, 'failed');
+  assert.equal(failed.events[0].value!.approvalSmoke!.status, 'failed');
 });
 
 test('ordinary Native smoke leaves formal slow samples and earlier receipt errors intact', async () => {
   const original = smokeScenarios(30000000000);
   const formal = await installedSmokeTail(original, true); await formal.pending;
   assert.deepEqual(formal.events.map(event => event.kind), ['receipt', 'passed', 'closed', 'console']);
-  assert.deepEqual(formal.events[0].value.scenarios, original);
-  assert.equal(Object.hasOwn(formal.events[0].value, 'approvalSmoke'), false);
+  assert.deepEqual(formal.events[0].value!.scenarios, original);
+  assert.equal(Object.hasOwn(formal.events[0].value!, 'approvalSmoke'), false);
   const primary = new Error('original receipt write failure');
   const failed = await installedSmokeTail(original, false, primary);
   await assert.rejects(failed.pending, error => error === primary);
@@ -289,7 +312,7 @@ test('Native CI separates required functional workflows from scheduled and candi
   const collector = readFileSync(new URL('./test-native-approval-performance.mjs', import.meta.url), 'utf8');
   assert.match(consumer, /async function run\(command, args, cwd = root, timeoutMs = 120_000\)/u);
   assert(consumer.indexOf('await registry.close()') < consumer.indexOf('const receiptFile = join(directory,'));
-  const workflow = parse(ci);
+  const workflow: WorkflowFixture = parse(ci);
   const job = workflow.jobs['native-cli-linux-local-mock'];
   const functional = job.steps.find(step => step.id === 'functional_profile');
   const formal = job.steps.find(step => step.run?.includes('node scripts/test-native-approval-performance.mjs'));
@@ -315,15 +338,15 @@ test('Native CI separates required functional workflows from scheduled and candi
   assert.equal(job.steps[admission]['continue-on-error'], undefined);
   // Both other formal entrances use the same collector, without diagnostic or
   // reduced-sample modes. The existing release gate tests execute its failures.
-  const matrix = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8'));
-  const release = parse(readFileSync(new URL('../.github/workflows/release-candidate.yml', import.meta.url), 'utf8'));
+  const matrix: WorkflowFixture = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8'));
+  const release: WorkflowFixture = parse(readFileSync(new URL('../.github/workflows/release-candidate.yml', import.meta.url), 'utf8'));
   for (const owner of [matrix.jobs['native-approval'], release.jobs['native-installed']]) {
     const selected = owner.steps.find(step => step.run?.includes('node scripts/test-native-approval-performance.mjs'));
     assert(selected && selected['continue-on-error'] === undefined);
     assert(selected.run.includes('--normal') && !selected.run.includes('--diagnostic'));
   }
   assert.match(collector, /count = values\.diagnostic \? 3 : 30/u);
-  const owners = parse(ci).jobs.lint.steps.flatMap(step =>
+  const owners = (parse(ci) as WorkflowFixture).jobs.lint.steps.flatMap(step =>
     parseCommands(step.run ?? '').commands.map(command => ({step, argv: command.argv})))
     .filter(({argv}) => argv.includes('scripts/native-cli-interface-check.test.mjs'));
   assert.equal(owners.length, 1, 'Original admission controls need one existing lint owner');
@@ -337,7 +360,7 @@ test('Native CI separates required functional workflows from scheduled and candi
   assert.equal(step['continue-on-error'], undefined);
   assert.deepEqual(argv.slice(0, 4), ['node', 'scripts/local-checks.mjs', 'test', 'node']);
   const timeout = Number(argv[argv.indexOf('--timeout-seconds') + 1]);
-  assert(timeout > 0 && timeout <= parse(ci).jobs.lint['timeout-minutes'] * 60);
+  assert(timeout > 0 && timeout <= (parse(ci) as WorkflowFixture).jobs.lint['timeout-minutes'] * 60);
   assert(argv.includes('--') && argv.includes('--test-name-pattern'));
 });
 
@@ -346,7 +369,7 @@ test('Native approval target requires thirty verified samples on the same source
   const short = series(); short.samples.pop();
   const result = assessNativeApproval(short);
   assert.equal(result.status, 'incomplete'); assert.equal(result.summary.p95Ms, null);
-  for (const field of ['sourceSha', 'fixtureSha256', 'runnerSha256']) {
+  for (const field of ['sourceSha', 'fixtureSha256', 'runnerSha256'] as const) {
     const mixed = series(); mixed.samples[0][field] = 'd'.repeat(field === 'sourceSha' ? 40 : 64);
     assert.throws(() => assessNativeApproval(mixed), /Mixed Native approval/u);
   }
@@ -522,7 +545,8 @@ test('raw OS observations retain original faults filesystem blocks context switc
   const syscallRecord = await performance.retainNativeApprovalObservation(source, syscallOutput, 'syscalls');
   assert.equal(syscallRecord.kind, 'syscalls'); assert.equal(readFileSync(syscallOutput, 'utf8'), summary);
   await assert.rejects(performance.retainNativeApprovalObservation(source, syscallOutput, 'syscalls'), {code: 'EEXIST'});
-  await assert.rejects(performance.retainNativeApprovalObservation(source, join(root, 'unknown'), 'store'));
+  await assert.rejects(performance.retainNativeApprovalObservation(source, join(root, 'unknown'),
+    'store' as Parameters<typeof performance.retainNativeApprovalObservation>[2]));
   const link = join(root, 'link'); symlinkSync(source, link);
   await assert.rejects(performance.retainNativeApprovalObservation(link, join(root, 'linked'), 'resources'));
   writeFileSync(source, Buffer.alloc(64 * 1024 + 1));
@@ -531,19 +555,21 @@ test('raw OS observations retain original faults filesystem blocks context switc
 });
 
 test('formal samples reject instrumented diagnostics and unavailable original resource files', () => {
-  const approval = {measurement: {sampler: '/usr/bin/time', wallIncludesSampler: true},
+  const approval: {measurement: {sampler: string; wallIncludesSampler: boolean; diagnosticOnly?: boolean};
+    observationFiles: NonNullable<Parameters<typeof performance.assertNativeApprovalObservation>[0]['observationFiles']>[number][];
+    resourceObservationIssue?: string} = {measurement: {sampler: '/usr/bin/time', wallIncludesSampler: true},
     observationFiles: [{kind: 'resources', file: 'approval-resources-original.txt', bytes: 100, sha256: 'a'.repeat(64)}]};
   performance.assertNativeApprovalObservation(approval);
-  for (const change of [row => {row.measurement.diagnosticOnly = true;},
-    row => {row.resourceObservationIssue = 'retention failed';}, row => {row.observationFiles = [];},
-    row => {row.observationFiles[0].kind = 'syscalls';}, row => {row.observationFiles[0].sha256 = 'wrong';}]) {
+  for (const change of [(row: typeof approval) => {row.measurement.diagnosticOnly = true;},
+    (row: typeof approval) => {row.resourceObservationIssue = 'retention failed';}, (row: typeof approval) => {row.observationFiles = [];},
+    (row: typeof approval) => {row.observationFiles[0].kind = 'syscalls';}, (row: typeof approval) => {row.observationFiles[0].sha256 = 'wrong';}]) {
     const changed = structuredClone(approval); change(changed);
     assert.throws(() => performance.assertNativeApprovalObservation(changed));
   }
 });
 
 test('Native CI preserves selected acceptance failure and runs only one fresh diagnostic against the same artifact', () => {
-  const job = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')).jobs['native-cli-linux-local-mock'];
+  const job = (parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as WorkflowFixture).jobs['native-cli-linux-local-mock'];
   const formal = job.steps.find(step => step.id === 'approval_profile');
   assert(formal && !formal.run.includes('strace') && !formal.run.includes('--diagnose-approval-syscalls'));
   assert.equal(formal['continue-on-error'], undefined);
@@ -562,8 +588,8 @@ test('Native CI preserves selected acceptance failure and runs only one fresh di
   assert(diagnostics[0].run.includes('timeout 300s'));
   assert.equal(diagnostics[0]['continue-on-error'], undefined);
   const upload = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
-  for (const pattern of ['approval-resources-*.txt', 'approval-syscalls-*.txt', 'mock-syscalls-*.json']) assert(upload.with.path.includes(pattern));
-  assert.equal(upload.if, 'always()');
+  for (const pattern of ['approval-resources-*.txt', 'approval-syscalls-*.txt', 'mock-syscalls-*.json']) assert(upload!.with.path.includes(pattern));
+  assert.equal(upload!.if, 'always()');
 });
 
 
@@ -578,8 +604,9 @@ test('retained artifact timing remains distinct from original full artifact veri
 });
 
 test('Native receipt never emits completion before its original scratch close or hides a cleanup refusal', async () => {
-  const original = new Error('original scratch close failed'), events = [];
-  await assert.rejects(performance.publishNativeApprovalReceipt({receipt: {scenarios: smokeScenarios()},
+  const original = new Error('original scratch close failed'), events: string[] = [];
+  const receipt: ReceiptFixture = {scenarios: smokeScenarios()};
+  await assert.rejects(performance.publishNativeApprovalReceipt({receipt: receipt as ApprovalReceipt,
     receiptFile: '/owned-release/receipt.json', measureResources: true,
     writeFile: async () => {events.push('receipt');},
     scratch: {passed() {events.push('passed');}, close() {events.push('close'); throw original;}},
@@ -588,7 +615,7 @@ test('Native receipt never emits completion before its original scratch close or
   assert.deepEqual(events, ['receipt', 'passed', 'close']);
 });
 
-function campaignProcessFixture(t, body) {
+function campaignProcessFixture(t: TestContext, body: string) {
   const root = mkdtempSync(join(tmpdir(), 'actql-native-mock-process-control-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const script = join(root, 'fixture.mjs');
@@ -611,14 +638,14 @@ await serveNativeMockCampaign(count, async consume => {
   return {root, script};
 }
 
-async function assertObservedProcessAbsent(path) {
+async function assertObservedProcessAbsent(path: string) {
   assert(existsSync(path), 'The original child must actually have started');
   const pid = Number(readFileSync(path, 'utf8'));
   assert(Number.isInteger(pid) && pid > 0);
   const until = Date.now() + 2000;
   while (Date.now() < until) {
     try {process.kill(pid, 0);}
-    catch (error) {assert.equal(error.code, 'ESRCH'); return;}
+    catch (error) {assert.equal((error as NodeJS.ErrnoException).code, 'ESRCH'); return;}
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   assert.fail('Original owned test process remained after campaign close');
@@ -641,7 +668,7 @@ return receiptFile;
   const original = await first, second = await campaign.run(1);
   assert.equal(original.status, 0, original.stderr); assert.equal(second.status, 0, second.stderr);
   assert.notEqual(original.receiptFile, second.receiptFile);
-  const receipts = [original, second].map(value => JSON.parse(readFileSync(value.receiptFile, 'utf8')));
+  const receipts = [original, second].map(value => JSON.parse(readFileSync(value.receiptFile!, 'utf8')));
   assert.deepEqual(receipts.map(value => value.index), [0, 1]);
   assert.equal(receipts[0].pid, receipts[1].pid);
   assert.notEqual(receipts[0].scratch, receipts[1].scratch);
@@ -687,7 +714,7 @@ test('Native Mock foreign completion and output overflow stop without a replay',
     [`process.send({type: 'completed', iteration: 99, receiptFile: '/foreign'}); await new Promise(()=>{});`, /Foreign Native Mock iteration/u],
     [`process.stdout.write('x'.repeat(9 * 1024 ** 2)); await new Promise(()=>{});`, /output limit/u],
     [`process.exit(0);`, /did not complete its campaign/u],
-  ]) {
+  ] as const) {
     const f = campaignProcessFixture(t, body);
     const campaign = openNativeMockCampaign({...f, directory: f.root, count: 1, cwd: f.root, timeoutMs: 5000, killGraceMs: 500});
     const result = await campaign.run(0);
@@ -727,7 +754,7 @@ const originals=['worker-pid','command-pid'].map(name=>{
 writeFileSync(${JSON.stringify(identities)},JSON.stringify(originals));
 process.exit(0);
 `);
-  let observed = [];
+  let observed: {pid: number; observation: string}[] = [];
   // Failure cleanup can signal only an observed PID/start/command containing
   // this unique authored fixture root. Never guess from a stale PID alone.
   t.after(() => {
@@ -736,12 +763,12 @@ process.exit(0);
       try {current = execFileSync('ps', ['-p', String(original.pid), '-o', 'lstart=', '-o', 'command='],
         {encoding: 'utf8'}).trim();} catch {continue;}
       if (current === original.observation && current.includes(f.root)) {
-        try {process.kill(original.pid, 'SIGKILL');} catch (error) {if (error.code !== 'ESRCH') throw error;}
+        try {process.kill(original.pid, 'SIGKILL');} catch (error) {if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;}
       }
     }
   });
   const result = spawnSync(process.execPath, [parent], {cwd: f.root, encoding: 'utf8', timeout: 5000});
-  if (existsSync(identities)) observed = JSON.parse(readFileSync(identities));
+  if (existsSync(identities)) observed = JSON.parse(readFileSync(identities, 'utf8'));
   assert.equal(result.error, undefined); assert.equal(result.signal, null); assert.equal(result.status, 0, result.stderr);
   await assertObservedProcessAbsent(join(f.root, 'command-pid'));
   await assertObservedProcessAbsent(join(f.root, 'worker-pid'));
@@ -756,8 +783,8 @@ test('Native Mock final process failure retains its original stderr after the la
   const completed = await campaign.run(0);
   assert.equal(completed.status, 0, completed.stderr);
   await assert.rejects(campaign.close(), error => {
-    assert.equal(error.status, 1);
-    assert.match(error.stderr, /original final fixture cause/u);
+    assert.equal((error as {status: number}).status, 1);
+    assert.match((error as {stderr: string}).stderr, /original final fixture cause/u);
     return true;
   });
   await assertObservedProcessAbsent(join(f.root, 'worker-pid'));
