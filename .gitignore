@@ -7747,3 +7747,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/workers/finite-runtime.test.d.mts
 /adapters/workers/finite.test.mjs
 /adapters/workers/finite.test.d.mts
+/scripts/packed-query-cause-data.test.mjs
+/scripts/packed-query-cause-data.test.d.mts
+/scripts/packed-query-inspector.actual.mjs
+/scripts/packed-query-inspector.actual.d.mts

@@ -8,6 +8,8 @@ import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {observePackedSubmissionCause} from './fixtures/packed-query-transport-owner.mjs';
 
+type Report = Parameters<NonNullable<Parameters<typeof observePackedSubmissionCause>[0]['report']>>[0];
+
 test('explicit Inspector diagnostic preserves a plain original throw through resume and close', {timeout: 10_000}, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-explicit-inspector-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
@@ -26,7 +28,7 @@ export function originalIngress(original) {
   }
 }
 `);
-  const sourceURL = pathToFileURL(path), target = await import(sourceURL.href), reports = [];
+  const sourceURL = pathToFileURL(path), target = await import(sourceURL.href), reports: Report[] = [];
   const primary = Object.assign(new Error('private-original'), {code: 'EIO'});
   const observer = await observePackedSubmissionCause({enabled: true, sourceURL,
     report: value => reports.push(value)});

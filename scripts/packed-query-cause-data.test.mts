@@ -2,23 +2,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {collectPackedFailureData} from './fixtures/packed-query-transport-owner.mjs';
 
+type Chain = {cause?: Chain};
+type FixtureError = Error & {code: string; cause?: FixtureError; primaryFailure?: FixtureError;
+  _0?: FixtureError; _1?: FixtureError | {code: string}; _2?: FixtureError};
+
 test('packed failure DATA collector bounds breadth, depth and cycles', () => {
-  const wide = {}, queue = [wide];
+  const wide: Record<string, object> = {}, queue = [wide];
   for (let index = 0; index < 40; index++) {
     const parent = queue[index];
     for (const key of ['_0', '_1', '_2']) queue.push(parent[key] = {});
   }
   assert.equal(collectPackedFailureData(wide).originalCauseTypes[0].length, 32);
-  const deep = {}; let tail = deep;
+  const deep: Chain = {}; let tail = deep;
   for (let index = 0; index < 24; index++) tail = tail.cause = {};
   assert.equal(collectPackedFailureData(deep).originalCauseTypes[0].length, 17);
-  const cycle = {}; cycle.cause = cycle;
+  const cycle: Chain = {}; cycle.cause = cycle;
   assert.deepEqual(collectPackedFailureData(cycle).originalCauseTypes,
     [[{edge: 'original', type: 'Object'}]]);
 });
 
 test('packed failure DATA collector has independent reentrant observations and never grants a new code', () => {
-  let nested;
+  let nested: ReturnType<typeof collectPackedFailureData> | undefined;
   const original = Object.assign(new Error('private-original'), {code: 'EIO'});
   const proxy = new Proxy(original, {getOwnPropertyDescriptor(target, key) {
     if (key === 'code') nested = collectPackedFailureData({code: 'ClientPrivateNewFactory'});
@@ -26,7 +30,7 @@ test('packed failure DATA collector has independent reentrant observations and n
   }});
   assert.deepEqual(collectPackedFailureData(proxy).originalCauseTypes,
     [[{edge: 'original', type: 'Error', code: 'EIO'}]]);
-  assert.deepEqual(nested.originalCauseTypes,
+  assert.deepEqual(nested!.originalCauseTypes,
     [[{edge: 'original', type: 'Object', codeOmitted: true, codeType: 'String'}]]);
   assert.doesNotMatch(JSON.stringify(nested), /ClientPrivateNewFactory/u);
 });
@@ -40,16 +44,16 @@ test('packed failure DATA collector captures bounded original DATA without gette
   let reads = 0, enumerations = 0;
   Object.defineProperty(original, '_0', {get() {reads++; throw new Error('accessor invoked');}});
   Object.defineProperty(original, 'unrelatedPrivateField', {get() {reads++; throw new Error('private field read');}});
-  const reflected = [];
+  const reflected: (string | symbol)[] = [];
   const primary = new Proxy(original, {
     ownKeys() {enumerations++; throw new Error('private fields enumerated');},
     getOwnPropertyDescriptor(target, key) {
       reflected.push(key);
-      assert.ok(['code','cause','primaryFailure','_0','_1','_2'].includes(key));
+      assert.ok(['code','cause','primaryFailure','_0','_1','_2'].includes(key as string));
       return Reflect.getOwnPropertyDescriptor(target, key);
     },
   });
-  original.cause.primaryFailure = primary;
+  (original.cause as typeof original.cause & {primaryFailure?: Error}).primaryFailure = primary;
   reports.push(collectPackedFailureData(primary));
   assert.equal(reports.length, 1);
   assert.equal(reports[0].available, true);
@@ -148,7 +152,7 @@ test('packed failure DATA collector retains reviewed Local preparation factory c
   const codes = ['RunHostCompilationRejected', 'RunHostTaskCompilationRejected',
     'RunHostAdmissionRejected', 'RunHostStaticPlanRejected', 'RunHostOriginalPlanRejected'];
   const reports = [];
-  const error = code => Object.assign(new Error('private-factory-message'), {code, cause:undefined});
+  const error = (code: string): FixtureError => Object.assign(new Error('private-factory-message'), {code, cause:undefined});
   const original = error(codes[0]);
   original.primaryFailure = error(codes[1]); original._0 = error(codes[2]);
   original._1 = error(codes[3]); original._2 = error(codes[4]);
@@ -169,12 +173,12 @@ test('packed failure DATA collector retains closed compiled-Run submission facto
     'RunHostSourceFreeAdmissionRejected', 'RunHostTaskInvocationRejected', 'RunHostInvocationRejected',
   ];
   const reports = [];
-  const errors = codes.map(code => Object.assign(new Error('private-submit-boundary'),
+  const errors: FixtureError[] = codes.map(code => Object.assign(new Error('private-submit-boundary'),
     {code, cause:undefined}));
   for (let index = 1; index < errors.length; index++) errors[index - 1].primaryFailure = errors[index];
   let reads = 0;
   Object.defineProperty(errors.at(-1), '_0', {get() {reads++;throw new Error('private-getter');}});
-  errors.at(-1)._1 = {code:'RunHostPrivateInputSecret'};
+  errors.at(-1)!._1 = {code:'RunHostPrivateInputSecret'};
   reports.push(collectPackedFailureData(errors[0]));
   assert.equal(reads, 0);
   assert.equal(reports[0].available, true);
@@ -205,4 +209,3 @@ test('packed failure DATA collector classifies omitted code descriptors without 
   ]]);
   assert.doesNotMatch(JSON.stringify(reports), /PrivateCodeSecret|9234567|private-|message|stack/u);
 });
-
