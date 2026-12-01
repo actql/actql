@@ -7565,7 +7565,6 @@ class InstalledLocalHost:
                 count, project = entries[0]
                 def before_commit() -> None:
                     for fact in facts: fact.before_commit(publisher)
-                binding._store._validate_effect_publication_points(effect_fences, effect_fences)
                 def apply(_: _Output, inspect: _PublicationInspection) -> tuple[int, ...] | None:
                     self._publication_write_attempts.add(projection._publication.ticket)
                     self._pending_publication_write = projection
@@ -7575,7 +7574,7 @@ class InstalledLocalHost:
                         before_commit=before_commit, _publication_index_ordinal=count - 1)
 
                 generations = binding.with_publication_write(
-                    apply, journal_fences=effect_fences, _lend_journal_facts=lend_journal_facts)
+                    apply, effect_points=effect_fences, _lend_journal_facts=lend_journal_facts)
                 if generations is None:
                     raise LocalStorageError('Original publication write conflicted; lookup is required')
 

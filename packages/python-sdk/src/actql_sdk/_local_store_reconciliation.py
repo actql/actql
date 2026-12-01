@@ -276,8 +276,6 @@ class OriginalStoreReconciliation:
                             self._inspect, self._originals,
                             current=lambda: self._before_lookup())
                     else:
-                        binding._store._validate_effect_publication_points(
-                            self._effect_points, self._effect_points)
                         # Keep the transport cleanup boundary as a physical effect.
                         # The enclosing Journal Read can lend its original data.
                         stamped_journal = self._live_sdk_transfer and binding._store._ordinary
@@ -287,7 +285,7 @@ class OriginalStoreReconciliation:
                                 current=binding._current_observer,
                                 before_lookup=self._before_lookup,
                                 _before_row=self._closed_lookup_row_fence(binding)),
-                            journal_fences=self._effect_points,
+                            effect_points=self._effect_points,
                             _sample_stamp=stamped_journal, _lend_journal_facts=stamped_journal,
                             _retain_task_points=self._lookup._retain_task_points)
             finally:

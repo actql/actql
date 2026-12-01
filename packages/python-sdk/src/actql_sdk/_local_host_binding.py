@@ -707,7 +707,7 @@ class OriginalHostBinding:
                 _sample_stamp: bool = False, _closed_read: bool = False,
                 _lend_journal_facts: bool = False,
                 _retain_task_points: bool = False,
-                _additional_fences: tuple[ByteFence, ...] = ()) -> None:
+                _effect_points: tuple[ByteFence, ...] = ()) -> None:
         """Run protected Core work only within the same original read snapshot.
 
         The consumer must not begin a write transaction on this connection.
@@ -740,12 +740,13 @@ class OriginalHostBinding:
 
             try:
                 self._store.inspect_namespaces(
-                    (*fences, *_additional_fences), inspect=lambda reader: self.inspect_reader(
+                    (*fences, *_effect_points), inspect=lambda reader: self.inspect_reader(
                         reader, consume, _stamped_return=receive_serial if _sample_stamp else None,
                         _closed_read=_closed_read, _lend_journal_facts=_lend_journal_facts),
                     current=self._current_observer, _sample_stamp=_sample_stamp,
                     _read_fence=(_SUBMISSION_EPOCH_KEY, borrow_epoch, lend_epoch) if epoch_in_read else None,
-                    _installation_read=reuse_installation, _retain_task_points=_retain_task_points)
+                    _installation_read=reuse_installation, _retain_task_points=_retain_task_points,
+                    _effect_points=_effect_points)
             except BaseException:
                 self._returned_stamped_reader = 0
                 raise
@@ -756,7 +757,7 @@ class OriginalHostBinding:
 
     def with_publication_store(
             self, operation: Callable[[_Output, _PublicationInspection], _T],
-            *, journal_fences: tuple[ByteFence, ...] = (),
+            *, effect_points: tuple[ByteFence, ...] = (),
             _sample_stamp: bool = False, _closed_read: bool = False,
             _lend_journal_facts: bool = False, _retain_task_points: bool = False) -> _T:
         """Run one synchronous original Store operation inside the Journal Read."""
@@ -769,14 +770,14 @@ class OriginalHostBinding:
 
             result.append(operation(current, inspect))
 
-        self.inspect(entered, _additional_fences=journal_fences,
+        self.inspect(entered, _effect_points=effect_points,
                      _sample_stamp=_sample_stamp, _closed_read=_closed_read,
                      _lend_journal_facts=_lend_journal_facts, _retain_task_points=_retain_task_points)
         return result[0]
 
     def with_publication_write(
             self, operation: Callable[[_Output, _PublicationInspection], tuple[int, ...] | None],
-            *, journal_fences: tuple[ByteFence, ...] = (),
+            *, effect_points: tuple[ByteFence, ...] = (),
             _lend_journal_facts: bool = False) -> tuple[int, ...] | None:
         """Retain a confirmed Publication CAS if the enclosing Journal Read fails to return."""
         committed: tuple[int, ...] | None = None
@@ -789,7 +790,7 @@ class OriginalHostBinding:
         lend_facts = _lend_journal_facts and self._store._ordinary
         try:
             return self.with_publication_store(
-                write, journal_fences=journal_fences, _sample_stamp=lend_facts, _lend_journal_facts=lend_facts)
+                write, effect_points=effect_points, _sample_stamp=lend_facts, _lend_journal_facts=lend_facts)
         except BaseException as cause:
             if committed is None:
                 raise
