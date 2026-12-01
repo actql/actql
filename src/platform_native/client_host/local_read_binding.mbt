@@ -43,6 +43,10 @@ struct NativeLocalReadPolicyBinding {
   selection_cid : String
   mut material_receiver : @result_access.NativeResultMaterialReceiver?
   mut material_original : NativeLocalReadMaterialOriginal?
+  table_stdout : (
+    NativeLocalReadPolicyBinding,
+    @publication.LocalSDKResultReadSelection,
+  )?
   mut file_destination : NativeLocalReadFileDestination?
   mut file_original : NativeLocalReadFileOriginal?
   mut file_store : @publication_store.Store?
@@ -113,6 +117,7 @@ pub fn NativeLocalHostConnection::bind_result_read_policy(
     selection_cid: file.content_cid,
     material_receiver: None,
     material_original: None,
+    table_stdout: None,
     file_destination: None,
     file_original: None,
     file_store: None,
@@ -137,6 +142,51 @@ pub fn NativeLocalHostConnection::bind_result_read_policy_for_run(
   self.bind_result_read_policy_for_run_with_capture(
     policy, reference, request, now,
   )
+}
+
+///|
+fn NativeLocalRunPolicyBinding::standard_stdout_original(
+  self : NativeLocalRunPolicyBinding,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[(String, String), NativeClientRunJournalIssue] {
+  guard self.sdk_read is Some(_) &&
+    run_metadata_construction(self.host.database, reads) is Some(prepare) &&
+    @scalar.admit_utf8_length(
+      @host.client_local_run_policy_profile_wire(self.profile),
+      SAVED_SDK_READ_BYTES,
+    )
+    is Ok(profile_bytes) &&
+    saved_sdk_read_construction_working(SAVED_SDK_READ_BYTES, profile_bytes)
+    is Some((working, raw)) &&
+    @execution.preparation_representation_cost({
+      record_headers: 24L,
+      reference_slots: 40L,
+      scalar_words: 24L,
+      owned_utf16_units: SAVED_SDK_READ_BYTES.to_int64(),
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(working, retained, 1L)
+    is Some(execution) else {
+    return Err(CapacityExceeded)
+  }
+  match prepare(retained, execution, raw) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  // The fixed stdout document has the same bounded nesting and fewer
+  // fields than the adopted read parser admits. The quote covers both
+  // encoding and the retained decoded setting.
+  guard @host.client_local_default_stdout_read_original(
+      self.profile,
+      self.run_file.name,
+      sdk_read=self.sdk_read,
+    )
+    is Ok(wire) &&
+    local_adoption_digest(self.crypto, @utf8.encode(wire)) is Ok(cid) else {
+    return Err(CustodyLost)
+  }
+  Ok((wire, cid))
 }
 
 ///|
@@ -189,12 +239,34 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       file
     }
   }
-  let text = match policy.origin {
-    Selected =>
-      @utf8.decode(file.body) catch {
-        _ => return Err(Selection(InvalidOriginal))
-      }
-    Upgraded(_, wire) => wire
+  let (text, read_selection_cid) = if policy.sdk_read is Some(_) {
+    if independent_file is Some(_) ||
+      requested_result is None ||
+      capture is None ||
+      material is Some(_) {
+      return Err(SelectionMismatch)
+    }
+    match
+      policy.standard_stdout_original(
+        requested_operations.map(value => value.reads),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Journal(issue))
+    }
+  } else {
+    let wire = match policy.origin {
+      Selected =>
+        @utf8.decode(file.body) catch {
+          _ => return Err(Selection(InvalidOriginal))
+        }
+      Upgraded(_, wire) => wire
+    }
+    let cid = if independent_file is Some(_) {
+      file.content_cid
+    } else {
+      policy.read_selection_cid
+    }
+    (wire, cid)
   }
   let purpose = match admit_native_local_read_purpose(text) {
     Ok(value) => value
@@ -318,8 +390,12 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
         return Err(SelectionMismatch)
       }
       match
-        original.lookup_run_policy_in_original_read(
-          policy, reference, request, now,
+        original.lookup_run_policy_in_original_read_for_sink(
+          policy,
+          reference,
+          request,
+          now,
+          Some(selection.sink),
         ) {
         Ok(value) => value
         Err(issue) => return Err(Adoption(issue))
@@ -343,13 +419,10 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     connection: policy.connection,
     scope: policy.scope,
     expires_at,
-    selection_cid: if independent_file is Some(_) {
-      file.content_cid
-    } else {
-      policy.read_selection_cid
-    },
+    selection_cid: read_selection_cid,
     material_receiver: material,
     material_original,
+    table_stdout: None,
     file_destination: None,
     file_original: None,
     file_store: None,
@@ -506,7 +579,7 @@ fn NativeLocalReadPolicyBinding::require_receiver(
       Err(issue) => return Err(FileOutput(issue))
     }
   }
-  if self.selection.sink == Material {
+  if self.selection.sink is (Material | SDKRows) {
     guard self.material_receiver is Some(receiver) &&
       self.material_original is Some(original) &&
       receiver.matches_facts(facts) &&

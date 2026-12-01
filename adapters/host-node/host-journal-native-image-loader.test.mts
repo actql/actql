@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync,
-  readFileSync, unlinkSync, writeSync} from 'node:fs';
+  readFileSync, statSync, unlinkSync, writeSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -11,6 +11,8 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 type BinaryFact = Readonly<{path: string; bytes: number; sha256: string}>;
 type NativeDescriptor = Readonly<{node: string; arch: string; moduleAbi: string; napi: number;
@@ -21,6 +23,13 @@ type NativeFixtureOperations = {
   current(handle: object): unknown;
   next(handle: object): unknown;
   close(handle: object): unknown;
+  openFileRoot(path: string): object;
+  openLockedFileDirectory(parent: object, name: string, device: bigint, inode: bigint): object;
+  openRootFileWriter(parent: object, temporary: string, destination: string, maximum: number): object;
+  fileRootCurrent(handle: object): unknown;
+  fileRootWrite(handle: object, data: Buffer): unknown;
+  fileRootPublish(handle: object, overwrite: boolean): unknown;
+  fileRootClose(handle: object): unknown;
 };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -34,7 +43,7 @@ const directoryImageExports = Object.freeze([
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose',
   'fileRootEntryKind', 'openRootFileWriter', 'fileRootWrite', 'fileRootPublish',
   'openStoreOwnerLease', 'storeOwnerLeaseReceipt', 'localFileWriteConstructionProfile',
-  'publishStoreOwnerDirectory', 'replaceStoreOwnerMetadata',
+  'publishStoreOwnerDirectory', 'replaceStoreOwnerMetadata', 'openLockedFileDirectory',
 ].sort());
 
 test('private native image entry exposes frozen selectors without loading a native image', () => {
@@ -93,6 +102,47 @@ test('selected Darwin Node initializes a private named image before unlinking it
     const handle = module.exports.open!(directory, 1, 1024, 1024);
     assert.equal(module.exports.current!(handle), undefined); assert.equal(module.exports.next!(handle), null);
     assert.deepEqual(module.exports.close!(handle), {outcome: 'closed', errno: 0});
+    const state = join(scratch.path, localSqliteFormat.storeLocation.stateDirectory);
+    mkdirSync(state, {mode: 0o700});
+    const {dev: device, ino: inode} = statSync(state, {bigint: true});
+    const lease = openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode});
+    try {
+      lease.assertCurrent();
+      assert.throws(() => openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode}),
+        {code: 'LocalSqliteStateDirectoryBusy'});
+      assert.throws(() => openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode: inode + 1n}),
+        {code: 'LocalFileOriginalChanged'});
+    } finally {
+      assert.equal(lease.close(), true);
+    }
+    assert.throws(lease.assertCurrent, {code: 'LocalFileOriginalChanged'});
+    const successor = openLocalSqliteStateDirectory(module.exports, scratch.path, {device, inode});
+    assert.equal(successor.close(), true);
+    const native = module.exports as NativeFixtureOperations;
+    const stateName = localSqliteFormat.storeLocation.stateDirectory;
+    const install = native.openFileRoot(scratch.path);
+    const stateLock = native.openLockedFileDirectory(install, stateName, device, inode);
+    const ancestor = native.openFileRoot(scratch.path);
+    const ancestorWriter = native.openRootFileWriter(ancestor, '.ancestor', 'ancestor', 16);
+    const closed = {outcome: 'closed', errno: 0};
+    try {
+      assert.equal(native.fileRootCurrent(ancestorWriter), undefined);
+      const stateWriter = native.openRootFileWriter(stateLock, '.state-item', 'state-item', 16);
+      try {
+        assert.equal(native.fileRootWrite(stateWriter, Buffer.from('original')), undefined);
+        assert.equal(native.fileRootPublish(stateWriter, false), undefined);
+      } finally {
+        assert.deepEqual(native.fileRootClose(stateWriter), closed);
+      }
+      assert.equal(readFileSync(join(state, 'state-item'), 'utf8'), 'original');
+      assert.throws(() => openLocalSqliteStateDirectory(native, scratch.path, {device, inode}),
+        {code: 'LocalSqliteStateDirectoryBusy'});
+    } finally {
+      assert.deepEqual(native.fileRootClose(ancestorWriter), closed);
+      assert.deepEqual(native.fileRootClose(ancestor), closed);
+      assert.deepEqual(native.fileRootClose(stateLock), closed);
+      assert.deepEqual(native.fileRootClose(install), closed);
+    }
     const after = fstatSync(reader, {bigint: true});
     assert.equal(after.dev, second.dev); assert.equal(after.ino, second.ino); assert.equal(after.nlink, 0n);
   } finally {

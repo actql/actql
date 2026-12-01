@@ -25,7 +25,7 @@ from actql_sdk._local_files import LocalFileError
 from actql_sdk._local_host_binding import _OriginalPublisherPort
 from actql_sdk._local_observation_transfer import OriginalObservationTransfer
 from actql_sdk._local_reader_facts import OriginalReaderFacts
-from actql_sdk._local_storage import LocalByteStore, LocalStorageError
+from actql_sdk._local_storage import ByteFence, CapacityReservation, LocalByteStore, LocalStorageError
 from actql_sdk._local_store_reconciliation import OriginalStoreReconciliation
 import test_local_closed_invocation as closed
 import test_local_reader_facts as files
@@ -33,10 +33,11 @@ import test_local_store_reconciliation as reconciliation
 
 
 class ClosedReconciliationPrepareTests(unittest.TestCase):
-    def fixture(self, *, effect=None, publisher_namespace='local'):
+    def fixture(self, *, effect=None, publisher_status=0):
         bootstrap = closed.ClosedInvocationTests()
         self.addCleanup(bootstrap.doCleanups)
-        core, binding, store, _, _ = bootstrap.fixture()
+        core, binding, _, _, _ = bootstrap.fixture()
+        store = binding._publication
         scalar_call = core._call
         helper = files.ReaderFactsTests()
         directory, root, _, final = self.enterContext(helper.file())
@@ -59,17 +60,10 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
         engine = wasmtime.Engine()
         core._store = wasmtime.Store(engine)
         fixture = reconciliation.StoreReconciliationTests
-        publisher_fact = json.dumps(dict(stage='request', namespace_id=publisher_namespace,
-            authority_scope_cid='opaque-scope', run_definition_cid='opaque-run',
-            publication_request_cid='opaque-request', public_index_entry_cid=None),
-            separators=(',', ':')).encode()
         definitions = [
             ('input_copy', core._input_copy, 4, True),
             ('input_cleanup', core._cleanup, 1, False),
             ('publisher_current', core._publisher_current, 1, False),
-            ('publisher_begin', core._publisher_begin, 2, False),
-            ('publisher_copy', core._publisher_copy, 4, True),
-            ('publisher_finish', core._publisher_finish, 1, False),
             ('test_effect', effect or (lambda: 0), 0, False),
         ]
         imports = '\n'.join(f'(import "host" "{name}" (func ${name} '
@@ -86,6 +80,10 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
             export(name, count, f'global.get ${counter} i32.const 1 i32.add global.set ${counter} {body}')
         constant('current_bind', 1)
         constant('current_validate', 1)
+        exports.extend((
+            '(func (export "actql_current_enter_read") (param i64 i32 i32 i32 i32 i64 i64 i64 i64 i64 i64) (result i32) i32.const 0)',
+            '(func (export "actql_current_leave_read") (param i64 i32 i32 i64) (result i32) i32.const 0)',
+        ))
         export('workspace_reserve', 2, 'local.get $p0 i32.const 100 i32.add')
         export('buffer_reserve', 3, 'local.get $p0 i32.const 100 i32.add')
         export('buffer_fill_block', 3, '''local.get $p0 i32.const 100 i32.sub
@@ -95,25 +93,29 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
         export('publisher_reserve', 4, 'local.get $p2 i32.const 100 i32.add')
         counted('publisher_authorize', 4, 'authorizations', f'''
             local.get $p0 i32.const 100 i32.sub call $publisher_current drop
-            local.get $p0 i32.const 100 i32.sub i32.const {len(publisher_fact)} call $publisher_begin drop
-            local.get $p0 i32.const 100 i32.sub i32.const 0 i32.const 512
-            i32.const {len(publisher_fact)} call $publisher_copy drop
-            local.get $p0 i32.const 100 i32.sub call $publisher_finish''')
+            local.get $p0 i32.const 100 i32.sub call $publisher_current drop
+            i32.const {publisher_status}''')
         constant('publication_commit_export_result_count', 2, 1)
-        counted('publication_commit_export_validate_payload_binding', 5, 'bindings')
-        counted('payload_record_validate_snapshot', 3, 'snapshots')
+        exports.append("""(func (export "actql_publication_commit_export_acquire_reader_evidence")
+            (param i64 i32 i32 i32 i32 i32) (param $ticket i32) (param i64) (result i64)
+            global.get $bindings i32.const 1 i32.add global.set $bindings
+            global.get $snapshots i32.const 1 i32.add global.set $snapshots
+            local.get $ticket i32.const 0 i32.const 4096 i32.const 237 call $input_copy
+            i32.const 237 i32.ne if unreachable end
+            local.get $ticket i64.extend_i32_u i64.const 100 i64.add
+            i64.const 32 i64.shl i64.const 2147483648 i64.or)""")
+        counted('publication_commit_export_validate_sealed_reader_facts', 6, 'bindings',
+                'global.get $snapshots i32.const 1 i32.add global.set $snapshots i32.const 0')
         export('publication_commit_export_reserve_bounded', 4, '''
             local.get $p2 i32.const 64 i32.eq
-            local.get $p2 i32.const 71 i32.eq i32.or
+            local.get $p2 i32.const 143 i32.eq i32.or
             if (result i32) local.get $p1 i32.const 100 i32.add else i32.const -4 end''')
         export('publication_commit_export_produce_index_key', 2, '''
             i32.const 64 global.set $length i32.const 64 global.set $address
             global.get $effect_enabled i32.const 1 i32.eq
             if call $test_effect drop end i32.const 0''')
-        export('publication_commit_export_produce_lookup_reference', 3, '''
-            i32.const 71 global.set $length local.get $p2
-            if (result i32) i32.const 256 else i32.const 128 end
-            global.set $address i32.const 0''')
+        export('publication_commit_export_produce_lookup_dependencies', 2, '''
+            i32.const 143 global.set $length i32.const 128 global.set $address i32.const 0''')
         export('publication_commit_export_length', 1, 'global.get $length')
         export('buffer_read_block', 3, 'global.get $address local.get $p1 i32.add')
         export('publication_commit_export_close', 1, '''global.get $refuse_cleanup
@@ -122,7 +124,6 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
         counted('publication_prepare_lookup', 4, 'lookups', '''
             global.get $effect_enabled i32.const 2 i32.eq
             if call $test_effect drop end i32.const 0''')
-        constant('publication_observation_exact_index', 2, 0)
         counted('publication_prepare_observation', 4, 'responses')
         def data(offset, raw):
             return f'(data (i32.const {offset}) "' + ''.join(f'\\{byte:02x}' for byte in raw) + '")'
@@ -131,8 +132,7 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
                          'address', 'length', 'effect_enabled', 'refuse_cleanup'))
         module = wasmtime.Module(engine, '(module ' + imports + globals_
             + f'(memory (export "memory") 1 {_MEMORY_LIMIT // 65536})'
-            + data(64, b'd' * 64) + data(128, fixture.request_ref)
-            + data(256, fixture.attempt_ref) + data(512, publisher_fact)
+            + data(64, b'd' * 64) + data(128, b'0' + fixture.request_ref + fixture.attempt_ref)
             + '\n'.join(exports) + ')')
         functions = [wasmtime.Func(core._store,
             wasmtime.FuncType([wasmtime.ValType.i32()] * count, [wasmtime.ValType.i32()]),
@@ -147,7 +147,7 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
             cleanup=_original_metadata_cleanup, stopped=_original_metadata_stopped)
         port = _OriginalPublisherPort(binding)
         publisher = core.reserve_publisher(preflight, request,
-            current=port.current_callback, authorize=port.authorize_callback,
+            current=port.current_callback,
             cleanup=_original_metadata_cleanup, original=port)
         projection = OriginalCommitProjection(core, publication, 31, cleanup=_original_metadata_cleanup)
         facts = OriginalReaderFacts(projection, record, root, reader, 0, 0,
@@ -161,7 +161,12 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
             workspace_stopped=_original_metadata_cleanup) for _ in range(2))
         for transfer in transfers:
             transfer.reserve()
-        originals = helper.original(store)
+        material = 'original-record'
+        record_key = store.namespaced_key('publication_payload', material)
+        self.assertEqual(store.compare_exchange(record_key, None, b'original-sealed'), 0)
+        self.assertTrue(store.reserve_capacity('publication_payload', material, 64, 1, 128, 2))
+        originals = ((ByteFence(record_key, 0, b'original-sealed'),
+                      CapacityReservation('publication_payload', material, 64, 1)),)
         for key, raw in ((fixture.scope_key, fixture.ref), (fixture.index_key, fixture.index),
                          (fixture.request_key, fixture.request), (fixture.attempt_key, fixture.attempt)):
             store.compare_exchange(key, None, raw)
@@ -212,13 +217,13 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
             core, binding, store, owner = held[0]
             self.assertIsNotNone(binding._observed_reader)
             self.assertTrue(store._connection.in_transaction)
-            key = reconciliation.StoreReconciliationTests.scope_key
+            scope = reconciliation.StoreReconciliationTests.scope_key.rsplit(':', 1)[-1]
             target = False
 
             def observe_statement(sql):
                 nonlocal target
-                target = sql.startswith('SELECT generation,') and sql.endswith(
-                    "WHERE key = '" + key + "'")
+                target = (sql.lstrip().startswith(('SELECT ', 'WITH '))
+                          and "'public_index'" in sql and f"'{scope}'" in sql)
                 if target:
                     interrupted.append(sql)
 
@@ -320,7 +325,7 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
         self.assertFalse(store._connection.in_transaction)
 
     def test_denied_original_publisher_stops_before_index_lookup(self):
-        core, binding, store, owner = self.fixture(publisher_namespace='denied')
+        core, binding, store, owner = self.fixture(publisher_status=-35)
         with self.assertRaises(LocalCoreError):
             owner.prepare(binding=binding)
         self.assertEqual(self.counter(core, 'lookups'), 0)

@@ -18,9 +18,11 @@ import actql_sdk._local_storage as storage
 import actql_sdk._local_storage_admission as admission
 from actql_sdk._local_files import LocalFileRoot
 from actql_sdk._local_storage import (
-    ByteWrite, LocalByteStore, LocalStorageError, LocalStorageInitializationError, StoredBytes,
+    ByteWrite, LocalByteStore, LocalStorageCommitUnknown, LocalStorageError,
+    LocalStorageInitializationError, StoredBytes,
 )
-from actql_sdk._local_storage_physical import _APPLICATION_ID, _SQLiteByteDatabase, _TrackedSQLiteConnection
+from actql_sdk._local_sqlite_format_generated import APPLICATION_ID
+from actql_sdk._local_storage_physical import _SQLiteByteDatabase, _TrackedSQLiteConnection
 
 JOURNAL_MAGIC = bytes.fromhex('d9d505f920a163d7')
 RECORD_BYTES = 4096
@@ -73,9 +75,9 @@ def spill_writer(path, role, terminate):
         db.execute('PRAGMA cache_spill=1')
         db.execute('BEGIN IMMEDIATE')
         if role == 'current':
-            db.execute("UPDATE core_bytes SET payload = ? WHERE key LIKE 'bench:%'",
+            db.execute("UPDATE actql_records SET body = ? WHERE namespace='' AND record_key LIKE 'bench:%'",
                        (b'B' * RECORD_BYTES,))
-            db.execute("INSERT INTO core_bytes(key, generation, payload) VALUES('uncommitted',0,X'55')")
+            db.execute("INSERT INTO actql_records VALUES('','uncommitted',0,X'55')")
         else:
             db.execute("UPDATE foreign_rows SET payload = ?", (b'B' * RECORD_BYTES,))
         assert journal.read_bytes()[:8] == JOURNAL_MAGIC
@@ -107,7 +109,7 @@ def check(root, role):
             assert db.execute('PRAGMA journal_mode=DELETE').fetchone() == ('delete',)
             db.execute('CREATE TABLE foreign_rows (id INTEGER PRIMARY KEY,payload BLOB)')
             if role == 'same-marker-foreign':
-                db.execute(f'PRAGMA application_id={_APPLICATION_ID}')
+                db.execute(f'PRAGMA application_id={APPLICATION_ID}')
             db.executemany('INSERT INTO foreign_rows VALUES (?, ?)',
                            [(index, b'A' * RECORD_BYTES) for index in range(N)])
     current_when_committed = physical_file(path)
@@ -138,6 +140,92 @@ def check(root, role):
 
 
 class RetainedOpenTests(unittest.TestCase):
+    def test_ordinary_wal_checks_committed_schema_before_opening_original(self):
+        script = '''
+import os
+import sqlite3
+import sys
+
+database = sqlite3.connect(sys.argv[1], isolation_level=None)
+assert database.execute('PRAGMA main.journal_mode').fetchone() == ('wal',)
+database.execute('PRAGMA main.synchronous = FULL')
+database.execute('PRAGMA wal_autocheckpoint = 0')
+database.execute('BEGIN IMMEDIATE')
+if sys.argv[2] == 'bad':
+    database.execute('DROP TABLE actql_capacity_usage')
+else:
+    database.execute("UPDATE main.actql_records SET revision=1,body=X'6E6577' WHERE namespace='' AND record_key='sample'")
+database.execute('COMMIT')
+database.execute('BEGIN IMMEDIATE')
+database.execute("UPDATE main.actql_records SET revision=2,body=X'756E636F6D6D6974746564' WHERE namespace='' AND record_key='sample'")
+os._exit(0)
+'''
+        with TemporaryDirectory() as location:
+            for kind in ('good', 'good-no-shm', 'bad', 'replaced'):
+                with self.subTest(kind=kind):
+                    folder = Path(location) / kind
+                    folder.mkdir(mode=0o700)
+                    path = folder / 'client.sqlite3'
+                    with closing(LocalByteStore(path, ordinary=True, **LIMITS)) as store:
+                        self.assertEqual(store._connection.execute('PRAGMA main.journal_mode').fetchone(), ('wal',))
+                        self.assertEqual(store._connection.execute('PRAGMA main.locking_mode').fetchone(), ('normal',))
+                        self.assertEqual(store._connection.execute('PRAGMA main.synchronous').fetchone(), (2,))
+                        seeds = (
+                            ByteWrite(store.namespaced_key('client_submitted_intent_custody', 'issued'), None, b'0'),
+                            ByteWrite(store.namespaced_key('client_submitted_intent_usage', 'retained'), None, b'0:0'),
+                            ByteWrite('sample', None, b'old'),
+                        )
+                        self.assertEqual(store.compare_exchange_many(seeds), (0, 0, 0))
+                    with closing(LocalByteStore(path, ordinary=True, **LIMITS)) as clean:
+                        self.assertEqual(clean.read('sample'), StoredBytes(0, b'old'))
+                    subprocess.run([sys.executable, '-I', '-B', '-c', script, str(path), kind],
+                                   check=True, timeout=20)
+                    if kind == 'good-no-shm':
+                        path.with_name(path.name + '-shm').unlink()
+                    before = {member.name: physical_file(member) for member in folder.iterdir()}
+                    self.assertGreater(before[path.name + '-wal'][2], 32)
+                    if kind == 'replaced':
+                        wal = path.with_name(path.name + '-wal')
+                        original_inspect = admission._check_snapshot_catalog
+                        def replace_after_catalog(copy, *args, **kwargs):
+                            original_inspect(copy, *args, **kwargs)
+                            replacement = folder / 'replacement'
+                            replacement.write_bytes(wal.read_bytes())
+                            replacement.chmod(0o600)
+                            replacement.replace(wal)
+                        with patch.object(admission, '_check_snapshot_catalog', side_effect=replace_after_catalog):
+                            with self.assertRaisesRegex(LocalStorageError, 'Unknown Local physical storage format'):
+                                LocalByteStore(path, ordinary=True, **LIMITS)
+                        self.assertNotEqual(physical_file(wal)[1], before[wal.name][1])
+                        self.assertEqual(physical_file(path), before[path.name])
+                    elif kind != 'bad':
+                        with closing(LocalByteStore(path, ordinary=True, **LIMITS)) as restored:
+                            self.assertEqual(restored.read('sample'), StoredBytes(1, b'new'))
+                            self.assertEqual(restored._connection.execute('PRAGMA main.locking_mode').fetchone(), ('normal',))
+                        self.assertEqual(path.stat().st_ino, before[path.name][1])
+                    else:
+                        connect = sqlite3.connect
+                        with patch.object(sqlite3, 'connect', wraps=connect) as selected:
+                            with self.assertRaisesRegex(LocalStorageError, 'Unknown Local physical storage format'):
+                                LocalByteStore(path, ordinary=True, **LIMITS)
+                        self.assertEqual(selected.call_count, 1)
+                        self.assertNotEqual(selected.call_args.args[0], path.as_uri() + '?mode=rw')
+                        self.assertEqual({member.name: physical_file(member) for member in folder.iterdir()},
+                                         before)
+
+    def test_ordinary_old_hot_rollback_is_refused_before_sqlite_open(self):
+        with TemporaryDirectory() as location:
+            path = Path(location) / 'client.sqlite3'
+            journal = setup_hot_control(path)
+            writer = subprocess.run([sys.executable, '-B', __file__, 'kill', str(path), 'current'],
+                                    timeout=20, capture_output=True, text=True)
+            self.assertEqual(writer.returncode, -signal.SIGKILL, writer.stderr)
+            before = physical_file(path), physical_file(journal)
+            with patch.object(sqlite3, 'connect', side_effect=AssertionError('Unexpected SQLite open')):
+                with self.assertRaisesRegex(LocalStorageError, 'Unknown Local physical storage format'):
+                    LocalByteStore(path, ordinary=True, **HOT_LIMITS)
+            self.assertEqual((physical_file(path), physical_file(journal)), before)
+
     def test_registered_primitive_adapter_refuses_before_opening_original_sqlite(self):
         with TemporaryDirectory() as location:
             path = Path(location) / 'original.sqlite3'
@@ -193,15 +281,16 @@ class RetainedOpenTests(unittest.TestCase):
               patch.object(_TrackedSQLiteConnection, 'close', observe_close)):
             path = Path(location) / 'client.sqlite3'
             with patch.object(_SQLiteByteDatabase, 'commit', lose_commit):
-                with self.assertRaises(OSError) as failure:
+                with self.assertRaises(LocalStorageCommitUnknown) as failure:
                     LocalByteStore(path, **LIMITS)
-            self.assertIs(failure.exception, lost_reply)
+            self.assertIs(failure.exception.__cause__, lost_reply)
+            self.assertFalse(failure.exception.commit_confirmed)
             self.assertEqual(len(committed), 1)
             self.assertEqual(closed, [(committed[0], False)])
             original_file = physical_file(path)
             self.assertFalse(path.with_name(path.name + '-journal').exists())
             with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as connection:
-                self.assertEqual(connection.execute('PRAGMA main.application_id').fetchone(), (_APPLICATION_ID,))
+                self.assertEqual(connection.execute('PRAGMA main.application_id').fetchone(), (APPLICATION_ID,))
                 self.assertEqual(connection.execute('SELECT reservations FROM main.actql_store_usage').fetchone(), (0,))
 
             with patch.object(_SQLiteByteDatabase, 'begin_read', autospec=True,
@@ -420,6 +509,62 @@ class RetainedOpenTests(unittest.TestCase):
             self.assertEqual(copied, ['original.sqlite3', 'original.sqlite3-journal'])
             self.assertEqual(physical(path), original[0])
             self.assertEqual(physical(journal), successor)
+
+
+    def test_owned_reopen_never_creates_a_missing_database(self):
+        with TemporaryDirectory() as location:
+            directory = Path(location)
+            path = directory / 'client.sqlite3'
+            root = LocalFileRoot(directory, max_files=16, max_chunk_bytes=16384)
+            try:
+                with patch.object(storage.sqlite3, 'connect',
+                                  side_effect=AssertionError('Unexpected SQLite open')):
+                    with self.assertRaisesRegex(LocalStorageError, 'Original Local Store file is missing'):
+                        LocalByteStore.reopen_owned_file(path, root, **LIMITS)
+                self.assertFalse(path.exists())
+            finally:
+                self.assertTrue(root.close())
+
+    def test_owned_reopen_refuses_equal_bytes_at_a_different_inode_before_connecting(self):
+        with TemporaryDirectory() as location:
+            directory = Path(location)
+            path = directory / 'client.sqlite3'
+            create(path)
+            file = path.stat()
+            identity = (file.st_dev, file.st_ino)
+            other = directory / 'successor.sqlite3'
+            other.write_bytes(path.read_bytes())
+            other.chmod(0o600)
+            os.replace(other, path)
+            replacement = physical(path)
+            self.assertNotEqual(replacement[0], identity[1])
+            with closing(LocalFileRoot(directory, max_files=16, max_chunk_bytes=16384)) as root:
+                with patch.object(storage.sqlite3, 'connect',
+                                  side_effect=AssertionError('Unexpected SQLite open')):
+                    with self.assertRaisesRegex(LocalStorageError, 'file generation changed'):
+                        LocalByteStore.reopen_owned_file(path, root, **LIMITS, expected_file=identity)
+                self.assertEqual(physical(path), replacement)
+
+    def test_owned_reopen_does_not_create_when_the_selected_file_disappears(self):
+        with TemporaryDirectory() as location:
+            directory = Path(location)
+            path = directory / 'client.sqlite3'
+            create(path)
+            file = path.stat()
+            expected = (file.st_dev, file.st_ino)
+            prepare = LocalByteStore._prepare_physical_path
+
+            def remove_during_preparation(store, selected, **options):
+                prepare(store, selected, **options)
+                path.unlink()
+
+            with closing(LocalFileRoot(directory, max_files=16, max_chunk_bytes=16384)) as root:
+                with (patch.object(LocalByteStore, '_prepare_physical_path', remove_during_preparation),
+                      patch.object(storage.sqlite3, 'connect',
+                                   side_effect=AssertionError('Unexpected SQLite open'))):
+                    with self.assertRaisesRegex(LocalStorageError, 'file is missing'):
+                        LocalByteStore.reopen_owned_file(path, root, **LIMITS, expected_file=expected)
+                self.assertFalse(path.exists())
 
     def test_hot_current_recovers_under_the_existing_exclusive_file_root(self):
         with tempfile.TemporaryDirectory() as location:

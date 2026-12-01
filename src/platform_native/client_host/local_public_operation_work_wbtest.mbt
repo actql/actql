@@ -205,8 +205,7 @@ test "failed operation lifetime retires the cached adoption before cheap current
     .bind_run(request, prepared, compiled, definition, true)
     .unwrap()
     |> ignore
-    capture.read_callback_active = true
-    capture.read_facts_valid = true
+    capture.read_operation = capture.read_operation.try_enter().unwrap()
     host.journal.operation_active = true
     host.journal.transaction(() => host.journal.retained(request)).unwrap()
     |> ignore
@@ -268,7 +267,7 @@ test "failed operation lifetime retires the cached adoption before cheap current
         is Err(OriginalResourceScopePending),
       )
     }
-    assert_false(capture.read_facts_valid)
+    assert_false(capture.read_operation.may_reuse())
     assert_true(capture.read_material is None)
     assert_eq(capture.read_scopes.length(), 0)
     assert_eq(capture.read_decisions.length(), 0)
@@ -319,7 +318,7 @@ test "failed operation lifetime retires the cached adoption before cheap current
       is Err(OriginalResourceScopePending),
     )
     assert_eq(full.val, 2)
-    capture.read_callback_active = false
+    capture.read_operation = @host.client_journal_read_operation_idle()
     host.journal.operation_active = false
     // A later observation goes back to actual current state. It refuses this
     // changed original rather than reviving Allow or adopting replacement data.

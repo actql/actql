@@ -128,6 +128,7 @@ test(`timed ${kind} publication reaches the existing preflight with original con
     prepareClientQueryTime() {assert.fail('original time must not be sampled again');},
     restoreClientQueryTime() {assert.fail('checked original time must not be restored again');},
     bindClientQueryTime() {assert.fail('checked original time must not be bound again');},
+    selectLocalNodePublicationClock() {assert.fail('preparation must not sample the installed Run clock');},
     issueProgramInitialRetention() {assert.fail('preparation must not use the installed Run retention issuer');},
     issueCheckedClientCompiledInvocation(value: unknown, run: unknown) {
       assert.equal(value, compiled); assert.equal(run, definition);

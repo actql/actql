@@ -156,3 +156,30 @@ test "finite install profile is stable across adoption time without renewing ori
     ),
   )
 }
+
+///|
+test "default stdout uses the same finite policy for an SDK-created installation" {
+  let sdk = client_local_product_sdk_bootstrap_originals(
+    "/Users/operator/.actql-local/source", "2026-10-12T00:00:00.000Z",
+  ).unwrap()
+  let expected = finite_read_selection_fixture.replace(
+    old="\"run_file\":\"run.json\"",
+    new="\"run_file\":\"compute.json\"",
+  )
+  assert_eq(
+    client_local_default_stdout_read_original(sdk.profile, "compute.json"),
+    Ok(expected),
+  )
+  assert_eq(
+    client_local_default_stdout_read_original(sdk.profile, "run.json"),
+    Ok(finite_read_selection_fixture),
+  )
+  assert_true(
+    client_local_default_stdout_read_original(sdk.profile, "sdk-read.json")
+    is Err(UnsupportedAsset),
+  )
+  assert_eq(
+    @publication.local_sdk_result_read_selection_parameters(sdk.read).2,
+    "python-local-read",
+  )
+}

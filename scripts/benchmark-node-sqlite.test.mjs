@@ -13,7 +13,10 @@ test('real SQLite comparator materializes literal rows and commits a distinct mi
   const report = await runSQLiteBaseline({output, warmSamples: 2, coldSamples: 0, load: 'concurrent'});
   assert.equal(report.kind, 'local-sqlite-comparator'); assert.equal(report.productAcceptance, false);
   assert.equal(report.cleanup.closed, true); assert.equal(report.settings.synchronous, 2);
-  assert.equal(report.settings.journal_mode, 'wal'); assert.equal(report.warm.length, 13);
+  assert.equal(report.settings.journal_mode, 'wal');
+  assert.equal(report.settings.locking_mode, 'normal');
+  assert.equal(report.settings.journal_size_limit, -1);
+  assert.equal(report.warm.length, 13);
   assert.equal(sqliteQueryFixtures.length, 5);
   for (const fixture of sqliteQueryFixtures) for (const mode of ['prepared', 'one-shot']) {
     const series = report.warm.find(row => row.operation === fixture.operation && row.mode === mode);
@@ -36,6 +39,7 @@ test('SQLite process-cold rows bind actual distinct child PIDs and new init stat
   const cold = report.cold.find(row => row.operation === 'cold-existing'), init = report.cold.find(row => row.operation === 'first-init');
   const all = [...cold.samples, ...init.samples];
   assert.equal(new Set(all.map(row => row.pid)).size, 4);
+  assert(all.every(row => row.settings.locking_mode === 'normal' && row.settings.journal_size_limit === -1));
   assert(all.every(row => row.pid !== process.pid && row.terminal.code === 0 && row.terminal.signal === null));
   assert.equal(new Set(cold.samples.map(row => row.stateId)).size, 1);
   assert.equal(new Set(init.samples.map(row => row.stateId)).size, 2);
@@ -77,6 +81,8 @@ test('Result SQLite control commits clock/start/end in order with full-key quota
     conversion: 'stored-array-and-schema -> JSONL -> ordinary-JS-records',
   });
   assert.equal(report.summary.p95Ms, null); assert.equal(report.settings.synchronous, 2);
+  assert.equal(report.settings.locking_mode, 'normal');
+  assert.equal(report.settings.journal_size_limit, -1);
   for (const row of report.samples) {
     assert.deepEqual(row.events, ['clock-committed', 'start-committed', 'stored-array-decoded',
       'jsonl-serialized', 'payload-materialized', 'end-committed']);

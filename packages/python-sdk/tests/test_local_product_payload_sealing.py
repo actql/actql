@@ -79,12 +79,12 @@ class ProductPayloadSealingTests(unittest.TestCase):
             before, chunk, physical, capacity = len(calls), held.chunk, held.physical, held.capacity
             self.assertTrue(host._advance_original_payload_sealing(held))
             self.assertEqual((held.row.generation, held.row.payload), (4, SEALED))
-            self.assertIs(held.chunk, chunk)
-            self.assertIs(core._loans[chunk.ticket], chunk)
+            self.assertIsNone(held.chunk)
+            self.assertNotIn(chunk.ticket, core._loans)
             self.assertIs(held.physical, physical)
             self.assertIs(held.capacity, capacity)
             self.assertEqual(physical.name, 'payload-' + held.generation[7:])
-            self.assertEqual((Path(directory) / 'source' / 'results' / physical.name).read_bytes(), copy_fixture.PAYLOAD)
+            self.assertEqual((Path(directory) / 'results' / physical.name).read_bytes(), copy_fixture.PAYLOAD)
             self.assertFalse(any(f in ('source', 'task', 'publication') for f, _, _ in calls[before:]))
             self.assertTrue(host.close())
 
@@ -115,7 +115,7 @@ class ProductPayloadSealingTests(unittest.TestCase):
     def test_lost_sealed_cas_reply_uses_actual_same_row_after_pending_close_without_reissue(self):
         with TemporaryDirectory(prefix='actql-payload-sealed-') as directory:
             host, core, held, calls = self.host(Path(directory))
-            store = host._installation._store
+            store = host._installation._publication_store
             write = store.compare_exchange_reserved_inspected
             attempts = []
             def lose(*args, **kwargs):

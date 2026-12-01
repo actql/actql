@@ -4,6 +4,7 @@
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
+  lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   before_construction : ((Int, Int, Int) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,

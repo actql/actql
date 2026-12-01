@@ -737,20 +737,80 @@ class SnapshotTransportTests(unittest.TestCase):
             with self.subTest(after_copy=after_copy), TemporaryDirectory(prefix='actql-lookup-fence-') as directory:
                 fixture = lookup_fixture.LocalSubmissionLookupTests()
                 self.addCleanup(fixture.doCleanups)
-                host, core, _, _, _ = fixture.fixture(directory,
+                host, core, _, _, submission = fixture.fixture(directory,
                     {'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
-                     'admission': json.dumps(admission)}, run_reference=reference)
+                     'admission': json.dumps(admission)})
                 failure = LocalCoreError('validate_submission_lookup', -32)
                 validations = [None, failure] if after_copy else [failure]
                 with patch.object(core, 'validate_submission_lookup', side_effect=validations):
                     with self.assertRaises(LocalCoreError) as failed:
-                        host._read_original_reference(reference, kind=5)
+                        host._read_original_reference(submission, kind=4)
                 self.assertIs(failed.exception, failure)
                 output = host._projections[-1]
                 self.assertIs(core._loans[output.ticket], output)
                 self.assertEqual(bool(core._inputs[output.ticket].payload), after_copy)
                 self.assertFalse(host._run_loans)
                 self.assertFalse(host._physical_work)
+                self.assertTrue(host.close())
+
+    def test_attachment_copy_keeps_the_original_reader_and_bounds(self):
+        import json
+        reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
+                     'runDefinitionCid': 'sha256:' + 'd' * 64}
+        wire = json.dumps({'ref': reference, 'durability': 'durable', 'revision': 7}).encode()
+        for mode in ('complete', 'out-of-memory', 'changed-reader'):
+            with self.subTest(mode=mode), TemporaryDirectory(prefix='actql-attachment-copy-') as directory:
+                fixture = lookup_fixture.LocalSubmissionLookupTests()
+                self.addCleanup(fixture.doCleanups)
+                host, core, _, _, _ = fixture.fixture(directory, wire, run_reference=reference)
+                installation = host._active()
+                source = host._copy(json.dumps(reference).encode())
+                value = core.reserve_submission_projection(host._configuration.handle, source, 5,
+                                                           cleanup=lambda: True)
+                host._projections.append(value)
+                host._append_sources[value.ticket] = source
+                calls, copies = [], []
+                original_call = core._call
+                offset = 32
+                connection = installation._store._connection
+
+                class Memory:
+                    def data_len(self, store):
+                        return offset + len(wire)
+
+                    def read(self, store, start, stop):
+                        copies.append((start, stop))
+                        return bytearray(wire)
+
+                def call(family, name, *args):
+                    if (family, name) != ('submission', 'read_saved_admission'):
+                        return original_call(family, name, *args)
+                    calls.append(args)
+                    self.assertTrue(connection.in_transaction)
+                    if mode == 'changed-reader':
+                        connection.execute('UPDATE main.core_bytes SET payload = payload')
+                    return (len(wire) << 32) | (offset + (mode == 'out-of-memory'))
+
+                with (patch.object(core, '_call', side_effect=call),
+                      patch.object(core, '_read_closed_projection',
+                                   wraps=type(core)._read_closed_projection.__get__(core)),
+                      patch.object(core, '_closed_publisher_memory', return_value=True),
+                      patch.object(core, '_exports', {'memory': Memory()}, create=True),
+                      patch.object(core, '_store', object(), create=True)):
+                    copied = []
+                    def inspect(current):
+                        copied.append(core.read_saved_submission_admission(value, current))
+                    if mode == 'complete':
+                        installation.binding.inspect(inspect)
+                        self.assertEqual(copied, [wire])
+                    else:
+                        issue = LocalCoreError if mode == 'out-of-memory' else LocalStorageError
+                        with self.assertRaises(issue):
+                            installation.binding.inspect(inspect)
+                        self.assertEqual(copied, [])
+                        self.assertEqual(core._inputs[value.ticket].payload, b'')
+                self.assertEqual(calls, [(value.handle, installation.binding._current.handle)])
+                self.assertEqual(copies, [] if mode == 'out-of-memory' else [(offset, offset + len(wire))])
                 self.assertTrue(host.close())
 
     def test_original_transport_does_not_reobserve_semantics_between_query_fences(self):
@@ -826,14 +886,14 @@ class SnapshotTransportTests(unittest.TestCase):
             core._invoking = True
             try:
                 with patch.object(binding, '_physical_current', wraps=binding._physical_current) as physical:
-                    self.assertEqual(core._journal_current_operation(current.ticket), core._host_operation_id)
+                    binding._require_observation_frame(core, current, binding._observed_reader)
                     self.assertEqual(physical.call_count, 1)
             finally:
                 core._invoking = False
         with core._host_operation():
             binding.inspect(consume)
 
-    def test_reference_produce_and_copy_share_only_the_adjacent_validation(self):
+    def test_reference_attachment_returns_admission_from_the_same_read(self):
         fixture = lookup_fixture.LocalSubmissionLookupTests()
         self.addCleanup(fixture.doCleanups)
         reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
@@ -845,7 +905,7 @@ class SnapshotTransportTests(unittest.TestCase):
                 {'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
                  'admission': json.dumps(admission)}, run_reference=reference)
             self.assertEqual(json.loads(host._read_original_reference(reference, kind=5)), admission)
-            self.assertEqual(counts, {'produce': 1, 'validate': 2})
+            self.assertEqual(counts, {'produce': 1, 'validate': 0})
             self.assertFalse(host._run_loans)
             self.assertFalse(host._physical_work)
             self.assertTrue(host.close())

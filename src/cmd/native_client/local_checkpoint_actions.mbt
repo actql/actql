@@ -235,6 +235,8 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   let policy = @run_host.client_standard_effect_computation_limits()
   let compilation = policy.program.checking.compilation
   let sequence = @run_host.client_standard_values_sequence_limits()
+  local_host_result(review.observe_checkpoint_before_approval_read(journal))
+  |> ignore
   command_preparation_result(
     journal
     .begin_captured_journal_read()
@@ -341,6 +343,8 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
       self.retain_primary(CommandAdoption(issue))
     }
   })
+  local_host_result(review.observe_checkpoint_before_approval_read(journal))
+  |> ignore
   command_preparation_result(
     journal
     .begin_captured_journal_read()

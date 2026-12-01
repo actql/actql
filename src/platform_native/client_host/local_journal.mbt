@@ -42,11 +42,41 @@ fn local_journal_body(
 }
 
 ///|
+priv struct NativeLocalJournalFileOriginal {
+  ownership : @filesystem.NativeFileOwnership
+  database_generation : @filesystem.NativeFileGeneration
+  configuration_custody : Bytes
+  journal_custody : Bytes
+}
+
+///|
+fn NativeLocalAdoptionSession::journal_filename(
+  self : NativeLocalAdoptionSession,
+) -> String {
+  if self.canonical_journal is Some(_) {
+    @host.client_local_journal_database_filename()
+  } else {
+    "client.sqlite3"
+  }
+}
+
+///|
 fn NativeLocalAdoptionSession::prepare_journal_file(
   self : NativeLocalAdoptionSession,
   crypto : @crypto.Library,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[(@filesystem.NativeFileOwnership, Bytes), NativeLocalAdoptionIssue] {
+  self
+  .prepare_journal_file_original(crypto, construction~)
+  .map(original => (original.ownership, original.journal_custody))
+}
+
+///|
+fn NativeLocalAdoptionSession::prepare_journal_file_original(
+  self : NativeLocalAdoptionSession,
+  crypto : @crypto.Library,
+  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+) -> Result[NativeLocalJournalFileOriginal, NativeLocalAdoptionIssue] {
   match self.stage_configuration(construction~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -61,11 +91,12 @@ fn NativeLocalAdoptionSession::prepare_journal_file(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let existing = match self.root.inspect_generation("client.sqlite3") {
+  let filename = self.journal_filename()
+  let existing = match self.root.inspect_generation(filename) {
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let ownership = match existing {
+  let (ownership, database_generation, journal_custody) = match existing {
     None if self.existing_only => return Err(CustodyLost)
     None => {
       // Retained proof with a missing DB is custody loss, never first use.
@@ -76,7 +107,7 @@ fn NativeLocalAdoptionSession::prepare_journal_file(
           Err(issue) => return Err(Filesystem(issue))
         }
       }
-      let file = match local_adoption_write(self.root, "client.sqlite3", b"") {
+      let file = match local_adoption_write(self.root, filename, b"") {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -90,7 +121,7 @@ fn NativeLocalAdoptionSession::prepare_journal_file(
         Err(issue) => return Err(issue)
       }
       match local_adoption_write(self.root, "journal-custody.json", body) {
-        Ok(_) => ownership
+        Ok(_) => (ownership, file, body)
         Err(issue) => return Err(issue)
       }
     }
@@ -113,17 +144,12 @@ fn NativeLocalAdoptionSession::prepare_journal_file(
       if body != expected {
         return Err(CustodyLost)
       }
-      ownership
+      (ownership, file, body)
     }
-  }
-  let body = match
-    local_journal_body(self, configuration_custody_cid, ownership) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   // stage_configuration admitted this source at entry. These trusted custody
   // reads and writes do not introduce another source-admission boundary.
-  Ok((ownership, body))
+  Ok({ ownership, database_generation, configuration_custody, journal_custody, })
 }
 
 ///|
@@ -177,6 +203,9 @@ fn NativeLocalAdoptionSession::open_journal_selected(
     ) {
     return Err(InvalidInput)
   }
+  if self.canonical_journal is Some(_) {
+    return Err(InvalidInput)
+  }
   let (ownership, adoption_body) = match self.prepare_journal_file(crypto) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -194,12 +223,15 @@ fn NativeLocalAdoptionSession::open_journal_selected(
   }
   let opening = if first {
     library.initialize_owned_database(
-      self.state_path + "/client.sqlite3",
+      self.state_path + "/" + self.journal_filename(),
       ownership,
       131072L,
     )
   } else {
-    library.open_existing_database(self.state_path + "/client.sqlite3", 131072L)
+    library.open_existing_database(
+      self.state_path + "/" + self.journal_filename(),
+      131072L,
+    )
   }
   let database = match opening {
     Ok(value) => value
@@ -357,19 +389,14 @@ fn local_adoption_original_row(
 pub fn NativeLocalHostConnection::check_binding(
   self : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match self.check_binding_read_prefix() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match self.check_binding_sqlite_fence() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match self.check_binding_read_original() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  self.check_binding_sqlite_original()
+  @host.check_client_journal_current(
+    self,
+    (),
+    (host, _) => host.check_binding_read_prefix(),
+    (host, _) => host.check_binding_sqlite_fence(),
+    (host, _) => host.check_binding_read_original(),
+    (host, _, _) => host.check_binding_sqlite_original(),
+  )
 }
 
 ///|

@@ -3,6 +3,10 @@
     {
       "path": "actql/actql/connectors/duckdb/acquisition",
       "alias": "duckdb_query"
+    },
+    {
+      "path": "actql/actql/capacity_arithmetic",
+      "alias": "capacity_arithmetic"
     }
   ]
 }

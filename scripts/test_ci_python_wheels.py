@@ -214,12 +214,13 @@ class InstalledPortableModelHarness(unittest.TestCase):
         path.parent.mkdir(parents=True)
         db = sqlite3.connect(path)
         try:
-            db.executescript('CREATE TABLE core_bytes(key TEXT PRIMARY KEY, generation INTEGER, payload BLOB);'
+            db.executescript('CREATE TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, '
+                             'body BLOB, PRIMARY KEY(namespace, record_key));'
                              'CREATE TABLE actql_capacity(namespace TEXT, reservation_key TEXT, '
                              'reserved_bytes INTEGER, reserved_objects INTEGER);')
             def put(namespace, key, payload, generation=0):
-                db.execute('INSERT INTO core_bytes VALUES(?,?,?)',
-                           (f'namespace:{len(namespace)}:{namespace}:{key}', generation, payload))
+                db.execute('INSERT INTO actql_records VALUES(?,?,?,?)',
+                           (namespace, key, generation, payload))
 
             def hold(phase, role, namespace):
                 holding = cid(wire({'attempt': 1, 'attempt_cid': attempt['self_cid'], 'phase': phase, 'role': role,
@@ -384,25 +385,25 @@ class InstalledPortableModelHarness(unittest.TestCase):
             elif child_fault in ('ciphertext', 'generation', 'missing-raw', 'capacity', 'foreign-material', 'material-gap'):
                 db = sqlite3.connect(store)
                 try:
-                    raw = 'namespace:26:client_model_raw_responses:%'
+                    raw = 'client_model_raw_responses'
                     match child_fault:
                         case 'ciphertext':
-                            body, = db.execute('SELECT payload FROM core_bytes WHERE key LIKE ?', (raw,)).fetchone()
+                            body, = db.execute('SELECT body FROM actql_records WHERE namespace=?', (raw,)).fetchone()
                             envelope = json.loads(body)
                             envelope['ciphertext'] = b64encode(b'changed after warm').decode()
-                            db.execute('UPDATE core_bytes SET payload=? WHERE key LIKE ?', (wire(envelope), raw))
+                            db.execute('UPDATE actql_records SET body=? WHERE namespace=?', (wire(envelope), raw))
                         case 'generation':
-                            db.execute('UPDATE core_bytes SET generation=1 WHERE key LIKE ?', (raw,))
+                            db.execute('UPDATE actql_records SET revision=1 WHERE namespace=?', (raw,))
                         case 'missing-raw':
-                            db.execute('DELETE FROM core_bytes WHERE key LIKE ?', (raw,))
+                            db.execute('DELETE FROM actql_records WHERE namespace=?', (raw,))
                         case 'capacity':
                             db.execute('UPDATE actql_capacity SET reserved_objects=1')
                         case 'foreign-material':
-                            db.execute('UPDATE core_bytes SET payload=CAST(? AS BLOB) WHERE key LIKE ?',
-                                       ('{}', 'namespace:25:client_task_run_materials:%'))
+                            db.execute('UPDATE actql_records SET body=CAST(? AS BLOB) WHERE namespace=?',
+                                       ('{}', 'client_task_run_materials'))
                         case 'material-gap':
-                            db.execute('UPDATE core_bytes SET key=substr(key,1,length(key)-1)||1 WHERE key LIKE ?',
-                                       ('namespace:25:client_task_run_materials:%',))
+                            db.execute('UPDATE actql_records SET record_key=substr(record_key,1,length(record_key)-1)||1 WHERE namespace=?',
+                                       ('client_task_run_materials',))
                     db.commit()
                 finally:
                     db.close()
@@ -753,7 +754,7 @@ class InstalledSavedControlTests(unittest.TestCase):
             dict(pid=42, phase='warm', first_close=True),
             dict(pid=43, passed=True, cases=1, originalTrapCode=11, outOfFuelTrapCode=11, firstClose=True,
                  normalFenced=True, sameStore=True, newSubmission=False, installedSourceOverlay=False,
-                 injections=[{'before': 10, 'after': 0, 'actualCurrentResult': 5,
+                 injections=[{'before': 10, 'after': 0, 'actualJournalReadStatus': 0, 'currentOperation': 5,
                               'ticket': 7, 'operation': 5}]),
             dict(pid=44, phase='recover', first_close=True, same_saved=True, replayed=False),
         ]
@@ -797,9 +798,9 @@ class InstalledSavedControlTests(unittest.TestCase):
                 (2, {'outOfFuelTrapCode': 12}), (2, {'outOfFuelTrapCode': True}),
                 (2, {'sameStore': False}),
                 (2, {'injections': []}), (2, {'firstClose': False}),
-                (2, {'injections': [{'before': 10, 'after': 0, 'actualCurrentResult': 0,
+                (2, {'injections': [{'before': 10, 'after': 0, 'actualJournalReadStatus': -41, 'currentOperation': 5,
                                      'ticket': 7, 'operation': 5}]}),
-                (2, {'injections': [{'before': 10, 'after': 0, 'actualCurrentResult': 6,
+                (2, {'injections': [{'before': 10, 'after': 0, 'actualJournalReadStatus': 0, 'currentOperation': 6,
                                      'ticket': 7, 'operation': 5}]}),
                 (3, {'replayed': True})]:
             with self.subTest(index=index, fields=fields), tempfile.TemporaryDirectory() as temp:
@@ -1576,12 +1577,11 @@ class PublicLifecycleTests(unittest.TestCase):
             'succeeded-result-saved': 'public_succeeded_execute_typed_result_same_saved_and_close',
             'publication-unknown': 'public_commit_reply_loss_original_lookup_same_result_without_reexecution',
             'task-drive-mixed': 'public_core_derived_task_drive_mixed_quanta_joined_result_same_saved',
-            'cancellation-drive-start': 'public_cancel_between_derived_drives_before_first_input_feed',
+            'cancellation-before-activation': 'public_cancel_reserved_task_before_activation',
         }
         return {'success': True, 'actualCases': 1, 'case': cases[name],
-                'module_sha256': hashlib.sha256(module.read_bytes()).hexdigest(),
-                **({'atomic_precommit_writer_exclusion': True,
-                    'image_sha256': self.image_digest, 'first_core_closed': True,
+                'module_sha256': hashlib.sha256(module.read_bytes()).hexdigest(), 'image_sha256': self.image_digest,
+                **({'atomic_precommit_writer_exclusion': True, 'first_core_closed': True,
                     'saved_first_core_closed': True} if name in ('succeeded-result-saved', 'publication-unknown', 'task-drive-mixed') else {}),
                 **({'core_owned_lifecycle': True, 'initial_quantum': 1, 'initial_drives_per_task': 8, 'continuation_quantum': 256, 'original_tasks': 2, 'actual_initial_quantum_drives': 16, 'observed_phase_transitions': 2, 'monotonic_progress': True} if name == 'task-drive-mixed' else {}),
                 **({'commit_reply_loss_readback_without_reexecution': True} if name == 'publication-unknown' else {})}
@@ -1594,20 +1594,21 @@ class PublicLifecycleTests(unittest.TestCase):
             def run(name, args, **options):
                 self.assertEqual(args[0], Path('/selected/python'))
                 self.assertEqual(args[2], module)
-                self.assertEqual(options, {'timeout': 120 if name == 'cancellation-drive-start' else 300})
+                self.assertEqual(options, {'timeout': 120 if name == 'cancellation-before-activation' else 300})
                 calls.append((name, args))
                 return json.dumps(self.observation(name, module)).encode()
             result = ci.accept_public_lifecycle(run, Path('/selected/python'), module, receipt, path, platform_artifact=path / 'artifact')
             self.assertEqual([name for name, _ in calls],
                 ['cancellation-saved', 'cancellation-precommit', 'state-unknown', 'state-partial-close',
-                 'succeeded-result-saved', 'publication-unknown', 'task-drive-mixed', 'cancellation-drive-start'])
-            self.assertEqual([args[-1] for _, args in calls[:4]],
+                 'succeeded-result-saved', 'publication-unknown', 'task-drive-mixed',
+                 'cancellation-before-activation'])
+            self.assertEqual([args[4] for _, args in calls[:4]],
                 ['process-state', 'precommit-state', 'fault-state', 'partial-state'])
             by_name = dict(calls)
             self.assertEqual(by_name['publication-unknown'][4], 'commit-unknown')
             self.assertEqual(by_name['task-drive-mixed'][4], 'task-drive-mixed')
-            self.assertEqual(by_name['cancellation-drive-start'][-1], 'drive-start-state')
-            for name in ('succeeded-result-saved', 'publication-unknown', 'task-drive-mixed'):
+            self.assertEqual(by_name['cancellation-before-activation'][4], 'reserved-task-state')
+            for name in by_name:
                 self.assertEqual(by_name[name][-2:], ['--platform-artifact', path / 'artifact'])
             self.assertEqual(result['image_sha256'], self.image_digest)
             self.assertEqual(len({args[3] for _, args in calls}), len(calls))
@@ -1685,7 +1686,7 @@ class PublicLifecycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Incomplete original task-drive'):
                     ci.accept_public_lifecycle(run, Path('/python'), module, receipt, path, platform_artifact=path / 'artifact')
                 self.assertEqual(calls[-1], 'task-drive-mixed')
-                self.assertNotIn('cancellation-drive-start', calls)
+                self.assertNotIn('cancellation-before-activation', calls)
                 self.assertFalse((path / 'public-lifecycle.json').exists())
 
     def test_original_module_and_failure_cannot_be_substituted(self):

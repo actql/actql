@@ -1272,8 +1272,13 @@ test "Native Mock first adoption retains only the original Project Account subje
 // and original adopted Account. This component does not supply a packaged
 // Runtime, Model dispatch, Preview, grant, business Run or Saved acceptance.
 test "Native Mock Account opens its original consuming Journal Read before Model dispatch" {
+  let snapshot = @run_host.client_local_product_sdk_settings().journal_snapshot_bytes
+  let shared_wal = selected_local_shared_wal_bytes(true, snapshot).unwrap()
   let profile = local_command_installed_profile(
-    "0000000000000000000000000000000000000001", "0000000000000000000000000000000000000000000000000000000000000001",
+    "0000000000000000000000000000000000000001",
+    "0000000000000000000000000000000000000000000000000000000000000001",
+    shared_journal_wal=true,
+    publication_snapshot_bytes=Some(snapshot),
   )
   let host = @initial_arena.prepare_installed_arena_host(
     profile.source,
@@ -1282,6 +1287,8 @@ test "Native Mock Account opens its original consuming Journal Read before Model
     profile.arena_bytes,
     profile.host_limits,
     profile.control_bytes,
+    journal_shared_wal_bytes=shared_wal,
+    publication_shared_wal_bytes=shared_wal,
   ).native_mock_journal_required("prepare original Host")
   host.acquire().native_mock_journal_required("acquire original Host")
   let backing = host
@@ -1465,33 +1472,39 @@ fn native_mock_original_journal_body(
     ),
     "2026-10-12T00:00:00.000Z",
     @run_host.client_local_product_assets(),
+    shared_journal=true,
     mock=Some(subjects),
   ).native_mock_journal_required("prepare original Product files")
   let product = @local_host.prepare_native_local_product_configuration_capture_in_current_read_context(
     path,
     "product",
-    crypto,
     profile.diagnostic_ceiling,
-    originals=Some(originals),
   ).native_mock_journal_required("retain original Product capture")
-  product.open().native_mock_journal_required("open original Product") |> ignore
   product
-  .stage_configuration()
+  .stage_installation_configuration(originals)
   .native_mock_journal_required("stage original Product configuration")
   let adoption = @local_host.prepare_native_local_initial_adoption_capture_in_current_read_context(
     {
       parent_path: path + "/product",
-      state_name: "host",
-      source_path: path + "/product",
+      state_name: @run_host.client_local_journal_state_directory(),
+      source_path: path + "/product/source",
       source_name: "account.json",
       account_id: "local-cli",
-      configuration_files: [],
-      managed_root_path: None,
+      configuration_files: originals.filter_map(original => {
+        if original.0 == "account.json" {
+          None
+        } else {
+          Some(original.0)
+        }
+      }),
+      managed_root_path: Some(path + "/product/results"),
     },
     crypto,
     profile.diagnostic_ceiling,
   ).native_mock_journal_required("retain original first adoption")
-  assert_true(adoption.open(product=Some(product)).issue() is None)
+  assert_true(
+    adoption.open(product=Some(product), canonical_journal=true).issue() is None,
+  )
   // Match the real first-use command. Only the original fresh Session may
   // consume its initializer; an existing-only Journal cannot stand in for it.
   let material = adoption
@@ -1639,7 +1652,7 @@ fn native_mock_original_journal_body(
   .enter_local_host_phase(pair, @initial_arena.HostRead)
   .native_mock_journal_required("enter Source mutation Read")
   let changed_root = @local_filesystem.open_private_root_in_current_read_context_with_custody(
-    path + "/product",
+    path + "/product/source",
     profile.diagnostic_ceiling,
   ).native_mock_journal_required("open actual Source mutation Root")
   let observed_account = changed_root

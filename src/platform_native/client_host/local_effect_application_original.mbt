@@ -1101,8 +1101,7 @@ pub fn NativeLocalSavedEffectReview::prepare_saved_effect_file_entry_in_original
   let capture = self.capture
   guard !self.retired &&
     !capture.closing &&
-    capture.read_callback_active &&
-    capture.read_facts_valid &&
+    capture.read_operation.may_reuse() &&
     capture.original_resources is Some(resources) &&
     resources.active_phase is Some(@arena.HostRead) &&
     !resources.interrupted else {
@@ -1141,8 +1140,7 @@ pub fn NativeLocalSavedEffectReview::prepare_saved_effect_file_entry_in_original
         capture.closing ||
         !(capture.original_resources is Some(actual) &&
         physical_equal(actual, resources)) ||
-        !capture.read_callback_active ||
-        !capture.read_facts_valid ||
+        !capture.read_operation.may_reuse() ||
         resources.interrupted ||
         !(resources.active_phase is Some(@arena.HostRead)) {
         Err(HostAttestationUnavailable)
