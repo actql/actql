@@ -7848,3 +7848,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/connectors/gmail/test/installed-gmail-source.test.mjs
 /adapters/connectors/gmail/test/installed-gmail-source.test.d.mts
+/scripts/fixtures/project-effect-dependency-observation.mjs
+/scripts/fixtures/project-effect-dependency-observation.d.mts
+/scripts/fixtures/table-dependency-width-cases.mjs
+/scripts/fixtures/table-dependency-width-cases.d.mts
+/scripts/packed-project-dependency-boundary.test.mjs
+/scripts/packed-project-dependency-boundary.test.d.mts

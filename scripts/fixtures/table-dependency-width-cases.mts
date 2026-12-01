@@ -5,20 +5,30 @@ import assert from 'node:assert/strict';
 import {types} from 'node:util';
 import {createHash} from 'node:crypto';
 
-const canonical = value => {
+type WidthCaseOptions = {tables?: number; rowsPerTable?: number; documentUnits?: number};
+type Aggregate = {fn: string; field?: string};
+type StageStep = {from?: string; as: string; derive?: Record<string, {len: {field: string}}>;
+  append?: {with: string}; group?: {by: readonly string[]; aggregates: Record<string, Aggregate>}};
+type FixtureStage = {id: string; inputs: Record<string, {connector: string; resource: string} |
+  {result: {stage: string; result: string}}>;
+  from?: string; steps: StageStep[]; results: {rows: {from: string; fields: string[]}};
+  effects?: {save: {store: {target: string; mapping: string; from: {result: string}}}}};
+type CatalogSelection = {catalogCid: string} & Record<string, unknown>;
+
+const canonical = (value: unknown): string => {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   return '{' + Object.keys(value).sort().map(key =>
-    JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+    JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}';
 };
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 const number = {nullable: false, type: 'number'};
 const string = {nullable: false, type: 'string'};
 
 // Physical JSON replies deliberately allow null-prototype DATA records. Match
 // every authored key and exact scalar without conflating representation with
 // content; getters, proxies and unknown properties are not observed values.
-export function observeTableWidthDataRecord(actual, expected) {
+export function observeTableWidthDataRecord(actual: unknown, expected: Readonly<Record<string, unknown>>) {
   assert(actual !== null && typeof actual === 'object' &&
     !Array.isArray(actual) && !types.isProxy(actual));
   assert(Object.getPrototypeOf(actual) === null ||
@@ -39,7 +49,7 @@ export function observeTableWidthDataRecord(actual, expected) {
   }));
 }
 
-export function tableDependencyWidthAccount(principalId, resources) {
+export function tableDependencyWidthAccount(principalId: string, resources: readonly string[]) {
   assert.equal(typeof principalId, 'string');
   return canonical({version: 'actql-execution-account-config/0.1',
     account_id: 'table-dependency-width', entries: [
@@ -58,7 +68,7 @@ export function tableDependencyWidthAccount(principalId, resources) {
 }
 
 export function tableDependencyWidthCase({tables = 24, rowsPerTable = 16,
-  documentUnits = 48 * 1024} = {}) {
+  documentUnits = 48 * 1024}: WidthCaseOptions = {}) {
   assert(Number.isSafeInteger(tables) && tables >= 1 && tables < 32);
   assert(Number.isSafeInteger(rowsPerTable) && rowsPerTable >= 1 && rowsPerTable <= 64);
   assert(Number.isSafeInteger(documentUnits) && documentUnits >= 1024 && documentUnits <= 48 * 1024);
@@ -73,7 +83,7 @@ export function tableDependencyWidthCase({tables = 24, rowsPerTable = 16,
     ]};
   const mapping = {...mappingBody, mapping_cid: cid(mappingBody)};
   const resources = Array.from({length: tables}, (_, index) => `documents_${index}`);
-  const row = (table, ordinal) => {
+  const row = (table: number, ordinal: number) => {
     assert(Number.isSafeInteger(table) && table >= 0 && table < tables);
     assert(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < rowsPerTable);
     // Repartition the original six-by-sixty-four dataset without changing
@@ -89,14 +99,14 @@ export function tableDependencyWidthCase({tables = 24, rowsPerTable = 16,
     assert.equal(Buffer.byteLength(document), width, 'This fixture deliberately uses ASCII documents');
     return {document, id};
   };
-  const ordinalSum = count => Math.floor(count / 64) * 2016 +
+  const ordinalSum = (count: number) => Math.floor(count / 64) * 2016 +
     (count % 64) * (count % 64 - 1) / 2;
   const expectedSources = resources.map((resource, table) => ({resource, tableName: resource,
     rows: rowsPerTable, document_chars: rowsPerTable * documentUnits +
       ordinalSum((table + 1) * rowsPerTable) - ordinalSum(table * rowsPerTable),
     id_sum: rowsPerTable * table * rowsPerTable + rowsPerTable * (rowsPerTable - 1) / 2}));
   const fields = ['document_chars', 'id_sum', 'row_count'];
-  const stages = resources.map((resource, table) => ({id: `capture${table}`,
+  const stages: FixtureStage[] = resources.map((resource, table) => ({id: `capture${table}`,
     inputs: {source: {connector: 'table-input', resource}}, from: 'source', steps: [
       {derive: {document_chars: {len: {field: 'document'}}}, as: 'measured'},
       {from: 'measured', group: {by: [], aggregates: {
@@ -106,7 +116,7 @@ export function tableDependencyWidthCase({tables = 24, rowsPerTable = 16,
     ], results: {rows: {from: 'summary', fields}}}));
   const inputs = Object.fromEntries(stages.map(stage =>
     [stage.id, {result: {stage: stage.id, result: 'rows'}}]));
-  const steps = [];
+  const steps: StageStep[] = [];
   let current = stages[0].id;
   for (let table = 1; table < tables; table++) {
     const next = `combined${table}`;
@@ -128,7 +138,7 @@ export function tableDependencyWidthCase({tables = 24, rowsPerTable = 16,
     row_count: tables * rowsPerTable}];
   return Object.freeze({program, source: JSON.stringify(program), format: 'json',
     resources: Object.freeze(resources), schemaWire, schemaCid, mapping,
-    rowsForSource(table) {return Array.from({length: rowsPerTable}, (_, index) => row(table, index));},
+    rowsForSource(table: number) {return Array.from({length: rowsPerTable}, (_, index) => row(table, index));},
     expectedSources: Object.freeze(expectedSources), expected: Object.freeze(expected),
     sourceValueBytes: expected[0].document_chars, expectedSourceStarts: tables,
     expectedModelStarts: 0, expectedEffectOperations: 1,
@@ -151,8 +161,10 @@ export function tableDependencyWidthCase({tables = 24, rowsPerTable = 16,
 
 // Actual selectors come from the successful physical seed receipts. This pure
 // constructor neither seeds a Table nor forges a generation/receipt/grant.
-export function tableDependencyWidthProfiles(selected, {python, catalog,
-  selectors, accountConfigurationWire, environmentWire, mappingCid, tableEffectContractCid}) {
+export function tableDependencyWidthProfiles(selected: ReturnType<typeof tableDependencyWidthCase>, {python, catalog,
+  selectors, accountConfigurationWire, environmentWire, mappingCid, tableEffectContractCid}: {
+    python: string; catalog: CatalogSelection; selectors: readonly unknown[]; accountConfigurationWire: string;
+    environmentWire: string; mappingCid: string; tableEffectContractCid: string}) {
   assert.equal(selectors.length, selected.resources.length);
   assert(/^sha256:[0-9a-f]{64}$/u.test(tableEffectContractCid));
   // Read and write Catalog publications have distinct selector identities.

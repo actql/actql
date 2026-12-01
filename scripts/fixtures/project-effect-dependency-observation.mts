@@ -7,15 +7,20 @@ import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {join} from 'node:path';
 
+type DependencyData = {kind: string; cid: string; body: unknown};
+type DependencyWire = {kind: string; cid: string; wire: string};
+type ReferenceOccurrence = {kind: string; cid: string; pointer: string; target: string};
+type FailureData = {[key: string]: string | number | boolean | FailureData | undefined};
+
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
-const digest = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
-const canonical = value => {
+const digest = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const canonical = (value: unknown): string => {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   return '{' + Object.keys(value).sort().map(key =>
-    JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+    JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}';
 };
-const readOriginal = async (path, maximumBytes) => {
+const readOriginal = async (path: string, maximumBytes: number) => {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const metadata = await handle.stat();
@@ -25,7 +30,7 @@ const readOriginal = async (path, maximumBytes) => {
     return bytes;
   } finally {await handle.close();}
 };
-const decoded = (text, size) => {
+const decoded = (text: string, size?: number) => {
   assert.equal(typeof text, 'string');
   const bytes = Buffer.from(text, 'base64');
   assert.equal(bytes.toString('base64'), text);
@@ -33,19 +38,19 @@ const decoded = (text, size) => {
   return bytes;
 };
 
-export async function observeProjectEffectDependencies(stateDir, ref, maximumBytes,
-  keySelection = 'ordinary') {
+export async function observeProjectEffectDependencies(stateDir: string, ref: {runDefinitionCid: string}, maximumBytes: number,
+  keySelection: 'ordinary' | 'project-mock' = 'ordinary') {
   assert(cidPattern.test(ref?.runDefinitionCid));
   assert(Number.isSafeInteger(maximumBytes) && maximumBytes > 0);
   assert(['ordinary', 'project-mock'].includes(keySelection));
   const root = join(stateDir, 'publication');
-  const store = JSON.parse(await readOriginal(join(root, 'store.json'), maximumBytes));
+  const store = JSON.parse(await readOriginal(join(root, 'store.json'), maximumBytes) as unknown as string);
   assert(cidPattern.test(store.store_authority_cid));
   const recordCid = digest(canonical({run_definition_cid: ref.runDefinitionCid,
     store_authority_cid: store.store_authority_cid,
     version: 'actql-effect-computation-record/0.1'}));
   const holding = JSON.parse(await readOriginal(
-    join(root, 'physical-holdings', recordCid.slice(7) + '.json'), maximumBytes));
+    join(root, 'physical-holdings', recordCid.slice(7) + '.json'), maximumBytes) as unknown as string);
   assert.equal(holding.holding_cid, recordCid);
   assert.equal(holding.namespace, 'publication-private');
   assert(cidPattern.test(holding.manifest_cid));
@@ -55,7 +60,7 @@ export async function observeProjectEffectDependencies(stateDir, ref, maximumByt
   const encrypted = await readOriginal(join(root, 'objects', object.cid.slice(7)), maximumBytes);
   assert.equal(encrypted.byteLength, object.byte_count);
   assert.equal(digest(encrypted), object.cid);
-  const envelope = JSON.parse(encrypted);
+  const envelope = JSON.parse(encrypted as unknown as string);
   assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
   // The fixture explicitly names its original installation. Never try other
   // keys after an authentication failure or infer authority from ciphertext.
@@ -63,7 +68,7 @@ export async function observeProjectEffectDependencies(stateDir, ref, maximumByt
     ? join(stateDir, 'checkpoints', 'private-evidence.key')
     : join(stateDir, 'mock-account', 'continuation.key');
   const material = await readOriginal(keyPath, keySelection === 'ordinary' ? 32 : 44);
-  let plaintext, key;
+  let plaintext: Buffer | undefined, key: Buffer | undefined;
   try {
     key = keySelection === 'ordinary' ? material : decoded(material.toString('utf8'), 32);
     assert.equal(key.byteLength, 32);
@@ -75,15 +80,16 @@ export async function observeProjectEffectDependencies(stateDir, ref, maximumByt
     finally {initial.fill(0);}
   } finally {key?.fill(0); material.fill(0);}
   try {
-    const record = JSON.parse(plaintext);
+    const record = JSON.parse(plaintext as unknown as string);
     assert.equal(record.version, 'actql-completed-effectful-capture/0.1');
     assert.equal(record.store_authority_cid, store.store_authority_cid);
     assert.equal(JSON.parse(record.run_definition).run_definition_cid, ref.runDefinitionCid);
     const captured = JSON.parse(record.captured_run);
     assert.equal(captured.captured_run_cid, holding.manifest_cid);
-    const inventory = captured.effect_context.effect_dependency_inventory;
+    const inventory: DependencyData[] = captured.effect_context.effect_dependency_inventory;
     assert(Array.isArray(inventory) && inventory.length > 0);
-    const seen = new Set(), entries = [], references = [], counts = {};
+    const seen = new Set<string>(), entries: DependencyWire[] = [], references: ReferenceOccurrence[] = [],
+      counts: Record<string, number> = {};
     let canonicalDataBodyBytes = 0;
     for (const entry of inventory) {
       assert.deepEqual(Object.keys(entry).sort(), ['body', 'cid', 'kind']);
@@ -99,15 +105,15 @@ export async function observeProjectEffectDependencies(stateDir, ref, maximumByt
       // Compare every CID-valued occurrence and its exact JSON pointer. This
       // is a complete byte-level reference-change oracle; the actual normal
       // Core recovery remains the authority for typed dependency graph edges.
-      const pending = [[entry.body, '']];
+      const pending: [unknown, string][] = [[entry.body, '']];
       while (pending.length) {
-        const [value, pointer] = pending.pop();
+        const [value, pointer] = pending.pop()!;
         if (typeof value === 'string' && cidPattern.test(value)) {
           references.push({kind: entry.kind, cid: entry.cid, pointer, target: value});
         } else if (value !== null && typeof value === 'object') {
           for (const key of Object.keys(value)) {
             const segment = key.replaceAll('~', '~0').replaceAll('/', '~1');
-            pending.push([value[key], pointer + '/' + segment]);
+            pending.push([(value as Record<string, unknown>)[key], pointer + '/' + segment]);
           }
         }
       }
@@ -124,9 +130,9 @@ export async function observeProjectEffectDependencies(stateDir, ref, maximumByt
 }
 
 // The real children and tests share this bounded diagnostic projection.
-export const dependencyBoundaryFailureData = (value, depth = 8) => {
+export const dependencyBoundaryFailureData = (value: unknown, depth = 8): FailureData | undefined => {
   if (depth === 0 || value === null || typeof value !== 'object') return undefined;
-  const data = key => {
+  const data = (key: string): unknown => {
     try {
       for (let owner = value, level = 0; owner !== null && typeof owner === 'object' && level < 4;
         owner = Object.getPrototypeOf(owner), level++) {
@@ -135,7 +141,7 @@ export const dependencyBoundaryFailureData = (value, depth = 8) => {
       }
     } catch { /* Diagnostic inspection cannot replace the original failure. */ }
   };
-  const result = {};
+  const result: FailureData = {};
   for (const key of ['name', 'code', 'phase', 'kind', 'boundary', 'dimension',
     'issueTag', 'nestedIssueTag', 'required', 'available', 'limit', '$tag',
     'cause', 'primaryDiagnostic', 'issue', '_0', '_1', '_2', '_3']) {
