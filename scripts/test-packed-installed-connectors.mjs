@@ -107,9 +107,9 @@ for (const path of [
   await copyFile(join(repository, path), target);
   assert.deepEqual(await readFile(target), await readFile(join(repository, path)));
 }
-await copyFile(join(repository, 'scripts/fixtures/packed-effect-inventory.mjs'),
-  join(application, 'effect-inventory.mjs'));
-const effectOutput = run(process.execPath, ['effect-inventory.mjs'], application, 120000);
+const effectEntry = 'scripts/fixtures/packed-effect-inventory.mjs';
+await copyFile(join(repository, effectEntry), join(application, effectEntry));
+const effectOutput = run(process.execPath, [effectEntry], application, 120000);
 assert.match(effectOutput, /PACKED_EFFECT_INVENTORY/);
 console.log(effectOutput.trim());
 for (const [source, target] of [
