@@ -14,7 +14,8 @@ from unittest.mock import patch
 from actql_sdk._local_files import LocalFileRoot, LocalFileError
 from actql_sdk._local_journal_port import _JournalCallbacks
 from actql_sdk._local_storage import ByteFence, ByteWrite, LocalByteStore, LocalStorageError
-from actql_sdk._local_submission import LocalSubmissionAuthority, LocalSubmissionIdentityError
+from actql_sdk._local_submission import LocalSubmissionIdentityError
+from test_local_submission import EPOCH_KEY, EPOCH_NAMESPACE, EPOCH_POINT, epoch_authority, epoch_body
 
 
 class LocalOwnedStoreInitializationTests(unittest.TestCase):
@@ -528,11 +529,13 @@ print('original physical phase complete', flush=True)
 
     def test_new_owned_file_supplies_original_epoch_key_but_reopen_never_recreates_it(self):
         path, root, value = self.fixture()
-        store = self.open(path / value.name, root, value)
+        store = LocalByteStore.initialize_owned_file(path / value.name, root, value,
+            max_records=8, max_record_bytes=4096, max_payload_bytes=32768,
+            initial_writes=(ByteWrite(EPOCH_KEY, None, epoch_body()),))
         projected = []
-        authority = LocalSubmissionAuthority(store, lambda *args: projected.append(args), now=lambda: 0)
+        authority = epoch_authority(store, lambda *args: projected.append(args), now=lambda: 0)
         self.assertIsNone(authority.observe_custody())
-        original = store.read('submission-epoch-authority')
+        original = store.read(EPOCH_KEY)
         self.assertEqual(original.generation, 0)
         store.close()
         self.assertTrue(root.close_writer(value))
@@ -540,13 +543,13 @@ print('original physical phase complete', flush=True)
             max_record_bytes=4096, max_payload_bytes=32768)
         self.addCleanup(reopened.close)
         self.assertFalse(reopened.claim_creation())
-        current = LocalSubmissionAuthority(reopened, lambda *args: projected.append(args), now=lambda: 0)
+        current = epoch_authority(reopened, lambda *args: projected.append(args), now=lambda: 0)
         self.assertEqual(current.custody_fence().payload, original.payload)
-        reopened._connection.execute('DELETE FROM core_bytes WHERE key=?', ('submission-epoch-authority',))
+        reopened._connection.execute('DELETE FROM actql_records WHERE namespace=? AND record_key=?', (EPOCH_NAMESPACE, EPOCH_POINT))
         with self.assertRaises(LocalSubmissionIdentityError):
-            LocalSubmissionAuthority(reopened, lambda *args: projected.append(args), now=lambda: 0)
+            epoch_authority(reopened, lambda *args: projected.append(args), now=lambda: 0)
         self.assertEqual(projected, [])
-        self.assertIsNone(reopened.read('submission-epoch-authority'))
+        self.assertIsNone(reopened.read(EPOCH_KEY))
 
     def test_claimed_writer_cannot_resume_payload_work_and_failure_keeps_same_descriptor(self):
         path, root, value = self.fixture()

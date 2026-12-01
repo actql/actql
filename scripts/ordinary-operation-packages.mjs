@@ -281,6 +281,88 @@ export function validateNativeApprovalSource(options) {
   return validatePerformanceBuildSource({...options, nativeApproval: true});
 }
 
+const ordinaryPythonWheelPlatforms = ['linux-x64', 'darwin-arm64'];
+const ordinaryPythonWheelRequiredSteps = [
+  'Build normal wheels and accept fresh installed Python consumers',
+  'Accept the minimum Python version from the same normal wheels',
+  'Accept the latest Python version from the same normal wheels',
+  'Record acceptance of this source and wheel platform',
+  'Preserve wheel acceptance and step timing diagnostics',
+];
+
+function exactWheelSelectionFields(value, fields) {
+  assert(value !== null && typeof value === 'object' && !Array.isArray(value), 'Expected an ordinary wheel selection record');
+  assert.deepEqual(Object.keys(value).sort(), fields.toSorted(), 'Unexpected ordinary wheel selection fields');
+}
+
+export async function admitOrdinaryPythonWheelPair({sourceSha, selection, repository, token}, fetchMetadata = fetch) {
+  assert.match(sourceSha, /^[a-f0-9]{40}$/u, 'Exact original Python wheel source is required');
+  exactWheelSelectionFields(selection, ['runId', 'attempt', ...ordinaryPythonWheelPlatforms]);
+  const {runId, attempt} = selection;
+  assert(typeof runId === 'string' && positiveId(runId), 'Exact ordinary wheel producer run ID is required');
+  assert(typeof attempt === 'string' && positiveId(attempt), 'Exact ordinary wheel producer run attempt is required');
+  const choices = ordinaryPythonWheelPlatforms.map(platform => {
+    const input = selection[platform];
+    exactWheelSelectionFields(input, ['artifactId', 'producerJob']);
+    const {artifactId, producerJob} = input;
+    assert(typeof artifactId === 'string' && positiveId(artifactId), 'Exact ordinary wheel artifact ID is required');
+    assert.match(producerJob, /^python-wheels \([A-Za-z0-9., _-]+\)$/u, 'Expected the ordinary Python wheel job');
+    assert.equal(producerJob.slice('python-wheels ('.length, -1).split(',')[0].trim(), platform,
+      'Foreign ordinary wheel producer platform');
+    return {platform, artifactId, producerJob};
+  });
+  assert.notEqual(choices[0].artifactId, choices[1].artifactId, 'Platforms must select distinct ordinary wheel artifacts');
+  const producers = await Promise.all(choices.map(async ({platform, artifactId, producerJob}) => {
+    const producer = await inspectPerformancePackageProducer({
+      repository, sourceSha, runId, artifactId, producerJob, token, adapter: 'python',
+      ordinaryPythonWheel: {platform, attempt},
+    }, fetchMetadata);
+    return {platform, producerJob, ...producer};
+  }));
+  assert.notEqual(producers[0].producerJobId, producers[1].producerJobId, 'Platforms must have distinct ordinary wheel jobs');
+  assert.notEqual(producers[0].artifactDigest, producers[1].artifactDigest, 'Platform ordinary wheel archives must differ');
+  assert.equal(producers[0].sourceTreeSha, producers[1].sourceTreeSha, 'Ordinary wheel producer source trees differ');
+  return {sourceSha, runId, attempt, producers};
+}
+
+export function selectOriginalPythonWheelMember(original, expectedSha256, sourceSha, platform) {
+  assert.match(expectedSha256, /^[a-f0-9]{64}$/u, 'Expected authenticated ordinary wheel selection digest');
+  assert.match(sourceSha, /^[a-f0-9]{40}$/u, 'Expected signed ordinary wheel source');
+  assert(ordinaryPythonWheelPlatforms.includes(platform), 'Foreign ordinary wheel platform');
+  assert(original.length > 0 && original.length <= 65536, 'Invalid ordinary wheel producer receipt extent');
+  assert.equal(hash(original), expectedSha256, 'Foreign authenticated Python wheel selection bytes');
+  const selection = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(original));
+  exactWheelSelectionFields(selection, ['sourceSha', 'runId', 'attempt', 'producers']);
+  assert.equal(selection.sourceSha, sourceSha, 'Foreign signed Python wheel selection');
+  assert(typeof selection.runId === 'string' && positiveId(selection.runId) &&
+    typeof selection.attempt === 'string' && positiveId(selection.attempt), 'Invalid original wheel run and attempt');
+  assert(Array.isArray(selection.producers), 'Expected both original Python wheel producers');
+  assert.deepEqual(selection.producers.map(producer => producer?.platform), ordinaryPythonWheelPlatforms,
+    'Expected both original Python wheel producers');
+  for (const producer of selection.producers) {
+    assert(producer.adapter === 'python' && producer.sourceSignatureVerified === true,
+      'Expected signed ordinary wheel source');
+    assert.equal(producer.eventHeadSha, sourceSha, 'Foreign signed ordinary wheel source');
+    assert.equal(producer.runId, selection.runId, 'Foreign ordinary wheel run');
+    assert.equal(String(producer.attempt), selection.attempt, 'Foreign ordinary wheel attempt');
+    assert(typeof producer.artifactId === 'string' && positiveId(producer.artifactId) &&
+      Number.isSafeInteger(producer.producerJobId) && positiveId(producer.producerJobId),
+    'Invalid original wheel artifact or job identity');
+    assert.match(producer.sourceTreeSha, /^[a-f0-9]{40}$/u, 'Missing ordinary wheel source tree');
+    assert.match(producer.artifactDigest, /^sha256:[a-f0-9]{64}$/u, 'Missing ordinary wheel archive digest');
+    assert.equal(producer.artifactName, `python-wheel-acceptance-${producer.platform}-${selection.runId}-${selection.attempt}`,
+      'Foreign ordinary wheel archive name');
+    assert.match(producer.producerJob, /^python-wheels \([A-Za-z0-9., _-]+\)$/u, 'Foreign ordinary wheel producer job');
+    assert.equal(producer.producerJob.slice('python-wheels ('.length, -1).split(',')[0].trim(), producer.platform,
+      'Foreign ordinary wheel producer platform');
+  }
+  const [linux, darwin] = selection.producers;
+  assert.equal(linux.sourceTreeSha, darwin.sourceTreeSha, 'Ordinary wheel source trees differ');
+  assert(linux.artifactId !== darwin.artifactId && linux.artifactDigest !== darwin.artifactDigest &&
+    linux.producerJobId !== darwin.producerJobId, 'Ordinary platforms reused a producer or archive');
+  return selection.producers.find(producer => producer.platform === platform);
+}
+
 export async function inspectPerformancePackageProducer(options, fetchMetadata = fetch) {
   return inspectPackageProducer(options, fetchMetadata, 'acceptance');
 }
@@ -304,6 +386,13 @@ async function inspectPackageProducer(options, fetchMetadata, purpose) {
     return JSON.parse(text);
   }
   const run = await get(`actions/runs/${runId}`);
+  const wheel = options.ordinaryPythonWheel;
+  if (wheel !== undefined) {
+    assert.equal(options.adapter, 'python');
+    assert.equal(String(run.run_attempt), wheel.attempt, 'Foreign ordinary wheel producer run attempt');
+    assert(['push', 'schedule', 'workflow_dispatch'].includes(run.event),
+      'Ordinary release wheels must come from CI on the fixed source ref');
+  }
   const artifact = await get(`actions/artifacts/${artifactId}`);
   const jobs = [];
   let complete = false;
@@ -374,7 +463,23 @@ async function inspectPackageProducer(options, fetchMetadata, purpose) {
     }
     return binding;
   }
-  return validateProducer({...options, run, artifact, jobs});
+  const producer = validateProducer({...options, run, artifact, jobs});
+  if (wheel === undefined) return producer;
+  assert.equal(producer.artifactName, `python-wheel-acceptance-${wheel.platform}-${runId}-${wheel.attempt}`,
+    'Foreign ordinary wheel artifact name');
+  const job = jobs.find(row => row.id === producer.producerJobId);
+  for (const name of ordinaryPythonWheelRequiredSteps) {
+    const steps = job.steps?.filter(step => step.name === name);
+    assert.equal(steps?.length, 1, `Expected one original Python wheel producer step: ${name}`);
+    assert.equal(steps[0].status, 'completed');
+    assert.equal(steps[0].conclusion, 'success');
+  }
+  const commit = await get(`git/commits/${options.sourceSha}`);
+  assert.equal(commit.sha, options.sourceSha, 'Foreign signed ordinary wheel source');
+  assert.match(commit.tree?.sha, /^[a-f0-9]{40}$/u, 'Missing signed ordinary wheel source tree');
+  assert(commit.verification?.verified === true && commit.verification.reason === 'valid',
+    'Expected a verified signature for the original ordinary wheel source');
+  return {...producer, sourceTreeSha: commit.tree.sha, sourceSignatureVerified: true};
 }
 
 // Only the verified release manifest and its original npm archives are needed.
@@ -585,7 +690,23 @@ export async function combineOrdinaryPerformanceMeasurements(root) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const [command, ...args] = process.argv.slice(2);
-    if (['inspect-producer', 'inspect-process-producer', 'inspect-native-approval-producer',
+    if (command === 'admit-python-wheel-pair') {
+      assert.equal(args.length, 1);
+      const selection = process.env.PYTHON_WHEEL_COHORT;
+      assert(typeof selection === 'string' && Buffer.byteLength(selection) <= 4096, 'Missing bounded ordinary wheel selection');
+      console.log(JSON.stringify(await admitOrdinaryPythonWheelPair({sourceSha: args[0],
+        selection: JSON.parse(selection), repository: process.env.GITHUB_REPOSITORY, token: process.env.GITHUB_TOKEN})));
+    } else if (command === 'extract-python-wheel-pair-member') {
+      assert.equal(args.length, 7);
+      const [sourceSha, platform, expectedVersion, receiptPath, receiptSha256, archive, output] = args;
+      const raw = await readFile(resolve(receiptPath));
+      const producer = selectOriginalPythonWheelMember(raw, receiptSha256, sourceSha, platform);
+      const {extractPythonPerformanceArtifact} = await import('./python-performance-artifact.mjs');
+      const result = await extractPythonPerformanceArtifact({archive: resolve(archive), producer,
+        output: resolve(output), expectedVersion});
+      assert.equal(result.platform, platform, 'Foreign normal wheel platform');
+      console.log(JSON.stringify(result));
+    } else if (['inspect-producer', 'inspect-process-producer', 'inspect-native-approval-producer',
       'inspect-native-approval-source', 'inspect-native-approval-cpu-producer',
       'inspect-native-approval-cpu-source', 'inspect-source'].includes(command)) {
       const nativeApproval = command.startsWith('inspect-native-approval-');

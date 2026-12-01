@@ -5,7 +5,7 @@
 fn NativeLocalJournalCapture::clear_read_operation_facts(
   self : NativeLocalJournalCapture,
 ) -> Unit {
-  self.read_facts_valid = false
+  self.read_operation = self.read_operation.invalidate()
   if self.opening is JournalAcquired(host) {
     host.epoch.end_operation()
     host.journal.admitted_adoption = None
@@ -42,18 +42,17 @@ fn NativeLocalJournalCapture::operation_scope(
   guard self.opening is JournalAcquired(actual) && physical_equal(actual, host) else {
     return Err(CustodyLost)
   }
-  if self.read_callback_active && !self.read_facts_valid {
+  if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
   match self.check_original_read_lifetime() {
     Err(issue) => {
-      self.read_facts_valid = false
       self.clear_read_operation_facts()
       return Err(issue)
     }
     Ok(_) => ()
   }
-  if self.read_callback_active && self.read_facts_valid {
+  if self.read_operation.may_reuse() {
     if self.read_material is Some(original) &&
       !physical_equal(original, material) {
       return Err(CustodyLost)
@@ -79,7 +78,7 @@ fn NativeLocalJournalCapture::operation_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if self.read_callback_active && self.read_facts_valid {
+  if self.read_operation.may_reuse() {
     self.read_scopes.push((principal, connection, scope))
   }
   Ok(scope)
@@ -98,18 +97,17 @@ fn NativeLocalJournalCapture::operation_account(
   guard self.opening is JournalAcquired(actual) && physical_equal(actual, host) else {
     return Err(CustodyLost)
   }
-  if self.read_callback_active && !self.read_facts_valid {
+  if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
   match self.check_original_read_lifetime() {
     Err(issue) => {
-      self.read_facts_valid = false
       self.clear_read_operation_facts()
       return Err(issue)
     }
     Ok(_) => ()
   }
-  if self.read_callback_active && self.read_facts_valid {
+  if self.read_operation.may_reuse() {
     if self.read_material is Some(original) &&
       !physical_equal(original, material) {
       return Err(CustodyLost)
@@ -132,7 +130,7 @@ fn NativeLocalJournalCapture::operation_account(
     Ok(value) => value
     Err(issue) => return Err(local_current_material_issue(issue))
   }
-  if self.read_callback_active && self.read_facts_valid {
+  if self.read_operation.may_reuse() {
     self.read_decisions.push((tuple, outcome))
   }
   Ok(outcome)
@@ -142,14 +140,11 @@ fn NativeLocalJournalCapture::operation_account(
 fn NativeLocalReadPolicyBinding::current_operation_fact(
   self : NativeLocalReadPolicyBinding,
 ) -> Result[Bool, NativeLocalReadBindingIssue] {
-  guard self.capture is Some(capture) &&
-    capture.read_callback_active &&
-    capture.read_facts_valid else {
+  guard self.capture is Some(capture) && capture.read_operation.may_reuse() else {
     return Ok(false)
   }
   match capture.check_original_read_lifetime() {
     Err(issue) => {
-      capture.read_facts_valid = false
       capture.clear_read_operation_facts()
       return Err(Adoption(issue))
     }
@@ -158,10 +153,14 @@ fn NativeLocalReadPolicyBinding::current_operation_fact(
   guard capture.opening is JournalAcquired(host) &&
     physical_equal(host, self.host) &&
     self.run_policy_original is Some((_, request, _)) &&
-    host.journal.admitted_record is Some((key, _, revision, _, _)) &&
-    key == @host.client_request_scope_cid(request) else {
+    @host.select_client_journal_run_row(
+      host.journal.admitted_record,
+      @host.client_request_scope_cid(request),
+    )
+    is Some(row) else {
     return Ok(false)
   }
+  let revision = row.revision
   Ok(
     capture.read_bindings.any(pair => {
       physical_equal(pair.0, self) && pair.1 == revision
@@ -174,11 +173,13 @@ fn NativeLocalReadPolicyBinding::retain_current_operation_fact(
   self : NativeLocalReadPolicyBinding,
 ) -> Unit {
   if self.capture is Some(capture) &&
-    capture.read_callback_active &&
-    capture.read_facts_valid &&
+    capture.read_operation.may_reuse() &&
     self.run_policy_original is Some((_, request, _)) &&
-    self.host.journal.admitted_record is Some((key, _, revision, _, _)) &&
-    key == @host.client_request_scope_cid(request) {
-    capture.read_bindings.push((self, revision))
+    @host.select_client_journal_run_row(
+      self.host.journal.admitted_record,
+      @host.client_request_scope_cid(request),
+    )
+    is Some(row) {
+    capture.read_bindings.push((self, row.revision))
   }
 }

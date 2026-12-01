@@ -126,7 +126,6 @@ test "checked business limits stay independent of the compiled acquisition layou
   }
   assert_eq(local_command_domain_bytes(9223372036854775807L), None)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -197,7 +196,6 @@ test "fresh Run selection requires its compiled layout before Compute acquisitio
     assert_eq(failure, "LocalBusinessLayoutUnavailable")
   }
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -276,5 +274,4 @@ test "Plain and waiting approvals select the same backed saved application witho
     assert_eq(failure, "LocalBusinessLayoutUnavailable")
   }
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }

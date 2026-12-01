@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -8,6 +8,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {openLocalFileRoot} from './root-filesystem.mjs';
+import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
@@ -464,4 +465,194 @@ test('Store lease retains ambiguous consumed-close custody without closing a rec
   assert.deepEqual(operations.fileRootClose(lease),outcome);assert.equal(fault.attempts(),before+1);
   assert.equal(operations.fileRootClose(root).outcome,'pending');
   assert.throws(()=>operations.storeOwnerLeaseReceipt(lease),{code:'PublicationStoreLeaseUnavailable'});
+});
+
+test('observes exact payload content without returning bytes and fences the same name until close', async () => {
+  const path = directory('publication-payload-observation');
+  const name = 'payload-' + 'a'.repeat(64);
+  const payload = Buffer.alloc(65537, 42);
+  writeFileSync(join(path, name), payload);
+  let reads = 0, stats = 0, currents = 0;
+  const measured = {...native,
+    fileRootRead(...args) {
+      reads++;
+      return native.fileRootRead(...args);
+    },
+    fileRootStat(...args) {
+      stats++;
+      return native.fileRootStat(...args);
+    },
+    fileRootCurrent(...args) {
+      currents++;
+      return native.fileRootCurrent(...args);
+    },
+  };
+  const root = openLocalFileRoot({native: measured, path, assertCurrent() {return undefined;}});
+  const openReader = (maxBytes = payload.length) => root.openReader({
+    limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 72, maxFiles: 1,
+      maxFileBytes: maxBytes, maxReadBytes: maxBytes},
+    assertCurrent() {return undefined;},
+  });
+  const selected = openReader();
+  const {metadata} = await selected.read(name);
+  assert.equal(selected.close().pending, false);
+  const expected = {device: metadata.dev, inode: metadata.ino, size: metadata.size,
+    digest: 'sha256:' + createHash('sha256').update(payload).digest('hex')};
+  reads = 0;
+  const foreign = openReader();
+  await assert.rejects(foreign.observeContent(name, {...expected, inode: expected.inode + 1n}),
+    {code: 'LocalFileOriginalChanged'});
+  assert.equal(reads, 0);
+  assert.equal(foreign.close().pending, false);
+
+  const short = openReader(payload.length - 1);
+  await assert.rejects(short.observeContent(name, expected), {code: 'LocalFileBytesLimit'});
+  assert.equal(reads, 0);
+  assert.equal(short.close().pending, false);
+
+  const wrongDigest = openReader();
+  await assert.rejects(wrongDigest.observeContent(name, {...expected, digest: 'sha256:' + 'b'.repeat(64)}),
+    {code: 'LocalFileOriginalChanged'});
+  assert.equal(reads, 2);
+  assert.equal(wrongDigest.close().pending, false);
+
+  reads = 0;
+  const reader = openReader();
+  const observation = await reader.observeContent(name, expected);
+  assert.deepEqual({...observation, assertCurrent: undefined}, {...expected, assertCurrent: undefined});
+  assert.equal(reads, 2);
+  stats = currents = 0;
+  assert.equal(observation.assertCurrent(), undefined);
+  assert.equal(stats, 1);
+  assert.equal(currents, 1); // Only the already-owned root's currentness.
+  assert.equal(reads, 2);
+  renameSync(join(path, name), join(path, 'retained-original'));
+  writeFileSync(join(path, name), payload);
+  assert.throws(observation.assertCurrent, {code: 'LocalFileOriginalChanged'});
+  assert.equal(reads, 2);
+  assert.equal(reader.close().pending, false);
+  assert.throws(observation.assertCurrent, {code: 'LocalFileReadClosing'});
+  assert.equal(root.close().pending, false);
+});
+
+test('retains the exclusive payload area through sync and refuses a reused name', async () => {
+  const path = directory('publication-payload-allocation');
+  const name = 'alloc-' + '8'.repeat(64) + '-1';
+  const originalRoot = lstatSync(path, {bigint: true});
+  const managed = {device: originalRoot.dev, inode: originalRoot.ino};
+  const injected = new Error('original directory sync reply lost');
+  let syncs = 0;
+  const selectedNative = {...native, syncPayloadArea(area) {
+    const result = native.syncPayloadArea(area);
+    if (++syncs === 1) throw injected;
+    return result;
+  }};
+  const scope = () => undefined;
+  const current = prepareLocalPayloadArea(selectedNative, path, managed, name, scope);
+  const acquired = current.start();
+  assert.throws(current.confirmed, {code: 'LocalPublicationPayloadAreaChanged'});
+  assert.throws(current.sync, error => error === injected);
+  assert.throws(current.confirmed, {code: 'LocalPublicationPayloadAreaChanged'});
+  assert.strictEqual(current.sync(), acquired);
+  assert.strictEqual(current.confirmed(), acquired);
+  assert.throws(current.start, {code: 'LocalPublicationPayloadAreaChanged'});
+
+  const foreign = prepareLocalPayloadArea(native, path, managed, name, scope);
+  assert.throws(foreign.start, {code: 'LocalFileOriginalChanged'});
+  assert.equal(await foreign.close(), true);
+  assert.equal(lstatSync(join(path, name), {bigint: true}).ino, acquired.inode);
+
+  renameSync(join(path, name), join(path, 'original-allocated-directory'));
+  mkdirSync(join(path, name), {mode: 0o700});
+  assert.throws(current.confirmed, {code: 'LocalFileOriginalChanged'});
+  assert.equal(await current.close(), true);
+  assert.notEqual(lstatSync(join(path, name), {bigint: true}).ino, acquired.inode);
+
+  const replacement = directory('foreign-publication-payload-parent');
+  const changed = prepareLocalPayloadArea(native, replacement, managed, name, scope);
+  assert.throws(changed.start, {code: 'LocalPublicationPayloadAreaChanged'});
+  assert(!existsSync(join(replacement, name)));
+  assert.equal(await changed.close(), true);
+});
+
+test('opens one confined payload file and preserves its owned bytes across close', async () => {
+  const path = directory('publication-owned-payload-file');
+  const name = 'alloc-' + '9'.repeat(64) + '-1';
+  const originalRoot = lstatSync(path, {bigint: true});
+  const scope = () => undefined;
+  const area = prepareLocalPayloadArea(native, path, {device: originalRoot.dev, inode: originalRoot.ino}, name, scope);
+  area.start();
+  assert.throws(() => area.openFile('payload', 3), {code: 'LocalPublicationPayloadAreaChanged'});
+  area.sync();
+  const writer = area.openFile('payload', 3);
+  const filename = join(path, 'stage-payload');
+  assert.throws(() => writer.write('abc'), {code: 'LocalPublicationPayloadAreaChanged'});
+  const original = writer.stage('stage-payload');
+  assert(!existsSync(join(path, name, 'payload')));
+  assert.equal(original.size, 0n);
+  assert.throws(() => area.openFile('payload', 3), {code: 'LocalPublicationPayloadAreaChanged'});
+  writer.write('abc');
+  assert.throws(() => writer.write('d'), {code: 'LocalFileWriteUnavailable'});
+  assert.equal(writer.sync().size, 3n);
+
+  renameSync(filename, join(path, 'selected-payload'));
+  writeFileSync(filename, 'abc', {mode: 0o600});
+  assert.throws(writer.current, {code: 'LocalFileOriginalChanged'});
+  assert.throws(writer.sync, {code: 'LocalFileOriginalChanged'});
+  assert.throws(() => writer.write('abc'), {code: 'LocalFileWriteUnavailable'});
+  assert.equal(await area.close(), true);
+  assert.equal(lstatSync(join(path, 'selected-payload'), {bigint: true}).ino, original.inode);
+  assert.notEqual(lstatSync(filename, {bigint: true}).ino, original.inode);
+  assert.equal(readFileSync(filename, 'utf8'), 'abc');
+});
+
+test('final-name collision preserves the stopped writer and its existing destination', async () => {
+  const path = directory('payload-final-name-collision');
+  const root = lstatSync(path, {bigint: true});
+  const area = prepareLocalPayloadArea(native, path, {device: root.dev, inode: root.ino},
+    'alloc-' + '1'.repeat(64) + '-1', () => undefined);
+  area.start();
+  area.sync();
+  const file = area.openFile('payload', 3);
+  const original = file.stage('stage-name');
+  file.write('abc');
+  const destination = join(path, 'payload-name');
+  writeFileSync(destination, 'other', {mode: 0o600});
+  const foreign = lstatSync(destination, {bigint: true});
+  const digest = 'sha256:' + createHash('sha256').update('abc').digest('hex');
+  await assert.rejects(file.finalize('payload-name', digest), {code: 'LocalFileDestinationExists'});
+  assert.throws(() => file.write('abc'), {code: 'LocalPublicationPayloadAreaChanged'});
+  await assert.rejects(file.finalize('payload-name', digest), {code: 'LocalPublicationPayloadAreaChanged'});
+  assert.equal(lstatSync(destination, {bigint: true}).ino, foreign.ino);
+  assert.equal(readFileSync(destination, 'utf8'), 'other');
+  assert.equal(lstatSync(join(path, 'stage-name'), {bigint: true}).ino, original.inode);
+  assert.equal(await area.close(), true);
+});
+
+test('losing the final-name reply keeps the same physical carrier without linking again', async () => {
+  const path = directory('payload-final-name-unknown');
+  const root = lstatSync(path, {bigint: true});
+  const lost = new Error('original final name reply lost');
+  let links = 0;
+  const selected = {...native, publishStoppedPayloadFile(...args) {
+    const returned = native.publishStoppedPayloadFile(...args);
+    links++;
+    assert.equal(returned, undefined);
+    throw lost;
+  }};
+  const area = prepareLocalPayloadArea(selected, path, {device: root.dev, inode: root.ino},
+    'alloc-' + '2'.repeat(64) + '-1', () => undefined);
+  area.start();
+  area.sync();
+  const file = area.openFile('payload', 3);
+  const original = file.stage('stage-name');
+  file.write('abc');
+  const digest = 'sha256:' + createHash('sha256').update('abc').digest('hex');
+  await assert.rejects(file.finalize('payload-name', digest), error => error === lost);
+  await assert.rejects(file.finalize('payload-name', digest), {code: 'LocalPublicationPayloadAreaChanged'});
+  assert.equal(links, 1);
+  assert(!existsSync(join(path, 'stage-name')));
+  assert.equal(lstatSync(join(path, 'payload-name'), {bigint: true}).ino, original.inode);
+  assert.equal(readFileSync(join(path, 'payload-name'), 'utf8'), 'abc');
+  assert.equal(await area.close(), true);
 });

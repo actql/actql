@@ -15,41 +15,34 @@ class SDKPayloadReaderCleanupPending(RuntimeError):
 
 
 class OriginalSDKPayloadReader:
-    """Borrow original first workspace and one additional bounded descriptor.
+    """Borrow the original first delivery and one additional bounded descriptor.
 
     The Host must already fund its selected descriptor/hash/Python envelope.
     This does not retroactively fund bootstrap or assert a process/RSS bound.
-    Original first workspace remains held until this borrower closes; Core
+    Core holds the first delivery's allowance until this borrower closes and
     independently reserves each raw transfer and encoded output. Existing File
     descriptor/chunk caps apply. EOF, input release and close are not a receipt,
     durable Store ACK, permission to replay or a Run cancellation.
     """
     def __init__(self, storage: OriginalSDKDeliveryStore, request: _Input,
-                 clock: _Input, fact: OriginalReaderFacts) -> None:
+                 observed_at_ms: int, fact: OriginalReaderFacts) -> None:
         if type(storage) is not OriginalSDKDeliveryStore:
             raise ValueError('Invalid original SDK payload storage')
         core = storage._core
         with core._lock:
             storage._nominal()
             core._owned_input(request)
-            core._owned_input(clock)
             storage.original_first_output(request)
             if (type(fact) is not OriginalReaderFacts
                     or not any(original is fact for original in storage._observation._facts)
                     or request.ticket in storage._payload_reader_borrows
                     or not 0 < fact._root._max_chunk_bytes <= 65536):
                 raise ValueError('Invalid original SDK payload descriptor selection')
-            workspace = storage._first_workspaces.get(request.ticket)
-            if workspace is None:
-                raise ValueError('Original SDK payload workspace is unavailable')
-            core._owned(workspace)
             self._original = self
             self._storage, self._request, self._fact = storage, request, fact
             self._core, self._root = core, fact._root
             self._reader: _FileReader | _OriginalFileReader | None = None
             self._chunk: PhysicalFileChunk | None = None
-            self._input: _Input | None = None
-            self._uncertain_input: int | None = None
             self._output: _Output | None = None
             self._borrows_verified_payload = False
             self._delivered_verified_payload = False
@@ -58,8 +51,7 @@ class OriginalSDKPayloadReader:
             self._confirmed: int | None = None
             storage._payload_reader_borrows[request.ticket] = self
             try:
-                storage.bind_original_payload(request, clock, fact)
-                storage.prepare_original_input(request, clock)
+                storage.bind_original_payload(request, observed_at_ms, fact, before_descriptor=True)
                 with self._root._lock:
                     expected = fact._observe_reader()
                     try:
@@ -74,7 +66,9 @@ class OriginalSDKPayloadReader:
                     except (LocalReaderAcquisitionError, LocalOriginalAcquisitionError) as error:
                         self._reader = error.original_reader
                         raise
-                storage.prepare_original_input(request, clock)
+                # Match the acquired descriptor before returning custody. The
+                # next advance obtains fresh delivery authority before reading.
+                self.check_transfer_current()
             except BaseException as error:
                 raise SDKPayloadReaderCleanupPending(self) from error
 
@@ -85,7 +79,7 @@ class OriginalSDKPayloadReader:
         if self._storage._payload_reader_borrows.get(self._request.ticket) is not self:
             raise ValueError('Retired or foreign original SDK payload reader')
 
-    def offer(self, clock: _Input) -> tuple[_Output, bytes]:
+    def offer(self, observed_at_ms: int) -> tuple[_Output, bytes]:
         """Offer one encoded chunk without advancing physical source or sink.
 
         Call accept() only after this exact output was physically accepted.
@@ -95,12 +89,15 @@ class OriginalSDKPayloadReader:
         with self._core._lock:
             self._nominal()
             if (self._active or self._closing or self._reader is None
-                    or self._delivered_verified_payload or self._chunk is not None or self._input is not None
-                    or self._uncertain_input is not None or self._output is not None):
+                    or self._delivered_verified_payload or self._chunk is not None or self._output is not None):
                 raise RuntimeError('Original SDK payload reader is unavailable or cleanup is pending')
             self._active = True
             try:
-                self._storage.prepare_original_input(self._request, clock)
+                # A retained verified chunk needs no descriptor advance. The
+                # Core's fresh chunk phase checks current and sink backpressure
+                # before feeding these already held bytes to the encoder.
+                if not self._borrows_verified_payload:
+                    self._storage.prepare_original_input(self._request, observed_at_ms)
                 self._reading = True
                 try:
                     if isinstance(self._reader, _OriginalFileReader):
@@ -115,23 +112,10 @@ class OriginalSDKPayloadReader:
                 finally:
                     self._reading = False
                 chunk = self._chunk
-                self._uncertain_input = self._core._next_ticket
-                try:
-                    self._input = self._core.reserve_input(chunk.data,
-                        cleanup=lambda: not self._reading,
-                        stopped=lambda _: not self._reading)
-                except BaseException:
-                    if (self._uncertain_input not in self._core._inputs
-                            and self._uncertain_input not in self._core._released):
-                        self._uncertain_input = None
-                    raise
-                self._uncertain_input = None
                 # The Common delivery encoder frames the original byte stream
                 # across physical chunks, including partial UTF-8 and JSONL.
-                if self._input.length:
-                    self._core.fill_input(self._input, 0, self._input.length)
                 self._output, payload = self._storage.produce_original_chunk(
-                    self._request, self._input, clock, eof=chunk.eof)
+                    self._request, chunk.data, observed_at_ms, eof=chunk.eof)
                 if isinstance(self._reader, _OriginalFileReader):
                     self._root._validate_original(self._reader)
                 else:
@@ -162,7 +146,7 @@ class OriginalSDKPayloadReader:
         with self._core._lock:
             self._nominal()
             if (self._active or self._closing or self._reader is None
-                    or self._chunk is None or self._input is None
+                    or self._chunk is None
                     or self._output is not output):
                 raise ValueError('Foreign or unavailable original SDK payload acceptance')
             self._active = True
@@ -172,9 +156,6 @@ class OriginalSDKPayloadReader:
                 count = self._confirmed
                 if not self._storage.close_original_payload_output(self._request):
                     raise SDKPayloadReaderCleanupPending(self)
-                if not self._core.close_input(self._input):
-                    raise SDKPayloadReaderCleanupPending(self)
-                self._input = None
                 if isinstance(self._reader, _OriginalFileReader):
                     if self._borrows_verified_payload:
                         self._delivered_verified_payload = True
@@ -208,14 +189,6 @@ class OriginalSDKPayloadReader:
             if not self._storage.close_original_payload_output(self._request):
                 return False
             self._output = None
-            if self._uncertain_input is not None:
-                if not self._core._closed:
-                    return False
-                self._uncertain_input = None
-            if self._input is not None:
-                if not self._core.close_input(self._input):
-                    return False
-                self._input = None
             if self._reader is not None:
                 if not self._borrows_verified_payload:
                     closed = (self._root.close_original(self._reader)

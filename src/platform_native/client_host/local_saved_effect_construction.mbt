@@ -99,8 +99,7 @@ pub fn NativeLocalSavedEffectReview::admit_wire_in_original_read(
 ) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
   guard !self.retired &&
     self.attempted &&
-    self.capture.read_callback_active &&
-    self.capture.read_facts_valid &&
+    self.capture.read_operation.may_reuse() &&
     self.capture.original_resources is Some(original) &&
     original.active_phase is Some(@arena.HostRead) &&
     !original.interrupted else {

@@ -15,6 +15,22 @@ pub struct NativeTrustedClock {
 }
 
 ///|
+/// Physical operations on the caller's already-open original Journal.
+/// The existing clock still validates the lower bound and chooses the write.
+pub(all) struct NativeTrustedClockJournalAccess {
+  database : @sqlite.Database
+  read : (String, String) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ]
+  insert : (String, String, Bytes) -> Result[Int64, @sqlite.NativeSqliteIssue]
+  compare_exchange : (String, String, Int64, Bytes) -> Result[
+    Int64,
+    @sqlite.NativeSqliteIssue,
+  ]
+}
+
+///|
 pub fn open(
   library : @sqlite.Library,
   path : String,
@@ -51,13 +67,21 @@ pub fn advance_lower_bound(
   scope : String,
   key : String,
   observed : Int64,
+  access? : NativeTrustedClockJournalAccess? = None,
 ) -> Result[Int64, NativeTrustedClockIssue] {
   if scope.is_empty() || key.is_empty() || observed < 0L {
     return Err(Rollback)
   }
+  if access is Some(original) && !physical_equal(database, original.database) {
+    return Err(InvalidConfiguration)
+  }
   let body = @utf8.encode(observed.to_string())
   for attempt = 0; attempt < 8; attempt = attempt + 1 {
-    match database.read(scope, key) {
+    let selected = match access {
+      Some(original) => (original.read)(scope, key)
+      None => database.read(scope, key)
+    }
+    match selected {
       Ok(existing) => {
         let previous = match parse_nonnegative(existing.body) {
           Some(value) => value
@@ -69,18 +93,28 @@ pub fn advance_lower_bound(
         if observed == previous {
           return Ok(observed)
         }
-        match database.compare_exchange(scope, key, existing.revision, body) {
+        let written = match access {
+          Some(original) =>
+            (original.compare_exchange)(scope, key, existing.revision, body)
+          None => database.compare_exchange(scope, key, existing.revision, body)
+        }
+        match written {
           Ok(_) => return Ok(observed)
           Err(@sqlite.Collision) | Err(@sqlite.Busy) => continue
           Err(issue) => return Err(Physical(issue))
         }
       }
-      Err(@sqlite.NotFound) =>
-        match database.insert(scope, key, body) {
+      Err(@sqlite.NotFound) => {
+        let written = match access {
+          Some(original) => (original.insert)(scope, key, body)
+          None => database.insert(scope, key, body)
+        }
+        match written {
           Ok(_) => return Ok(observed)
           Err(@sqlite.Collision) | Err(@sqlite.Busy) => continue
           Err(issue) => return Err(Physical(issue))
         }
+      }
       Err(issue) => return Err(Physical(issue))
     }
   }

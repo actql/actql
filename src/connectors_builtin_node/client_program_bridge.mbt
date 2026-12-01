@@ -8500,6 +8500,30 @@ pub fn client_program_bind_compiled_effect_run(
 }
 
 ///|
+#export_name("clientProgramCaptureRunObservation")
+pub fn client_program_capture_run_observation(
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> Result[
+  (String, String),
+  @publication_host.ClientRunObservationOriginalsIssue,
+] {
+  guard @publication_host.client_compiled_run_has_original_definition(
+    compiled, definition,
+  ) else {
+    return Err(Compilation(ForeignOwner))
+  }
+  @publication_host.capture_client_run_observation_originals(
+    compiled, definition,
+  ).map(original => {
+    (
+      @publication.run_evidence_value_json(original.prepared()),
+      @publication.run_evidence_value_json(original.authorization()),
+    )
+  })
+}
+
+///|
 #export_name("clientProgramEffectRunStartCurrent")
 pub fn client_program_effect_run_start_current(
   allowed : @publication_host.ClientEffectAllowedRun,

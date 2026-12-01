@@ -12,8 +12,8 @@ fn journal_append_legacy_fixture(
   let database = epoch_test_database(name)
   let crypto = epoch_test_crypto()
   initialize_native_client_epoch_authority(database, crypto).unwrap()
-  initialize_native_client_run_journal_rows(database).unwrap()
-  initialize_native_client_submitted_intents(database).unwrap()
+  seed_test_journal_counters(database, Run).unwrap()
+  seed_test_journal_counters(database, SubmittedIntent).unwrap()
   let usage = database
     .read("client_submitted_intent_usage", "retained")
     .unwrap()

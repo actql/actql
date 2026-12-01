@@ -1,11 +1,5 @@
 {
   "count": 14,
-  "fields": [
-    "wire",
-    "name",
-    "identity_field",
-    "identity"
-  ],
   "materials": [
     [
       "run_definition",
@@ -67,7 +61,7 @@
   "cases": [
     "unfinished_original_view_refuses_count",
     "original_count_and_current_authority_refusal",
-    "all_original_ordinals_and_four_raw_fields",
+    "ordered_storage_windows_preserve_original_wire",
     "original_root_and_binding_bytes_match_retained_custody",
     "immutable_child_projection_and_cached_current_access",
     "invalid_controls_and_out_of_range_refusal",

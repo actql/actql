@@ -69,7 +69,7 @@ class ProductPublicationLookupTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             host, _, held, projection, _, _, _, faults, calls = self.host(Path(directory), stored=True)
             publisher = host._pending_publication_publisher
-            faults['finish_observation'] = 1
+            faults['advance_wait_observation'] = 1
             host._ensure_original_publication_observation(projection)
             self.assertIs(host._pending_publication_write, projection)
             self.assertIs(host._pending_publication_publisher, publisher)
@@ -146,7 +146,10 @@ class ProductPublicationLookupTests(unittest.TestCase):
                                    (original_fixture.REQUEST_CID, original_fixture.STORED_REQUEST),
                                    (original_fixture.ATTEMPT_CID, original_fixture.STORED_ATTEMPT))),
             ))
-            def lose_reply(count, project, attached, fences, *, inspect, current, before_commit):
+            def lose_reply(count, project, attached, fences, *, inspect, current, before_commit,
+                           _effect_points, _publication_index_ordinal):
+                self.assertEqual(_publication_index_ordinal, count - 1)
+                self.assertEqual(_effect_points, ())
                 self.assertIs(attached[0][0], originals[0][0])
                 result = store.compare_exchange_many_inspected(writes, fences,
                     inspect=lambda reader: binding.inspect_reader(reader, lambda _: before_commit()),

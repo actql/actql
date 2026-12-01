@@ -371,7 +371,7 @@ class LocalRunCustody:
                 'run', 'physical_start_ready', value.handle))
 
     def reserve_sdk_physical_start(self, run: _Run, step: _Output) -> _PhysicalStart:
-        """Bind existing start proof only after Core observes its stored claim."""
+        """Retain the inactive start loan before observing the same stored claim."""
         with self._core._lock:
             self._active()
             self._run(run)
@@ -389,6 +389,20 @@ class LocalRunCustody:
             value = _PhysicalStart(self._identity, handle, run, configuration, run.input)
             self._starts[handle] = value
             return value
+
+    def activate_sdk_physical_start(self, value: _PhysicalStart) -> None:
+        """Adopt the original committed claim within the caller's fenced Read."""
+        with self._core._lock:
+            self._active()
+            self._start(value)
+            current = value.current.current
+            if not value.current.sdk or current is None:
+                raise ValueError('Original SDK start configuration is unavailable')
+            callbacks = self._core._host_current_ready(current)
+            code = self._core._call('run', 'confirm_physical_start', value.handle)
+            if callbacks.failure is not None:
+                raise callbacks.failure
+            self._core._check('confirm_physical_start', code)
 
     def observe_sdk_file_start(self, value: _PhysicalStart) -> None:
         """Reobserve the retained claim on the caller's protected Store Read."""

@@ -93,7 +93,34 @@ pub fn NativeLocalJournalCapture::managed_root_path_in_original_read(
     Ok(_) => ()
   }
   guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
-  Ok(host.session.settings.managed.map(root => root.path))
+  Ok(
+    host.session.settings.managed.map(root => {
+      if host.session.canonical_journal is Some(_) {
+        host.session.parent_path
+      } else {
+        root.path
+      }
+    }),
+  )
+}
+
+///|
+/// Borrow the current manifest's actual managed directory identity.
+pub fn NativeLocalJournalCapture::managed_root_original_in_original_read(
+  self : NativeLocalJournalCapture,
+) -> Result[@host.ClientLocalOriginalManagedRoot?, NativeLocalAdoptionIssue] {
+  match self.check_current_in_original_read() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
+  Ok(
+    host.session.settings.managed.map(root => {
+      device: root.ownership.device,
+      inode: root.ownership.inode,
+      path: root.path,
+    }),
+  )
 }
 
 ///|

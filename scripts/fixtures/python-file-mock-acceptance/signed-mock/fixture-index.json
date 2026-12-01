@@ -1,0 +1,58 @@
+{
+  "id": "shared-file-three-writes-two-public-results",
+  "scope": "Derived fixture only, unexecuted. Regression control shared-file-three-writes remains immutable.",
+  "original": {
+    "index": "/private/tmp/actql-f-shared-mock-python.i93LZw8J/fixture-index.json",
+    "indexSha256": "4bbe63f3adf5827fab1c485f919fc9df2ff8d88be0b95624a134ac627738345b",
+    "author": "d556a8069c3f17dfba7a93e2f19d1bc0a4050c03",
+    "programSha256": "ba7c8391f0ab63154d50b356260dcbd34e9ab656f3c9e43b9b616df81b1cd98f",
+    "oracleSha256": "fdb49dbc7f58f3b94bcb035e3a4e831949a9c3725daa62d3af78dbadfa398ef6"
+  },
+  "retainedProjectFiles": [
+    {
+      "path": "project/actql.config.json",
+      "bytes": 265,
+      "sha256": "a74d034f8f4b420540161cb1ab7b02441ad3107b223787c0417e3a3026385f27"
+    },
+    {
+      "path": "project/connectors.json",
+      "bytes": 122,
+      "sha256": "5cb66288e3231caf51100dfbd207e056587911bc7c0e9bfabf384c58d3bd44d0"
+    },
+    {
+      "path": "project/model-tasks.json",
+      "bytes": 75,
+      "sha256": "2b410712d2430bb64439e15f7a0deda49da7a4593ac1eb214618fb572748108c"
+    },
+    {
+      "path": "project/mock/catalog.json",
+      "bytes": 3008,
+      "sha256": "1f4d2522370ef848a8275626467e9af5178bb4f308279a8b5b8d813ab85e7ee1"
+    },
+    {
+      "path": "project/mock/data.json",
+      "bytes": 800,
+      "sha256": "5da59e60eb1b085f8dc45870d15445698473d9df88c81eb9c392bf2097114d59"
+    }
+  ],
+  "program": {
+    "path": "project/multiple-targets-two-results.program.json",
+    "bytes": 3631,
+    "sha256": "3f5bb6cafc1a335dc0075449f7a788b73c5b73a94366dff37c82bae02be67df7"
+  },
+  "oracle": {
+    "path": "oracle.json",
+    "bytes": 3828,
+    "sha256": "56d37d08924ec7f3a265e3021c8b6cc445738d64f57b7e6b8fc6850a82945c4e"
+  },
+  "delta": [
+    "/stages/0/results/verification_rows",
+    "/results/verification"
+  ],
+  "validation": [
+    "All six original project input bytes authenticated; five copied byte-identically.",
+    "Removing the two inserted blocks restores exact source bytes and Program tree.",
+    "Independent join/literal/read schema oracle matches the original full updates result and distinct ordered projection.",
+    "Both Effects and whole-file approval/refusal expectations match the original fixture."
+  ]
+}

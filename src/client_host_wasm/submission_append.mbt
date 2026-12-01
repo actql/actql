@@ -163,6 +163,7 @@ fn validate_sdk_run_row_decoded(
             131072,
             8192,
             64,
+            program=Some(@host.client_request_program_cid(record.request)),
           ) {
           Ok(original) => original
           Err(_) => return Err(-31)
@@ -194,18 +195,21 @@ fn sdk_journal_reader_serial(
     value.host_currents.get(handle) is Some(current) else {
     return Ok(0L)
   }
-  match host_current_checked_operation(value, current) {
-    Err(code) => Err(code)
-    Ok(0L) => Ok(0L)
-    Ok(_) => {
-      let serial = physical_journal_saved_reader(current.physical)
-      if serial < 0L {
-        Err(-41)
-      } else {
-        Ok(serial)
-      }
-    }
+  if value.closing ||
+    value.runtime_closing ||
+    current.closing ||
+    current.output_closed {
+    return Err(-5)
   }
+  let serial = physical_journal_saved_reader(current.physical)
+  if serial < 0L ||
+    value.closing ||
+    value.runtime_closing ||
+    current.closing ||
+    current.output_closed {
+    return Err(-41)
+  }
+  Ok(serial)
 }
 
 ///|
@@ -351,53 +355,72 @@ fn observe_submission_append_body(
       Ok(_) => ()
       Err(code) => return Err(code)
     }
-    if physical_journal_schema(current.physical) != 1 {
-      return Err(-41)
-    }
-    for material in value.materials.values() {
-      if material.run == handle &&
-        material.kind == 6 &&
-        material.produced &&
-        !material.closing &&
-        material.submission is Some({ rows: Some(rows), .. }) {
-        let snapshot = match
-          @local_run.read_local_current_saved_submission(
-            rows,
-            plan,
-            preparation,
-            read,
-            inspect_run,
-            -31,
-            require_claimed=original.source_free_compute_reserved,
-            row_original=Some(() => sdk_run_row_codec_original(value, handle)),
-          ) {
-          Ok(original) =>
-            match
-              @local_run.local_saved_submission_snapshot(
-                original, rows, plan, preparation,
+    return with_sdk_original_journal_read(
+      current,
+      check,
+      (scoped_current, _, _) => {
+        if physical_journal_schema(current.physical) != 1 {
+          return Err(-41)
+        }
+        let scoped_read = (table, key) => {
+          physical_journal_row(current.physical, scoped_current, 1, table, key)
+        }
+        for material in value.materials.values() {
+          if material.run == handle &&
+            material.kind == 6 &&
+            material.produced &&
+            !material.closing &&
+            material.submission is Some({ rows: Some(rows), .. }) {
+            let snapshot = match
+              @local_run.read_local_current_saved_submission(
+                rows,
+                plan,
+                preparation,
+                scoped_read,
+                inspect_run,
+                -31,
+                require_claimed=original.source_free_compute_reserved,
+                row_original=Some(() => {
+                  sdk_run_row_codec_original(value, handle)
+                }),
               ) {
-              Ok(saved) => saved
-              Err(_) => return Err(-31)
+              Ok(original) =>
+                match
+                  @local_run.local_saved_submission_snapshot(
+                    original, rows, plan, preparation,
+                  ) {
+                  Ok(saved) => saved
+                  Err(_) => return Err(-31)
+                }
+              Err(@local_run.Inspection(code)) => return Err(code)
+              Err(@local_run.UnresolvedHistory) =>
+                return Err(missing_observation.unwrap_or(-35))
+              Err(@local_run.NotAdmitted) => return Err(-35)
+              Err(@local_run.Rows(_)) => return Err(-31)
             }
-          Err(@local_run.Inspection(code)) => return Err(code)
-          Err(@local_run.UnresolvedHistory) =>
-            return Err(missing_observation.unwrap_or(-35))
-          Err(@local_run.NotAdmitted) => return Err(-35)
-          Err(@local_run.Rows(_)) => return Err(-31)
+            let observed = @host.client_saved_submission_record(snapshot)
+            guard @host.client_submission_reference_record_wire(
+                observed.reference,
+              ) ==
+              @host.client_submission_reference_record_wire(reference) else {
+              return Err(-31)
+            }
+            if @host.client_submitted_intent_wire(observed.intent) !=
+              @host.client_submitted_intent_wire(intent) {
+              return Err(-45)
+            }
+            return scoped_current().map(_ => @host.Retained(snapshot))
+          }
         }
-        let observed = @host.client_saved_submission_record(snapshot)
-        guard @host.client_submission_reference_record_wire(observed.reference) ==
-          @host.client_submission_reference_record_wire(reference) else {
-          return Err(-31)
+        Err(-2)
+      },
+      custody=() => {
+        guard submission_decode_prefix_current(value, record, decoding_original) else {
+          return Err(-9)
         }
-        if @host.client_submitted_intent_wire(observed.intent) !=
-          @host.client_submitted_intent_wire(intent) {
-          return Err(-45)
-        }
-        return check().map(_ => @host.Retained(snapshot))
-      }
-    }
-    return Err(-2)
+        Ok(())
+      },
+    )
   }
   let task_original : @local_run.LocalRunTaskMaterialsOriginal? = None
   let decide = () => {

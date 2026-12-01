@@ -1,0 +1,177 @@
+{
+  "program": "multiple-targets-two-results.program.json",
+  "publicResultOrder": [
+    "updates",
+    "verification"
+  ],
+  "results": {
+    "updates": {
+      "columns": [
+        {
+          "name": "account_id",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "contact_id",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "account_before",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "contact_before",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "account_next",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "contact_next",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "second_account_id",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "second_account_next",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        }
+      ],
+      "rows": [
+        {
+          "account_id": "a1",
+          "contact_id": "c1",
+          "account_before": "A-old",
+          "contact_before": "C-old",
+          "account_next": "A-new",
+          "contact_next": "C-new",
+          "second_account_id": "a2",
+          "second_account_next": "A2-new"
+        }
+      ]
+    },
+    "verification": {
+      "columns": [
+        {
+          "name": "second_account_id",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "account_id",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        {
+          "name": "contact_next",
+          "contract": {
+            "type": "string",
+            "nullable": false
+          }
+        }
+      ],
+      "rows": [
+        {
+          "second_account_id": "a2",
+          "account_id": "a1",
+          "contact_next": "C-new"
+        }
+      ]
+    }
+  },
+  "preview": {
+    "orderedEffectNames": [
+      "a_first",
+      "b_middle",
+      "c_last"
+    ],
+    "changes": [
+      {
+        "resource": "Account",
+        "id": "a1",
+        "before": "A-old",
+        "after": "A-new"
+      },
+      {
+        "resource": "Contact",
+        "id": "c1",
+        "before": "C-old",
+        "after": "C-new"
+      },
+      {
+        "resource": "Account",
+        "id": "a2",
+        "before": "A2-old",
+        "after": "A2-new"
+      }
+    ]
+  },
+  "completeFile": {
+    "before": "5da59e60eb1b085f8dc45870d15445698473d9df88c81eb9c392bf2097114d59",
+    "approval": "9c620b0048f2c57e52a045ba4fb92823cea1df2b7d395d6e9ed2b68fa6633555",
+    "rejection": "5da59e60eb1b085f8dc45870d15445698473d9df88c81eb9c392bf2097114d59"
+  },
+  "controls": {
+    "account": {
+      "id": "a-control",
+      "group": "account-control",
+      "value": "keep-account"
+    },
+    "contact": {
+      "id": "c-control",
+      "group": "contact-control",
+      "value": "keep-contact"
+    },
+    "document": {
+      "unchanged": "keep-physical-document"
+    }
+  },
+  "physicalReplacements": {
+    "beforeDecision": 0,
+    "approve": 3,
+    "reject": 0,
+    "saved": 0
+  },
+  "terminal": {
+    "beforeDecision": "waiting_checkpoint",
+    "approval": "succeeded",
+    "rejection": "cancelled"
+  },
+  "savedAdditionalWork": {
+    "sourceReads": 0,
+    "modelCalls": 0,
+    "replacements": 0,
+    "submissions": 0
+  }
+}

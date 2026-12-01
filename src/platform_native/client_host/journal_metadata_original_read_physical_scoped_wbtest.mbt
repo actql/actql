@@ -185,8 +185,12 @@ fn journal_metadata_original_row(ordinal : Int) -> (String, Bytes) {
     local_run_policy_originals: None,
     run_observation_originals: Some(
       native_run_observation_originals_wire(
-        observation,
-        plan=Some(plan.original),
+        @host.bind_client_run_observation_plan(
+          observation,
+          plan.original,
+          definition,
+          @host.client_request_program_cid(request),
+        ).unwrap(),
       ).unwrap(),
     ),
     observation_original: None,
@@ -472,8 +476,7 @@ fn native_model_http_configuration_original_read_refusal(
     metadata_retained=prefix,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   capture.read_material = Some(host.adopted_current_material().unwrap())
   let original = capture.original_resources.unwrap()
   let limits : @environment.Limits = {
@@ -770,8 +773,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     8388608L,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   let material = host.adopted_current_material().unwrap()
   let account = {
     ..account,
@@ -818,6 +820,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     retained_persisted: None,
     _retained_checkpoint: None,
     _retained_continuation: None,
+    _checkpoint_approval_read: None,
     _retained_original: None,
     _retained_store_location: None,
     _retained_restoration: None,
@@ -942,8 +945,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     )
     assert_true(refused)
   }
-  capture.read_callback_active = false
-  capture.read_facts_valid = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   // The fixture lent this old Host to the negative input. Close it through
   // its actual owner, independently from the separately entered Read.
   capture.opening = JournalNotAttempted
@@ -1151,4 +1153,144 @@ test "Native scoped Journal reuses the whole manifest point and retires it after
   assert_true(capture.descriptor_cleanup_acknowledged())
   assert_true(crypto.close_checked() is Ok(_))
   account_original_read_close_fixture(fixture)
+}
+
+///|
+// Scoped Native caller over the installed component. The legacy initializer
+// seeds this exact state only once; the tested open and checks use the pair.
+test "selected Native configuration batches the exact retained manifest and files" {
+  let process_root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let input = @filesystem.open_private_root(process_root).unwrap()
+  let name = "retained-batch"
+  let config_names = ["batch-a.json", "batch-b.json", "batch-c.json"]
+  for i, file in config_names {
+    let writer = input
+      .create_writer("batch-stage-" + i.to_string(), 128L)
+      .unwrap()
+    writer.append(b"{}").unwrap()
+    writer.seal(file).unwrap() |> ignore
+  }
+  input.close().unwrap()
+  let seed = policy_host_fixture(name, files=config_names)
+  seed.close().unwrap()
+
+  let crypto = epoch_test_crypto()
+  let adoption_input = {
+    ..adoption_capture_test_input(name),
+    configuration_files: config_names,
+  }
+  let fixture = journal_metadata_original_read_fixture()
+  let adoption = fixture.original
+    .stage(@arena.HostRead, fn() {
+      let original = match
+        prepare_native_local_existing_adoption_capture_in_current_read_context(
+          adoption_input, crypto, 256,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match
+        original
+        .open(
+          construction=Some(value => {
+            fixture.original.prepare_account_construction(value)
+          }),
+        )
+        .issue() {
+        None => Ok(original)
+        Some(AdoptionOriginal(issue)) => Err(issue)
+        Some(_) => Err(CustodyLost)
+      }
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_journal_with_original_resources(
+      fixture.host,
+      fixture.pair,
+      fixture.read,
+      100.0,
+      8,
+      8388608L,
+      metadata_retained=fixture.original.metadata_retained,
+    )
+    .unwrap()
+  assert_eq(capture.open().issue_family(), 0)
+  let opened = capture.original_host().unwrap()
+  let original = capture.original_resources.unwrap()
+  let size = opened.session.settings.files.length()
+  assert_eq(size, 3)
+
+  // A point can bind and step an already prepared statement. Count actual
+  // SELECT work separately from preparation, including the changed-row case.
+  let counters = () => {
+    let prepares = native_timing_counter_value(1)
+    let steps = native_timing_counter_value(2)
+    assert_true(prepares >= 0L && steps >= 0L)
+    (prepares, steps)
+  }
+
+  let (before_prepare, before_step) = counters()
+  original
+  .stage(@arena.HostSqlite, fn() {
+    opened.session.settings.check_retained(opened.database)
+  })
+  .unwrap()
+  let (prepares, steps) = counters()
+  let points = steps - before_step
+  assert_eq((prepares - before_prepare, points), (0L, 4L))
+  let (before_prepare, before_step) = counters()
+  original
+  .audit_read_stage(opened.database, crypto, queries => {
+    let selected = opened.session.settings
+    queries.check_retained_configuration(selected, Some(selected.manifest))
+  })
+  .unwrap()
+  let (prepares, steps) = counters()
+  let grouped = steps - before_step
+  assert_eq((prepares - before_prepare, grouped), (1L, 1L))
+  let (before_prepare, before_step) = counters()
+  original
+  .audit_read_stage(opened.database, crypto, queries => {
+    queries.check_retained_configuration(opened.session.settings, None)
+  })
+  .unwrap()
+  let (prepares, steps) = counters()
+  let files = steps - before_step
+  assert_eq((prepares - before_prepare, files), (1L, 1L))
+  original.check_journal_current(opened).unwrap()
+  println(
+    "CONFIGURATION_BATCH sqlite_steps points=" +
+    points.to_string() +
+    " grouped=" +
+    grouped.to_string() +
+    " files=" +
+    files.to_string(),
+  )
+
+  original
+  .stage(@arena.HostSqlite, fn() {
+    let key = "file:" + config_names[1]
+    opened.database
+    .compare_exchange("client_local_settings", key, 0L, b"[]")
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
+  .unwrap()
+  let (before_prepare, before_step) = counters()
+  assert_true(
+    original.audit_read_stage(opened.database, crypto, queries => {
+      let selected = opened.session.settings
+      queries.check_retained_configuration(selected, Some(selected.manifest))
+    })
+    is Err(CustodyLost),
+  )
+  let (prepares, steps) = counters()
+  assert_eq((prepares - before_prepare, steps - before_step), (1L, 1L))
+  assert_true(original.check_journal_current(opened) is Err(CustodyLost))
+  assert_true(adoption.close().issue() is None)
+  assert_true(adoption.descriptor_cleanup_acknowledged())
+  assert_true(capture.descriptor_cleanup_acknowledged())
+  crypto.close_checked().unwrap()
+  account_original_read_close_fixture(fixture)
+  println("CONFIGURATION_BATCH changed refused and first close complete")
 }

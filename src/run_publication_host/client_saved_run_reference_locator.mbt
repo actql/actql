@@ -1,5 +1,7 @@
 ///|
-fn saved_run_reference_locator_key(
+/// The same key used by the original writer and targeted reader. Deriving it
+/// selects physical metadata only, without authenticating the stored locator.
+pub fn client_saved_run_reference_locator_key(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
@@ -33,7 +35,7 @@ pub fn client_saved_run_reference_locator(
   }
   Ok(
     (
-      saved_run_reference_locator_key(
+      client_saved_run_reference_locator_key(
         namespace_id,
         client_request_authority_scope_cid(request),
         @publication.publication_contract_identity(definition),
@@ -47,7 +49,9 @@ pub fn client_saved_run_reference_locator(
 /// Targeted saved-original selection through a same-snapshot locator. Missing
 /// coverage, ambiguity and corruption refuse; None cannot imply fresh work.
 /// The original nested Run validator remains mandatory. Explicit integrity
-/// inspection and legacy indexing stay outside ordinary read/open.
+/// inspection and legacy indexing stay outside ordinary read/open. A caller
+/// selecting immutable confirmation keeps the original row in this Read
+/// through nested Run validation and then checks its initial revision.
 pub fn[E] read_client_saved_run_reference(
   namespace_id : String,
   authority_scope_cid : String,
@@ -59,8 +63,34 @@ pub fn[E] read_client_saved_run_reference(
   ],
   custody_lost : E,
   read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  confirm_original_locator? : Bool = false,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
-  let key = saved_run_reference_locator_key(
+  read_client_saved_run_reference_for_original(
+    namespace_id, authority_scope_cid, definition_cid, read,
+    (_, row) => validate_run(row), custody_lost, read_task_slots~,
+    confirm_original_locator~,
+  )
+}
+
+///|
+fn[E] read_client_saved_run_reference_for_original(
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  inspect : (ClientSubmissionReferenceRecord, ClientJournalPhysicalRow) -> Result[
+    ClientRunJournalInspection,
+    E,
+  ],
+  custody_lost : E,
+  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  confirm_original_locator? : Bool = false,
+  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
+) -> Result[ClientSavedSubmissionSnapshot, E] {
+  let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,
   )
   let locator = match read("client_run_reference_index", key) {
@@ -78,6 +108,7 @@ pub fn[E] read_client_saved_run_reference(
     @publication.publication_contract_identity(run.definition) == definition_cid &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id)
   }
+  let validate_run = row => inspect(reference, row)
   let validate = match read_task_slots {
     None => validate_run
     Some(_) =>
@@ -100,6 +131,7 @@ pub fn[E] read_client_saved_run_reference(
       validate,
       custody_lost,
       read_task_slots~,
+      before_construction~,
     ) {
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
@@ -107,6 +139,15 @@ pub fn[E] read_client_saved_run_reference(
   }
   guard snapshot.inspection is Some(run) else { return Err(custody_lost) }
   if !matches(run) {
+    return Err(custody_lost)
+  }
+  // Nested validation completed on the selected reference. Check that the
+  // same physical row still has its initial revision and exact canonical wire.
+  if confirm_original_locator &&
+    (
+      locator.revision != 0L ||
+      wire != client_submission_reference_record_wire(reference)
+    ) {
     return Err(custody_lost)
   }
   Ok(snapshot)

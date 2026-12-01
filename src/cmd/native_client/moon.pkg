@@ -67,13 +67,13 @@ import {
   "moonbitlang/core/string",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "moonbitlang/core/debug",
 }
 
 import {
   "actql/actql/publication_payload" @test_payload,
   "actql/actql/infer_typing" @test_infer,
   "actql/actql/numeric_reduction" @numeric,
+  "moonbitlang/core/debug",
 } for "wbtest"
 
 options(

@@ -23,17 +23,58 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
         helper.addCleanup = self.addCleanup
         holder, store, core, request, first, fact, initial_clock, state, calls = helper.bridge(root, final)
         reader = OriginalSDKPayloadReader(holder, request, initial_clock, fact)
-        host = SimpleNamespace(_core=core, _inputs=[initial_clock], _response_streams=set(), _nominal=lambda: None, _active=lambda: None)
-        def clock():
-            tick = core.reserve_input(b'{"observed_at":"2026-10-13T00:00:06.000Z"}',
-                cleanup=lambda: True, stopped=lambda _: True)
-            host._inputs.append(tick)
-            core.fill_input(tick, 0, tick.length)
-            core.seal_input(tick)
-            return tick
-        host._original_sdk_delivery_clock = clock
+        host = SimpleNamespace(_core=core, _inputs=[], _response_streams=set(),
+                               _nominal=lambda: None, _active=lambda: None,
+                               _configuration=SimpleNamespace(handle=holder._observation._projection._configuration),
+                               _original_physical_observed_at_ms=lambda: 1791849606000)
         stream = OriginalLocalSDKResponseStream(host, reader)
+        stream._operation = lambda: core._host_operation()
+        self.enterContext(patch.object(holder, 'check_live_return'))
         return stream, host, reader, holder, store, core, request, first, state, calls
+
+    async def test_common_live_return_refusal_precedes_delivery_acceptance(self):
+        files = files_fixture.ReaderFactsTests()
+        with files.file(b'[{"n":1}]') as (_, root, _, final):
+            stream, host, reader, holder, _, _, request, _, _, calls = self.bridge(root, final)
+            holder.check_live_return.side_effect = ValueError('Original Local Run control changed')
+            try:
+                with (patch.object(holder, 'persist_original_terminal') as terminal,
+                      self.assertRaisesRegex(ValueError, 'Run control changed')):
+                    await anext(stream.__aiter__())
+                terminal.assert_not_called()
+                holder.check_live_return.assert_called_once_with(request, host._configuration.handle)
+                self.assertIsNotNone(reader._output)
+                self.assertFalse(any(name == 'confirm_sdk_payload_chunk' for name, _ in calls))
+            finally:
+                await stream.aclose()
+                self.assertTrue(holder.close())
+
+    async def test_live_public_terminal_checks_common_after_fd_return_before_first_retirement(self):
+        files = files_fixture.ReaderFactsTests()
+        with files.file(b'[{"n":1}]') as (_, root, _, final):
+            stream, host, reader, holder, _, _, request, first, _, _ = self.bridge(root, final)
+            stream._attached = True
+            stream._bind_public_terminal()
+            try:
+                with patch.object(holder, 'persist_original_terminal'):
+                    chunks = [chunk async for chunk in stream]
+                self.assertEqual([chunk for chunk in chunks if chunk], [b'{"n":1}\n', b'\x1e'])
+                self.assertFalse(reader._closed)
+                def observe(original_request, config):
+                    self.assertIs(original_request, request)
+                    self.assertEqual(config, host._configuration.handle)
+                    self.assertTrue(reader._closed)
+                    self.assertIsNone(reader._reader)
+                    self.assertIs(holder.original_first_output(request), first)
+                holder.check_live_return.reset_mock()
+                holder.check_live_return.side_effect = observe
+                stream._finish_public_terminal()
+                holder.check_live_return.assert_called_once()
+                self.assertTrue(stream._closed)
+                self.assertNotIn(request.ticket, holder._first_outputs)
+            finally:
+                await stream.aclose()
+                self.assertTrue(holder.close())
 
     async def test_bytes_acceptance_precedes_terminal_and_eof_follows_saved_observation(self):
         files = files_fixture.ReaderFactsTests()
@@ -43,7 +84,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
             def saved(original, clock):
                 self.assertIs(original, request)
                 self.assertIsNone(reader._output)
-                self.assertIsNone(reader._input)
+                self.assertIsNone(reader._chunk)
                 self.assertTrue(reader._reader.eof)
                 terminal.append(clock)
             with patch.object(holder, 'persist_original_terminal', side_effect=saved):
@@ -52,7 +93,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
             # delivery acknowledgement; the exact payload and final marker are.
             self.assertEqual(chunks.count(b''), 2)
             self.assertEqual([chunk for chunk in chunks if chunk], [b'{"n":1}\n', b'\x1e'])
-            self.assertEqual(len(terminal), 1)
+            self.assertEqual(terminal, [1791849606000])
             # Confirmation was handled by the underlying scalar fixture; EOF
             # is qualified only by the explicit saved-observation test double.
             self.assertIsNone(reader._output)
@@ -122,7 +163,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
 
             def control():
                 if not task.done():
-                    offered.append((reader._output, reader._input, stream._clock))
+                    offered.append((reader._output, reader._chunk))
                     state['cleanup'] = False
                     task.cancel()
 
@@ -133,17 +174,16 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                         await task
                     self.assertEqual(delivered, [])
                     self.assertEqual(len(offered), 1)
-                    child, source, clock = offered[0]
+                    child, source = offered[0]
                     self.assertIsNotNone(child)
                     self.assertIsNotNone(source)
-                    self.assertIsNotNone(clock)
                     self.assertFalse(stream._reading)
                     self.assertFalse(any(name == 'confirm_sdk_payload_chunk' for name, _ in calls))
                     with self.assertRaisesRegex(RuntimeError, 'cleanup is pending'):
                         await stream.aclose()
                     self.assertIs(reader._output, child)
-                    self.assertIs(reader._input, source)
-                    self.assertIs(stream._clock, clock)
+                    self.assertIs(reader._chunk, source)
+                    self.assertIs(core._inputs[child.ticket].source, source.data)
                     self.assertIs(core._loans[child.ticket], child)
                     self.assertIs(core._loans[first.ticket], first)
                     self.assertIn(stream, host._response_streams)
@@ -232,9 +272,9 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                     if loss:
                         raise LocalStorageCommitUnknown(store)
 
-                def observe(original_request, clock):
+                def observe(original_request):
                     self.assertTrue(reader._closed)
-                    calls.append(('observe', original_request, clock))
+                    calls.append(('observe', original_request))
 
                 stream._request_reader_cancellation()
                 with patch.object(holder, 'persist_original_terminal', side_effect=write), \
@@ -246,7 +286,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([call[0] for call in calls], ['write', 'observe'] if loss else ['write'])
                 self.assertIs(calls[0][1], request)
                 if loss:
-                    self.assertEqual(calls[1][1:], calls[0][1:])
+                    self.assertIs(calls[1][1], calls[0][1])
                 self.assertTrue(holder.close())
 
     async def test_refused_reader_physical_stop_never_attempts_terminal_write(self):
@@ -498,7 +538,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
         helper.addCleanup = self.addCleanup
         with files.file(b'[{"n":1}]') as (_, root, _, final):
             holder, _, core, request, first, fact, clock, state, _ = helper.bridge(root, final)
-            host = SimpleNamespace(_core=core, _inputs=[clock], _response_streams=set(),
+            host = SimpleNamespace(_core=core, _inputs=[], _response_streams=set(),
                                    _saved_result_reads=[], _closing=False,
                                    _installation=object(), _nominal=lambda: None)
             host._active = lambda: InstalledLocalHost._active(host)
@@ -538,5 +578,4 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                     await stream.aclose()
                 for partial in tuple(holder._payload_reader_borrows.values()):
                     self.assertTrue(partial.close())
-                self.assertTrue(core.close_input(clock))
                 self.assertTrue(holder.close())

@@ -26,6 +26,8 @@ pub fn journal_reservation_insert((Int64, Int64)?, (Int64, Int64)) -> JournalRes
 
 pub fn journal_reservation_remove((Int64, Int64)?, (Int64, Int64)) -> JournalReservationChange
 
+pub fn journal_reservation_totals_after((Int64, Int64, Int64), (Int64, Int64)?, (Int64, Int64)?) -> Result[(Int64, Int64, Int64), JournalReservationTotalsIssue]
+
 pub fn minimum(Value, Value) -> Value
 
 pub fn multiply(Value, Value) -> Result[Value, Issue]
@@ -59,6 +61,11 @@ pub(all) enum JournalReservationChange {
   Apply
   AlreadySatisfied
   DifferentOriginal
+}
+
+pub(all) enum JournalReservationTotalsIssue {
+  DifferentTotals
+  TotalsOverflow
 }
 
 type Value derive(Eq, @debug.Debug)

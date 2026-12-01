@@ -11,7 +11,7 @@ fn operation_current_fixture() -> (StoredHostCurrent, @buffers.BufferPool) {
     borrow: Err(@buffers.InvalidPosition),
     slot,
     physical: 1,
-    limit: 1,
+    publication_ticket: 21,
     store: Ref(1),
     invoked: true,
     closing: false,
@@ -26,289 +26,100 @@ fn operation_current_fixture() -> (StoredHostCurrent, @buffers.BufferPool) {
     principal: Some("operator"),
     connection: Some("local-files"),
     material: None,
+    installation_handle: None,
+    publication_physical: None,
+    publication_authority_cid: None,
+    read_operation: @host.client_journal_read_operation_idle(),
+    journal_point_owner: None,
+    journal_reader: None,
+    installed_read: None,
+    journal_data_read: None,
+    saved_attachment: None,
+    publication_point_owner: None,
+    publication_read: None,
     original_adoption_row: None,
-    observed_operation: 0L,
   }
   (record, pool)
 }
 
 ///|
-test "original operation observation reuses only admitted data and still checks current and Account" {
-  let (record, pool) = operation_current_fixture()
-  let operation = Ref(1L)
-  let checks = Ref(0)
-  let reads = Ref(0)
-  let current = () => {
-    checks.val += 1
-    Ok(())
-  }
-  let row : @host.ClientJournalPhysicalRow = {
-    key: "adoption",
-    revision: 0L,
-    body: record.adoption_original.unwrap(),
-  }
-  let observe = () => {
-    host_current_observe_original(
-      record,
-      () => {
-        current().unwrap()
-        Ok(operation.val)
-      },
-      current,
-      cursor => {
-        reads.val += 1
-        Ok(if cursor == "" { Some(row) } else { None })
-      },
-    )
-  }
-  let material = @host.bind_client_local_adopted_host_material(
-    record.store,
-    observe,
-  ).unwrap()
-  record.material = Some(material)
-  assert_eq(reads.val, 2)
-  assert_eq(checks.val, 3)
-  assert_true(physical_equal(record.original_adoption_row.unwrap(), row))
-  assert_true(
-    @host.client_local_adopted_account_outcome(material, record.store, {
-      principal: "operator",
-      connection: "local-files",
-      resource: "run",
-      operation: "read",
-    })
-    is Ok(@authorization.Allow(_)),
-  )
-  assert_true(
-    @host.client_local_adopted_account_outcome(material, record.store, {
-      principal: "foreign",
-      connection: "local-files",
-      resource: "run",
-      operation: "read",
-    })
-    is Ok(@authorization.Deny(_)),
-  )
-  assert_eq(reads.val, 2)
-  assert_eq(checks.val, 7)
-  operation.val = 2L
-  @host.client_local_adopted_current_account(material, record.store).unwrap()
-  |> ignore
-  assert_eq(reads.val, 4)
-  assert_eq(checks.val, 10)
-  operation.val = 0L
-  @host.client_local_adopted_current_account(material, record.store).unwrap()
-  |> ignore
-  @host.client_local_adopted_current_account(material, record.store).unwrap()
-  |> ignore
-  assert_eq(reads.val, 8)
-  assert_eq(checks.val, 16)
-  assert_true(physical_equal(record.original_adoption_row.unwrap(), row))
-  @buffers.close_buffer(pool, record.slot).unwrap()
-  @buffers.close_pool(pool).unwrap()
-}
-
-///|
-test "original operation observation refuses changed physical data before reusing a later operation" {
-  let (record, pool) = operation_current_fixture()
-  let operation = Ref(1L)
-  let extra = Ref(false)
-  let changed = Ref(false)
-  let row : @host.ClientJournalPhysicalRow = {
-    key: "adoption",
-    revision: 0L,
-    body: record.adoption_original.unwrap(),
-  }
-  let observe = () => {
-    host_current_observe_original(
-      record,
-      () => Ok(operation.val),
-      () => Ok(()),
-      cursor => {
-        if cursor == "" {
-          Ok(
-            Some(
-              if changed.val {
-                { key: "adoption", revision: 1L, body: row.body, }
-              } else {
-                row
-              },
-            ),
-          )
-        } else {
-          Ok(if extra.val { Some(row) } else { None })
-        }
-      },
-    )
-  }
-  let material = @host.bind_client_local_adopted_host_material(
-    record.store,
-    observe,
-  ).unwrap()
-  record.material = Some(material)
-  operation.val = 2L
-  extra.val = true
-  assert_true(
-    @host.client_local_adopted_current_account(material, record.store)
-    is Err(@host.Physical(-32)),
-  )
-  assert_eq(record.observed_operation, 0L)
-  extra.val = false
-  changed.val = true
-  assert_true(
-    @host.client_local_adopted_current_account(material, record.store)
-    is Err(@host.Physical(-32)),
-  )
-  assert_eq(record.observed_operation, 0L)
-  changed.val = false
-  @host.client_local_adopted_current_account(material, record.store).unwrap()
-  |> ignore
-  assert_eq(record.observed_operation, 2L)
-  // Common still compares the complete original account source in the fast path.
-  record.account_original = Some(record.account_original.unwrap() + b"\n")
-  assert_true(
-    @host.client_local_adopted_current_account(material, record.store)
-    is Err(@host.ChangedCurrent),
-  )
-  @buffers.close_buffer(pool, record.slot).unwrap()
-  @buffers.close_pool(pool).unwrap()
-}
-
-///|
-test "original operation observation cannot publish ready data across a changed or failed final fence" {
-  let (record, pool) = operation_current_fixture()
-  let operation = Ref(1L)
-  let checked = Ref(0)
-  let fail = Ref(false)
-  let race = Ref(false)
-  let row : @host.ClientJournalPhysicalRow = {
-    key: "adoption",
-    revision: 0L,
-    body: record.adoption_original.unwrap(),
-  }
-  let observe = () => {
-    host_current_observe_original(
-      record,
-      () => {
-        checked.val += 1
-        if record.closing || fail.val {
-          record.observed_operation = 0L
-          Err(-41)
-        } else {
-          Ok(
-            if race.val && checked.val % 2 == 0 {
-              operation.val + 1L
-            } else {
-              operation.val
-            },
-          )
-        }
-      },
-      () => Ok(()),
-      cursor => Ok(if cursor == "" { Some(row) } else { None }),
-    )
-  }
-  let material = @host.bind_client_local_adopted_host_material(
-    record.store,
-    observe,
-  ).unwrap()
-  record.material = Some(material)
-  race.val = true
-  assert_true(
-    @host.client_local_adopted_current_account(material, record.store)
-    is Err(@host.Physical(-41)),
-  )
-  assert_eq(record.observed_operation, 0L)
-  race.val = false
-  fail.val = true
-  assert_true(
-    @host.client_local_adopted_current_account(material, record.store)
-    is Err(@host.Physical(-41)),
-  )
-  assert_eq(record.observed_operation, 0L)
-  fail.val = false
-  record.closing = true
-  assert_true(
-    @host.client_local_adopted_current_account(material, record.store)
-    is Err(@host.Physical(-41)),
-  )
-  record.closing = false
-  operation.val = 2L
-  @host.client_local_adopted_current_account(material, record.store).unwrap()
-  |> ignore
-  assert_eq(record.observed_operation, 2L)
-  @buffers.close_buffer(pool, record.slot).unwrap()
-  @buffers.close_pool(pool).unwrap()
-}
-
-///|
-test "entered physical current callback cannot return a ready operation after retirement" {
-  for changed in [0, 1, 2] {
-    let (record, pool) = operation_current_fixture()
-    let closed = Ref(false)
-    let calls = Ref(0)
-    record.observed_operation = 9L
-    let result = host_current_checked_operation_original(
-      record,
-      () => closed.val,
-      () => {
-        calls.val += 1
-        if changed == 0 {
-          closed.val = true
-        } else if changed == 1 {
-          record.closing = true
-        } else {
-          record.output_closed = true
-        }
-        9L
-      },
-    )
-    assert_true(result is Err(-41))
-    assert_eq(record.observed_operation, 0L)
-    assert_eq(calls.val, 1)
-    @buffers.close_buffer(pool, record.slot).unwrap()
-    @buffers.close_pool(pool).unwrap()
-  }
-}
-
-///|
-test "closed entered observation shares only its adjacent pure projection sample" {
-  let (record, pool) = operation_current_fixture()
-  let checks = Ref(0)
-  let reads = Ref(0)
-  let entered = Ref(false)
-  let row : @host.ClientJournalPhysicalRow = {
-    key: "adoption",
-    revision: 0L,
-    body: record.adoption_original.unwrap(),
-  }
-  let current = () => Ok(())
-  let observe = () => {
-    let post : (() -> Result[Unit, Int])? = if entered.val {
-      Some(() => Ok(()))
-    } else {
-      None
+fn run_point_packet(mark : UInt64, returned : UInt64, writer : UInt64) -> Bytes {
+  let words : FixedArray[UInt64] = [7UL, 9UL, mark, returned, writer]
+  let wire : FixedArray[Byte] = FixedArray::make(40, 0)
+  for ordinal in 0..<words.length() {
+    for offset in 0..<8 {
+      wire[8 * ordinal + offset] = (words[ordinal] >> (8 * offset)).to_byte()
     }
-    host_current_observe_original(
-      record,
-      () => {
-        checks.val += 1
-        Ok(1L)
-      },
-      current,
-      cursor => {
-        reads.val += 1
-        Ok(if cursor == "" { Some(row) } else { None })
-      },
-      post_original=post,
+  }
+  wire.unsafe_reinterpret_as_bytes()
+}
+
+///|
+test "live SDK read marks stay bound to the original DB and unchanged writer" {
+  let (scope, _) = operation_current_fixture()
+  let (first, _) = sdk_live_run_physical_stamp(
+    scope,
+    10L,
+    Some(run_point_packet(31UL, 0UL, 4UL)),
+  ).unwrap()
+  let (same, returned) = sdk_live_run_physical_stamp(
+    scope,
+    11L,
+    Some(run_point_packet(31UL, 10UL, 4UL)),
+  ).unwrap()
+  assert_eq(returned, 10L)
+  assert_true(first.same_original_data(same))
+  let (peer, _) = sdk_live_run_physical_stamp(
+    scope,
+    12L,
+    Some(run_point_packet(32UL, 10UL, 4UL)),
+  ).unwrap()
+  assert_false(first.same_original_data(peer))
+  let (writer, _) = sdk_live_run_physical_stamp(
+    scope,
+    13L,
+    Some(run_point_packet(32UL, 12UL, 5UL)),
+  ).unwrap()
+  assert_false(peer.same_original_data(writer))
+  assert_true(
+    sdk_live_run_physical_stamp(
+      scope,
+      14L,
+      Some(run_point_packet(32UL, 13UL, 0xFFFFFFFFFFFFFFFFUL)),
     )
+    is None,
+  )
+  assert_true(scope.journal_point_owner is None)
+}
+
+///|
+test "one exact physical comparison still lets Common decide Account outcomes" {
+  let (record, pool) = operation_current_fixture()
+  let checks = Ref(0)
+  let available = Ref(true)
+  let observe = () => {
+    host_current_observe_original(record, () => false, exact => {
+      checks.val += 1
+      guard exact.namespace_name == "client_local_adoption" &&
+        exact.row.key == "adoption" &&
+        exact.row.revision == 0L &&
+        physical_equal(exact.row.body, record.adoption_original.unwrap()) else {
+        abort("unexpected original adoption")
+      }
+      if available.val {
+        Ok(())
+      } else {
+        Err(-41)
+      }
+    })
   }
   let material = @host.bind_client_local_adopted_host_material(
     record.store,
     observe,
   ).unwrap()
   record.material = Some(material)
-  assert_eq(checks.val, 2)
-  assert_eq(reads.val, 2)
-  entered.val = true
+  let row = record.original_adoption_row.unwrap()
+  assert_eq(checks.val, 1)
   assert_true(
     @host.client_local_adopted_account_outcome(material, record.store, {
       principal: "operator",
@@ -326,28 +137,44 @@ test "closed entered observation shares only its adjacent pure projection sample
       operation: "read",
     })
     is Ok(@authorization.Deny(_)),
+  )
+  assert_eq(checks.val, 3)
+  available.val = false
+  assert_true(
+    @host.client_local_adopted_current_account(material, record.store)
+    is Err(@host.Physical(-41)),
   )
   assert_eq(checks.val, 4)
-  assert_eq(reads.val, 2)
+  assert_true(physical_equal(record.original_adoption_row.unwrap(), row))
   @buffers.close_buffer(pool, record.slot).unwrap()
   @buffers.close_pool(pool).unwrap()
 }
 
 ///|
-test "closed observation refuses replacement originals during physical sampling" {
-  for field in 0..<14 {
+test "failed first confirmation retains no observed adoption" {
+  let (record, pool) = operation_current_fixture()
+  assert_true(
+    host_current_observe_original(record, () => false, _ => Err(-42))
+    is Err(-42),
+  )
+  assert_true(record.original_adoption_row is None)
+  assert_true(
+    host_current_observe_original(record, () => true, _ => abort("closed"))
+    is Err(-5),
+  )
+  @buffers.close_buffer(pool, record.slot).unwrap()
+  @buffers.close_pool(pool).unwrap()
+}
+
+///|
+test "current comparison refuses replaced or retired originals before returning to Common" {
+  for field in 0..<15 {
     let (record, pool) = operation_current_fixture()
-    let row : @host.ClientJournalPhysicalRow = {
-      key: "adoption",
-      revision: 0L,
-      body: record.adoption_original.unwrap(),
-    }
     let material = @host.bind_client_local_adopted_host_material(record.store, () => {
-      host_current_observe_original(record, () => Ok(1L), () => Ok(()), cursor => {
-        Ok(if cursor == "" { Some(row) } else { None })
-      })
+      host_current_observe_original(record, () => false, _ => Ok(()))
     }).unwrap()
     record.material = Some(material)
+    let row = record.original_adoption_row.unwrap()
     let account_text = @utf8.decode(record.account_original.unwrap())
     let account_copy = @authorization.admit_account_configuration_json(
       account_text,
@@ -356,140 +183,38 @@ test "closed observation refuses replacement originals during physical sampling"
     let adoption_copy = @utf8.encode(
       @utf8.decode(record.adoption_original.unwrap()),
     )
-    let calls = Ref(0)
+    let instance_closed = Ref(false)
     let result = host_current_observe_original(
       record,
-      () => {
-        calls.val += 1
+      () => instance_closed.val,
+      _ => {
         match field {
           0 => record.account = Some(account_copy)
           1 => record.account_original = Some(original_copy)
           2 => record.adoption_original = Some(adoption_copy)
           3 => record.generation = Some((7, 10))
-          4 => record.material = None
+          4 => record.original_adoption_row = None
           5 =>
             record.original_adoption_row = Some({
               key: row.key,
               revision: row.revision,
               body: row.body,
             })
-          6 => record.observed_operation = 2L
-          7 => record.store.val = 2
-          8 => record.principal = Some("foreign")
-          9 => record.connection = Some("foreign-files")
-          10 => record.invoked = false
-          11 => record.produced = true
-          12 => record.closing = true
-          _ => record.output_closed = true
+          6 => record.store.val = 2
+          7 => record.principal = Some("foreign")
+          8 => record.connection = Some("foreign-files")
+          9 => record.invoked = false
+          10 => record.produced = true
+          11 => record.closing = true
+          12 => record.output_closed = true
+          13 => record.material = None
+          _ => instance_closed.val = true
         }
-        Ok(1L)
+        Ok(())
       },
-      () => abort("no replacement may reach a current query"),
-      _ => abort("no replacement may reach a row query"),
-      post_original=Some(() => Ok(())),
     )
     assert_true(result is Err(-41))
-    assert_eq(record.observed_operation, 0L)
-    assert_eq(calls.val, 1)
     @buffers.close_buffer(pool, record.slot).unwrap()
     @buffers.close_pool(pool).unwrap()
   }
-}
-
-///|
-test "closed observation checks original liveness after its physical callback" {
-  for failure in 0..<3 {
-    let (record, pool) = operation_current_fixture()
-    let row : @host.ClientJournalPhysicalRow = {
-      key: "adoption",
-      revision: 0L,
-      body: record.adoption_original.unwrap(),
-    }
-    let material = @host.bind_client_local_adopted_host_material(record.store, () => {
-      host_current_observe_original(record, () => Ok(1L), () => Ok(()), cursor => {
-        Ok(if cursor == "" { Some(row) } else { None })
-      })
-    }).unwrap()
-    record.material = Some(material)
-    let instance_closed = Ref(false)
-    let checks = Ref(0)
-    let result = host_current_observe_original(
-      record,
-      () => {
-        checks.val += 1
-        instance_closed.val = true
-        Ok(1L)
-      },
-      () => abort("no retired current query"),
-      _ => abort("no retired row query"),
-      post_original=Some(() => {
-        if failure == 0 && instance_closed.val {
-          Err(-51)
-        } else if failure == 1 {
-          record.store.val = 2
-          Ok(())
-        } else {
-          record.closing = true
-          Ok(())
-        }
-      }),
-    )
-    assert_true(
-      if failure == 0 {
-        result is Err(-51)
-      } else {
-        result is Err(-41)
-      },
-    )
-    assert_eq(record.observed_operation, 0L)
-    assert_eq(checks.val, 1)
-    @buffers.close_buffer(pool, record.slot).unwrap()
-    @buffers.close_pool(pool).unwrap()
-  }
-}
-
-///|
-test "closed observation keeps full row fences for new and zero operations" {
-  let (record, pool) = operation_current_fixture()
-  let row : @host.ClientJournalPhysicalRow = {
-    key: "adoption",
-    revision: 0L,
-    body: record.adoption_original.unwrap(),
-  }
-  let material = @host.bind_client_local_adopted_host_material(record.store, () => {
-    host_current_observe_original(record, () => Ok(1L), () => Ok(()), cursor => {
-      Ok(if cursor == "" { Some(row) } else { None })
-    })
-  }).unwrap()
-  record.material = Some(material)
-  let checks = Ref(0)
-  let currents = Ref(0)
-  let rows = Ref(0)
-  for operation in [2L, 0L, 0L] {
-    assert_true(
-      host_current_observe_original(
-        record,
-        () => {
-          checks.val += 1
-          Ok(operation)
-        },
-        () => {
-          currents.val += 1
-          Ok(())
-        },
-        cursor => {
-          rows.val += 1
-          Ok(if cursor == "" { Some(row) } else { None })
-        },
-        post_original=Some(() => Ok(())),
-      )
-      is Ok(@host.Observed(_, _, _, _, _)),
-    )
-  }
-  assert_eq(checks.val, 6)
-  assert_eq(currents.val, 3)
-  assert_eq(rows.val, 6)
-  assert_eq(record.observed_operation, 0L)
-  @buffers.close_buffer(pool, record.slot).unwrap()
-  @buffers.close_pool(pool).unwrap()
 }
