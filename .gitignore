@@ -8096,6 +8096,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-site.test.mjs
 /adapters/connectors/salesforce/test/installed-salesforce-site.test.d.mts
+/adapters/connectors/salesforce/test/installed-salesforce-effect.test.mjs
+/adapters/connectors/salesforce/test/installed-salesforce-effect.test.d.mts
+/adapters/connectors/salesforce/test/effect-target-read-inventory.test.mjs
+/adapters/connectors/salesforce/test/effect-target-read-inventory.test.d.mts
+/adapters/connectors/salesforce/test/row-effect-value-identity.child.mjs
+/adapters/connectors/salesforce/test/row-effect-value-identity.child.d.mts
 /adapters/connectors/snowflake/test/installed-snowflake.fixture.mjs
 /adapters/connectors/snowflake/test/installed-snowflake.fixture.d.mts
 /adapters/connectors/snowflake/test/public-snowflake.fixture.mjs

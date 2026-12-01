@@ -12,6 +12,8 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import test, {mock} from 'node:test';
+import type * as DriverModule from '../host/salesforce-write-driver.mjs';
+import type * as LedgerModule from '../../../host-node/effect-ledger.mjs';
 
 const scenario = process.env.ACTQL_ROW_VALUE_SCENARIO;
 const decomposed = 'é';
@@ -20,9 +22,12 @@ const driverUrl = new URL('../host/salesforce-write-driver.mjs',
   import.meta.url).href;
 const ledgerUrl = new URL('../../../host-node/effect-ledger.mjs',
   import.meta.url).href;
-const realDriver = await import(`${driverUrl}?unwrapped`);
-const realLedger = await import(`${ledgerUrl}?unwrapped`);
-const outcomeWires = [];
+const realDriver = await import(`${driverUrl}?unwrapped`) as typeof DriverModule;
+const realLedger = await import(`${ledgerUrl}?unwrapped`) as typeof LedgerModule;
+type Driver = ReturnType<typeof realDriver.salesforceWriteDriver>;
+type Ledger = ReturnType<typeof realLedger.openEffectLedger>;
+type ProjectionError = {outcome: {error: Record<string, unknown>}};
+const outcomeWires: string[] = [];
 const keyScenario = scenario === 'outcome-keys' ||
   scenario === 'outcome-single-key';
 const exactDetails = scenario === 'outcome-single-key'
@@ -32,19 +37,19 @@ const exactDetails = scenario === 'outcome-single-key'
     nested: [{$json: {[composed]: `${composed}\n`,
       [decomposed]: `${decomposed}\r\n`}}]};
 let interruptAfterOutcome = keyScenario;
-const prefixed = (prefix, value) => typeof value === 'string'
+const prefixed = <T,>(prefix: string, value: T) => typeof value === 'string'
   ? `${prefix}${value}` : value;
-const unprefixed = value => typeof value === 'string' &&
+const unprefixed = (value: string) => typeof value === 'string' &&
   value.startsWith(decomposed) ? value.slice(decomposed.length) : value;
 
 mock.module(driverUrl, {namedExports: {...realDriver,
-  salesforceWriteDriver(options) {
+  salesforceWriteDriver(options: Parameters<typeof realDriver.salesforceWriteDriver>[0]) {
     const driver = realDriver.salesforceWriteDriver(options);
     if (scenario === 'value') {
-      return Object.freeze({...driver, requestFacts(request) {
+      return Object.freeze({...driver, requestFacts(request: Parameters<Driver['requestFacts']>[0]) {
         const facts = driver.requestFacts(request);
         return {...facts, value: Object.fromEntries(Object.entries(
-          facts.value).map(([key, item]) => [key, typeof item === 'string'
+          facts.value as Record<string, unknown>).map(([key, item]) => [key, typeof item === 'string'
           ? item.normalize('NFC') : item]))};
       }});
     }
@@ -53,23 +58,23 @@ mock.module(driverUrl, {namedExports: {...realDriver,
       // with a composed prefix where the Program's selector has it
       // decomposed.
       return Object.freeze({...driver,
-        prepareRequest: facts => driver.prepareRequest({...facts,
+        prepareRequest: (facts: Parameters<Driver['prepareRequest']>[0]) => driver.prepareRequest({...facts,
           selector: unprefixed(facts.selector)}),
-        requestFacts(request) {
+        requestFacts(request: Parameters<Driver['requestFacts']>[0]) {
           const facts = driver.requestFacts(request);
           return {...facts, target: prefixed(composed, facts.target)};
         },
-        async observeTargets(facts) {
+        async observeTargets(facts: Parameters<Driver['observeTargets']>[0]) {
           return (await driver.observeTargets(facts)).map(row =>
             ({...row, identity: prefixed(composed, row.identity)}));
         }});
     }
     if (scenario === 'outcome' || keyScenario) {
-      return Object.freeze({...driver, project(facts) {
+      return Object.freeze({...driver, project(facts: Parameters<Driver['project']>[0]) {
         const projected = driver.project(facts);
         if (projected?.kind !== 'typed-failure-response') return projected;
-        return {...projected, outcome: {...projected.outcome, error: {
-          ...projected.outcome.error,
+        return {...projected, outcome: {...(projected as ProjectionError).outcome, error: {
+          ...(projected as ProjectionError).outcome.error,
           message: `${decomposed}\r\nrejected`,
           ...(keyScenario ? {details: exactDetails} : {})}}};
       }});
@@ -77,9 +82,9 @@ mock.module(driverUrl, {namedExports: {...realDriver,
     throw new Error(`Unknown scenario ${scenario}`);
   }}});
 mock.module(ledgerUrl, {namedExports: {...realLedger,
-  openEffectLedger(options) {
+  openEffectLedger(options: Parameters<typeof realLedger.openEffectLedger>[0]) {
     const ledger = realLedger.openEffectLedger(options);
-    return Object.freeze({...ledger, recordAdmittedRowOutcome(facts) {
+    return Object.freeze({...ledger, recordAdmittedRowOutcome(facts: Parameters<Ledger['recordAdmittedRowOutcome']>[0]) {
       outcomeWires.push(facts.outcomeWire);
       const recorded = ledger.recordAdmittedRowOutcome(facts);
       if (interruptAfterOutcome) {
@@ -93,7 +98,11 @@ mock.module(ledgerUrl, {namedExports: {...realLedger,
 
 const {effectHost, effectProgram, installedEffect} = await import(
   './installed-salesforce-effect.fixture.mjs');
-const writesOf = org => org.seen.filter(item => item.method === 'PATCH' ||
+type Host = Awaited<ReturnType<typeof effectHost>>;
+type Accepted = Awaited<ReturnType<Host['run']>>['accepted'];
+type RunError = Error & {code?: string; accepted: Accepted};
+type Captured = Extract<Host['outcomes'][number]['stage'], {continuationWire: string}>;
+const writesOf = (org: Awaited<ReturnType<typeof installedEffect>>['org']) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const schema = {id: {type: 'string', nullable: false},
   name: {type: 'string', nullable: false}};
@@ -107,31 +116,31 @@ test(`row Effect value identity: ${scenario}`, async t => {
   const [mapping] = host.installed.mappings;
   const id = scenario === 'target' ? `${decomposed}a00000000000001`
     : 'a00000000000001';
-  const program = effectProgram({save: {update: {target: mapping.target,
-    mapping: mapping.mappingRef, from: {result: 'rows'}, id: 'id',
+  const program = effectProgram({save: {update: {target: mapping!.target,
+    mapping: mapping!.mappingRef, from: {result: 'rows'}, id: 'id',
     set: {Name: {field: 'name'}}}}}, [{id, name: `${decomposed}\r\nx`}],
   schema);
-  const run = await host.run(program, `value-identity-${scenario}`).then(
+  const run: Partial<Awaited<ReturnType<Host['run']>>> & {error?: RunError} = await host.run(program, `value-identity-${scenario}`).then(
     value => value, error => ({error}));
   if (scenario === 'outcome' || keyScenario) {
     // The rejected write settles with exactly the provider's outcome text.
     assert.equal(writesOf(installation.org).length, 1, String(run.error?.stack));
     assert.equal(outcomeWires.length, 1, String(run.error?.stack));
-    assert.equal(JSON.parse(outcomeWires[0]).error.message,
+    assert.equal(JSON.parse(outcomeWires[0]!).error.message,
       `${decomposed}\r\nrejected`);
-    assert.ok(outcomeWires[0].includes(JSON.stringify(
-      `${decomposed}\r\nrejected`)), outcomeWires[0]);
+    assert.ok(outcomeWires[0]!.includes(JSON.stringify(
+      `${decomposed}\r\nrejected`)), outcomeWires[0]!);
     if (keyScenario) {
-      assert.deepEqual(JSON.parse(outcomeWires[0]).error.details, exactDetails);
+      assert.deepEqual(JSON.parse(outcomeWires[0]!).error.details, exactDetails);
       assert.equal(run.error?.code, 'InterruptedAfterOutcome',
         String(run.error?.stack));
-      const {stage} = host.outcomes[0];
+      const {stage} = host.outcomes[0]! as {stage: Captured};
       const stored = stage.apply.ledger.readClaimedOutcome(
-        stage.receipt.members[0].rowOwners[0].claim);
-      assert.deepEqual(JSON.parse(stored.outcomeJson).typed_outcome.error.details,
+        stage.receipt.members[0]!.rowOwners[0]!.claim);
+      assert.deepEqual(JSON.parse(stored!.outcomeJson).typed_outcome.error.details,
         exactDetails);
       const continuation = JSON.parse(stage.continuationWire);
-      const accepted = run.error.accepted;
+      const accepted = run.error!.accepted;
       await host.close();
       const second = await effectHost(t, installation,
         join(installation.root, 'host'));
@@ -139,9 +148,9 @@ test(`row Effect value identity: ${scenario}`, async t => {
         accepted.ref.runDefinitionCid, continuation);
       assert.equal(resumed.result.status, 'failed');
       const recovered = resumed.stage.apply.ledger.readClaimedOutcome(
-        resumed.stage.receipt.members[0].rowOwners[0].claim);
-      assert.equal(recovered.outcomeJson, stored.outcomeJson);
-      assert.deepEqual(JSON.parse(recovered.outcomeJson).typed_outcome.error.details,
+        resumed.stage.receipt.members[0]!.rowOwners[0]!.claim);
+      assert.equal(recovered!.outcomeJson, stored!.outcomeJson);
+      assert.deepEqual(JSON.parse(recovered!.outcomeJson).typed_outcome.error.details,
         exactDetails);
       assert.equal(writesOf(installation.org).length, 1);
     }

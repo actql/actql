@@ -50,7 +50,8 @@ type Effect = Awaited<ReturnType<typeof loadInstalledSalesforceEffect>>;
 type Installation = Omit<HostFixture[1], 'load'> & {load?(): Effect | PromiseLike<Effect>};
 type HostOptions = Omit<RowHostOptions, 'effect'> & {effect?: Effect};
 type Host = Omit<Awaited<ReturnType<typeof createRowEffectHost>>, 'installed'> & {installed: Effect};
-type Schema = Readonly<Record<string, {type: string; nullable?: boolean}>>;
+type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};
+type Schema = Readonly<Record<string, Column>>;
 const moon = generatedCommon as typeof generatedCommon & LoaderOptions['moon'] &
   EffectLoadOptions['moon'] & SourceLoadOptions['moon'];
 const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & EffectLoadOptions['salesforceMoon'] &
