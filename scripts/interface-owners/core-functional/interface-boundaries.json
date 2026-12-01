@@ -20013,7 +20013,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/infer-original-read-scope.test.mjs",
+                "path": "scripts/infer-original-read-scope.test.mts",
                 "anchor": "original read scope control uses nominal tokens and keeps failed read cleanup custody"
               }
             ]

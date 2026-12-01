@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import * as moon from
-  '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalText} from './check-canonical-json.mjs';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
@@ -14,12 +12,20 @@ import {createPrivateEvidenceKey, loadPrivateEvidenceKey,
   openContinuationEvidence} from '../adapters/host-node/local-continuation-evidence.mjs';
 import {loadCheckpointRuntime} from '../adapters/host-node/checkpoint-runtime.mjs';
 
+type OriginalReadRuntime = Record<string, (...args: unknown[]) => unknown> & {
+  clientProgramInferPlanGraphWire(graph: unknown): string;
+  clientRequestProgramCid(request: unknown): string;
+  clientRequestParametersCid(request: unknown): string;
+};
+const runtimePath = '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const moon: OriginalReadRuntime = await import(runtimePath);
+
 // Existing independently authored admission inputs, never expected outputs.
 const source = readFileSync(new URL(
   '../src/client_infer_host/fixture.generated_wbtest.mbt', import.meta.url), 'utf8');
-const fixture = name => source.match(new RegExp(
-  `let ${name} : String =\\n\\s+#\\|([^\\n]+)`, 'u'))[1];
-const identity = body => `sha256:${createHash('sha256')
+const fixture = (name: string) => source.match(new RegExp(
+  `let ${name} : String =\\n\\s+#\\|([^\\n]+)`, 'u'))![1];
+const identity = (body: unknown) => `sha256:${createHash('sha256')
   .update(canonicalText(body)).digest('hex')}`;
 
 function original() {
@@ -47,7 +53,7 @@ function original() {
     step, canonicalText({...executionBody, self_cid: executionCid}), executionCid));
   const graph = checked(moon.clientProgramInferPlanGraph(prepared, step,
     execution, `sha256:${'b'.repeat(64)}`, `sha256:${'c'.repeat(64)}`));
-  const calls = {begin: [], read: [], finish: [], settle: [], state: []};
+  const calls: Record<'begin' | 'read' | 'finish' | 'settle' | 'state', unknown[][]> = {begin: [], read: [], finish: [], settle: [], state: []};
   const consumingMoon = {...moon};
   for (const [name, kind] of [
     ['clientProgramBeginInferOriginalReadScope', 'begin'],
@@ -55,9 +61,9 @@ function original() {
     ['clientProgramFinishInferOriginalReadScope', 'finish'],
     ['clientProgramSettleInferOriginalReadPreparation', 'settle'],
     ['clientProgramPrepareInferNodeReadState', 'state'],
-  ]) consumingMoon[name] = (...args) => {
+  ] as const) consumingMoon[name] = (...args: unknown[]) => {
     calls[kind].push(args);
-    return moon[name](...args);
+    return moon[name]!(...args);
   };
   const control = runtimeCore(consumingMoon).publicationControl;
   const foreign = runtimeCore(moon).publicationControl;
@@ -69,7 +75,7 @@ function original() {
     resultDataPolicy: {kind: 'data_policy', cid: identity(data), wire: canonicalText(data)}};
   const compiled = control.prepareCheckedClientCompiledRun(prepared, 'infer', policy, graph);
   const foreignCompiled = foreign.prepareCheckedClientCompiledRun(prepared, 'infer', policy, graph);
-  const define = (owner, run, runId) => owner.defineCheckedClientCompiledRun(run,
+  const define = (owner: typeof control, run: Parameters<typeof control.defineCheckedClientCompiledRun>[0], runId: string) => owner.defineCheckedClientCompiledRun(run,
     {namespaceId: 'scope', runId, createdAt: '2026-10-02T00:00:00.000Z',
       validUntil: policy.expiresAt});
   return {control, compiled, prepared, definition: define(control, compiled, 'original'),
@@ -80,9 +86,9 @@ function original() {
 const bootstrap = Object.freeze({quantityCapacity: undefined,
   bootstrapRetainedBytes: 3n, bootstrapExecutionBytes: 2n,
   maxReservations: 4, maxHoldings: 2, maxDelegations: 0});
-const unavailable = root => ({layout: undefined, installation: undefined,
+const unavailable = (root: string) => ({layout: undefined, installation: undefined,
   runtimeArtifactCid: root, layoutArtifactCid: root, probability: undefined});
-const ownerRefusal = error => error.code === 'MoonBitHostFailure';
+const ownerRefusal = (error: {code?: string}) => error.code === 'MoonBitHostFailure';
 
 test('original read scope control uses nominal tokens and keeps failed read cleanup custody', () => {
   const f = original();
@@ -127,7 +133,7 @@ test('original read scope control refuses absent cleanup without changing origin
     f.compiled, f.definition, f.graph, bootstrap);
   for (const missing of [undefined, null, 0, 'true', {}]) {
     assert.throws(() => f.control.finishCheckedClientInferOriginalReadScope(
-      f.compiled, f.definition, f.graph, scope, missing),
+      f.compiled, f.definition, f.graph, scope, missing as boolean),
     /Invalid original Run cleanup observation/u);
   }
   assert.equal(f.calls.finish.length, 0);
@@ -171,20 +177,20 @@ test('original read scope rejects invalid installed quantities before bootstrap'
   ];
   for (const quantityCapacity of malformed) {
     assert.throws(() => f.control.beginCheckedClientInferOriginalReadScope(
-      f.compiled, f.definition, f.graph, {...bootstrap, quantityCapacity}),
+      f.compiled, f.definition, f.graph, {...bootstrap, quantityCapacity: quantityCapacity as Parameters<typeof f.control.beginCheckedClientInferOriginalReadScope>[3]['quantityCapacity']}),
     /InvalidInstalledInferQuantityCapacity/u);
   }
   assert.equal(f.calls.begin.length, 0);
 });
 
-function admittedOriginalRead(f, {stateWriter = false,
+function admittedOriginalRead(f: ReturnType<typeof original>, {stateWriter = false,
   writerLimits = {maxWireBytes: 4096, maxNodes: 1000, maxDepth: 20}} = {}) {
   // Existing independently sealed input vector, not a numerical Node profile
   // or an expected output derived from the implementation under test.
   const source = readFileSync(new URL(
     '../src/run_publication_host/client_model_preparation_layout_wbtest.mbt',
     import.meta.url), 'utf8');
-  const profileWire = source.match(/let wire =\n\s+#\|([^\n]+)/u)[1];
+  const profileWire = source.match(/let wire =\n\s+#\|([^\n]+)/u)![1];
   const profileBody = JSON.parse(profileWire);
   const profile = f.control.readInstalledModelResponseProfile(profileWire,
     profileBody.self_cid, {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 30,
@@ -198,7 +204,7 @@ function admittedOriginalRead(f, {stateWriter = false,
     validator_artifact_cid: 'sha256:9dde7d7e6c108739d709824371c425f8d26afd8451d470d7477ef2ac8ecffacd',
     completion_basis: 'generation_finish'};
   const graph = JSON.parse(moon.clientProgramInferPlanGraphWire(f.graph));
-  const barrier = graph.nodes.find(node => node.barrier !== undefined).barrier;
+  const barrier = graph.nodes.find((node: {barrier?: unknown}) => node.barrier !== undefined).barrier;
   const request = moon.clientProgramRequestIdentity(f.prepared, f.root,
     'read-retirement', f.root);
   const layout = {response_profile: profile, runtime_artifact_cid: f.root,
@@ -239,11 +245,11 @@ test('original Writer stores its same checked preparation bytes without issuing 
   assert.throws(() => f.control.finishCheckedClientInferNodeReadState(
     f.foreignCompiled, f.definition, f.graph, writer), TypeError);
   const wire = f.control.finishCheckedClientInferNodeReadState(
-    f.compiled, f.definition, f.graph, writer);
+    f.compiled, f.definition, f.graph, writer) as string;
   const document = JSON.parse(wire);
   assert.equal(document[0], 'actql-original-ledger-state/0.1');
   assert.equal(document[2][0], '17');
-  assert.deepEqual(document[9].map(row => row.slice(0, 4)), [['-2', '0', '7000', '3000']]);
+  assert.deepEqual(document[9].map((row: readonly string[]) => row.slice(0, 4)), [['-2', '0', '7000', '3000']]);
   assert.equal(f.control.originalClientInferNodeReadStateRead(writer), read);
   const state = await mkdtemp(join(tmpdir(), 'actql-writer-storage-caller-'));
   t.after(() => rm(state, {recursive: true, force: true}));
@@ -305,12 +311,12 @@ test('original Writer facade uses actual Common one-shot read and bounded cursor
     } while (poll.kind === 'continue');
     assert.equal(poll.kind, 'complete'); assert.equal(work, 17);
     const wire = f.control.finishCheckedClientInferNodeReadState(
-      f.compiled, f.definition, f.graph, writer);
+      f.compiled, f.definition, f.graph, writer) as string;
     const value = JSON.parse(wire);
     // Independent facts, not a restored Ledger or authenticated Store receipt.
     assert.equal(value[0], 'actql-original-ledger-state/0.1');
     assert.equal(value[2][0], '17');
-    assert.deepEqual(value[9].map(token => token.slice(0, 4)), [['-2', '0', '7000', '3000']]);
+    assert.deepEqual(value[9].map((token: readonly string[]) => token.slice(0, 4)), [['-2', '0', '7000', '3000']]);
     assert.throws(() => f.control.finishCheckedClientInferNodeReadState(
       f.compiled, f.definition, f.graph, writer), ownerRefusal);
     assert.equal(f.control.originalClientInferNodeReadStateRead(writer), read);
@@ -399,7 +405,7 @@ test('original Writer facade validates exact integer caps and quantum before Com
     {maxWireBytes: 100, maxNodes: 1.5, maxDepth: 0},
     {maxWireBytes: 2147483648, maxNodes: 1, maxDepth: 0}]) {
     assert.throws(() => f.control.prepareCheckedClientInferNodeReadState(
-      f.compiled, f.definition, f.graph, scope, selected, invalid), TypeError);
+      f.compiled, f.definition, f.graph, scope, selected, invalid!), TypeError);
   }
   assert.equal(f.calls.state.length, 0);
   for (const quantum of [0, -1, 1.5, 2147483648]) {
@@ -459,7 +465,7 @@ test('original read retirement requires explicit physical cleanup and refuses du
   const {scope, read} = admittedOriginalRead(f);
   for (const missing of [undefined, null, 0, 'true', {}]) {
     assert.throws(() => f.control.settleCheckedClientInferOriginalReadPreparation(
-      f.compiled, f.definition, f.graph, read, missing),
+      f.compiled, f.definition, f.graph, read, missing as boolean),
     /Invalid original read cleanup observation/u);
   }
   assert.equal(f.calls.settle.length, 0);
