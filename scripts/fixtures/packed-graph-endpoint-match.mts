@@ -12,7 +12,7 @@ FROM GRAPH g`;
 export const originalPathLength = graph +
   ' |> MATCH x = ACYCLIC (:Person)-[:Knows]->(:Person) |> SELECT PATH_LENGTH(x) AS depth';
 
-export async function checkGraphEndpointMatch(stateDir) {
+export async function checkGraphEndpointMatch(stateDir: string) {
   const db = await open({stateDir});
   try {
     assert.deepEqual(await db.aql(`${graph} |> MATCH WALK (a:Person)-[:Knows]->(b:Person)
@@ -21,7 +21,7 @@ export async function checkGraphEndpointMatch(stateDir) {
 |> SELECT a.p AS source, b.p AS reached`).all(), [{source: 8, reached: 7}]);
     const nonTraversalRows = await db.aql(
       `${graph} |> MATCH WALK (a:Person) |> SELECT a.p AS p`).all();
-    assert.deepEqual(nonTraversalRows.toSorted((a, b) => a.p - b.p), [{p: 7}, {p: 8}]);
+    assert.deepEqual(nonTraversalRows.toSorted((a, b) => (a.p as number) - (b.p as number)), [{p: 7}, {p: 8}]);
     assert.deepEqual(await db.aql(originalPathLength).all(), [{depth: 1}]);
   } finally {
     await db.close();

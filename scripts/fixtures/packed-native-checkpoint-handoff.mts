@@ -20,8 +20,9 @@ try {
   await writeFile(join(handoff, 'connection.json'), JSON.stringify({
     mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: [],
   }), {flag: 'wx', mode: 0o600});
-  let wire;
-  async function command({endpoint, caPath, token}, args) {
+  let wire: string | undefined;
+  async function command({endpoint, caPath, token}: {endpoint: string; caPath: string; token: string},
+    args: readonly string[]) {
     const tokenFile = token === 'synthetic-reviewer-token' ? 'reviewer.txt' : 'owner.txt';
     await writeFile(join(handoff, tokenFile), token + '\n', {mode: 0o600});
     return (await run(launcher, ['--mode', 'remote', '--endpoint', endpoint,
@@ -50,7 +51,7 @@ try {
         if (operation === 'status') return JSON.parse(await command(options, ['status', '--ref-file', ref]));
         const stdout = await command(options, ['read', '--ref-file', ref,
           '--result-name', 'answer', '--attempt-id', 'original-sdk-run-cold-read']);
-        return stdout.trimEnd().split('\n').map(JSON.parse);
+        return stdout.trimEnd().split('\n').map(line => JSON.parse(line));
       },
     }});
   await writeFile('native-checkpoint-handoff.json', JSON.stringify(result, null, 2) + '\n',

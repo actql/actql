@@ -11,6 +11,7 @@ import {observeInstalledGcsMetadata, observeInstalledDuckDbReads, observeInstall
 import {selectRealCrossConnectorControl} from './real-cross-connector-control.mjs';
 import {checkRealRouteReviewProjection} from './real-cross-connector-preview.mjs';
 import {createServer} from 'node:https';
+import type {Client} from '../../packages/sdk/index.mjs';
 import {connectRealRouteTransport, closeRealRouteTransport} from './real-cross-connector-transport.mjs';
 
 const input = JSON.parse(await readFile(process.argv[2], 'utf8'));
@@ -25,12 +26,13 @@ const reads = observeInstalledDuckDbReads(duckdb, {forbidden: true});
 const tableWorkers = input.phase === 'terminal' ? observeInstalledTableWorkers(
   join(dirname(require.resolve('@actql/local-node')), 'adapters/connectors/local/iceberg/process_worker.py'),
   {forbidden: true}) : undefined;
-let client, reviewedPreview, credentialResolutions = 0, completed = false;
+let client: Client | undefined;
+let reviewedPreview, credentialResolutions = 0, completed = false;
 const held = {};
 try {
   client = await connectRealRouteTransport(held, {connect, openInstalledRemoteHttpHost, createServer,
     options: input.options, transport, https: input.https, principalId: input.principalId,
-    resolveSourceSecret() { credentialResolutions++; throw new Error('UnexpectedSourceCredentialOnRestore'); }});
+    resolveSourceSecret() { credentialResolutions++; throw new Error('UnexpectedSourceCredentialOnRestore'); }}) as Client;
   const run = await client.attach(input.ref);
   assert.deepEqual(run.ref, input.ref);
   let state = await run.status();

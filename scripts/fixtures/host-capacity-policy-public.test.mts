@@ -19,7 +19,7 @@ test('installed Node package snapshots Host policy before loading Local and bind
   Object.defineProperty(supplied, 'max_effect_items', {enumerable: true, configurable: true,
     get() {reads++; return 1234;}});
   const directory = await mkdtemp(join(tmpdir(), 'actql-packed-host-policy-'));
-  let client;
+  let client: Awaited<ReturnType<typeof connect>> | undefined;
   // Settle the Host's cleanup before removing its original Journal directory.
   t.after(async () => {await client?.close(); await rm(directory, {recursive: true, force: true});});
   const pending = connect({mode: 'local', owner: 'local',
@@ -46,7 +46,7 @@ for (const initial of ['absent', 'undefined']) {
       import.meta.resolve('@actql/local-node')), 'utf8'));
     const directory = await mkdtemp(join(tmpdir(), 'actql-packed-default-policy-'));
     const installation = {directory, ...(initial === 'undefined' ? {hostCapacityPolicy: undefined} : {})};
-    const options = {mode: 'local', owner: 'local', installation};
+    const options = {mode: 'local' as const, owner: 'local' as const, installation};
     const pending = connect(options);
     installation.hostCapacityPolicy = {...base.host_policy_profile.capacity, max_effect_items: 4321};
     options.installation = installation;

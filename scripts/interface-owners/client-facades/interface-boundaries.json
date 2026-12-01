@@ -3589,7 +3589,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -3911,7 +3911,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -8021,7 +8021,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -8432,7 +8432,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]

@@ -8345,3 +8345,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/packed-installed-connectors.d.mts
 /scripts/test-packed-installed-connectors.mjs
 /scripts/test-packed-installed-connectors.d.mts
+
+/scripts/fixtures/host-capacity-policy-public.test.mjs
+/scripts/fixtures/host-capacity-policy-public.test.d.mts
+/scripts/fixtures/packed-graph-endpoint-match.mjs
+/scripts/fixtures/packed-graph-endpoint-match.d.mts
+/scripts/fixtures/packed-native-checkpoint-handoff.mjs
+/scripts/fixtures/packed-native-checkpoint-handoff.d.mts
+/scripts/fixtures/real-cross-connector-restart.mjs
+/scripts/fixtures/real-cross-connector-restart.d.mts
+/scripts/test-real-cross-connector-release.mjs
+/scripts/test-real-cross-connector-release.d.mts

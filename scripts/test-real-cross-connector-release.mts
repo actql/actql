@@ -26,7 +26,7 @@ const before = checkoutState(repository);
 assert.equal(before.revision, source); assert(before.clean);
 const scopeStat = await lstat(scopeFile); assert(scopeStat.isFile() && !scopeStat.isSymbolicLink());
 const scopeWire = await readFile(scopeFile);
-const manifest = checkGcsMetadataAcceptanceEnvironment(JSON.parse(scopeWire));
+const manifest = checkGcsMetadataAcceptanceEnvironment(JSON.parse(scopeWire.toString('utf8')));
 assert.equal(manifest.project, 'test-for-smooth'); assert.equal(manifest.bucket, 'actql-content-test');
 assert.equal(manifest.prefix, 'actql-content-test/');
 assert.deepEqual(manifest.expectedObjects, ['actql-content-test/a.csv']);
@@ -35,7 +35,7 @@ const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex
   prefix: 'real-cross-connector-', label: 'real cross-Connector installed acceptance'});
 const application = join(scratch.path, 'application'); await mkdir(application);
 await writeFile(join(application, 'package.json'), '{"private":true,"type":"module"}\n');
-const environment = realCrossConnectorEnvironment(process.env, {root: scratch.path, node: process.execPath});
+const environment: NodeJS.ProcessEnv & ReturnType<typeof realCrossConnectorEnvironment> = realCrossConnectorEnvironment(process.env, {root: scratch.path, node: process.execPath});
 const registry = await openReleaseTestRegistry([{directory, manifest: release.manifest}]);
 try {
   await writeFile(environment.npm_config_userconfig,
@@ -51,7 +51,8 @@ try {
   throw new Error('NormalRealConnectorInstallationFailedBeforeGcs');
 } finally { await registry.close(); }
 const lockWire = await readFile(join(application, 'package-lock.json'));
-const lock = JSON.parse(lockWire);
+type LockPackage = {version: string; resolved: string; integrity: string};
+const lock = JSON.parse(lockWire.toString('utf8')) as {packages: Record<string, LockPackage>};
 const peer = lock.packages['node_modules/@duckdb/node-api'];
 assert.equal(peer.version, '1.5.5-r.4');
 assert.match(peer.resolved, /^https:\/\/registry\.npmjs\.org\//u);
@@ -99,7 +100,7 @@ await writeFile(join(scratch.path, 'consumer.stdout.log'), result.stdout ?? '', 
 await writeFile(join(scratch.path, 'consumer.stderr.log'), result.stderr ?? '', {mode: 0o600});
 process.stdout.write(result.stdout ?? ''); process.stderr.write(result.stderr ?? '');
 const checked = assertTestExecution('node', process.execPath, args, result);
-assert.equal(checked.counts.passed, 1);
+assert.equal(checked.counts!.passed, 1);
 await release.verifyUnchanged(); assert.deepEqual(checkoutState(repository), before);
 const receipt = {source, format, transport, manifestSHA256: release.manifestSha256,
   archives: release.manifest.packages, copied, actualTests: checked.counts,
