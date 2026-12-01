@@ -4,6 +4,9 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {mutationAcceptance} from './check-disclosure-mutations.mjs';
 
+type Mutation = readonly [name: string, original: string, replacement: string, phase: string,
+  assertion?: string, additional?: readonly (readonly [anchor: string, replacement: string])[], sourceFile?: string];
+
 const path = 'packages/sdk/index.mjs';
 const acceptance = 'adapters/host-node/client-submission-input.test.mjs';
 const cancellationAcceptance = 'adapters/host-node/client-cancel-response-loss.test.mjs';
@@ -12,7 +15,7 @@ const sdkAcceptance = 'packages/sdk/index.test.mjs';
 const requestAcceptance = 'packages/sdk/request-observation.test.mjs';
 const preparationAcceptance = 'adapters/host-node/remote-checkpoint-host.test.mjs';
 const operationInputAcceptance = 'adapters/host-node/client-operation-input-rejection.test.mjs';
-const expected = (phase, assertion = 'submission-input') => {
+const expected = (phase: string, assertion = 'submission-input'): Parameters<typeof mutationAcceptance>[1] => {
   if (phase === 'submission-attempt-custody') {
     return ['refused/authorization', 'refused/admission_capacity', 'refused/epoch_expired',
       'refused/epoch_not_yet_valid', 'refused/model_provider_selection_unavailable',
@@ -49,7 +52,7 @@ const expected = (phase, assertion = 'submission-input') => {
     assertions: [{id: assertion, operator: assertion === 'request-record-loss-kind' ? 'strictEqual' : 'deepStrictEqual'}],
   }));
   if (phase.startsWith('request-cancel-')) {
-    const names = {
+    const names = ({
       'request-cancel-admission': ['request cancellation keeps its original outcome without a verification clone'],
       'request-cancel-snapshot': ['request cancellation snapshots detach reused response and Run references'],
       'request-cancel-custody': ['accepted', 'already_requested', 'already_terminal'].flatMap(kind => [false, true].map(withRun => `request cancellation retains ${kind} ${withRun ? 'with Run' : 'without Run'} without stop or release claims`)),
@@ -60,7 +63,7 @@ const expected = (phase, assertion = 'submission-input') => {
       'request-cancel-public': ['local', 'https'].map(entrance => `${entrance}: request cancellation acceptance retains an unconfirmed physical stop`),
       'request-cancel-loss': ['local', 'https'].flatMap(entrance => ['before-dispatch', 'after-commit'].map(phase => `${entrance}: request cancellation loss ${phase} keeps the original lookup without inventing acceptance`)),
       'request-cancel-preparation': ['C5: a cancellation after the physical start reservation releases nothing early'],
-    }[phase];
+    } as Readonly<Record<string, readonly string[] | undefined>>)[phase];
     if (!names) throw new Error('Unknown request-cancellation mutation selection');
     return names.map(name => ({name, assertions: [{id: assertion,
       operator: phase === 'request-cancel-private' ? 'doesNotMatch'
@@ -68,7 +71,7 @@ const expected = (phase, assertion = 'submission-input') => {
         ? 'deepStrictEqual' : 'strictEqual'}]}));
   }
   if (phase.startsWith('request-')) {
-    const names = {
+    const names = ({
       'request-snapshot': ['request lookup snapshots detach a reused held checkpoint'],
       'request-error-custody': ['request lookup failures detach a reused credential exception for each call'],
       'request-admission': ['request lookup needs no verification clone after original capture'],
@@ -77,7 +80,7 @@ const expected = (phase, assertion = 'submission-input') => {
       'request-ended-public': ['rejected answers end the request without a Run; answers are per item'],
       'request-absent-public': ['local', 'https'].map(entrance => `${entrance}: program submission inputs survive before-dispatch`),
       'request-custody': ['absent', 'unknown', 'found', 'waiting_checkpoint', 'resuming', 'ended'].map(label => `request observation retains ${label} without inferring execution or resend permission`),
-    }[phase];
+    } as Readonly<Record<string, readonly string[] | undefined>>)[phase];
     if (!names) throw new Error('Unknown request mutation selection');
     return names.map(name => ({name, assertions: [{id: assertion, operator: 'strictEqual'}]}));
   }
@@ -187,7 +190,7 @@ const expected = (phase, assertion = 'submission-input') => {
     assertions: [{id: assertion, operator: 'deepStrictEqual'}],
   }));
 };
-const mutations = [
+const mutations: readonly Mutation[] = [
   ['typed Submission refusal loses its original invocation explanation',
     '          retainSubmissionAttemptExplanation(typedRejection, attempt, snapshot);',
     '', 'submission-attempt-refused', 'submit-attempt-refused', [], 'packages/sdk/internal/submission-observation.mjs'],
@@ -434,7 +437,7 @@ const mutations = [
     "cancel-clone-invalid",
     [],
     "packages/sdk/internal/run-observation.mjs"],
-  ...['namespaceId', 'authorityScopeCid', 'runDefinitionCid'].map(field => [
+  ...['namespaceId', 'authorityScopeCid', 'runDefinitionCid'].map<Mutation>(field => [
     `cancellation clone bypasses ${field} association`,
     "if (!validCancellationAttempt(received, cancelRef, attemptRef))\n                        fail('InvalidHostCancellation');",
     `if (!validCancellationAttempt(received, {...cancelRef, ${field}: received.cancellation.cancelRef.${field}}, attemptRef)) fail('InvalidHostCancellation');`,
@@ -511,7 +514,7 @@ const mutations = [
     'frontier-budget', 'frontier-budget-count', [], 'packages/sdk/internal/check-observation.mjs'],
 
 ];
-const accepted = (phase, assertion) => {
+const accepted = (phase: string, assertion?: string) => {
   const tests = expected(phase, assertion);
   const file = phase === 'unresolvable-restart' ? 'adapters/host-node/client-submission-custody-public.test.mjs'
     : phase === 'submission-attempt-custody' ? 'packages/sdk/submission-attempt.test.mjs'
@@ -531,7 +534,7 @@ const accepted = (phase, assertion) => {
     : phase === 'check-locale-snapshot' ? sdkAcceptance
     : phase.startsWith('frontier-') || phase.startsWith('check-') ? checkAcceptance
     : phase.startsWith('cancellation-') ? cancellationAcceptance : acceptance;
-  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   const result = spawnSync(process.execPath, ['scripts/local-checks.mjs', 'test', 'node',
     '--timeout-seconds', '120', '--', '--test-name-pattern',
     `^(?:${tests.map(value => escape(value.name)).join('|')})$`, file],
@@ -545,7 +548,7 @@ if (args.length && (args.length !== 2 || args[0] !== '--match' || !args[1])) {
 const selected = mutations.filter(([name]) => args.length === 0 || name.includes(args[1]));
 if (!selected.length) throw new Error('No SDK mutations selected');
 // Split SDK owners are explicit recipe metadata, never guessed from a path.
-const mutationPath = (phase, sourceFile) => sourceFile ?? (phase.startsWith('operation-input-')
+const mutationPath = (phase: string, sourceFile?: string) => sourceFile ?? (phase.startsWith('operation-input-')
   ? 'src/program_check/diagnostic_category.mbt'
   : ['check-expression-type', 'check-operation-parameter', 'check-frame-explanation'].includes(phase)
   ? 'packages/sdk/check-reason-catalog.generated.js' : phase === 'check-schema-pin'
@@ -567,7 +570,7 @@ const results = [];
 try {
   for (const [name, from, to, phase, assertion, additional = [], sourceFile] of selected) {
     const file = mutationPath(phase, sourceFile);
-    const original = originals.get(file);
+    const original = originals.get(file)!;
     if (original.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name}`);
     let altered = original.replace(from, to);
     // Some faults must bypass a second current defense to reach the same named assertion.

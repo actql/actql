@@ -8620,3 +8620,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/client-ci.test.d.mts
 /scripts/test-packed-salesforce-source.mjs
 /scripts/test-packed-salesforce-source.d.mts
+/scripts/check-submission-input-mutations.mjs
+/scripts/check-submission-input-mutations.d.mts
