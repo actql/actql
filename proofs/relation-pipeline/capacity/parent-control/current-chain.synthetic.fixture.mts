@@ -6,8 +6,12 @@
 // RelationChainInputPreparation and ProducerReadPreparation. Callback roles
 // follow bounded_relation_chain_execution_state; their placement here exercises
 // the validator and does not prove a compiler's capture-store order.
-export function currentChainSyntheticFixture() {
-  const record = (id, requestedBytes, captures) => ({id, requestedBytes,
+import type {Address, AllocationRecord, Slots, Completed, ChainStartup, ChainPhase} from './current-inspect.mjs';
+
+type SyntheticFixture = {role: string; records: [ChainStartup, ...ChainPhase[]]};
+
+export function currentChainSyntheticFixture(): SyntheticFixture {
+  const record = (id: string, requestedBytes: number, captures: [number, Address][]): AllocationRecord => ({id, requestedBytes,
     captures: captures.map(([offset, id]) => ({offset, id}))});
   const roots = {state:'102', used:'103', cancelled:'104', terminal:'105',
     reclaimed:'106', cleanupIndex:'107', sequence:'108', inputs:'109',
@@ -28,11 +32,11 @@ export function currentChainSyntheticFixture() {
   const cleanupContinuation=record('126',48,[[8,'102'],[16,'105'],[24,'106'],[32,'107']]);
   const owner=record('101',72,[[0,'121'],[8,'122'],[16,'123'],[24,'124'],
     [32,'127'],[40,'125'],[48,null],[56,'126']]);
-  const state = (children, current, completed, preparation) => record('102',56,
+  const state = (children: string, current: Address, completed: string, preparation: Address) => record('102',56,
     [[0,children],[8,current],[16,completed],[40,preparation]]);
-  const initialChildren = {id:'200',backing:'201',length:1,slots:1,
+  const initialChildren: Slots = {id:'200',backing:'201',length:1,slots:1,
     ownerBytes:24,backingBytes:16,staticBacking:false,elements:['204']};
-  const initialCompleted = {id:'202',backing:'203',length:2,slots:2,
+  const initialCompleted: Completed = {id:'202',backing:'203',length:2,slots:2,
     ownerBytes:24,backingBytes:24,staticBacking:false,elements:[null,null],
     completions:[null,null]};
   const children = {...initialChildren,id:'210',backing:'211',elements:['214']};
@@ -47,7 +51,7 @@ export function currentChainSyntheticFixture() {
   const emptyCompleted = {...emptyChildren,id:'252',completions:[]};
   // Clone each observation separately: mutating one phase must not silently
   // mutate another phase's captures, arrays, preparation or cursor.
-  const phase = (number, children, completed, preparation, read) => structuredClone({
+  const phase = (number: number, children: Slots, completed: Completed, preparation: AllocationRecord | null, read: AllocationRecord | null): ChainPhase => structuredClone({
     kind:'phase',phase:number,parent:'101',position:number===0?0:1,
     pending:number!==0,reclaiming:false,
     state:state(children.id,children.elements.at(-1)??null,completed.id,preparation?.id??null),

@@ -8278,3 +8278,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/native-estimate-calibration.d.mts
 /scripts/test-native-direct-pair.mjs
 /scripts/test-native-direct-pair.d.mts
+
+/proofs/relation-pipeline/capacity/backing/parent-bounds.test.mjs
+/proofs/relation-pipeline/capacity/backing/parent-bounds.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/check.mjs
+/proofs/relation-pipeline/capacity/parent-control/check.d.mts
+/proofs/relation-pipeline/capacity/parent-control/current-chain.synthetic.fixture.mjs
+/proofs/relation-pipeline/capacity/parent-control/current-chain.synthetic.fixture.d.mts
+/proofs/relation-pipeline/capacity/parent-control/current-inspect.mjs
+/proofs/relation-pipeline/capacity/parent-control/current-inspect.d.mts
