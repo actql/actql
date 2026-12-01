@@ -427,13 +427,12 @@ def accept_installed_saved(run, consumer: Path, destination: Path,
 
     continued = observed('installed-saved-continuation', continuation,
                          [work / 'continuation-state', '--installed-continuation', source], work)
-    core, hashed = (continued.get(name) for name in ('core_cancellation', 'hash_cancellation'))
+    hashed = continued.get('hash_cancellation')
     reads = continued.get('successful_reads')
     if (continued.get('first_close') is not True or continued.get('rows') != 1
-            or not core or core[-1].get('phase') != 'core'
             or not hashed or hashed[-1].get('phase') != 'hash'
             or type(reads) is not list or len(reads) != 2
-            or any(type(read.get('core_turns')) is not int or read['core_turns'] < 2 for read in reads)):
+            or any(type(read.get('core_turns')) is not int or read['core_turns'] != 0 for read in reads)):
         raise ValueError('Incomplete installed Saved suspension, cancellation or successful reads')
 
     warm = observed('installed-saved-fuel-warm', continuation,

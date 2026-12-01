@@ -749,8 +749,8 @@ class InstalledSavedControlTests(unittest.TestCase):
         identity = dict(source=self.source, module=self.cohort['module_sha256'],
                         image=self.cohort['image_sha256'])
         records = [
-            dict(pid=41, first_close=True, rows=1, core_cancellation=[{'phase': 'core'}],
-                 hash_cancellation=[{'phase': 'hash'}], successful_reads=[{'core_turns': 2}] * 2),
+            dict(pid=41, first_close=True, rows=1,
+                 hash_cancellation=[{'phase': 'hash'}], successful_reads=[{'core_turns': 0}] * 2),
             dict(pid=42, phase='warm', first_close=True),
             dict(pid=43, passed=True, cases=1, originalTrapCode=11, outOfFuelTrapCode=11, firstClose=True,
                  normalFenced=True, sameStore=True, newSubmission=False, installedSourceOverlay=False,
@@ -792,7 +792,8 @@ class InstalledSavedControlTests(unittest.TestCase):
     def test_foreign_or_incomplete_controls_stop_before_later_process(self):
         for index, fields in [
                 (0, {'module': '0' * 64}), (0, {'hash_cancellation': []}),
-                (0, {'successful_reads': [{'core_turns': 2}]}),
+                (0, {'successful_reads': [{'core_turns': 0}]}),
+                (0, {'successful_reads': [{'core_turns': 1}] * 2}),
                 (1, {'pid': 41}), (1, {'first_close': False}),
                 (2, {'originalTrapCode': 0}), (2, {'originalTrapCode': 12}), (2, {'outOfFuelTrapCode': None}),
                 (2, {'outOfFuelTrapCode': 12}), (2, {'outOfFuelTrapCode': True}),
