@@ -8,6 +8,10 @@ import { baseRegistry, registry } from './registry.mjs';
 import { execute, executions, root, environment, toolchain } from './execute.mjs';
 import { snapshot, hash } from './inventory.mjs';
 import { modelExecutions, observeModel, profile, inherited, premises, validate, reviewRoute, compareSemantics } from './evidence.mjs';
+import type { ExecutionTarget } from './fixture.mjs';
+
+type ModelReceipt = {command: readonly string[]; target: string; count: number; exit: number;
+  passed: boolean; sourceDigest: string; logPath: string; logDigest: string};
 const target = process.argv[2] ?? 'all';
 const selected = process.argv[3] === 'base' ? baseRegistry : registry;
 if (!['js', 'wasm', 'native', 'all'].includes(target)) throw new Error('Use js, wasm, native or all');
@@ -15,7 +19,7 @@ reviewRoute(root);
 const source = snapshot(root);
 const directory = join(root, '.artifacts/relation-pipeline');
 mkdirSync(directory, { recursive: true });
-const models = {};
+const models: Record<string, ModelReceipt> = {};
 for (const [id, expected] of Object.entries(modelExecutions)) {
   const path = expected.command[1];
   const result = spawnSync(process.execPath, [path], { cwd: root, env: environment, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -27,7 +31,7 @@ for (const [id, expected] of Object.entries(modelExecutions)) {
 }
 const cases = fixedCorpus(selected, registrations);
 const obligations = coverage(cases, selected, registrations);
-for (const backend of target === 'all' ? ['js', 'wasm', 'native'] : [target]) {
+for (const backend of target === 'all' ? ['js', 'wasm', 'native'] as const : [target as ExecutionTarget]) {
   const start = executions.length;
   const started = performance.now();
   const results = execute(cases, selected, backend, true, process.argv[3] === 'base' ? 'base' : 'normal');
@@ -40,7 +44,8 @@ for (const backend of target === 'all' ? ['js', 'wasm', 'native'] : [target]) {
     residual: ['No arbitrary registry/length implementation refinement; capacity remains conditional',
       'child/runtime capacity bounds and 256-byte allowance unproved', 'physical Store and backend boundaries retain existing tests'],
     caseCount: cases.length, obligations, durationMs: performance.now() - started, requested: actual.flatMap(e => e.receipt.cases.map(c => c.caseDigest)), executions: actual };
-  validate(report, snapshot(root), selected);
+  // This audit also checks the completion fields that generic execution receipts may omit.
+  validate(report as unknown as Parameters<typeof validate>[0], snapshot(root), selected);
   const part = process.env.ACTQL_PIPELINE_PART;
   const suffix = process.argv[3] === 'base' && part ? `-${part}` : '';
   writeFileSync(join(directory, `${process.argv[3] === 'base' ? 'base-' : ''}${backend}${suffix}.json`), JSON.stringify(report, null, 2) + '\n');

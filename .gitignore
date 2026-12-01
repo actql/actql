@@ -8755,3 +8755,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/packed-public-query.mjs
 /scripts/fixtures/packed-public-query.d.mts
+/proofs/relation-pipeline/capacity-orchestration.test.mjs
+/proofs/relation-pipeline/capacity-orchestration.test.d.mts
+/proofs/relation-pipeline/capacity/restored.mjs
+/proofs/relation-pipeline/capacity/restored.d.mts
+/proofs/relation-pipeline/capacity/run.mjs
+/proofs/relation-pipeline/capacity/run.d.mts
+/proofs/relation-pipeline/fixtures/capacity-driver.mjs
+/proofs/relation-pipeline/fixtures/capacity-driver.d.mts
+/proofs/relation-pipeline/run.mjs
+/proofs/relation-pipeline/run.d.mts
