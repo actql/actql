@@ -6,9 +6,9 @@ import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {checkpointObservationSchedule, checkpointObservationRecord, createCheckpointDispatchObserver,
-  createCheckpointFaultObserver, closeCheckpointClient} from './checkpoint-observation.mjs';
+  createCheckpointFaultObserver, closeCheckpointClient, checkpointFailureData} from './checkpoint-observation.mjs';
 import {connect} from '@actql/node';
-import {getSubmissionOutcome} from '@actql/sdk';
+import {getSubmissionOutcome, type RequestLookup, type RunState, type SubmissionOutcome} from '@actql/sdk';
 import {writeSyntheticHistoricalHeldValues, syntheticHeldSnapshot, heldValuesExpected}
   from './synthetic-historical-held-values.mjs';
 
@@ -19,9 +19,9 @@ authorization.resumeAfterAnswer = step === 'resume' || step === 'recheck';
 const schedule = checkpointObservationSchedule(authorization.leaseMs);
 const observationPath = `checkpoint-observations-${step}.jsonl`;
 writeFileSync(observationPath, '', {flag: 'wx'});
-const observations = [];
+const observations: Parameters<typeof checkpointObservationRecord>[0] = [];
 const observationStarted = performance.now();
-const record = (kind, data) => {
+const record = (kind: string, data: object) => {
   const item = checkpointObservationRecord(observations, kind,
     {elapsedMs: performance.now() - observationStarted, ...data});
   if (item !== undefined) appendFileSync(observationPath, JSON.stringify(item) + '\n');
@@ -37,9 +37,9 @@ let client = await open();
 const document = readFileSync('values.json', 'utf8');
 const pause = () => new Promise(resolve => setTimeout(resolve, schedule.pollMs));
 const closedClients = new WeakSet();
-const closeClient = label=>closeCheckpointClient(client,closedClients,record,label);
+const closeClient = (label: string) =>closeCheckpointClient(client,closedClients,record,label);
 let primaryFailure, operationFailed = false;
-let original;
+let original!: Awaited<ReturnType<typeof writeSyntheticHistoricalHeldValues>>;
 try {
   if (step === 'hold') {
     // Open alone retains lazy services. This existing public read activates
@@ -61,7 +61,7 @@ try {
     assert.equal(lookup.kind, 'held');
     assert.equal(lookup.state, 'waiting_checkpoint');
     assert.equal(lookup.prepareAttemptId, original.prepareAttemptId);
-    assert.equal(lookup.checkpoint.checkpointCid, original.checkpointCid);
+    assert.equal(lookup.checkpoint!.checkpointCid, original.checkpointCid);
     assert.equal(Object.hasOwn(lookup, 'ref'), false);
     const snapshot = await syntheticHeldSnapshot(directory, original);
     assert.deepEqual({runs: snapshot.runs, accepted: snapshot.accepted, intents: snapshot.intents},
@@ -71,7 +71,7 @@ try {
     const lookup = await client.lookupRequest(requestId);
     assert.equal(lookup.kind, 'held');
     assert.equal(lookup.state, 'waiting_checkpoint');
-    assert.equal(lookup.checkpoint.checkpointCid, original.checkpointCid);
+    assert.equal(lookup.checkpoint!.checkpointCid, original.checkpointCid);
     const {items} = await client.checkpoints();
     const checkpoint = items.find(item => item.checkpointCid === original.checkpointCid);
     assert.ok(checkpoint);
@@ -79,16 +79,18 @@ try {
     const review = await client.reviewCheckpoint(checkpoint);
     assert.equal(new TextDecoder().decode(review.bytes), original.reviewWire);
     const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-    const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer', sign: bytes => sign(null, bytes, key)};
+    const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer', sign: (bytes: Uint8Array) => sign(null, bytes, key)};
     const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
     assert.deepEqual(answered.results.map(item => item.status), ['committed']);
     assert.deepEqual((await client.resolveCheckpoints(answered.signed)).results.map(item => item.status), ['duplicate']);
-    assert.equal((await client.lookupRequest(requestId)).state, 'resuming');
+    assert.equal(((await client.lookupRequest(requestId)) as Extract<RequestLookup, {kind: 'held'}>).state, 'resuming');
     const snapshot = await syntheticHeldSnapshot(directory, original);
     assert.deepEqual({runs: snapshot.runs, accepted: snapshot.accepted}, {runs: [], accepted: []});
     console.log('approved');
   } else if (step === 'resume' || step === 'recheck') {
-    let lookup;
+    type HeldLookup = Extract<RequestLookup, {kind: 'held'}>;
+    type ObservedLookup = RequestLookup & Partial<Pick<HeldLookup, 'state' | 'endReason' | 'terminalErrorCode'>>;
+    let lookup!: ObservedLookup;
     for (let attempt = 0; attempt < schedule.polls; attempt++) {
       lookup = await client.lookupRequest(requestId);
       record('first-lookup', {kind: lookup.kind, state: lookup.state ?? null,
@@ -99,17 +101,18 @@ try {
     record('last-lookup', {kind: lookup.kind, state: lookup.state ?? null,
       endReason: lookup.endReason ?? null, terminalErrorCode: lookup.terminalErrorCode ?? null});
     assert.equal(lookup.kind, 'found', JSON.stringify({lookup, observations}));
-    writeFileSync(`lookup-ref-${step}.json`, JSON.stringify(lookup.ref), {flag: 'wx', mode: 0o600});
+    const found = lookup as Extract<RequestLookup, {kind: 'found'}>;
+    writeFileSync(`lookup-ref-${step}.json`, JSON.stringify(found.ref), {flag: 'wx', mode: 0o600});
     // A Run already accepted before an error may be observed without claiming
     // another resume. Record the actual path; never demand a second dispatch.
     record('retry-observation', {
       firstFailureObserved:observations.some(value=>value.kind==='first-resume-failure'),
       resumeClaimAfterFailureObserved:observations.some(value=>value.kind==='resume-claim-after-failure'),
       recoveryAfterFailureObserved:observations.some(value=>value.kind==='run-observed-after-failure')});
-    assert.equal(lookup.ref.namespaceId, 'local');
-    assert.equal(lookup.ref.authorityScopeCid, original.authorityScopeCid);
-    const execution = await client.attach(lookup.ref);
-    let state;
+    assert.equal(found.ref.namespaceId, 'local');
+    assert.equal(found.ref.authorityScopeCid, original.authorityScopeCid);
+    const execution = await client.attach(found.ref);
+    let state!: RunState;
     for (let attempt = 0; attempt < schedule.polls; attempt++) {
       state = await execution.wait();
       record('first-run-state', {status: state.status});
@@ -124,7 +127,7 @@ try {
     assert.equal(cancellation.kind, 'already_satisfied');
     assert.equal(cancellation.cancellation.kind, 'already_terminal');
     assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
-    let snapshot;
+    let snapshot!: Awaited<ReturnType<typeof syntheticHeldSnapshot>>;
     for (let attempt = 0; attempt < schedule.polls; attempt++) {
       snapshot = await syntheticHeldSnapshot(directory, original);
       record('first-retention', {holdings: snapshot.holdings,
@@ -144,33 +147,33 @@ try {
       program_definition_cid: original.programDefinitionCid,
       parameter_values_cid: original.parameterValuesCid,
       caller_input_intent_cid: original.callerInputIntentCid,
-      run_definition_cid: lookup.ref.runDefinitionCid, physical_start_reserved: 1});
+      run_definition_cid: found.ref.runDefinitionCid, physical_start_reserved: 1});
     assert.deepEqual(snapshot.holdings, {captured_input: 'retired', invocation_request: 'held',
       prepared_invocation: 'retired', review_projection: 'retired', continuation_record: 'retired'});
     assert.deepEqual(snapshot.physicalHoldings, {captured_input: false, invocation_request: true,
       prepared_invocation: false, review_projection: false, continuation_record: false});
     assert.equal(snapshot.pendingPhysicalDeletions, 0);
-    if (step === 'resume') writeFileSync('recovered-run.json', JSON.stringify({ref: lookup.ref, runId: state.run_id}));
-    else assert.deepEqual(JSON.parse(readFileSync('recovered-run.json', 'utf8')), {ref: lookup.ref, runId: state.run_id});
+    if (step === 'resume') writeFileSync('recovered-run.json', JSON.stringify({ref: found.ref, runId: state.run_id}));
+    else assert.deepEqual(JSON.parse(readFileSync('recovered-run.json', 'utf8')), {ref: found.ref, runId: state.run_id});
     console.log('published');
   } else if (step === 'unsupported') {
     const submissionRef = client.newSubmission({nonce: 'packed-new-epoch-values'});
-    let outcome;
+    let outcome: SubmissionOutcome | undefined;
     await assert.rejects(client.startSource(document, {format: 'json', submissionRef}), error => {
-      assert.equal(error.code, 'SubmissionPreparationFailed');
+      assert.equal((error as {code: string}).code, 'SubmissionPreparationFailed');
       outcome = getSubmissionOutcome(error);
-      assert.equal(outcome.kind, 'preparation_failed');
-      assert.equal(outcome.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
-      assert.deepEqual(outcome.submissionRef, submissionRef);
+      assert.equal(outcome!.kind, 'preparation_failed');
+      assert.equal((outcome as Extract<SubmissionOutcome, {kind: 'preparation_failed'}>).problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+      assert.deepEqual(outcome!.submissionRef, submissionRef);
       return true;
     });
     const database = new DatabaseSync(join(directory, 'checkpoints/journal/checkpoint-journal.sqlite3'), {readOnly: true});
     const requests = new DatabaseSync(join(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
     try {
       for (const table of ['preparations', 'checkpoints', 'runs']) {
-        assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+        assert.equal(database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
       }
-      assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
+      assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
       assert.deepEqual(requests.prepare('SELECT phase FROM client_submitted_intents').all().map(row => row.phase), ['preparation_failed']);
     } finally {database.close(); requests.close();}
     assert.deepEqual((await client.checkpoints()).items, []);

@@ -8502,3 +8502,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/external-installed/external-effect/adapters/connectors/external_effect/host/installation.d.mts
 /scripts/fixtures/external-installed/external-read/adapters/connectors/external_read/host/installation.mjs
 /scripts/fixtures/external-installed/external-read/adapters/connectors/external_read/host/installation.d.mts
+
+/scripts/fixtures/held-submission-value-process.mjs
+/scripts/fixtures/held-submission-value-process.d.mts
+/scripts/fixtures/packed-embedded-checkpoint.mjs
+/scripts/fixtures/packed-embedded-checkpoint.d.mts
