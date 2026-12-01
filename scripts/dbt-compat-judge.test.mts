@@ -16,7 +16,16 @@ const columns = [
   {name: 'amount', contract: {type: 'number', nullable: true}},
 ];
 const rows = [{id: 3, amount: 30}, {id: 3, amount: 30}, {id: 5, amount: null}];
-const named = (all, extra = {}) => ({stage: 'named-result', all,
+type Evidence = Parameters<typeof compatibilityReport>[0];
+type ProbeOutcome = Parameters<typeof judge>[1];
+type FixtureOutcome = ProbeOutcome & {
+  all: {id: number; amount: number}[]; input: ReturnType<typeof textIdentity>; columns: typeof columns;
+};
+type FixtureEvidence = {
+  specification: Evidence['specification'];
+  outcomes: FixtureOutcome[];
+};
+const named = (all: readonly unknown[], extra: Partial<Parameters<typeof judge>[1]> = {}) => ({stage: 'named-result', all,
   streamed: all, streamState: 'complete', columns, ...extra});
 const refused = {stage: 'actql-submission-refused',
   code: 'ClientProgramInvalidInput'};
@@ -66,7 +75,7 @@ test('the probe passes only without failures, compile problems or faults',
     const unsupported = {case: 'b', verdict: 'unsupported'};
     assert.equal(probeStatus({outcomes: [passed, unsupported]}).status,
       'passed');
-    assert.equal(probeStatus({outcomes: [passed, {case: 'c'}]}).status,
+    assert.equal(probeStatus({outcomes: [passed, {case: 'c'}] as (typeof passed | {case: string; verdict?: undefined})[]}).status,
       'failed');
     assert.equal(probeStatus({outcomes: [passed],
       compileProblems: [['project', {}]]}).status, 'failed');
@@ -91,19 +100,19 @@ function evidenceFixture() {
   return {
     specification: {source: {columns}, cases: [{name: 'orders',
       project: 'project', format: 'sql', expect: 'rows', order: 'unordered',
-      rows: [{id: 2, amount: 20}]}]},
+      rows: [{id: 2, amount: 20}]}]} as FixtureEvidence['specification'],
     compiled: {orders: sql},
     commands: ['versions', 'dbt-compile', 'install', 'acceptance'].map(
       (kind, index) => ({id: String(index), kind, project: 'project',
         status: 0, signal: null, error: null})),
     versions: {python: '3.13.11', 'dbt-core': '1.11.15',
       'dbt-duckdb': '1.11.0', 'dbt-adapters': '1.24.5',
-      'dbt-common': '1.39.0', duckdb: '1.5.6'},
+      'dbt-common': '1.39.0', duckdb: '1.5.6'} as Record<string, string>,
     source: {before: {...source}, after: {...source}},
     installed, packages: installed.map(item => ({...item,
       revision: source.revision, sha256: 'c'.repeat(64)})),
     compileChecks: {project: {connectionOpens: 0, duckdbFiles: [], userFile: false}},
-    outcomes: ['local', 'http'].map(transport => ({case: 'orders', transport,
+    outcomes: ['local', 'http'].map<FixtureOutcome>(transport => ({case: 'orders', transport,
       entry: '@actql/node:client.startSource', module: 'node_modules/@actql/node/index.mjs',
       format: 'sql', input: textIdentity(sql), stage: 'named-result',
       all: [{id: 2, amount: 20}], streamed: [{id: 2, amount: 20}],
@@ -121,7 +130,7 @@ test('compile/query acceptance never implies dbt run, materialization or catalog
   assert.equal(report.scope.dbtCompile.status, 'tested');
   assert.equal(report.scope.dbtCompile.outcome, 'passed');
   assert.equal(report.scope.queryExecution.outcome, 'passed');
-  for (const scope of ['dbtRun', 'materialization', 'catalogUpdates']) {
+  for (const scope of ['dbtRun', 'materialization', 'catalogUpdates'] as const) {
     assert.equal(report.scope[scope].status, 'not-attempted');
   }
 });
@@ -130,7 +139,7 @@ for (const kind of ['versions', 'dbt-compile', 'install', 'acceptance']) {
   test(`reject missing, nonzero and missing-executable ${kind} evidence`, () => {
     for (const mutation of ['missing', 'exit', 'error', 'signal']) {
       const evidence = evidenceFixture();
-      const command = evidence.commands.find(item => item.kind === kind);
+      const command = evidence.commands.find(item => item.kind === kind)!;
       if (mutation === 'missing') evidence.commands.splice(
         evidence.commands.indexOf(command), 1);
       if (mutation === 'exit') command.status = 1;
@@ -165,18 +174,18 @@ test('reject empty, partial, duplicate and unexpected observations', () => {
 
 test('reject rewritten SQL, wrong format, missing entry and stale package identity', () => {
   for (const alter of [
-    item => { item.outcomes[0].input = textIdentity(`${sql}\n`); },
-    item => { item.outcomes[0].input.bytes += 1; },
-    item => { item.outcomes[0].format = 'aql-text'; },
-    item => { delete item.outcomes[0].entry; },
-    item => { item.outcomes[0].module = '../checkout/packages/node/index.mjs'; },
-    item => { item.source.after.revision = 'd'.repeat(40); },
-    item => { item.source.before.clean = false; },
-    item => { item.packages[0].revision = 'd'.repeat(40); },
-    item => { item.installed[0].version = 'old'; },
-    item => { item.installed[0].contentsSha256 = 'd'.repeat(64); },
-    item => { item.installed.pop(); },
-    item => { delete item.versions['dbt-core']; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].input = textIdentity(`${sql}\n`); },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].input.bytes += 1; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].format = 'aql-text'; },
+    (item: ReturnType<typeof evidenceFixture>) => { delete item.outcomes[0].entry; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].module = '../checkout/packages/node/index.mjs'; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.source.after.revision = 'd'.repeat(40); },
+    (item: ReturnType<typeof evidenceFixture>) => { item.source.before.clean = false; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.packages[0].revision = 'd'.repeat(40); },
+    (item: ReturnType<typeof evidenceFixture>) => { item.installed[0].version = 'old'; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.installed[0].contentsSha256 = 'd'.repeat(64); },
+    (item: ReturnType<typeof evidenceFixture>) => { item.installed.pop(); },
+    (item: ReturnType<typeof evidenceFixture>) => { delete item.versions['dbt-core']; },
   ]) {
     const evidence = evidenceFixture();
     alter(evidence);
@@ -188,11 +197,11 @@ test('reject rewritten SQL, wrong format, missing entry and stale package identi
 
 test('report rejudges independent expectations instead of trusting claimed verdicts', () => {
   for (const alter of [
-    item => { item.outcomes[0].all[0].amount = 999; },
-    item => { item.outcomes[0].assertions = {}; },
-    item => { item.outcomes[0].streamState = 'prefix'; },
-    item => { item.outcomes[0].columns = []; },
-    item => { item.outcomes[0].verdict = 'invented-success'; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].all[0].amount = 999; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].assertions = {}; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].streamState = 'prefix'; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].columns = []; },
+    (item: ReturnType<typeof evidenceFixture>) => { item.outcomes[0].verdict = 'invented-success'; },
   ]) {
     const evidence = evidenceFixture();
     alter(evidence);
@@ -263,7 +272,7 @@ test('missing Python retains a failed machine-readable report and raw exit evide
       {cwd: directory, encoding: 'utf8', env: {...process.env,
         ACTQL_PROBE_PYTHON: join(directory, 'missing-python')}, timeout: 30_000});
     assert.equal(run.status, 1, run.stderr);
-    const path = run.stdout.match(/dbt compatibility probe evidence: (.+)/u)[1];
+    const path = run.stdout.match(/dbt compatibility probe evidence: (.+)/u)![1];
     const report = JSON.parse(await readFile(join(path, 'summary.json'), 'utf8'));
     assert.equal(report.status, 'failed');
     assert.equal(report.scope.dbtCompile.status, 'not-attempted');
