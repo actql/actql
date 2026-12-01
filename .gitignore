@@ -7983,3 +7983,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.d.mts
 /proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.test.mjs
 /proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.test.d.mts
+/scripts/ci-review.mjs
+/scripts/ci-review.d.mts
