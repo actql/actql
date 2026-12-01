@@ -268,9 +268,9 @@ def read_delivery_oracle():
 
 
 def read_helpers():
-    pinned(SCHEMA, '572c0d146e2907499b3cb4af82e92779161518dbedfac5e5f4569523a0e2197b')
+    pinned(SCHEMA, '188a13139589ff7f8627eeb837af196f1041a8b75cb9e3ca3951c8bcf45ded35')
     verifier = HERE / 'verify_named_results.py'
-    pinned(verifier, '98a1c2310224aae87aab82bd62560917466bbd1748919ad2fe0d5c0274b7d1b1')
+    pinned(verifier, 'cbda992168e1ee3d76367fefd5022bf83fc695db4855f10dc7e9bc6698178f48')
     sys.modules['file_published_result_schema'] = load_module(SCHEMA, 'file_published_result_schema')
     return load_module(verifier, 'verify_named_results')
 
