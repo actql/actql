@@ -6625,8 +6625,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/row-watermark-identity-oracle.d.mts
 /scripts/sga-source-role-oracle.mjs
 /scripts/sga-source-role-oracle.d.mts
-/scripts/temporal-join-identity-oracle.mjs
-/scripts/temporal-join-identity-oracle.d.mts
 /scripts/vector-pool-identity-oracle.mjs
 /scripts/vector-pool-identity-oracle.d.mts
 /scripts/content-media-evidence-schema.test.mjs
