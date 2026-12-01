@@ -269,6 +269,67 @@ pub fn admit_client_local_product_installed_sdk_read(
 }
 
 ///|
+/// Bounded canonical encoder and hash workspace for the accepted Source read.
+pub fn client_local_accepted_source_read_selection_capacity(
+  read : @publication.LocalSDKResultReadSelection,
+) -> (Int64, Int64)? {
+  // Both canonical wires have the same bounded literals and adopted profile.
+  // The accepted-policy flag replaces the singleton fixed SHA-256 CID array.
+  let (_, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+    read,
+  )
+  let units = @publication.local_sdk_result_read_selection_wire(read).length()
+  // A non-ASCII control connection can take three octets per UTF-16 unit.
+  let bytes = if connection == "local" { units } else { 3 * units }
+  guard @encode.text_writer_construction_inventory(bytes, 32, 4) is Some(writer) &&
+    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
+    return None
+  }
+  guard @execution.preparation_representation_cost({
+      record_headers: 5L,
+      reference_slots: 10L,
+      scalar_words: 4L,
+      owned_utf16_units: bytes.to_int64() + 71L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) &&
+    @execution.preparation_representation_cost({
+      record_headers: writer.record_headers + hash.record_headers + 12L,
+      reference_slots: writer.reference_slots + hash.reference_slots + 20L,
+      scalar_words: writer.scalar_words + hash.scalar_words + 16L,
+      owned_utf16_units: writer.owned_utf16_units +
+      hash.owned_utf16_units +
+      135L,
+      owned_wire_bytes: hash.owned_wire_bytes + 4L * bytes.to_int64(),
+    })
+    is Some(scratch) else {
+    return None
+  }
+  Some((retained, scratch))
+}
+
+///|
+/// Derive the existing accepted-Run SDK wire after the caller selects the
+/// original capture or Model and funds this construction. No read grant.
+pub fn issue_client_local_accepted_source_read_selection(
+  profile : ClientLocalRunPolicyProfile,
+  read : @publication.LocalSDKResultReadSelection,
+) -> Result[
+  @publication.LocalSDKResultReadSelection,
+  @publication.LocalSDKReadSelectionIssue,
+] {
+  let (_, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+    read,
+  )
+  @publication.issue_local_sdk_result_read_selection(
+    client_local_run_policy_profile_cid(profile),
+    @publication.local_sdk_result_read_selection_data_policy_cid(read),
+    connection~,
+    accepted_run_policy=true,
+  )
+}
+
+///|
 /// Verify the named SDK read against the original adopted and current Account.
 /// The transport supplies the bounded, current Account bytes and physical
 /// caller observation. Per-operation permission is still checked by the reader.

@@ -466,6 +466,36 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     @publication.local_sdk_result_read_selection_wire(selected),
     read_wire,
   )
+  assert_true(
+    client_local_accepted_source_read_selection_capacity(selected) is Some(_),
+  )
+  let accepted = issue_client_local_accepted_source_read_selection(
+    sdk.profile,
+    selected,
+  ).unwrap()
+  assert_eq(
+    accepted,
+    @publication.issue_local_sdk_result_read_selection(
+      profile,
+      policy,
+      accepted_run_policy=true,
+    ).unwrap(),
+  )
+  let fixed_stdout = client_local_default_stdout_read_original(
+    sdk.profile,
+    "compute.json",
+    sdk_read=Some(selected),
+  ).unwrap()
+  let accepted_stdout = client_local_default_stdout_read_original(
+    sdk.profile,
+    "compute.json",
+    sdk_read=Some(accepted),
+  ).unwrap()
+  assert_true(
+    fixed_stdout.contains("\"data_policy_cids\":[\"" + policy + "\"]"),
+  )
+  assert_true(accepted_stdout.contains("\"accepted_run_policy\":true"))
+  assert_false(accepted_stdout.contains("\"data_policy_cids\""))
   let named = @authorization.local_mock_account_configuration(subjects).unwrap()
   let named_original = install(@utf8.encode(named))
   assert_true(

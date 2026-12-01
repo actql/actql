@@ -1327,6 +1327,8 @@ pub fn client_keyed_request_wire(ClientKeyedRequest, Int, Int, Int) -> Result[St
 
 pub fn client_keyed_source_response_encoding(ClientKeyedRequest) -> String?
 
+pub fn client_local_accepted_source_read_selection_capacity(@run_publication.LocalSDKResultReadSelection) -> (Int64, Int64)?
+
 pub fn[Store, E] client_local_adopted_account_outcome(ClientLocalAdoptedHostMaterial[Store, E], Store, @execution_authorization.AccessTuple) -> Result[@execution_authorization.AccountOutcome, ClientLocalAdoptedCurrentIssue[E]]
 
 pub fn[Store, E] client_local_adopted_authority_scope_cid(ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, retain? : Bool) -> Result[String, ClientLocalAdoptedCurrentIssue[E]]
@@ -2578,6 +2580,8 @@ pub fn issue_client_infer_run_materials(ClientCompiledRun, @run_publication.Publ
 pub fn issue_client_keyed_lookup_observation(ClientKeyedLookupInput, String, String) -> Result[ClientKeyedLookupObservation, ClientKeyedRequestIssue]
 
 pub fn issue_client_keyed_native_effect_source_unit(PreparedClientEffectComputation, ClientKeyedLookupInput, Int, @run_publication.PublicationContract, Int, Int, Int) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
+
+pub fn issue_client_local_accepted_source_read_selection(ClientLocalRunPolicyProfile, @run_publication.LocalSDKResultReadSelection) -> Result[@run_publication.LocalSDKResultReadSelection, @run_publication.LocalSDKReadSelectionIssue]
 
 pub fn issue_client_local_run_retention_policy(ClientLocalRunPolicyProfile, String) -> Result[@run_publication.PublicationContract, ClientLocalRunPolicyProfileIssue]
 
