@@ -42,9 +42,9 @@ test('short-token resolver binds exact account and SA, caches in memory and emit
   await assert.rejects(owner.resolveSecret(scope), {reason: 'closed'});
 });
 
-for (const mutate of [x => ({...x, operation: 'gcs:file:write'}),
-  x => ({...x, resourceOrigin: 'https://foreign.invalid'}),
-  x => ({...x, connectorRegistration: 'foreign'})]) {
+for (const mutate of [(x: typeof scope) => ({...x, operation: 'gcs:file:write'}),
+  (x: typeof scope) => ({...x, resourceOrigin: 'https://foreign.invalid'}),
+  (x: typeof scope) => ({...x, connectorRegistration: 'foreign'})]) {
   test('foreign physical scope is refused before mint', async () => {
     const owner = createGcsAcceptanceCredential(manifest(), {maxResponseBytesPerCall: 8192,
       run: () => assert.fail('must not mint')});
@@ -89,9 +89,9 @@ test('mint failure never exposes subprocess stdout, stderr or cause and is not r
   const owner = createGcsAcceptanceCredential(manifest(), {maxResponseBytesPerCall: 8192,
     run: async () => { attempts++; throw Object.assign(new Error(token), {stdout: token, stderr: token}); }});
   for (let index = 0; index < 2; index++) await assert.rejects(owner.resolveSecret(scope), error => {
-    assert.equal(error.reason, 'mint_failed');
-    assert.equal(error.cause, undefined);
-    assert.equal(error.message.includes(token), false);
+    assert.equal((error as {reason?: unknown}).reason, 'mint_failed');
+    assert.equal((error as Error).cause, undefined);
+    assert.equal((error as Error).message.includes(token), false);
     return true;
   });
   assert.equal(attempts, 1);

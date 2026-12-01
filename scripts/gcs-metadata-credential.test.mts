@@ -34,7 +34,7 @@ test('metadata scope is distinct, closed and deeply snapshotted without normaliz
 
 for (const [reason, mutate] of [
   ['metadata_shape', x => { x.version = 'actql-gcs-files-content-acceptance/0.1'; }],
-  ['metadata_shape', x => { x.token = token; }],
+  ['metadata_shape', x => { (x as typeof x & {token?: string}).token = token; }],
   ['metadata_scope', x => { x.prefix = ''; }],
   ['metadata_permissions', x => { x.permissions.push('read_content'); }],
   ['metadata_permissions', x => { x.permissions = ['list', 'list']; }],
@@ -42,14 +42,14 @@ for (const [reason, mutate] of [
   ['metadata_limits', x => { x.limits.maxResponseBytes = 1048577; }],
   ['metadata_limits', x => { x.limits.maxDurationMs = 60001; }],
   ['metadata_limits', x => { x.limits.maxRequests = 0; }],
-  ['metadata_limits', x => { x.limits.maxObjectBytes = 8192; }],
+  ['metadata_limits', x => { (x.limits as typeof x.limits & {maxObjectBytes?: number}).maxObjectBytes = 8192; }],
   ['metadata_credential', x => { x.credential.executable = 'gcloud'; }],
   ['metadata_credential', x => { x.credential.serviceAccount = 'reader@other-project.iam.gserviceaccount.com'; }],
-  ['metadata_credential', x => { x.credential.token = token; }],
+  ['metadata_credential', x => { (x.credential as typeof x.credential & {token?: string}).token = token; }],
   ['metadata_objects', x => { x.expectedObjects = ['outside/a.csv']; }],
   ['metadata_objects', x => { x.expectedObjects.push(x.expectedObjects[0]); }],
   ['metadata_cost', x => { x.costLimitUsd = 1.01; }],
-]) test(`metadata rejects ${reason}: ${mutate.toString()}`, () => {
+] satisfies ReadonlyArray<readonly [string, (value: ReturnType<typeof manifest>) => void]>) test(`metadata rejects ${reason}: ${mutate.toString()}`, () => {
   const input = manifest();
   mutate(input);
   assert.throws(() => createGcsMetadataAcceptanceCredential(input, {
@@ -150,9 +150,9 @@ test('failed or malformed auth is sanitized and never automatically retried', as
         throw Object.assign(new Error(token), {stdout: token, stderr: token});
       }});
     for (let index = 0; index < 2; index++) await assert.rejects(owner.resolveSecret(scope), error => {
-      assert.equal(error.reason, invalid ? 'invalid_token' : 'mint_failed');
-      assert.equal(error.cause, undefined);
-      assert.equal(error.message.includes(token), false);
+      assert.equal((error as {reason?: unknown}).reason, invalid ? 'invalid_token' : 'mint_failed');
+      assert.equal((error as Error).cause, undefined);
+      assert.equal((error as Error).message.includes(token), false);
       return true;
     });
     assert.equal(attempts, 1);
@@ -160,7 +160,7 @@ test('failed or malformed auth is sanitized and never automatically retried', as
 });
 
 test('synchronous subprocess-adapter reentry cannot initiate another auth subprocess', async () => {
-  let mints = 0, reentered;
+  let mints = 0, reentered: Promise<string> | undefined;
   const owner = createGcsMetadataAcceptanceCredential(manifest(), {maxResponseBytesPerCall: 8192,
     run: async () => {
       mints++;
