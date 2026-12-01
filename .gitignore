@@ -8431,3 +8431,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/store-local/private-evidence-consumer-lifetime.test.mjs
 /adapters/store-local/private-evidence-consumer-lifetime.test.d.mts
+/scripts/public-query-profiles.test.mjs
+/scripts/public-query-profiles.test.d.mts
+/scripts/set-corresponding-source-input.test.mjs
+/scripts/set-corresponding-source-input.test.d.mts

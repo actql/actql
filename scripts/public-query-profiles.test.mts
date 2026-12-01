@@ -28,27 +28,27 @@ import {distinctOrderMemberRefusals} from './fixtures/distinct-order-member-sour
 const inputs = {successes: [...analyticOrderSuccesses, ...analyticPropertySuccesses],
   refusals: [...analyticOrderRefusals, ...analyticPropertyRefusals],
   executionFailures: analyticOrderExecutionFailures};
-const capacity = bytes => ({max_analytic_frame_memberships: 10000,
+const capacity = (bytes: number) => ({max_analytic_frame_memberships: 10000,
   max_analytic_input_wire_bytes: bytes, max_analytic_output_wire_bytes: bytes,
   max_analytic_partition_wire_bytes: bytes});
 
 test('Source Graph member strict comparison refines its empty output without changing nullable inputs', () => {
   const empty = sourceGraphMemberSuccesses.find(item => item.name === 'source-graph-member-typed-empty');
-  assert.match(empty.text, /WHERE a\.payload\.SCORE > 100 \|> SELECT/u);
-  assert.deepEqual(empty.results.matched, {rows: [], columns: [
+  assert.match(empty!.text, /WHERE a\.payload\.SCORE > 100 \|> SELECT/u);
+  assert.deepEqual(empty!.results.matched, {rows: [], columns: [
     {name: 'id', contract: {type: 'number', nullable: false}},
     {name: 'score', contract: {type: 'number', nullable: false}},
   ]});
-  assert.equal(empty.parameterDeclarations.p3.nullable, true);
-  assert.equal(empty.parameterDeclarations.p4.fields.score.nullable, true);
-  assert.equal(empty.parameters.p3, null);
-  assert.deepEqual(empty.parameters.p4, {score: null});
+  assert.equal(empty!.parameterDeclarations.p3.nullable, true);
+  assert.equal(empty!.parameterDeclarations.p4.fields.score.nullable, true);
+  assert.equal(empty!.parameters.p3, null);
+  assert.deepEqual(empty!.parameters.p4, {score: null});
   for (const item of sourceGraphMemberSuccesses.filter(item => item !== empty)) {
     assert.equal(item.results.matched.columns[1].contract.nullable, true, item.name);
   }
   const nulls = sourceGraphMemberSuccesses.find(item =>
     item.name === 'source-graph-member-null-receiver-and-member');
-  assert.deepEqual(nulls.results.matched.rows, [{id: 3, score: null}, {id: 4, score: null}]);
+  assert.deepEqual(nulls!.results.matched.rows, [{id: 3, score: null}, {id: 4, score: null}]);
 });
 
 test('Source Graph member refinement preserves the original Source inventory and refusal coordinates', () => {
@@ -92,20 +92,20 @@ test('combined analytic corpora retain their independent installed ceilings', ()
   assert.equal(groups.length, 2);
   const order = groups.find(item => item.name === 'analytic-order');
   const property = groups.find(item => item.name === 'analytic-property');
-  assert.deepEqual(order.capacity, capacity(1048576));
-  assert.deepEqual(property.capacity, capacity(10000));
-  for (const [group, counts] of [[order, [10, 6, 1]], [property, [13, 6, 0]]]) {
-    assert.deepEqual(['successes', 'refusals', 'executionFailures']
-      .map(kind => group.inputs[kind].length), counts);
-    for (const kind of ['successes', 'refusals', 'executionFailures']) {
-      for (const item of group.inputs[kind]) {
-        assert.equal(item.hostProfile, group.name);
-        assert.ok(inputs[kind].includes(item), 'keep the original independent fixture');
+  assert.deepEqual(order!.capacity, capacity(1048576));
+  assert.deepEqual(property!.capacity, capacity(10000));
+  for (const [group, counts] of [[order!, [10, 6, 1]], [property!, [13, 6, 0]]] as const) {
+    assert.deepEqual((['successes', 'refusals', 'executionFailures'] as const)
+      .map(kind => group!.inputs[kind].length), counts);
+    for (const kind of ['successes', 'refusals', 'executionFailures'] as const) {
+      for (const item of group!.inputs[kind]) {
+        assert.equal(item.hostProfile, group!.name);
+        assert.ok((inputs[kind] as readonly object[]).includes(item), 'keep the original independent fixture');
       }
     }
-    assert.equal(Object.hasOwn(group.capacity, 'max_execution_bytes'), false);
+    assert.equal(Object.hasOwn(group!.capacity, 'max_execution_bytes'), false);
   }
-  assert.ok(order.inputs.successes.some(item => item.name === 'analytic-order-nullable-property-input'));
+  assert.ok(order!.inputs.successes.some(item => item.name === 'analytic-order-nullable-property-input'));
   assert.deepEqual(inputs, before, 'grouping must not change fixture inputs or expectations');
   assert.deepEqual(publicQueryProfiles(inputs), groups);
 });
@@ -148,15 +148,15 @@ test('original object JSON reproduction retains independent rows, types and decl
   assert.equal(fixture.text, text, 'the original emitted Program must not be rewritten');
   assert.equal(fixture.format, 'json');
   assert.equal(fixture.hostProfile, 'analytic-order');
-  assert.equal(fixture.parameterDeclarations, undefined, 'machine Program owns its declarations');
+  assert.equal((fixture as {parameterDeclarations?: unknown}).parameterDeclarations, undefined, 'machine Program owns its declarations');
   assert.deepEqual(fixture.parameters, input.parameters);
   assert.deepEqual(fixture.expected, expected.rows);
   assert.deepEqual(fixture.columns, expected.columns);
   assert.equal(JSON.parse(text).stages[0].steps.length, 17);
   const groups = publicQueryProfiles({...inputs, successes: [...inputs.successes, fixture]});
   const order = groups.find(item => item.name === 'analytic-order');
-  assert.equal(order.inputs.successes.length, 11);
-  assert.deepEqual(order.capacity, capacity(1048576));
+  assert.equal(order!.inputs.successes.length, 11);
+  assert.deepEqual(order!.capacity, capacity(1048576));
 });
 
 
@@ -177,14 +177,14 @@ test('ORDER OFFSET and property corpora stay independent in one mixed run', () =
     const wide = group.name === 'analytic-order' || group.name === 'analytic-offset';
     assert.deepEqual(group.capacity, capacity(wide ? 1048576 : 10000));
     assert.equal(Object.isFrozen(group.capacity), true);
-    assert.throws(() => { group.capacity.max_analytic_input_wire_bytes = 1048576; }, TypeError);
+    assert.throws(() => { (group.capacity as {max_analytic_input_wire_bytes: number}).max_analytic_input_wire_bytes = 1048576; }, TypeError);
     assert.equal(Object.hasOwn(group.capacity, 'max_execution_bytes'), false);
-    for (const kind of ['successes', 'refusals', 'executionFailures']) {
+    for (const kind of ['successes', 'refusals', 'executionFailures'] as const) {
       assert.deepEqual(group.inputs[kind], combined[kind]
-        .filter(item => (item.hostProfile ?? 'standard') === group.name));
+        .filter(item => ((item as {hostProfile?: string}).hostProfile ?? 'standard') === group.name));
     }
   }
-  for (const kind of ['successes', 'refusals', 'executionFailures']) {
+  for (const kind of ['successes', 'refusals', 'executionFailures'] as const) {
     const selected = groups.flatMap(group => group.inputs[kind]);
     assert.equal(selected.length, combined[kind].length);
     for (const item of combined[kind]) assert.equal(selected.filter(x => x === item).length, 1);
@@ -268,7 +268,7 @@ test('semantic refusal fixtures retain 21 exact invalid-input policies', () => {
   }
   const unsafe = groupSelectScopeRefusals.find(value => value.name ===
     'group-select-scope-numeric-unsafe-integer');
-  assert.equal(Object.hasOwn(unsafe, 'expectedCode'), false,
+  assert.equal(Object.hasOwn(unsafe!, 'expectedCode'), false,
     'the unrelated unsafe-integer refusal policy remains unchanged');
 });
 
@@ -281,16 +281,16 @@ test('retained fixture transport preserves explicit undefined and literal tag-sh
   const expectedWire = '["retained-fixture-values/0.1",["object",' + wire + ']]';
   assert.equal(encodeRetainedFixture(source), expectedWire);
   assert.deepEqual(decodeRetainedFixture(expectedWire), source);
-  assert.equal(Object.hasOwn(decodeRetainedFixture(expectedWire), 'parameterDeclarations'), true);
+  assert.equal(Object.hasOwn(decodeRetainedFixture(expectedWire) as object, 'parameterDeclarations'), true);
 });
 
 test('retained fixture transport preserves numeric values, array undefined and own prototype-shaped keys', () => {
   const source = [undefined, null, -0, NaN, Infinity, -Infinity, 4n,
     Object.fromEntries([['__proto__', {x: undefined}]])];
-  const restored = decodeRetainedFixture(encodeRetainedFixture(source));
+  const restored = decodeRetainedFixture(encodeRetainedFixture(source)) as typeof source;
   assert.deepEqual(restored, source);
   assert.equal(Object.is(restored[2], -0), true);
-  assert.equal(Object.hasOwn(restored[7], '__proto__'), true);
+  assert.equal(Object.hasOwn(restored[7] as object, '__proto__'), true);
   assert.equal(Object.getPrototypeOf(restored[7]), Object.prototype);
 });
 
@@ -307,7 +307,8 @@ test('retained fixture transport rejects hooks without invoking them', () => {
 
 
 test('full corpus pins every authored occurrence independently of worker selection', async () => {
-  const pin = JSON.parse(await readFile(new URL('./fixtures/public-query-inventory.json', import.meta.url), 'utf8'));
+  type Registration = Awaited<ReturnType<typeof import('./public-query-inventory.mjs')['registeredPublicQueryInventory']>>;
+  const pin: Registration & {sourceBaseline: string} = JSON.parse(await readFile(new URL('./fixtures/public-query-inventory.json', import.meta.url), 'utf8'));
   assert.equal(pin.sourceBaseline, '76916b2b57ca8e06d9e74099349b17c263ccb411');
   // Retain the accepted 4,221-case corpus, including its five cases missing
   // from the previous pin, then register eleven whole-ARRAY successes, seven
@@ -353,7 +354,7 @@ test('full corpus pins every authored occurrence independently of worker selecti
   ]);
   const {registeredPublicQueryInventory} = await import('./public-query-inventory.mjs');
   const actual = await registeredPublicQueryInventory();
-  for (const key of ['totalCases', 'inventorySha256', 'counts', 'profiles', 'repeatedFailures']) {
+  for (const key of ['totalCases', 'inventorySha256', 'counts', 'profiles', 'repeatedFailures'] as const) {
     assert.deepEqual(actual[key], pin[key], key);
   }
   const coordinator = await readFile(new URL('./fixtures/packed-query-transports.mjs', import.meta.url), 'utf8');

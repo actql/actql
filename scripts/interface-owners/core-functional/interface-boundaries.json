@@ -49316,7 +49316,7 @@
                 "anchor": "test('any-direction Graph controls are staged and exercised in normal and focused acceptance'"
               },
               {
-                "path": "scripts/public-query-profiles.test.mjs",
+                "path": "scripts/public-query-profiles.test.mts",
                 "anchor": "test('full corpus pins every authored occurrence independently of worker selection'"
               }
             ]
@@ -80710,7 +80710,7 @@
                 "anchor": "test('any-direction Graph controls are staged and exercised in normal and focused acceptance'"
               },
               {
-                "path": "scripts/public-query-profiles.test.mjs",
+                "path": "scripts/public-query-profiles.test.mts",
                 "anchor": "test('full corpus pins every authored occurrence independently of worker selection'"
               }
             ]
