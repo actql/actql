@@ -3,21 +3,38 @@
 import assert from 'node:assert/strict';
 import {createHash, createPrivateKey, createPublicKey} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../adapters/host-node/embedded-local.mjs';
-import {connect as connectRemote} from '../packages/sdk/index.mjs';
+import {connect as connectRemote, type Client, type RunReference} from '../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
 
-const configuration = JSON.parse(await readFile(process.argv[2], 'utf8'));
+type InstalledOptions = Parameters<typeof openInstalledRemoteHttpHost>[0];
+type RestartCase = Readonly<{name: string; runRef: RunReference; description: unknown; rows: readonly unknown[]}>;
+type RestartConfiguration = Readonly<{
+  version: string; entrance: 'Local' | 'HTTPS'; evidenceDirectory: string; privateKeyPath: string;
+  installation: Pick<InstalledOptions, 'directory' | 'sourceProfilePath' | 'hostLookupExecutionPolicy'>;
+  authorization: {accountConfiguration: string}; cases: readonly RestartCase[];
+}>;
+type RestartObservation = {
+  version: string; pid: number; entrance: RestartConfiguration['entrance']; complete: boolean;
+  cases: {name: string; runRef: RunReference; rows: number; orderedRowsSha256: string}[];
+  credentialCalls?: number;
+};
+const configuration: RestartConfiguration = JSON.parse(await readFile(process.argv[2], 'utf8'));
 assert.equal(configuration.version, 'actql-gcs-content-restart-fixture/0.1');
 assert.ok(['Local', 'HTTPS'].includes(configuration.entrance));
 const keys = createPrivateKey(await readFile(configuration.privateKeyPath));
 const principalId = userInfo().username;
-let credentialCalls = 0, client, host, server, previousCertificates;
+let credentialCalls = 0;
+let client: Pick<Client, 'attach' | 'close'> | undefined;
+let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+let server: Server | undefined;
+let previousCertificates: string[] | undefined;
 const installation = {...configuration.installation,
   resolveSourceSecret() {
     credentialCalls++;
@@ -26,7 +43,7 @@ const installation = {...configuration.installation,
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
       publicKey: createPublicKey(keys).export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host', privateKey: keys.export({type: 'pkcs8', format: 'pem'})}}};
-const result = {version: 'actql-gcs-content-restart-observation/0.1', pid: process.pid,
+const result: RestartObservation = {version: 'actql-gcs-content-restart-observation/0.1', pid: process.pid,
   entrance: configuration.entrance, complete: false, cases: []};
 try {
   if (configuration.entrance === 'Local') {
@@ -40,11 +57,12 @@ try {
     host = await openInstalledRemoteHttpHost({...installation,
       authenticate: header => header === 'Bearer restart-fixture-only' ? principalId : undefined});
     server = createServer({key, cert}, host.handler);
-    await new Promise((resolve, reject) => {
-      server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
+    const listener = server;
+    await new Promise<void>((resolve, reject) => {
+      listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve);
     });
     client = await connectRemote({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'restart-fixture-only'});
+      endpoint: `https://127.0.0.1:${(listener.address() as AddressInfo).port}/`, token: 'restart-fixture-only'});
   }
   for (const expected of configuration.cases) {
     const run = await client.attach(expected.runRef);
@@ -62,7 +80,8 @@ try {
   await client?.close();
   if (server?.listening) {
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    const listener = server;
+    await new Promise(resolve => listener.close(resolve));
   }
   await host?.close();
   if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);

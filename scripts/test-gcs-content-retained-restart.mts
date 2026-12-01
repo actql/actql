@@ -6,15 +6,26 @@ import {lstat, mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
 import {dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
+import type {RunReference} from '../packages/sdk/index.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
+
+type AcceptedCase = Readonly<{
+  entrance: 'Local' | 'HTTPS'; complete: boolean; name: string; runRef: RunReference;
+  description: unknown; rows: readonly unknown[];
+}>;
+type AcceptedInput = Readonly<{version: string; complete: boolean; source: unknown; cases: readonly AcceptedCase[]}>;
+type RestartObservation = Readonly<{
+  complete: boolean; pid: number; credentialCalls: number;
+  cases: readonly {name: string; runRef: RunReference; rows: number; orderedRowsSha256: string}[];
+}>;
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const original = process.argv[2];
 assert.ok(isAbsolute(original ?? ''), 'Explicit original acceptance record required');
 const stat = await lstat(original);
-assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.uid === process.getuid());
+assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.uid === process.getuid!());
 const bytes = await readFile(original);
-const accepted = JSON.parse(bytes);
+const accepted: AcceptedInput = JSON.parse(bytes.toString('utf8'));
 assert.equal(accepted.version, 'actql-real-gcs-content-acceptance/0.1');
 assert.equal(accepted.complete, true, 'An unfinished acquisition cannot establish retained expectations');
 const originalRoot = await realpath(dirname(original));
@@ -22,7 +33,7 @@ const evidence = createCommandEvidence({scratch: join(repository, '..', '.codex-
   prefix: 'gcs-retained-restart-', cwd: repository});
 const record = {version: 'actql-gcs-retained-restart-acceptance/0.1',
   originalRecordSha256: createHash('sha256').update(bytes).digest('hex'),
-  originalSource: accepted.source, complete: false, cases: [],
+  originalSource: accepted.source, complete: false, cases: [] as RestartObservation[],
   limitation: 'Source-built recovery of previously accepted Runs, not fresh packed acquisition or Model/COMMAND acceptance'};
 try {
   for (const entrance of ['Local', 'HTTPS']) {
@@ -32,7 +43,7 @@ try {
     const root = join(evidence.directory, entrance);
     await mkdir(root, {mode: 0o700});
     const configuration = join(root, 'restart.json');
-    const canonical = value => canonicalJson(value, {dataKeys: true});
+    const canonical = (value: unknown) => canonicalJson(value, {dataKeys: true});
     await writeFile(configuration, JSON.stringify({version: 'actql-gcs-content-restart-fixture/0.1',
       entrance, evidenceDirectory: root, privateKeyPath: join(originalRoot, 'site-key.pem'),
       installation: {directory: join(originalRoot, entrance, 'host'),
@@ -50,7 +61,8 @@ try {
       ['scripts/gcs-files-content-restart.mjs', configuration], {cwd: repository, timeout: 60000});
     if (writeFailure) throw writeFailure;
     assert.equal(result.status, 0, `Retained public restart failed: ${outcome.id}`);
-    const observed = JSON.parse(result.stdout.trim().split('\n').at(-1));
+    const line = result.stdout.trim().split('\n').at(-1);
+    const observed: RestartObservation = JSON.parse(line!);
     assert.equal(observed.complete, true);
     assert.notEqual(observed.pid, process.pid);
     assert.equal(observed.credentialCalls, 0);

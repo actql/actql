@@ -3,14 +3,15 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {isAbsolute, join} from 'node:path';
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../adapters/host-node/embedded-local.mjs';
-import {connect as connectRemote} from '../packages/sdk/index.mjs';
+import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
+import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.d.ts';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
 import {restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
@@ -18,6 +19,31 @@ import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {checkGcsAcceptanceEnvironment, gcsAcceptancePrograms} from './gcs-files-content-environment.mjs';
 import {createGcsAcceptanceCredential} from './gcs-files-content-credential.mjs';
+
+type Environment = ReturnType<typeof checkGcsAcceptanceEnvironment>;
+type CredentialObservation = ReturnType<ReturnType<typeof createGcsAcceptanceCredential>['observation']>;
+type RestartObservation = {complete: boolean; pid: number; credentialCalls: number};
+type Case = {
+  entrance: string; name: string; runRef: RunReference; state: Awaited<ReturnType<Execution['wait']>>;
+  complete: boolean; rows?: DynamicRow[]; description?: Awaited<ReturnType<ReturnType<Execution['result']>['describe']>>;
+  credential?: CredentialObservation;
+};
+type PreparationDetail = Partial<Record<'boundary' | 'task' | 'code' | 'issueTag' | 'requirementTag' | 'nestedIssueTag', unknown>>;
+type Report = {
+  version: string; source: ReturnType<typeof checkoutState>; runtimeSha256: string; environment: Environment;
+  startedAt: string; complete: boolean; cases: Case[]; limitations: string[];
+  harnessInputs?: {path: string; bytes: number; sha256: string}[];
+  preparationDiagnostics?: (PreparationDetail & {event: string})[];
+  restarts?: RestartObservation[]; credential?: CredentialObservation; endedAt?: string;
+  failure?: {code: unknown; issue: unknown; outcome: unknown; message: string};
+};
+type ContentEvidence = {
+  $actql_ref: string; media_type: string; metadata: {content_cid: string; size_bytes: number;
+    truncated: boolean; issuer_evidence: {issuer_kind: string}};
+};
+
+const runtimeUrl = new URL('../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+const moon = await import(runtimeUrl.href) as Parameters<typeof restoreGcsSourceDeclaration>[0];
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const configurationPath = process.argv[2];
@@ -28,12 +54,11 @@ assert.ok(configuration.expectedObjects.length <= 3 &&
   configuration.expectedObjects.every(object => object.sizeBytes <= pageBytes),
 'This finite acceptance profile supports at most three objects of at most 8192 bytes');
 const source = checkoutState(repository);
-const runtimeUrl = new URL('../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const runtimeSha256 = createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
 const evidence = createCommandEvidence({scratch: join(repository, '..', '.codex-scratch'),
   prefix: 'gcs-real-content-', revision: source.revision, cwd: repository});
 const scratch = {path: evidence.directory};
-const record = {version: 'actql-real-gcs-content-acceptance/0.1', source,
+const record: Report = {version: 'actql-real-gcs-content-acceptance/0.1', source,
   runtimeSha256, environment: configuration, startedAt: new Date().toISOString(),
   complete: false, cases: [], limitations: [
     'source-built public diagnostic, not clean packed distribution acceptance',
@@ -57,13 +82,13 @@ const principalId = userInfo().username;
 const keys = generateKeyPairSync('ed25519');
 const privateKeyPath = join(scratch.path, 'site-key.pem');
 await writeFile(privateKeyPath, keys.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
-const canonical = value => canonicalJson(value, {dataKeys: true});
-const account = (accountId, connection, operations) => canonical({version: 'actql-execution-account-config/0.1',
+const canonical = (value: unknown) => canonicalJson(value, {dataKeys: true});
+const account = (accountId: string, connection: unknown, operations: string[]) => canonical({version: 'actql-execution-account-config/0.1',
   account_id: accountId, entries: [{entry_id: 'authorized-fixture', outcome: 'allow', exclusions: [],
     principal: {all: true}, connection, resource: {any_of: ['contents', 'files']},
     operation: {any_of: operations}}]});
 const baseEnvironmentWire = await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8');
-const hostLookupExecutionPolicy = {version: 'actql-lookup-execution-policy/0.1',
+const hostLookupExecutionPolicy: HostLookupExecutionPolicy = {version: 'actql-lookup-execution-policy/0.1',
   max_network_attempts_per_request: 3, max_request_bytes_per_attempt: 4096,
   max_total_request_bytes: 73728, max_total_response_bytes: 49152,
   max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000};
@@ -89,13 +114,13 @@ try {
         maxContentBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes)}};
     const {declared} = restoreGcsSourceDeclaration(moon, profile);
     const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
-      sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
+      sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {readonly view_cid: string}).view_cid,
       schemaContractCid: view.carrier_schema_cid}));
     const sourceProfilePath = join(root, 'source.json');
     await writeFile(sourceProfilePath, JSON.stringify({...profile, queryAliases}), {mode: 0o600});
     const installation = {directory: join(root, 'host'), sourceProfilePath,
       resolveSourceSecret: credential.resolveSecret, hostLookupExecutionPolicy,
-      authorization: {observe(event, detail) {
+      authorization: {observe(event: string, detail?: PreparationDetail) {
         if (!event.endsWith('_preparation_rejected') && event !== 'dispatch_failed') return;
         record.preparationDiagnostics ??= [];
         if (record.preparationDiagnostics.length < 16) record.preparationDiagnostics.push({event,
@@ -109,7 +134,10 @@ try {
       reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
         publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
       hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}}};
-    let client, host, server, previousCertificates;
+    let client: Pick<Client, 'check' | 'start' | 'attach' | 'close'> | undefined;
+    let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+    let server: Server | undefined;
+    let previousCertificates: string[] | undefined;
     try {
       if (entrance === 'Local') {
         client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
@@ -120,21 +148,22 @@ try {
         host = await openInstalledRemoteHttpHost({...installation,
           authenticate: header => header === 'Bearer gcs-fixture-only' ? principalId : undefined});
         server = createServer({key, cert}, host.handler);
-        await new Promise((resolve, reject) => {
-          server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
+        const listener = server;
+        await new Promise<void>((resolve, reject) => {
+          listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve);
         });
         client = await connectRemote({mode: 'remote', durability: 'durable',
-          endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'gcs-fixture-only'});
+          endpoint: `https://127.0.0.1:${(listener.address() as AddressInfo).port}/`, token: 'gcs-fixture-only'});
       }
       for (const [name, program] of Object.entries(gcsAcceptancePrograms(configuration))) {
         const before = credential.observation();
-        const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
-        assert.equal(checked.report?.verdict, 'verified', 'Public Program Check must succeed before provider I/O');
+        const checked: CheckOutcome = await client.check(program, {kind: 'program', scope: 'bound_input'});
+        assert.equal((checked as Extract<CheckOutcome, {outcome: 'completed'}>).report?.verdict, 'verified', 'Public Program Check must succeed before provider I/O');
         assert.deepEqual(credential.observation(), before, 'Check must not resolve credentials');
         await writeFile(join(root, `${name}-program.json`), JSON.stringify(program, null, 2), {mode: 0o600});
         const run = await client.start(program);
         const state = await run.wait({signal});
-        const observed = {entrance, name, runRef: run.ref, state, complete: false};
+        const observed: Case = {entrance, name, runRef: run.ref, state, complete: false};
         record.cases.push(observed);
         await save();
         assert.equal(state.status, 'succeeded', 'Real keyed capture must complete');
@@ -145,12 +174,13 @@ try {
         const expected = name === 'empty' ? [] : configuration.expectedObjects;
         assert.deepEqual(rows.map(row => row.name), expected.map(object => object.name), 'Independent name order');
         for (const [index, row] of rows.entries()) {
-          assert.equal(row.content.$actql_ref, 'content');
-          assert.equal(row.content.media_type, expected[index].mediaType);
-          assert.equal(row.content.metadata.content_cid, expected[index].contentCid);
-          assert.equal(row.content.metadata.size_bytes, expected[index].sizeBytes);
-          assert.equal(row.content.metadata.truncated, false);
-          assert.equal(row.content.metadata.issuer_evidence.issuer_kind, 'connector_capture');
+          const content = row.content as ContentEvidence;
+          assert.equal(content.$actql_ref, 'content');
+          assert.equal(content.media_type, expected[index].mediaType);
+          assert.equal(content.metadata.content_cid, expected[index].contentCid);
+          assert.equal(content.metadata.size_bytes, expected[index].sizeBytes);
+          assert.equal(content.metadata.truncated, false);
+          assert.equal(content.metadata.issuer_evidence.issuer_kind, 'connector_capture');
         }
         const attached = await client.attach(run.ref);
         assert.deepEqual(await attached.result('files').all(), rows);
@@ -164,7 +194,8 @@ try {
       await client?.close();
       if (server?.listening) {
         server.closeAllConnections();
-        await new Promise(resolve => server.close(resolve));
+        const listener = server;
+        await new Promise(resolve => listener.close(resolve));
       }
       await host?.close();
       if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
@@ -186,7 +217,8 @@ try {
       {cwd: repository, timeout: 60000});
     if (writeFailure) throw writeFailure;
     assert.equal(result.status, 0, `Separate-process GCS Result recovery failed: ${outcome.id}`);
-    const restarted = JSON.parse(result.stdout.trim().split('\n').at(-1));
+    const line = result.stdout.trim().split('\n').at(-1);
+    const restarted: RestartObservation = JSON.parse(line!);
     assert.equal(restarted.complete, true);
     assert.notEqual(restarted.pid, process.pid);
     assert.equal(restarted.credentialCalls, 0);
@@ -196,7 +228,8 @@ try {
     await save();
   }
   record.complete = true;
-} catch (error) {
+} catch (failure) {
+  const error = failure as Error & {code?: string; issue?: unknown; outcome?: unknown};
   record.failure = {code: error.code ?? error.name, issue: error.issue,
     outcome: error.outcome,
     message: error.code === 'ERR_ASSERTION'
