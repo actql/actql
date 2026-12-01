@@ -338,10 +338,11 @@ test('full corpus pins every authored occurrence independently of worker selecti
   // The original simple CASE adds one ordinary standard-profile success.
   // The restored Boolean cast and analytic output scope cases add 23.
   // Restoring optional output aliases adds 19 more standard-profile cases.
-  assert.equal(pin.totalCases, 4347);
-  assert.deepEqual(pin.counts, {successes: 2754, executionFailures: 55, refusals: 1538});
+  // The unnamed aggregate adds one standard-profile success.
+  assert.equal(pin.totalCases, 4348);
+  assert.deepEqual(pin.counts, {successes: 2755, executionFailures: 55, refusals: 1538});
   assert.deepEqual(pin.profiles.map(profile => [profile.name, profile.counts]), [
-    ['standard', {successes: 2692, executionFailures: 53, refusals: 1497}],
+    ['standard', {successes: 2693, executionFailures: 53, refusals: 1497}],
     ['analytic-offset', {successes: 6, executionFailures: 0, refusals: 13}],
     ['analytic-property', {successes: 14, executionFailures: 0, refusals: 6}],
     ['analytic-order', {successes: 42, executionFailures: 2, refusals: 22}],
