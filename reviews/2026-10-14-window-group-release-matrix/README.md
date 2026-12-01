@@ -34,28 +34,12 @@ requires the full eighteen-entry inventory, twelve actual output rows per
 transport, one acquisition per normal execution, no repeated acquisition on
 replay, no admission/I/O for static refusals, and credential-site cleanup.
 
-## Bounded preparation and public qualification
+## Installed release review
 
-```sh
-node reviews/2026-10-14-window-group-release-matrix/prepared-checks.mjs <source-sha>
-```
-
-The Node-only guard is non-Heavy, sixty seconds/TERM grace five seconds, with
-a thirty-second focused child. Supplier and audit tests are component tests;
-syntax checks do not restore a real declaration or execute the installed Host.
-
-After allocation of each original shared public window:
-
-```sh
-node reviews/2026-10-14-window-group-release-matrix/prepared-release-public.mjs --producer <source-sha> <new-absolute-RC>
-node reviews/2026-10-14-window-group-release-matrix/prepared-release-public.mjs --consumer <source-sha> <same-RC> <new-absolute-receipt.json>
-```
-
-Producer and consumer each retain three hundred seconds/TERM grace five
-seconds. The consumer installs only the normal four unmodified archives and
-copies eight test-only modules outside `node_modules`. Same clean source,
-manifest/digests, retained failure/custody and ordinary prepack are required.
-No checkout runtime, private captured input or post-lowering correction is used.
+The rollout used a fixed release and copied its test fixtures into a separate
+consumer. The maintained Window Group controls now run through the standard
+package consumer with `--window-group-only`. It selects the Window Group
+corpus and records completed cases for Local and HTTPS.
 
 At installed source `ef5606fe2a598fbb43e89ca53354088bd4c505fc`, the first
 JSON control was refused before Source I/O: its select-only capture is outside

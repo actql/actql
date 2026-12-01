@@ -3740,8 +3740,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /reviews/2026-10-14-time-series-release-matrix/prepared-checks.d.mts
 /reviews/2026-10-14-time-series-release-matrix/prepared-release-public.mjs
 /reviews/2026-10-14-time-series-release-matrix/prepared-release-public.d.mts
-/reviews/2026-10-14-window-group-release-matrix/prepared-release-public.mjs
-/reviews/2026-10-14-window-group-release-matrix/prepared-release-public.d.mts
 /adapters/connectors/kintone/host/kintone-delete-request.d.mts
 /adapters/connectors/kintone/host/kintone-delete-request.mjs
 /adapters/connectors/kintone/host/kintone-key-upsert-request.d.mts
