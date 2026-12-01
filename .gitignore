@@ -7725,3 +7725,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/gcs-credential-failure.test.mjs
 /scripts/gcs-credential-failure.test.d.mts
+
+/scripts/ci-artifacts.test.mjs
+/scripts/ci-artifacts.test.d.mts

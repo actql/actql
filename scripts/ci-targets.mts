@@ -84,7 +84,7 @@ export const maintenanceFiles = Object.freeze([
   'docs/reviews/2026-10-03-graph-host-acquired-input-handoff.md',
   'docs/reviews/2026-10-03-graph-host-owner-fixtures.md',
   'scripts/ci-evidence.mjs', 'scripts/ci-evidence.test.mjs', 'scripts/ci-review.mjs',
-  'scripts/ci-timing.mts', 'scripts/ci-artifacts.mts', 'scripts/ci-artifacts.test.mjs',
+  'scripts/ci-timing.mts', 'scripts/ci-artifacts.mts', 'scripts/ci-artifacts.test.mts',
   // Offline cost display is consumed only by the existing artifact reporter;
   // proof producers and final acceptance do not import this projection.
   'scripts/ci-session-costs.mts', 'scripts/ci-session-costs.test.mjs',
