@@ -8069,3 +8069,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/native-private-host-fixture.test.mjs
 /scripts/native-private-host-fixture.test.d.mts
+
+/scripts/checkpoint-adapter-package.test.mjs
+/scripts/checkpoint-adapter-package.test.d.mts
