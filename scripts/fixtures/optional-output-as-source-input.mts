@@ -33,6 +33,9 @@ export const optionalOutputAsSuccesses = [
   success('aggregate', 'SELECT COUNT(*) n FROM records', {
     sourceReadSessionCount: 1, expected: [{n: 4}], columns: [column('n')],
   }),
+  success('anonymous-aggregate', 'SELECT COUNT(*) FROM records', {
+    format: 'aql-text', sourceReadSessionCount: 1, expected: [{f0_: 4}], columns: [column('f0_')],
+  }),
   success('pipe-aggregate', 'FROM records |> AGGREGATE COUNT(*) n', {
     format: 'aql-text', sourceReadSessionCount: 1, expected: [{n: 4}], columns: [column('n')],
   }),
@@ -61,7 +64,7 @@ export const optionalOutputAsRefusals: FixtureRefusal[] = [
   'SELECT 1 x, x y',
   'SELECT 1 QUALIFY TRUE',
   'SELECT 1 id extra',
-  'SELECT COUNT(*) FROM records',
+  'WITH t AS (SELECT 1) SELECT f0_ FROM t',
   'FROM records |> SELECT * alias',
 ].map((text, index) => ({name: 'optional-output-as-refuse-' + index, format: 'aql-text', text}));
 export const optionalOutputAsExecutionFailures = [{name: 'optional-output-as-failing-value', format: 'sql',

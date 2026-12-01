@@ -20,7 +20,19 @@ test('optional AS fixtures distinguish output aliases from qualified inputs', ()
   const control = JSON.parse(byName.get('optional-output-as-json-control')!.text);
   assert.deepEqual(control.stages[0].steps[1].derive,
     {id: {literal: 1}, label: {literal: 'hello'}});
-  assert.equal(optionalOutputAsRefusals.length, 6);
+  assert.deepEqual(byName.get('optional-output-as-anonymous-aggregate'), {
+    name: 'optional-output-as-anonymous-aggregate', format: 'aql-text',
+    text: 'SELECT COUNT(*) FROM records', expected: [{f0_: 4}],
+    columns: [{name: 'f0_', contract: {type: 'number', nullable: false}}], sourceReadSessionCount: 1,
+  });
+  assert.deepEqual(optionalOutputAsRefusals.map(({text}) => text), [
+    'SELECT 1 x, 2 X',
+    'SELECT 1 x, x y',
+    'SELECT 1 QUALIFY TRUE',
+    'SELECT 1 id extra',
+    'WITH t AS (SELECT 1) SELECT f0_ FROM t',
+    'FROM records |> SELECT * alias',
+  ]);
   assert.equal(optionalOutputAsExecutionFailures.length, 1);
 });
 
