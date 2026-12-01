@@ -15,6 +15,12 @@ import test_local_submission_lookup as lookup_fixture
 
 
 class SnapshotTransportTests(unittest.TestCase):
+    def _change_epoch_revision(self, store, revision):
+        changed = store._connection.execute(
+            'UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+            (revision, '', 'epoch'))
+        self.assertEqual(changed.rowcount, 1)
+
     def test_original_journal_row_transfer_has_only_query_entry_and_return_currents(self):
         with TemporaryDirectory(prefix='actql-direct-journal-row-') as directory:
             store = LocalByteStore(Path(directory) / 'original.sqlite', max_records=8,
@@ -109,7 +115,7 @@ class SnapshotTransportTests(unittest.TestCase):
                     if armed:
                         calls.append(True)
                         if len(calls) == stop:
-                            store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                            self._change_epoch_revision(store, 1)
                 def inspect(reader):
                     armed.append(True)
                     with self.assertRaises(LocalStorageError) as first:
@@ -141,7 +147,10 @@ class SnapshotTransportTests(unittest.TestCase):
                 observed = []
                 def consume(row):
                     observed.append(row[1].payload)
-                    store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?', (b'changed-row', key))
+                    changed = store._connection.execute(
+                        'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                        (b'changed-row', 'original', 'one'))
+                    self.assertEqual(changed.rowcount, 1)
                 with patch.object(store, '_read_bytes_locked', wraps=store._read_bytes_locked) as reads:
                     consume(reader.query_current(reader, 1, 'original', 'one', current))
                     self.assertEqual(reads.call_count, 0)  # No arbitrary callback runs within the physical query
@@ -195,14 +204,14 @@ class SnapshotTransportTests(unittest.TestCase):
             mutate, original_failure = [], []
             def current():
                 if mutate:
-                    store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                    self._change_epoch_revision(store, 1)
             def inspect(reader):
                 reader.read('original', 'one', lambda _: None)
                 reader.check_fences(reader, (ByteFence('epoch', 0, b'original-epoch'),))
                 mutate.append(True)
                 with self.assertRaises(LocalStorageError) as caught: reader.current()
                 mutate.clear()
-                store._connection.execute('UPDATE core_bytes SET generation=0 WHERE key=?', ('epoch',))
+                self._change_epoch_revision(store, 0)
                 # Repairing fixture bytes does not unpoison an original reader.
                 with self.assertRaises(LocalStorageError) as second:
                     reader.current()
@@ -291,7 +300,8 @@ class SnapshotTransportTests(unittest.TestCase):
                 reader.check_fences(reader, (ByteFence('epoch', 0, b'original-epoch'),))
                 schema = store._connection.execute('PRAGMA schema_version').fetchone()[0]
                 changes = store._connection.total_changes
-                store._connection.execute('CREATE TEMP TABLE core_bytes(key TEXT, generation INTEGER, payload BLOB)')
+                store._connection.execute(
+                    'CREATE TEMP TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)')
                 self.assertEqual(store._connection.total_changes, changes)
                 self.assertEqual(store._connection.execute('PRAGMA schema_version').fetchone()[0], schema)
                 with self.assertRaises(LocalStorageError): reader.current()
@@ -353,7 +363,8 @@ class SnapshotTransportTests(unittest.TestCase):
             rows = []
             def consume(row):
                 rows.append(row)
-                store._connection.execute('CREATE TEMP TABLE core_bytes(key TEXT, generation INTEGER, payload BLOB)')
+                store._connection.execute(
+                    'CREATE TEMP TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)')
             original_failure = []
             def inspect(reader):
                 with self.assertRaises(LocalStorageError) as first:
@@ -410,7 +421,7 @@ class SnapshotTransportTests(unittest.TestCase):
                 reader.read('original', 'one', lambda _: None)
                 before = store._connection.total_changes
                 store._connection.execute('SAVEPOINT original_test')
-                store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                self._change_epoch_revision(store, 1)
                 store._connection.execute('ROLLBACK TO original_test')
                 store._connection.execute('RELEASE original_test')
                 self.assertGreater(store._connection.total_changes, before)
@@ -432,10 +443,12 @@ class SnapshotTransportTests(unittest.TestCase):
             store.compare_exchange('epoch', None, b'original-epoch')
             foreign = sqlite3.connect(':memory:', isolation_level=None)
             self.addCleanup(foreign.close)
-            foreign.execute('CREATE TABLE core_bytes(key TEXT, generation INTEGER, payload BLOB)')
-            foreign.execute('INSERT INTO core_bytes VALUES(?,?,?)', ('epoch', 0, b'original-epoch'))
+            foreign.execute(
+                'CREATE TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)')
+            foreign.execute('INSERT INTO actql_records VALUES(?,?,?,?)', ('', 'epoch', 0, b'original-epoch'))
             # The original Store's singleton usage row counts as one mutation.
-            foreign.execute('UPDATE core_bytes SET payload=payload WHERE key=?', ('epoch',))
+            foreign.execute('UPDATE actql_records SET body=body WHERE namespace=? AND record_key=?',
+                            ('', 'epoch'))
             for schema in ('main', 'temp'):
                 version, = store._connection.execute(f'PRAGMA {schema}.schema_version').fetchone()
                 foreign.execute(f'PRAGMA {schema}.schema_version={version}')
@@ -550,7 +563,7 @@ class SnapshotTransportTests(unittest.TestCase):
             armed = []
             def current():
                 if armed:
-                    store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                    self._change_epoch_revision(store, 1)
             def inspect(reader):
                 reader.read('original', 'absent', lambda row: self.assertIsNone(row))
                 armed.append(True)
@@ -658,7 +671,7 @@ class SnapshotTransportTests(unittest.TestCase):
             store.compare_exchange(store.namespaced_key('original', 'one'), None, b'original-row')
             callbacks = _JournalCallbacks(lambda: None, store)
             def changed():
-                store._connection.execute('UPDATE core_bytes SET generation=1 WHERE key=?', ('epoch',))
+                self._change_epoch_revision(store, 1)
             def inspect(reader):
                 callbacks.reader = reader
                 self.assertEqual(callbacks.begin(1, 8, 3), 0)
@@ -789,7 +802,8 @@ class SnapshotTransportTests(unittest.TestCase):
                     calls.append(args)
                     self.assertTrue(connection.in_transaction)
                     if mode == 'changed-reader':
-                        connection.execute('UPDATE main.core_bytes SET payload = payload')
+                        changed = connection.execute('UPDATE main.actql_records SET body = body')
+                        self.assertGreater(changed.rowcount, 0)
                     return (len(wire) << 32) | (offset + (mode == 'out-of-memory'))
 
                 with (patch.object(core, '_call', side_effect=call),
