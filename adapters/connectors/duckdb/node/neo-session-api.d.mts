@@ -103,6 +103,7 @@ export interface DuckDBPreparedStatement {
   bindTimestampMilliseconds(parameterIndex: number, value: {readonly millis: bigint}): void;
   bindTimestampNanoseconds(parameterIndex: number, value: {readonly nanos: bigint}): void;
   bindNull(parameterIndex: number): void;
+  run(): Promise<unknown>;
   runAndReadAll(): Promise<{
     getRows(): DuckDBValue[][];
     getRowObjects(): Record<string, DuckDBValue>[];
