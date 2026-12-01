@@ -4592,3 +4592,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/resident-effect-source-environment.test.mjs
 /scripts/resident-effect-source-environment.test.d.mts
+
+/scripts/fixtures/packed-readme-quickstart.mjs
+/scripts/fixtures/packed-readme-quickstart.d.mts
