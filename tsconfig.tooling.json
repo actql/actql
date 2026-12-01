@@ -3,6 +3,8 @@
   "compilerOptions": {
     "moduleDetection": "legacy",
     "paths": {
+      "@actql/coordinator-core": ["./packages/coordinator-core/index.mts"],
+      "@actql/run-host-core": ["./packages/run-host-core/index.mts"],
       "@actql/sdk": ["./packages/sdk/index.mts"],
       "@duckdb/node-api": [
         "./adapters/connectors/duckdb/node/node_modules/@duckdb/node-api/lib/index.d.ts",
