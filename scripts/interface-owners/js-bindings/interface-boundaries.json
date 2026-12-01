@@ -134848,7 +134848,7 @@
                 "anchor": "Relation snapshot errors use the same failed-result budget projector and preserve the original Unit failure"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "retains export custody until the actual seal promise settles"
               },
               {

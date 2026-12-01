@@ -1,41 +1,50 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readdir, writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {prepareLocalCarrierSnapshot, prepareLocalRelationSnapshot} from './carrier-snapshot.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {LeasedOutputBody} from './retained-store.mjs';
+import type {SynchronousResultCheck, SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+
+type Store = Awaited<ReturnType<typeof createLocalRetainedStore>>;
+type Writer = ReturnType<Store['reserve']>;
+type SealIdentity = Parameters<Writer['seal']>[0];
+type Released = Parameters<Parameters<typeof prepareLocalCarrierSnapshot>[0]['prepare_carrier_snapshot']>[0];
+type Consume = Parameters<LeasedOutputBody['consume']>[0];
 
 // Transport-only fixture: the real common family/driver is tested separately.
 // These bytes are authored here, never obtained from a product snapshot.
 const text = '{"key":[1,"雪"],"labels":["Node"]}\n';
 const content = {bytes: Buffer.byteLength(text),
   cid: `sha256:${createHash('sha256').update(text).digest('hex')}`};
-const checked = value => value;
+const checked: SynchronousResultCheck = value => value as SynchronousRuntimeData;
 function operationFixture() {
-  const events = [];
-  let released;
+  const events: string[] = [];
+  let released!: Released;
   const operation = {
     key: 'task-3', maximum_bytes: 256, maximum_frame_bytes: 256,
     advance_save: () => {events.push('save'); return {complete:true,work:1n,progress:1n};},
     take_output: () => text,
     content: () => content,
-    release_source: cid => {assert.equal(cid, content.cid); events.push('revoke-source');},
-    begin_reload: (actual, available) => {
+    release_source: (cid: string) => {assert.equal(cid, content.cid); events.push('revoke-source');},
+    begin_reload: (actual: string, available: () => boolean) => {
       assert.equal(actual, text); assert.equal(available(), true);
       assert(events.includes('revoke-source')); events.push('reload');
     },
     advance_reload: () => {events.push('restore'); return {complete:true,work:1n,progress:1n};},
     finish: () => {assert.equal(released(), true); events.push('finish');},
   };
-  return {events, operations: {prepare_carrier_snapshot: check => {
+  return {events, operations: {prepare_carrier_snapshot: (check: Released) => {
     released = check; events.push('prepare'); return operation;
   }}};
 }
 async function fileFixture({capacityBytes = 256} = {}) {
   const parent = new URL('../../_build/carrier-snapshot-transport/', import.meta.url);
   await mkdir(parent, {recursive:true});
-  const directory = await mkdtemp(new URL('case-', parent));
+  const directory = await mkdtemp(fileURLToPath(new URL('case-', parent)));
   const store = await createLocalRetainedStore({parentDirectory:directory,
     capacityBytes,maxFrameBytes:256,maxEntries:1});
   return {directory,store};
@@ -73,7 +82,7 @@ for (const boundary of ['reserve', 'start', 'save']) {
     const failure = new Error(`SnapshotFailureAfterAcquisition:${boundary}`);
     const cleanupFailure = new Error('SnapshotCleanupRetryRequired');
     let factories = 0, cleanups = 0;
-    const lease = {...store, reserve(bytes) {
+    const lease = {...store, reserve(bytes: number) {
       if (boundary === 'reserve') throw failure;
       const writer = store.reserve(bytes);
       return {...writer, async start() {
@@ -84,7 +93,7 @@ for (const boundary of ['reserve', 'start', 'save']) {
       if (++cleanups === 1) throw cleanupFailure;
       return store.cleanup();
     }};
-    const operations = {prepare_carrier_snapshot(released) {
+    const operations = {prepare_carrier_snapshot(released: Released) {
       const operation = f.operations.prepare_carrier_snapshot(released);
       return {...operation, advance_save() {
         f.events.push('save');
@@ -154,14 +163,14 @@ test('cleanup failure retains the same physical owner without repeating save or 
 test('provisional read of changed physical bytes never reaches family reload', async () => {
   const {directory,store} = await fileFixture();
   const f = operationFixture();
-  const lease = {...store, reserve(bytes) {
+  const lease = {...store, reserve(bytes: number) {
     const writer = store.reserve(bytes);
-    return {...writer, async seal(identity) {
+    return {...writer, async seal(identity: SealIdentity) {
       const body = await writer.seal(identity);
       const borrow = body.delegateRead('transport-tamper-fixture');
-      const path = borrow.descriptor.path;
+      const path = borrow!.descriptor.path;
       // No external reader started: release the test's descriptor borrow.
-      borrow.confirmStopped();
+      borrow!.confirmStopped();
       await writeFile(path, text.replace('Node', 'Gone'));
       return body;
     }};
@@ -179,7 +188,7 @@ test('local process close and zero local usage cannot substitute for parent type
   const f = operationFixture();
   let closed = false, reclaimed = false, releases = 0;
   const body = { ...content, available:() => !closed, close:() => {closed = true;},
-    consume: async accept => {await accept(new TextEncoder().encode(text));} };
+    consume: async (accept: Consume) => {await accept(new TextEncoder().encode(text));} };
   const lease = {reserve:() => ({start:async () => {},append:async () => {},seal:async () => body}),
     close:() => {closed = true;}, cleanup:async () => {},
     status:() => ({reservedBytes:0,cleanupPending:false}),
@@ -199,9 +208,9 @@ test('local process close and zero local usage cannot substitute for parent type
 test('cancellation after seal preserves custody and publishes no restored material', async () => {
   const {directory,store} = await fileFixture();
   const f = operationFixture(), controller = new AbortController();
-  const lease = {...store, reserve(bytes) {
+  const lease = {...store, reserve(bytes: number) {
     const writer = store.reserve(bytes);
-    return {...writer, async seal(identity) {
+    return {...writer, async seal(identity: SealIdentity) {
       const body = await writer.seal(identity);
       controller.abort(new Error('SnapshotCancelled')); return body;
     }};
@@ -217,42 +226,42 @@ test('cancellation after seal preserves custody and publishes no restored materi
 
 // The transport exercises the real common row framer. The public Host test
 // separately exercises the real completion export/import and Graph bridge.
-function relationFixture({parts} = {}) {
+function relationFixture({parts}: {parts?: readonly string[]} = {}) {
   const rows = [{id:1,p:7},{id:2,p:null},{id:3}];
   const serialized = JSON.stringify(rows);
   const identity = {bytes:Buffer.byteLength(serialized),
     cid:`sha256:${createHash('sha256').update(serialized).digest('hex')}`};
-  const events = [], restored = [];
+  const events: string[] = [], restored: unknown[] = [];
   const chunks = parts ?? [serialized];
-  let cursor = 0, available = true, released;
+  let cursor = 0, available = true, released!: Released;
   const operation = {
     key:'relation-rows', frames:{maxBytes:256,maxFrameBytes:256,
       maxRows:3,maxRowBytes:128,maxDepth:8},
-    advance_save(quantum) {
+    advance_save(quantum: number) {
       assert.equal(quantum,32); events.push('save'); cursor++;
       return {complete:cursor > chunks.length,work:1n,progress:BigInt(cursor)};
     },
     take_output() {return chunks[cursor - 1] ?? '';},
     next() {throw new Error('LegacyUnboundedRelationSnapshotSelected');},
     content:() => identity,
-    release_source(actual, physical) {
+    release_source(actual: string, physical: () => boolean) {
       assert.equal(actual, identity.cid); assert.equal(physical(),true);
       events.push('revoke-source'); available = false;
     },
     source_available:() => available,
     begin_reload() {assert.equal(available,false); events.push('reload');},
-    append_reload(row) {restored.push(JSON.parse(row)); events.push('row');},
+    append_reload(row: string) {restored.push(JSON.parse(row)); events.push('row');},
     finish_reload() {assert.deepEqual(restored,rows); events.push('restore');},
-    cleanup_references(steps) {
+    cleanup_references(steps: number) {
       assert.equal(steps, 32); assert.equal(released(), true);
       events.push('retire-references'); return true;
     },
     finish() {assert.equal(released(),true); events.push('finish');},
   };
   const operations = {
-    prepare_relation_snapshot(check) {released = check; events.push('prepare'); return operation;},
+    prepare_relation_snapshot(check: Released) {released = check; events.push('prepare'); return operation;},
     output_rows:() => rows.length,
-    output_row(index) {if (!available) throw new Error('OriginalOutputUnavailable'); return rows[index];},
+    output_row(index: number) {if (!available) throw new Error('OriginalOutputUnavailable'); return rows[index];},
   };
   return {operation,operations,events,rows,restored,identity};
 }
@@ -279,7 +288,7 @@ test('Relation reload framer uses exact sealed byte geometry only after the orig
   const f = relationFixture();
   f.operation.frames.maxBytes = f.operation.frames.maxRowBytes = 180000000;
   let constructions = 0;
-  const observed = {...moon, strategyPrepareDurableResultRowFrames(...limits) {
+  const observed = {...moon, strategyPrepareDurableResultRowFrames(...limits: Parameters<typeof moon.strategyPrepareDurableResultRowFrames>) {
     constructions++;
     assert.equal(f.events.includes('reload'), true);
     assert.equal(f.operation.source_available(), false);
@@ -300,7 +309,7 @@ for (const rowLimit of [18, 2]) {
     const f = relationFixture();
     f.operation.frames.maxRowBytes = rowLimit;
     let constructions = 0;
-    const observed = {...moon, strategyPrepareDurableResultRowFrames(...limits) {
+    const observed = {...moon, strategyPrepareDurableResultRowFrames(...limits: Parameters<typeof moon.strategyPrepareDurableResultRowFrames>) {
       constructions++;
       assert.deepEqual(limits, [f.identity.bytes, 3, rowLimit, 8, 256]);
       return moon.strategyPrepareDurableResultRowFrames(...limits);
@@ -435,17 +444,17 @@ for (const mode of ['bounded batched append', 'zero-work buffered drain']) {
       const value = originalAdvance(q);
       return {...value,work:0n};
     };
-    const lease = {...store,reserve(amount) {
+    const lease = {...store,reserve(amount: number) {
       const writer = store.reserve(amount);
-      return {...writer,async append(part) {
-        appended++; bytes += Buffer.byteLength(part);
+      return {...writer,async append(part: Parameters<Writer['append']>[0]) {
+        appended++; bytes += Buffer.byteLength(part as string);
         await writer.append(part); acknowledged++;
       }};
     }};
     const owner = prepareLocalRelationSnapshot(f.operations,() => lease,checked,undefined,moon);
     const result = await owner.roundtrip();
     assert.equal(appended,1); assert.equal(acknowledged,1);
-    assert.equal(bytes,f.identity.bytes); assert.equal(result.cid,f.identity.cid);
+    assert.equal(bytes,f.identity.bytes); assert.equal(result!.cid,f.identity.cid);
     assert.deepEqual(f.restored,f.rows);
     assert.equal(owner.cleanupHandle.status().pending,false);
     assert.deepEqual(await readdir(directory),[]);
@@ -468,11 +477,11 @@ for (const boundary of ['partial write', 'abort after append']) {
     const {directory,store} = await fileFixture(); const f = relationFixture();
     const controller = new AbortController(), failure = new Error('OriginalRelationAppendFailure');
     let appended = 0;
-    const lease = {...store,reserve(amount) {
+    const lease = {...store,reserve(amount: number) {
       const writer = store.reserve(amount);
-      return {...writer,async append(part) {
+      return {...writer,async append(part: Parameters<Writer['append']>[0]) {
         appended++;
-        if (boundary === 'partial write') {await writer.append(part.slice(0,3)); throw failure;}
+        if (boundary === 'partial write') {await writer.append((part as string).slice(0,3)); throw failure;}
         await writer.append(part);controller.abort(failure);
       }};
     }};
@@ -493,10 +502,10 @@ test('Relation bounded grouping reduces real physical Store append calls for ide
   for (const parts of [[...rowParts,']'],[rowParts.join(''),']']]) {
     const {directory,store} = await fileFixture(); const f = relationFixture({parts});
     const physical = {appendCalls:0,acknowledgedCalls:0,bytes:0};
-    const lease = {...store,reserve(amount) {
+    const lease = {...store,reserve(amount: number) {
       const writer = store.reserve(amount);
-      return {...writer,async append(part) {
-        physical.appendCalls++; physical.bytes += Buffer.byteLength(part);
+      return {...writer,async append(part: Parameters<Writer['append']>[0]) {
+        physical.appendCalls++; physical.bytes += Buffer.byteLength(part as string);
         await writer.append(part); physical.acknowledgedCalls++;
       }};
     }};
@@ -504,7 +513,7 @@ test('Relation bounded grouping reduces real physical Store append calls for ide
     const result = await owner.roundtrip();
     assert.equal(physical.appendCalls,physical.acknowledgedCalls);
     assert.equal(physical.bytes,f.identity.bytes);
-    assert.deepEqual(f.restored,rows); assert.equal(result.cid,f.identity.cid);
+    assert.deepEqual(f.restored,rows); assert.equal(result!.cid,f.identity.cid);
     assert.equal(owner.cleanupHandle.status().pending,false);
     assert.deepEqual(await readdir(directory),[]);
     observations.push(physical);
@@ -543,16 +552,16 @@ for (const boundary of ['acknowledged seal', 'failed seal', 'abort after seal'])
   test(`Relation ${boundary} retains export custody until the actual seal promise settles`, async () => {
     const {directory,store}=await fileFixture();const f=relationFixture();
     const controller=new AbortController(), failure=new Error('OriginalSealBoundary');
-    let enter, resume;const entered=new Promise(resolve=>{enter=resolve;});
-    const gate=new Promise(resolve=>{resume=resolve;});let acknowledged=false;
+    let enter!: () => void, resume!: () => void;const entered=new Promise<void>(resolve=>{enter=resolve;});
+    const gate=new Promise<void>(resolve=>{resume=resolve;});let acknowledged=false;
     const release=f.operation.release_source;
     f.operation.release_source=(...args)=>{
       assert.equal(acknowledged,true,'no Core release/reuse before physical seal ACK');
       return release(...args);
     };
-    const lease={...store,reserve(amount){
+    const lease={...store,reserve(amount: number){
       const writer=store.reserve(amount);
-      return {...writer,async seal(identity){
+      return {...writer,async seal(identity: SealIdentity){
         enter();await gate;
         if(boundary==='failed seal')throw failure;
         const body=await writer.seal(identity);acknowledged=true;
@@ -577,19 +586,19 @@ for (const boundary of ['acknowledged seal', 'failed seal', 'abort after seal'])
 }
 
 
-for (const boundary of ['append', 'seal']) {
+for (const boundary of ['append', 'seal'] as const) {
   test(`Relation lost ${boundary} acknowledgement preserves the source and exact Store cleanup owner`, async () => {
     const {directory, store} = await fileFixture();
     const f = relationFixture();
     const primary = new Error('RelationWriteAcknowledgementLost');
     const cleanupFailure = new Error('RelationPhysicalCleanupPending');
     let factories = 0, writes = 0, cleanups = 0;
-    const lease = {...store, reserve(bytes) {
+    const lease = {...store, reserve(bytes: number) {
       const writer = store.reserve(bytes);
       return {...writer,
-        async [boundary](...args) {
+        async [boundary](...args: Parameters<Writer[typeof boundary]>) {
           writes++;
-          await writer[boundary](...args);
+          await (writer[boundary] as (...input: typeof args) => Promise<unknown>)(...args);
           throw primary;
         },
       };

@@ -67,12 +67,17 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
   type Representation = Parameters<typeof import('../../adapters/store-local/managed-physical-representation.mjs').managedPhysicalRepresentation>[5];
+  type SnapshotFrames = Parameters<typeof import('../../adapters/local-node/carrier-snapshot.mjs').prepareLocalRelationSnapshot>[4];
   type FailureProgress = Parameters<typeof import('../../adapters/host-common/managed-failure.mjs').beginManagedFailureProgress>[0];
   type CheckEnvironment = Parameters<typeof import('../../adapters/host-node/installed-check-environment.mjs').composeInstalledCheckEnvironment>[0];
   type Initialization = Parameters<typeof import('../../adapters/local-node/request-preparation-adapter.mjs').openHostInitializationPreparation>[1];
   type Account = Parameters<typeof import('../../adapters/host-node/account-construction.mjs').createAccountConstruction>[0];
 
   export const physicalManifestAdmit: Representation['physicalManifestAdmit'];
+  export const strategyPrepareDurableResultRowFrames: SnapshotFrames['strategyPrepareDurableResultRowFrames'];
+  export const strategyFeedDurableResultRowFrames: SnapshotFrames['strategyFeedDurableResultRowFrames'];
+  export const strategyFinishDurableResultRowFrames: SnapshotFrames['strategyFinishDurableResultRowFrames'];
+  export const strategyCancelDurableResultRowFrames: SnapshotFrames['strategyCancelDurableResultRowFrames'];
   export const physicalRepresentationContracts: Representation['physicalRepresentationContracts'];
   export const strategyHostBeginManagedFailureProgress: FailureProgress['strategyHostBeginManagedFailureProgress'];
   export const strategyHostManagedFailureAction: FailureProgress['strategyHostManagedFailureAction'];

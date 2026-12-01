@@ -39782,7 +39782,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ],
@@ -39810,7 +39810,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ]
@@ -39866,7 +39866,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ],
@@ -39894,7 +39894,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ]

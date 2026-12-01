@@ -6,7 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {localStrategyContribution} from './strategy-bundle.mjs';
 import {installLocalRetainedStore} from './retained-store.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import type {LeasedOutputBody, LocalStoreLease} from './retained-store.mjs';
+import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
+import type {ManagedFailure} from '../host-common/managed-failure.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {runInstalledStrategy} from '../host-common/strategy.mjs';
 import {createInProcessExecutionSite, executionSiteStatus,
@@ -16,12 +18,21 @@ import * as portableRuntime from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 
-const ok = value => ({$tag: 1, _0: value});
+type LocalBindings = Parameters<typeof localStrategyContribution>[0];
+type CompletedRun = Extract<Awaited<ReturnType<ReturnType<typeof localStrategyContribution>['run']>>, {close: unknown}>;
+type CheckedFailure = ManagedFailure & {primaryFailure?: Error};
+type FixtureOptions = {
+  seal?: () => Promise<unknown>; cleanup?: () => Promise<unknown>; steps?: number;
+  lease?: LocalStoreLease | Promise<LocalStoreLease>; requireDisposedRefresh?: boolean; exportSteps?: number;
+  onExportAdvance?: () => unknown; preparationSteps?: number;
+  onExportPrepare?: () => unknown; preparationPoll?: unknown;
+};
+const ok = <Value,>(value?: Value) => ({$tag: 1, _0: value});
 function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
   lease, requireDisposedRefresh = false, exportSteps = 0, onExportAdvance,
-  preparationSteps = 0, onExportPrepare, preparationPoll} = {}) {
-  const events = [], material = {}, input = {};
-  let releaseCheck, closed = false, clean = false, bound = false, allocated = false, index = 0;
+  preparationSteps = 0, onExportPrepare, preparationPoll}: FixtureOptions = {}) {
+  const events: (string | [string, unknown])[] = [], material = {}, input = {};
+  let releaseCheck!: () => boolean, closed = false, clean = false, bound = false, allocated = false, index = 0;
   let advanced = 0, stopRequested = false, stopped = false, disposed = false;
   const configuration = installLocalRetainedStore((key, bytes, frame) => {
     assert.equal(key, 'task-2'); assert.equal(bytes, 100); assert.equal(frame, 64);
@@ -37,7 +48,9 @@ function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
           append: async text => {events.push(['append', text]);},
           seal: async identity => {
             events.push(['seal', identity]); await seal();
-            return {available: () => !closed, close() {closed = true;}, consume: async () => {}};
+            // The in-memory seal double supplies the exercised custody methods.
+            // The real Store control below observes retained body identity.
+            return {available: () => !closed, close() {closed = true;}, consume: async () => {}} as unknown as LeasedOutputBody;
           },
         };
       },
@@ -47,7 +60,7 @@ function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
   });
   const output = {
     key: 'task-2', limits: {wire: {max_bytes: 100}, max_batch_bytes: 64},
-    install: check => {events.push('install'); releaseCheck = check; return ok();},
+    install: (check: () => boolean) => {events.push('install'); releaseCheck = check; return ok();},
     begin: () => {events.push('begin'); return ok();},
     prepare: () => {
       events.push('export-prepare');
@@ -66,9 +79,9 @@ function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
     },
     finish: () => ok({cid: `sha256:${createHash('sha256').update('[{"n":1}]').digest('hex')}`,
       bytes: 9, rows: 1, tail: ']',
-      bind: available => {
+      bind: (available: () => boolean) => {
         assert.equal(available(), true); events.push('bind'); bound = true;
-        return ok({material, readable: read => read === input});
+        return ok({material, readable: (read: unknown) => read === input});
       },
     }),
     refresh: () => {
@@ -80,7 +93,7 @@ function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
   const operations = {
     inputs: [], output,
     // Bounded computation: `steps` advances, each yielding to the Host.
-    advance: quantum => {
+    advance: (quantum: number) => {
       if (stopRequested) {
         stopped = true; events.push('stopped');
         return {$tag: 0, _0: new Error('Stopped')};
@@ -108,17 +121,17 @@ function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
     // without installing the separate managed snapshot entry.
     strategyModule_local_ManagedStartRetained: undefined,
     strategyHostNextTask: () => 2,
-    strategyHostTask: value => value,
+    strategyHostTask: (value: unknown) => value,
     strategyHostManagedProducers: () => [],
     strategyHostManagedInputCount: () => 0,
     strategyModule_local_Dispatch: () => {events.push('reserved'); return ok(operations);}};
-  const entry = localStrategyContribution(moon, {}, checked, configuration);
+  const entry = localStrategyContribution(moon as unknown as LocalBindings, {}, checked as SynchronousResultCheck, configuration);
   return {entry, events, configuration, allocated: () => allocated, released: () => releaseCheck?.()};
 }
 
 test('successful retained output closes its execution before cleanup refresh', async () => {
   const f = fixture({requireDisposedRefresh: true});
-  const result = await f.entry.run({});
+  const result = await f.entry.run({}) as CompletedRun;
   await result.close();
   assert(f.events.indexOf('task-close') < f.events.indexOf('refresh'));
   assert.equal(f.events.filter(event => event === 'advance').length, 1);
@@ -135,10 +148,10 @@ test('Local output yields a pending row to cancellation without append or public
       setTimeout(() => controller.abort(new Error('ExportCancelled')), 0);
     }
   }});
-  let failure;
+  let failure!: CheckedFailure;
   await assert.rejects(f.entry.run({}, controller.signal), error => {
-    failure = error;
-    return error.message === 'ExportCancelled' || error.cause?.message === 'ExportCancelled';
+    failure = error as CheckedFailure;
+    return (error as Error).message === 'ExportCancelled' || ((error as Error).cause as Error | undefined)?.message === 'ExportCancelled';
   });
   assert.equal(f.events.filter(event => event === 'export-advance').length, 1);
   assert.equal(f.events.filter(event => Array.isArray(event) && event[0] === 'append').length, 0);
@@ -161,7 +174,7 @@ test('Local output cancels during metadata preparation before Store acquisition'
   const f = fixture({preparationSteps: 100,
     onExportPrepare() { setTimeout(() => controller.abort(reason), 0); }});
   await assert.rejects(f.entry.run({}, controller.signal), error =>
-    error === reason || error.primaryFailure === reason);
+    error === reason || (error as CheckedFailure).primaryFailure === reason);
   assert.equal(f.events.filter(event => event === 'export-prepare').length, 1);
   assert.equal(f.events.includes('lease'), false);
   assert.equal(f.events.includes('export-advance'), false);
@@ -177,8 +190,8 @@ test('Local output rejects malformed preparation progress before Store acquisiti
     {_0: false, _1: 0.5}]) {
     const f = fixture({preparationPoll});
     await assert.rejects(f.entry.run({}), error =>
-      error.message === 'InvalidLocalOutputPreparation' ||
-      error.primaryFailure?.message === 'InvalidLocalOutputPreparation');
+      (error as Error).message === 'InvalidLocalOutputPreparation' ||
+      (error as CheckedFailure).primaryFailure?.message === 'InvalidLocalOutputPreparation');
     assert.equal(f.events.includes('lease'), false);
     assert.equal(f.events.includes('export-advance'), false);
     assert.equal(f.events.includes('complete'), false);
@@ -192,12 +205,12 @@ test('Local output seals exact content before completion and retains cleanup unt
   let allowCleanup = false;
   const f = fixture({cleanup: async () => {if (!allowCleanup) throw Error('busy');}});
   assert.equal(f.allocated(), false);
-  const result = await f.entry.run({});
-  assert.equal(result.diagnostic.outputRepresentation, 'retained-file');
+  const result = await f.entry.run({}) as CompletedRun;
+  assert.equal((result.diagnostic as typeof result.diagnostic & {outputRepresentation: string}).outputRepresentation, 'retained-file');
   assert(f.events.indexOf('bind') < f.events.indexOf('complete'));
   assert(f.events.indexOf('install') < f.events.indexOf('lease'));
-  let failure;
-  await assert.rejects(result.close(), error => {failure = error; return true;});
+  let failure!: CheckedFailure;
+  await assert.rejects(result.close(), error => {failure = error as CheckedFailure; return true;});
   assert.equal(failure.cleanupPending, true,
     'Site holding release must recognize the retained cleanup authority');
   assert.equal(failure.cleanupHandle.status().pending, true);
@@ -220,7 +233,7 @@ test('physical Local output recovery releases Site holdings and permits full cap
     const frozen = failCleanup?.endsWith('frozen') ?? false;
     const store = await createLocalRetainedStore({parentDirectory: directory,
       capacityBytes: 100, maxFrameBytes: 64, maxEntries: 1});
-    let injected = failCleanup, retries = 0;
+    let injected: string | false | undefined = failCleanup, retries = 0;
     const lease = {
       status: store.status, reserve: store.reserve, close: store.close,
       async cleanup() {
@@ -242,7 +255,7 @@ test('physical Local output recovery releases Site holdings and permits full cap
     const f = fixture({lease});
     const core = {
       siteControl: runtimeCore(portableRuntime).siteControl,
-      count: () => 2, next: () => ({index: 1}), task: task => task.index,
+      count: () => 2, next: () => ({index: 1}), task: (task: {index: number}) => task.index,
       registration: () => f.entry.registration, taskCapacity: () => [100n, 0n],
       completed: () => f.events.includes('complete'),
       finished: () => f.events.includes('complete'),
@@ -257,16 +270,16 @@ test('physical Local output recovery releases Site holdings and permits full cap
         sitePolicy: prepareExecutionSitePolicy({sites: [site]}),
       },
     });
-    assert.equal(report.status, 'host-tasks-completed', report.failure?.stack);
+    assert.equal(report.status, 'host-tasks-completed', (report.failure as Error | undefined)?.stack);
     assert.equal(executionSiteStatus(site).holdings, 1);
     assert.equal(executionSiteStatus(site).heldBytes, 100n);
     if (failCleanup) {
-      await assert.rejects(report.close(), error => {
-        const primary = before ? error.primaryFailure : error.primaryFailure ?? error;
+      await assert.rejects(report.close!() as Promise<void>, error => {
+        const primary = before ? (error as CheckedFailure).primaryFailure : (error as CheckedFailure).primaryFailure ?? (error as Error);
         assert.equal(primary?.message, 'LocalCleanupInjected');
         if (before) {
-          assert.equal(error.cleanupHandle.status().pending, true);
-          assert.equal(typeof error.cleanupHandle.retry, 'function');
+          assert.equal((error as CheckedFailure).cleanupHandle.status().pending, true);
+          assert.equal(typeof (error as CheckedFailure).cleanupHandle.retry, 'function');
         }
         return true;
       });
@@ -295,9 +308,9 @@ test('retained Store without its snapshot entry excludes managed offers', async 
 });
 
 test('cancel during Local storage seal waits for the started work and never publishes', async () => {
-  let release, entered;
-  const arrived = new Promise(resolve => {entered = resolve;});
-  const gate = new Promise(resolve => {release = resolve;});
+  let release!: () => void, entered!: () => void;
+  const arrived = new Promise<void>(resolve => {entered = resolve;});
+  const gate = new Promise<void>(resolve => {release = resolve;});
   const f = fixture({seal: async () => {entered(); await gate;}});
   const controller = new AbortController();
   const work = f.entry.run({}, controller.signal);
@@ -305,8 +318,8 @@ test('cancel during Local storage seal waits for the started work and never publ
   controller.abort();
   assert.equal(f.events.includes('task-close'), false);
   release();
-  let failure;
-  await assert.rejects(work, error => {failure = error; return error.name === 'AbortError';});
+  let failure!: CheckedFailure;
+  await assert.rejects(work, error => {failure = error as CheckedFailure; return (error as Error).name === 'AbortError';});
   assert.equal(f.events.includes('complete'), false);
   assert.equal(f.events.includes('bind'), false);
   assert.equal(f.released(), false);
@@ -318,8 +331,8 @@ test('cancel during Local storage seal waits for the started work and never publ
 
 test('cancel during asynchronous Store acquisition never reserves or publishes',
   async () => {
-    let resolveLease;
-    const lease = new Promise(resolve => { resolveLease = resolve; });
+    let resolveLease!: (lease: LocalStoreLease) => void;
+    const lease = new Promise<LocalStoreLease>(resolve => { resolveLease = resolve; });
     const controller = new AbortController();
     let closed = false, cleaned = false, reserves = 0;
     const store = {
@@ -335,10 +348,10 @@ test('cancel during asynchronous Store acquisition never reserves or publishes',
     assert.ok(f.events.includes('lease'));
     controller.abort();
     resolveLease(store);
-    let failure;
+    let failure!: CheckedFailure;
     await assert.rejects(work, error => {
-      failure = error;
-      return error.name === 'AbortError';
+      failure = error as CheckedFailure;
+      return (error as Error).name === 'AbortError';
     });
     assert.equal(reserves, 0);
     assert.equal(f.events.includes('complete'), false);
@@ -349,13 +362,13 @@ test('cancel during asynchronous Store acquisition never reserves or publishes',
 
 test('reasonless Store rejection remains failed and copied Local wiring is not accepted', async () => {
   const f = fixture({seal: () => Promise.reject()});
-  let failure;
-  await assert.rejects(f.entry.run({}), error => {failure = error; return true;});
+  let failure!: CheckedFailure;
+  await assert.rejects(f.entry.run({}), error => {failure = error as CheckedFailure; return true;});
   assert.equal(f.events.includes('complete'), false);
   assert.equal(failure.cleanupHandle.status().pending, true);
   await failure.cleanupHandle.retry();
   assert.equal(failure.cleanupHandle.status().pending, false);
-  assert.throws(() => localStrategyContribution({}, {}, checked, {...f.configuration}), /InvalidLocalStoreConfiguration/);
+  assert.throws(() => localStrategyContribution({} as LocalBindings, {}, checked as SynchronousResultCheck, {...f.configuration}), /InvalidLocalStoreConfiguration/);
 });
 
 test('abort between bounded Local advances stops computation before any Store write', async () => {
@@ -367,8 +380,8 @@ test('abort between bounded Local advances stops computation before any Store wr
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   controller.abort();
-  let failure;
-  await assert.rejects(work, error => {failure = error; return error.name === 'AbortError';});
+  let failure!: CheckedFailure;
+  await assert.rejects(work, error => {failure = error as CheckedFailure; return (error as Error).name === 'AbortError';});
   assert(f.events.filter(event => event === 'advance').length < 1000);
   assert(f.events.indexOf('request-cancel') > 0);
   // One final advance reports the actual stop before settlement.

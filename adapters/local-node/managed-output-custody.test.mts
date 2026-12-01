@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
 import {beginManagedFailureProgress, recordManagedFailureExecutionSettled, settleFailedManagedOperations} from
   '../host-common/managed-failure.mjs';
+import type {ManagedFailure} from '../host-common/managed-failure.mjs';
 import {closeCompletedLocalManagedOutput, refreshCompletedLocalManagedScratch} from './managed-output-custody.mjs';
 
 for (const result of ['released', 'pending', 'error']) {
@@ -26,13 +27,13 @@ for (const result of ['released', 'pending', 'error']) {
     const progress = beginManagedFailureProgress(moon, true, false);
     recordManagedFailureExecutionSettled(progress);
     if (release) {
-      closeCompletedLocalManagedOutput(operations, checked, progress);
+      closeCompletedLocalManagedOutput(operations, checked as SynchronousResultCheck, progress);
       assert.equal(refreshes, 1);
       return;
     }
-    let failure;
-    assert.throws(() => closeCompletedLocalManagedOutput(operations, checked,
-      progress), error => { failure = error; return error.cleanupPending === true; });
+    let failure!: ManagedFailure;
+    assert.throws(() => closeCompletedLocalManagedOutput(operations, checked as SynchronousResultCheck,
+      progress), error => { failure = error as ManagedFailure; return (error as ManagedFailure).cleanupPending === true; });
     const handle = failure.cleanupHandle;
     assert.equal(handle.status().pending, true);
     await handle.retry();
@@ -67,9 +68,9 @@ test('completed Local output drains progressing finite scratch in the original r
   };
   const progress = beginManagedFailureProgress(moon, true, false);
   recordManagedFailureExecutionSettled(progress);
-  let failure;
-  assert.throws(() => closeCompletedLocalManagedOutput(operations, checked,
-    progress), error => { failure = error; return error.cleanupPending === true; });
+  let failure!: ManagedFailure;
+  assert.throws(() => closeCompletedLocalManagedOutput(operations, checked as SynchronousResultCheck,
+    progress), error => { failure = error as ManagedFailure; return (error as ManagedFailure).cleanupPending === true; });
   const handle = failure.cleanupHandle;
   setImmediate(() => { yielded = true; });
   const first = handle.retry();
@@ -96,9 +97,9 @@ test('completed Local output stops automatic drain at a physical cleanup stall',
   };
   const progress = beginManagedFailureProgress(moon, true, false);
   recordManagedFailureExecutionSettled(progress);
-  let failure;
-  assert.throws(() => closeCompletedLocalManagedOutput(operations, checked,
-    progress), error => { failure = error; return error.cleanupPending === true; });
+  let failure!: ManagedFailure;
+  assert.throws(() => closeCompletedLocalManagedOutput(operations, checked as SynchronousResultCheck,
+    progress), error => { failure = error as ManagedFailure; return (error as ManagedFailure).cleanupPending === true; });
   const handle = failure.cleanupHandle;
   const before = refreshes;
   await handle.retry();
@@ -207,17 +208,17 @@ for (const mode of ['finite','stalled','error','foreign','negative','overflow'])
     recordManagedFailureExecutionSettled(progress);
     const material={};
     const memory=registerManagedMemoryInput(material,()=>true,()=>true,{async read(){}},
-      ()=>closeCompletedLocalManagedOutput(operations,checked,progress));
-    let outer;
+      ()=>closeCompletedLocalManagedOutput(operations,checked as SynchronousResultCheck,progress));
+    let outer!: Error & {code: string; primaryFailure: ManagedFailure};
     const selected=mode==='foreign'?{...operations}:operations;
     if(mode==='finite') {
-      await Promise.all([closeCompletedLocalManagedOutputAsync(selected,checked,progress,memory),
-        closeCompletedLocalManagedOutputAsync(selected,checked,progress,memory)]);
+      await Promise.all([closeCompletedLocalManagedOutputAsync(selected,checked as SynchronousResultCheck,progress,memory),
+        closeCompletedLocalManagedOutputAsync(selected,checked as SynchronousResultCheck,progress,memory)]);
       assert.equal(memory.status().released,true);
       assert.equal(retired,1024n);
       const done=refreshes;await memory.close();assert.equal(refreshes,done);
     } else {
-      await assert.rejects(closeCompletedLocalManagedOutputAsync(selected,checked,progress,memory),error=>{outer=error;return error.code==='ManagedInputReleaseFailed';});
+      await assert.rejects(closeCompletedLocalManagedOutputAsync(selected,checked as SynchronousResultCheck,progress,memory),error=>{outer=error as typeof outer;return (error as typeof outer).code==='ManagedInputReleaseFailed';});
       if(mode!=='error')assert.equal(memory.status().released,false);
       assert.ok(refreshes<=4,'blocked/nonprogressing cleanup cannot be polled');
       if(mode==='error')assert.ok(outer.primaryFailure.cleanupHandle.status().errors.includes(originalIssue));
@@ -234,14 +235,14 @@ test('completed memory retirement refuses copied wrappers and replaced recovery 
   const progress=beginManagedFailureProgress(moon,true,false);
   recordManagedFailureExecutionSettled(progress);
   const memory=registerManagedMemoryInput({},()=>true,()=>true,{async read(){}},
-    ()=>closeCompletedLocalManagedOutput(operations,checked,progress));
-  let failure;await assert.rejects(memory.close(),error=>{failure=error;return true;});
+    ()=>closeCompletedLocalManagedOutput(operations,checked as SynchronousResultCheck,progress));
+  let failure!: ManagedFailure;await assert.rejects(memory.close(),error=>{failure=error as ManagedFailure;return true;});
   assert.equal(managedMemoryReleaseFailureMatches(memory,failure),true);
   const copied={...failure};
   const fakeHandle={status:()=>({pending:false,errors:[]}),retry:async()=>{retries++;return {pending:false,errors:[]};}};
   copied.cleanupHandle=fakeHandle;
   const foreign={close:async()=>{throw copied;}};
-  await assert.rejects(closeCompletedLocalManagedOutputAsync(operations,checked,progress,foreign),error=>error===copied);
+  await assert.rejects(closeCompletedLocalManagedOutputAsync(operations,checked as SynchronousResultCheck,progress,foreign),error=>error===copied);
   assert.equal(managedMemoryReleaseFailureMatches(memory,copied),false);
   failure.cleanupHandle=fakeHandle;
   assert.equal(managedMemoryReleaseFailureMatches(memory,failure),false);
@@ -257,7 +258,7 @@ test('memory close shares one original failure and never converts error-bearing 
   const original=Object.assign(new Error('OriginalPendingClose'),{cleanupPending:true,cleanupHandle:handle});
   const memory=registerManagedMemoryInput({},()=>true,()=>true,{async read(){}},()=>{releases++;throw original;});
   const outcomes=await Promise.allSettled([memory.close(),memory.close(),memory.close()]);
-  const failure=outcomes[0].reason;
+  const failure: ManagedFailure=(outcomes[0] as PromiseRejectedResult).reason;
   assert.ok(outcomes.every(item=>item.status==='rejected' && item.reason===failure));
   assert.equal(failure.primaryFailure,original);
   assert.equal((await failure.cleanupHandle.retry()).pending,true);
@@ -274,7 +275,7 @@ test('memory recovery cannot acknowledge a stopped owner with recorded cleanup e
   const handle={status:()=>({pending:false,errors:[physicalIssue]}),async retry(){return this.status();}};
   const original=Object.assign(new Error('PendingOwner'),{cleanupPending:true,cleanupHandle:handle});
   const memory=registerManagedMemoryInput({},()=>true,()=>true,{async read(){}},()=>{throw original;});
-  let failure;await assert.rejects(memory.close(),error=>{failure=error;return true;});
+  let failure!: ManagedFailure;await assert.rejects(memory.close(),error=>{failure=error as ManagedFailure;return true;});
   assert.equal((await failure.cleanupHandle.retry()).pending,true);
   assert.equal(memory.status().released,false);
   await assert.rejects(memory.close());
@@ -343,8 +344,8 @@ test('original failure retry drains finite scratch after its borrowed reader ret
     advance() { assert.fail('cleanup must not advance another Compute'); },
   };
   const failure = settleFailedManagedOperations(
-    operations, checked, primary, beginManagedFailureProgress(moon, true, false),
-  );
+    operations, checked as SynchronousResultCheck, primary, beginManagedFailureProgress(moon, true, false),
+  ) as ManagedFailure;
   const originalHandle = failure.cleanupHandle;
   await continueLocalManagedFailureCleanup(failure, operations);
   assert.equal(retired, 0n, 'the borrowed reader blocks automatic retirement');
@@ -388,8 +389,8 @@ for (const boundary of ['blocked', 'unsigned-blocked', 'stalled', 'reblocked', '
       advance() { assert.fail('cleanup cannot restart Compute'); },
     };
     const failure = settleFailedManagedOperations(
-      operations, checked, primary, beginManagedFailureProgress(moon, true, false),
-    );
+      operations, checked as SynchronousResultCheck, primary, beginManagedFailureProgress(moon, true, false),
+    ) as ManagedFailure;
     const handle = failure.cleanupHandle;
     if (boundary !== 'blocked' && boundary !== 'unsigned-blocked') blocked = false;
     if (boundary === 'reblocked') setTimeout(() => { blocked = true; }, 0);

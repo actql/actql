@@ -228,19 +228,19 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation reload framer uses exact sealed byte geometry only after the original reload grant"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation sealed geometry preserves explicit smaller row policy"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation refused original reload grant constructs no row framer and retains the primary cause"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation cancellation after original output revocation retains cleanup and publishes nothing"
               }
             ]
@@ -429,7 +429,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "completed Local output stops automatic drain at a physical cleanup stall"
               }
             ],
@@ -457,7 +457,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -588,11 +588,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "completed memory retirement refuses copied wrappers and replaced recovery handles"
               },
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "completed live Local material refreshes only progressing original scratch without close or ACK"
               }
             ]
@@ -2595,7 +2595,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "memory close shares one original failure and never converts error-bearing cleanup to release"
               }
             ]

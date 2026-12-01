@@ -8519,3 +8519,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/js-action-binding-runtime.test.d.mts
 /scripts/fixtures/packed-project-file-store-inventory.mjs
 /scripts/fixtures/packed-project-file-store-inventory.d.mts
+/adapters/local-node/carrier-snapshot.test.mjs
+/adapters/local-node/carrier-snapshot.test.d.mts
+/adapters/local-node/managed-output-custody.test.mjs
+/adapters/local-node/managed-output-custody.test.d.mts
+/adapters/local-node/retained-output.test.mjs
+/adapters/local-node/retained-output.test.d.mts
