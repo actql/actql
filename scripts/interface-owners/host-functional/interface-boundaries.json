@@ -155856,7 +155856,7 @@
     {
       "module": "adapters/host-node/client-values-journal-adoption.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "03eea3c3a896ce997cf68e08a4f8c8e2eda3d982098f78c371a6bea3822fce9e",
+      "sha256": "e93a61885bcfbc6b8308bf45dbcd51f18dbf3f899adcd81592eb348a2cb84e58",
       "exports": [
         "installNodeJournalAdoption",
         "originalNodeJournalAdoption",
@@ -155894,7 +155894,6 @@
         {
           "name": "installNodeJournalAdoption/init:adoption/init:adoption/outcome/outcome#2",
           "parameters": [
-            "initialize",
             "namespace",
             "key",
             "low",
@@ -155934,7 +155933,8 @@
           "parameters": [
             "moon",
             "files",
-            "results"
+            "results",
+            "retained"
           ],
           "async": false
         },
@@ -156019,8 +156019,8 @@
                 "anchor": "!sameIdentity(actual.state, state) || !sameIdentity(actual.database, database)"
               },
               {
-                "path": "adapters/host-node/client-values-journal-adoption.mts",
-                "anchor": "BigInt(file.body.byteLength) !== file.identity.size"
+                "path": "src/run_publication_host/client_local_original_codec.mbt",
+                "anchor": "size != body.length().to_int64()"
               }
             ],
             "ownership": [
@@ -156073,7 +156073,7 @@
     {
       "module": "adapters/host-node/client-values-journal-bootstrap.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "5a9b92ab37a4aa318d6b08db46e528161a74b38287496e5c77f9569217943839",
+      "sha256": "cf8fe8ff15f002f2c22ef3755895e94992b17c7fda43b8f76b27f45666d27f3b",
       "exports": [
         "bindNodeValuesJournalBootstrap",
         "openNodeValuesJournal"
@@ -156084,7 +156084,7 @@
           "parameters": [
             "moon",
             "maxRecords",
-            "journalAdoption",
+            "adoption",
             "installationRows"
           ],
           "async": false
@@ -158132,7 +158132,7 @@
     {
       "module": "adapters/host-node/ordinary-values-project-source.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "e5f338ecf9d2690d8369960e5ecf344bcba060a56c37e2a708a25fa19003f55e",
+      "sha256": "0637c55d2c6f567ca5653848f63d2e1c02417ecc9e76d7cf65e64b6acf3e4042",
       "exports": [
         "prepareOrdinaryValuesProjectSource",
         "readOrdinaryValuesProjectSource",
@@ -158188,6 +158188,7 @@
             "installationRoot",
             "files",
             "principal",
+            "retained",
             "connection",
             "accountOriginal"
           ],
@@ -158348,7 +158349,7 @@
             "extension": [
               {
                 "path": "adapters/host-node/ordinary-values-project-source.mts",
-                "anchor": "projectNodeLocalSettings(moon, settings, results)"
+                "anchor": "projectNodeLocalSettings(moon, settings, results, retained)"
               }
             ],
             "verification": [
