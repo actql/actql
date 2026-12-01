@@ -8811,3 +8811,19 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/infer-owner-checker.test.mjs
 /scripts/infer-owner-checker.test.d.mts
+/proofs/relation-pipeline/capacity/audit-target-regression.mjs
+/proofs/relation-pipeline/capacity/audit-target-regression.d.mts
+/proofs/relation-pipeline/capacity/backing/parent-overlay.test.mjs
+/proofs/relation-pipeline/capacity/backing/parent-overlay.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/current-diagnostic.mjs
+/proofs/relation-pipeline/capacity/parent-control/current-diagnostic.d.mts
+/proofs/relation-pipeline/capacity/parent-control/current-seal.mjs
+/proofs/relation-pipeline/capacity/parent-control/current-seal.d.mts
+/proofs/relation-pipeline/capacity/parent-control/custody-check.mjs
+/proofs/relation-pipeline/capacity/parent-control/custody-check.d.mts
+/proofs/relation-pipeline/capacity/parent-control/custody-run.mjs
+/proofs/relation-pipeline/capacity/parent-control/custody-run.d.mts
+/proofs/relation-pipeline/capacity/parent-control/run.mjs
+/proofs/relation-pipeline/capacity/parent-control/run.d.mts
+/proofs/relation-pipeline/fixtures/parent-audit-order.mjs
+/proofs/relation-pipeline/fixtures/parent-audit-order.d.mts

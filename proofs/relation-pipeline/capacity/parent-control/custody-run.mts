@@ -9,14 +9,14 @@ import { artifacts } from '../../../bounded-session/evidence.mjs';
 import { generatedObservers, installGeneratedObservers,
   restoreGeneratedObservers } from '../instrument.mjs';
 
-const target = process.argv[2] ?? 'js';
+const target = (process.argv[2] ?? 'js') as Parameters<typeof auditCustody>[1];
 assert(['js', 'wasm', 'native'].includes(target));
 assert(!process.argv[3] || process.argv[3] === '--expect-fixed');
-const mode = process.argv[4] ?? 'normal';
+const mode = (process.argv[4] ?? 'normal') as Parameters<typeof auditCustody>[2];
 assert(['normal', 'pending', 'success'].includes(mode));
 const { case: case_, program: input } = custodyInput();
 const source = snapshot(root);
-const read = path => readFileSync(join(root, path));
+const read = (path: string) => readFileSync(join(root, path));
 const { originals, overlay, fixture, variable } = custodyOverlay(read, mode);
 assert(!existsSync(join(root, fixture)), 'Foreign custody fixture');
 assert(Object.keys(generatedObservers).every(p => !existsSync(join(root, p))), 'Foreign generated observer');
@@ -38,7 +38,7 @@ try {
   const log = `${result.stdout ?? ''}${result.stderr ?? ''}`;
   writeFileSync(join(root, `${prefix}.log`), log);
   if (result.status !== 0) { process.stderr.write(log); throw result.error ?? new Error(`Custody diagnostic exit ${result.status}`); }
-  const rows = log.split('\n').filter(l => l.startsWith('ACTQL_CUSTODY:')).map(l => JSON.parse(l.slice(14)));
+  const rows: Parameters<typeof auditCustody>[0]['observation'][] = log.split('\n').filter(l => l.startsWith('ACTQL_CUSTODY:')).map(l => JSON.parse(l.slice(14)));
   assert.equal(rows.length, 1);
   const observed = rows[0];
   assert(log.includes('ACTQL_CUSTODY_CHAIN:started'), 'Actual serial chain was not started');
@@ -56,7 +56,7 @@ try {
   const prematureReleaseCandidate = BigInt(observed.before) - BigInt(observed.after) ===
     BigInt(observed.executionCapacity) && cleanup > after;
   const executedArtifacts = artifacts(root, target, 'query_integration');
-  const archives = {};
+  const archives: Record<string, string> = {};
   mkdirSync(join(root, directory, 'binaries'), { recursive: true });
   for (const [path, digest] of Object.entries(executedArtifacts)) {
     const archive = `${directory}/binaries/${digest}`;

@@ -13,11 +13,17 @@ import {collectScalarCode} from './provider-callback-code.mjs';
 import {inspectProviderConstruction} from './provider-construction.mjs';
 import {boundCurrentOverlay,currentPaths,currentHelper,currentStub,currentFixture} from './current-overlay.mjs';
 
-const git=args=>{const r=spawnSync('git',args,{cwd:root,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
+import type { sealCurrentExecution as seal } from './current-seal.mjs';
+
+type SealInput = Parameters<typeof seal>[0];
+type ProviderFact = Parameters<typeof inspectProviderConstruction>[0][number];
+
+const git=(args: string[])=>{const r=spawnSync('git',args,{cwd:root,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
 assert.equal(git(['status','--porcelain']),'','Requires clean submitted source');
-const revision=git(['rev-parse','HEAD']),source=snapshot(root),read=p=>readFileSync(join(root,p));
+const revision=git(['rev-parse','HEAD']),source=snapshot(root),read=(p: string)=>readFileSync(join(root,p));
 checkChainCensus(read);
-const runtime=checkNativeRuntime(environment.MOON_HOME,toolchain);
+// The execution helper derives its compiler pins from the same complete toolchain file.
+const runtime=checkNativeRuntime(environment.MOON_HOME,toolchain as unknown as Parameters<typeof checkNativeRuntime>[1]);
 const originals=Object.fromEntries(currentPaths.map(p=>[p,read(p)]));
 const {overlay:overlays,boundary,buildIdentity}=boundCurrentOverlay(read,source),temporary=[currentHelper,currentStub,currentFixture];
 assert(temporary.every(p=>!existsSync(join(root,p))),'Foreign diagnostic overlay');
@@ -30,7 +36,10 @@ const modelDirectory='.artifacts/relation-pipeline/capacity/parent-control-probe
 const modelLogPath=`${modelDirectory}/${hash(modelLog)}.log`;writeFileSync(join(root,modelLogPath),modelLog);
 const model={command:modelCommand,exit:0,sourceDigest:source.digest,logPath:modelLogPath,logDigest:hash(modelLog)};
 const modelReceiptPath=`${modelDirectory}/${hash(JSON.stringify(model))}.json`;writeFileSync(join(root,modelReceiptPath),JSON.stringify(model,null,2)+'\n');
-let records,executedSource,executedArtifacts,runExit,providerCallbackCode,parentReferenceCode,archives={};
+let records: SealInput['records'], executedSource: SealInput['executedSource'],
+  executedArtifacts: SealInput['executedArtifacts'], runExit: SealInput['runExit'],
+  providerCallbackCode: SealInput['providerCallbackCode'], parentReferenceCode: SealInput['parentReferenceCode'],
+  archives: SealInput['archives']={};
 try {
   for(const p of temporary)writeFileSync(join(root,p),overlays[p],{flag:'wx'});
   for(const p of currentPaths)writeFileSync(join(root,p),overlays[p]);
@@ -49,13 +58,13 @@ try {
     if(!existsSync(join(root,archive)))copyFileSync(join(root,p),join(root,archive));
     assert.equal(hash(read(archive)),digest);archives[p]=archive;
   }
-  assert.deepEqual(checkNativeRuntime(environment.MOON_HOME,toolchain),runtime);
-  const providerFacts=log.split('\n').filter(l=>l.startsWith('ACTQL_PIPELINE_FAULT:')).map(l=>JSON.parse(l.slice(21)));
+  assert.deepEqual(checkNativeRuntime(environment.MOON_HOME,toolchain as unknown as Parameters<typeof checkNativeRuntime>[1]),runtime);
+  const providerFacts: ProviderFact[]=log.split('\n').filter(l=>l.startsWith('ACTQL_PIPELINE_FAULT:')).map(l=>JSON.parse(l.slice(21)));
   inspectProviderConstruction(providerFacts.filter(f=>f.kind==='provider construction observation'),p=>originals[p] ?? read(p),'native');
-  const providers=JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction.json')).providers.map(p=>p.name);
+  const providers=(JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction.json') as unknown as string) as {providers: {name: string}[]}).providers.map(p=>p.name);
   providerCallbackCode=collectScalarCode(root,runtime,providers);
   parentReferenceCode=collectParentReferenceCode(root,runtime,providerCallbackCode);
-  runExit=run.status;
+  runExit=run.status!;
 } finally {
   for(const [p,bytes] of Object.entries(originals))writeFileSync(join(root,p),bytes);
   for(const p of temporary)if(existsSync(join(root,p))){assert.equal(read(p).toString(),overlays[p],'Owned overlay changed');unlinkSync(join(root,p));}

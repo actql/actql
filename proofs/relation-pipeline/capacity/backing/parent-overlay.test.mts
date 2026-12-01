@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {currentOverlay,boundCurrentOverlay,currentHelper,currentFixture} from '../parent-control/current-overlay.mjs';
-import {auditCurrentChain} from '../parent-control/current-audit.mjs';
+import {auditCurrentChain,type CurrentChainReport} from '../parent-control/current-audit.mjs';
 import {hash} from '../../inventory.mjs';
-const root=fileURLToPath(new URL('../../../../',import.meta.url));const read=p=>readFileSync(join(root,p));
+const root=fileURLToPath(new URL('../../../../',import.meta.url));const read=(p: string)=>readFileSync(join(root,p));
 test('borrowed observer binds current state and leaves callback bodies unchanged',()=>{
   const overlay=currentOverlay(read);
   assert(overlay[currentHelper].includes('#borrow(parent, state'));
@@ -31,11 +31,11 @@ test('consumer reaches independently archived log and rejects detached compiled 
     command:['moon','test','--target','native',currentFixture,'--deny-warn'],exit:0,
     logDigest:'a'.repeat(64),logPath:'.artifacts/relation-pipeline/current-chain-native/logs/'+ 'a'.repeat(64)+'.log'};
   const reached=new Error('reached independently archived actual log');
-  const audit=r=>auditCurrentChain(r,source,p=>{if(p===report.logPath)throw reached;return read(p);});
+  const audit=(r: typeof report)=>auditCurrentChain(r as CurrentChainReport,source,p=>{if(p===report.logPath)throw reached;return read(p);});
   assert.throws(()=>audit(report),e=>e===reached);
   for(const mutate of [r=>r.target='js',r=>r.boundary.sourceDigest=hash('old'),
     r=>r.buildIdentity=hash('other binary'),r=>r.restored=false,r=>r.reuseAuthorized=true,
-    r=>r.executedSource.sources[currentFixture]=hash('unbound fixture')]) {
+    r=>r.executedSource.sources[currentFixture]=hash('unbound fixture')] satisfies ((value: typeof report) => unknown)[]) {
     const r=structuredClone(report);mutate(r);assert.throws(()=>audit(r),e=>e!==reached);
   }
 });

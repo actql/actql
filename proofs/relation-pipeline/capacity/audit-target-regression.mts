@@ -7,6 +7,19 @@ import { snapshot } from '../inventory.mjs';
 import { prepareCapacityRegressionInputs, substituteCapacityRegressionParts } from './regression-inputs.mjs';
 import { retainCapacityRegressionFixture, retainCapacityRegressionText, capacityRegressionDescriptor } from './regression-fixtures.mjs';
 import { runCapacityRegressionWorkers } from './regression-workers.mjs';
+import type { CapacityAuditReport } from './audit.mjs';
+
+type RegressionReport = CapacityAuditReport & Parameters<typeof substituteCapacityRegressionParts>[1] & {
+  parts: Parameters<typeof prepareCapacityRegressionInputs>[0]['parts'];
+  toolchain: CapacityAuditReport['toolchain'] & {version: string};
+};
+type Result = {status?: number | null; stdout?: string; stderr?: string; error?: unknown};
+type CaseTiming = {slot: Slot; cloneReportMs?: number; writeFixtureMs?: number; fixtureBytes?: number;
+  retainedFixtureBytes?: number; fixtureArchive?: string; fixtureSha256?: string; cloneAndOverridePartsMs?: number;
+  writePartsMs?: number; cliMs?: number; prepareMs?: number};
+type Census = {slot: string; state: string; result?: {status?: number | null; error?: string}};
+type Timings = {preparation: {snapshotMs?: number; loadPartsMs?: number}; cases: CaseTiming[]; census: Census[]; error?: string};
+
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const parent = join(root, '.artifacts/relation-pipeline/capacity/target-substitution');
 mkdirSync(parent, { recursive: true });
@@ -23,17 +36,18 @@ const reasons = {
   'custody-js': 'Requested custody target differs from execution',
   'custody-wasm': 'Requested custody target differs from execution',
 };
-const slots = ['healthy', 'js', 'wasm', 'bytes', 'edge', 'history', 'compiler', 'core-js', 'core-wasm', 'custody-js', 'custody-wasm'];
-const timings = { preparation: {}, cases: [], census: slots.map(slot => ({ slot, state: 'unexecuted' })) };
+const slots = ['healthy', 'js', 'wasm', 'bytes', 'edge', 'history', 'compiler', 'core-js', 'core-wasm', 'custody-js', 'custody-wasm'] as const;
+type Slot = typeof slots[number];
+const timings: Timings = { preparation: {}, cases: [], census: slots.map(slot => ({ slot, state: 'unexecuted' })) };
 function retainEvidence() {
   writeFileSync(join(directory, 'timings.json'), JSON.stringify(timings, null, 2) + '\n');
 }
-function inspectResult(slot, result) {
+function inspectResult(slot: Slot, result: Result) {
   writeFileSync(join(directory, `${slot}.log`), `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ?? ''}`);
   assert.ifError(result.error);
   assert(Number.isInteger(result.status), 'Audit did not finish normally');
   assert.equal(result.status === 0, slot === 'healthy', `Actual capacity audit admitted ${slot} substitution`);
-  if (slot !== 'healthy') assert(result.stderr.includes(reasons[slot]), 'Substitution failed for an unrelated reason');
+  if (slot !== 'healthy') assert(result.stderr!.includes(reasons[slot]), 'Substitution failed for an unrelated reason');
 }
 
 // This scope owns the large original, mutable clones and serialized strings.
@@ -41,7 +55,7 @@ function inspectResult(slot, result) {
 // before any workers are started. Do not retain fixture closures here.
 async function prepare() {
   const path = join(root, '.artifacts/relation-pipeline/capacity/all.json');
-  const original = JSON.parse(readFileSync(path));
+  const original: RegressionReport = JSON.parse(readFileSync(path) as unknown as string);
   let prepared;
   if (original.kind === 'capacity-union') {
     let started = performance.now();
@@ -54,31 +68,31 @@ async function prepare() {
   const cases = [];
   for (const slot of slots) {
     const started = performance.now();
-    const timing = { slot };
+    const timing: CaseTiming = { slot };
     timings.cases.push(timing);
     let phase = performance.now();
     const report = structuredClone(original);
     timing.cloneReportMs = performance.now() - phase;
-    if (slot === 'bytes') report.claim.unconditionalAllocationBytes = true;
-    else if (slot === 'edge') delete report.mutations.find(m => m.name === 'handoff-copy-without-accounting').anchor.receiver;
+    if (slot === 'bytes') (report.claim as {unconditionalAllocationBytes: boolean}).unconditionalAllocationBytes = true;
+    else if (slot === 'edge') delete report.mutations.find(m => m.name === 'handoff-copy-without-accounting')!.anchor.receiver;
     else if (slot === 'history') report.mutations[0].history[0].accepted = -2;
     else if (slot === 'compiler') report.toolchain.version += '-unreviewed';
-    else if (slot.startsWith('core-')) report.backingCore.runs[slot.slice(5)] = structuredClone(report.backingCore.runs.native);
+    else if (slot.startsWith('core-')) report.backingCore.runs[slot.slice(5) as 'js' | 'wasm'] = structuredClone(report.backingCore.runs.native);
     else if (slot.startsWith('custody-')) {
       for (const entry of report.custody.records.filter(entry => entry.target === slot.slice(8))) {
         const native = report.custody.records.find(other => other.target === 'native' && other.mode === entry.mode);
         // Preserve the independently requested slot; point to the untouched,
         // internally consistent native receipt/artifact/command/log instead.
-        entry.path = native.path; entry.digest = native.digest;
+        entry.path = native!.path; entry.digest = native!.digest;
       }
     }
     else if (slot !== 'healthy') {
       // Keep every native receipt, source, artifact and log internally valid.
-      report.normal[slot] = report.normal.native;
-      for (const offset of [-1, 0, 1]) report.boundaries[offset][slot] = report.boundaries[offset].native;
+      report.normal[slot as 'js' | 'wasm'] = report.normal.native;
+      for (const offset of [-1, 0, 1]) report.boundaries[offset][slot as 'js' | 'wasm'] = report.boundaries[offset].native;
       for (const mutation of report.mutations) {
-        mutation.replay[slot] = mutation.replay.native;
-        mutation.healthy[slot] = mutation.healthy.native;
+        mutation.replay[slot as 'js' | 'wasm'] = mutation.replay.native;
+        mutation.healthy[slot as 'js' | 'wasm'] = mutation.healthy.native;
       }
     }
     const fixture = join(directory, `${slot}.json`);
@@ -94,7 +108,7 @@ async function prepare() {
       // controls still reach semantic audits rather than a stale digest check.
       // Stage them serially, preserving each original pretty JSON wire.
       phase = performance.now();
-      const parts = substituteCapacityRegressionParts(prepared.parts(), report);
+      const parts = substituteCapacityRegressionParts(prepared!.parts(), report);
       timing.cloneAndOverridePartsMs = performance.now() - phase;
       phase = performance.now();
       const archives = [];
@@ -128,7 +142,7 @@ try {
   const records = await runCapacityRegressionWorkers(cases.map(entry => ({ ...entry, root, current })), {
     onUpdate(records) {
       for (const record of records) {
-        timings.census[slots.indexOf(record.slot)] = record;
+        timings.census[slots.indexOf(record.slot as Slot)] = record;
         if (record.state === 'closed') writeFileSync(join(directory, `${record.slot}.log`),
           `${record.result?.stdout ?? ''}${record.result?.stderr ?? ''}${record.error ?? ''}`);
       }
@@ -138,8 +152,8 @@ try {
   const failures = [];
   for (const record of records) {
     const timing = timings.cases.find(entry => entry.slot === record.slot);
-    Object.assign(timing, record.result?.timings, { workerMs: record.workerMs });
-    try { inspectResult(record.slot, { ...record.result, error: record.error }); }
+    Object.assign(timing!, record.result?.timings, { workerMs: record.workerMs });
+    try { inspectResult(record.slot as Slot, { ...record.result, error: record.error }); }
     catch (error) { failures.push(error); }
   }
   assert.deepEqual(timings.census.map(({ state }) => state), slots.map(() => 'closed'),
@@ -149,6 +163,6 @@ try {
   console.log(`Capacity regression preparation: ${JSON.stringify(timings.preparation)}`);
   console.log('Actual audit accepts healthy 3-target records and refuses target/byte/edge/shrink/compiler substitutions');
 } catch (error) {
-  timings.error = error.stack;
+  timings.error = (error as Error).stack;
   throw error;
 } finally { retainEvidence(); }

@@ -6,29 +6,34 @@ import { semanticAuditFixture } from '../capacity/semantic-audit.fixture.mjs';
 import { hash } from '../inventory.mjs';
 import { capacityPartIds, partRole } from '../proof-parts.mjs';
 
-const mode = process.argv[2], events = [];
+import type { ExecutionTarget } from '../fixture.mjs';
+import type { CapacityAuditReport } from '../capacity/audit.mjs';
+import type { auditParentStartup } from '../capacity/parent-control/audit.mjs';
+
+const mode = process.argv[2], events: string[] = [];
 const portable = mode === 'portable';
-const targets = portable ? ['js'] : ['js', 'wasm', 'native'];
+const targets: ExecutionTarget[] = portable ? ['js'] : ['js', 'wasm', 'native'];
 const f = semanticAuditFixture('.artifacts/unused-pipeline-artifact', hash('unused'), { supportTargets: targets });
 if (!portable) {
-  for (const key of ['normal', 'boundaries', 'mutations']) delete f.report[key];
+  for (const key of ['normal', 'boundaries', 'mutations'] as const) delete (f.report as Partial<CapacityAuditReport>)[key];
   Object.assign(f.report, { kind: 'capacity-part',
     part: capacityPartIds.find(id => partRole(id) === 'capacity-support'),
     targets, complete: true, executions: [], executionOwners: {} });
 }
-f.report.parentStartup = { version: 'synthetic-ordering-only' };
+f.report.parentStartup = { version: 'synthetic-ordering-only' } as NonNullable<CapacityAuditReport['parentStartup']>;
 const corpus = mode === 'invalid-corpus' || portable ? [] : f.report.corpus;
 Object.defineProperty(f.report, 'corpus', { get() { events.push('corpus'); return corpus; } });
 const original = await import('../capacity/parent-control/audit.mjs');
 mock.module(new URL('../capacity/parent-control/audit.mjs', import.meta.url).href, {
-  namedExports: { auditParentStartup(parent, source, read) {
+  namedExports: { auditParentStartup(parent: Parameters<typeof auditParentStartup>[0], source: Parameters<typeof auditParentStartup>[1],
+    read: Parameters<typeof auditParentStartup>[2]) {
     events.push('parent'); assert.equal(parent, f.report.parentStartup); assert.equal(source, f.current);
     if (mode === 'parent-refusal') return original.auditParentStartup(parent, source, read);
     // Ordering instrumentation only; no successful Native capture is asserted.
   } },
 });
 mock.module(new URL('../capacity/parent-control/regression.mjs', import.meta.url).href, {
-  namedExports: { rejectParentSubstitutions(parent, source) {
+  namedExports: { rejectParentSubstitutions(parent: Parameters<typeof auditParentStartup>[0], source: Parameters<typeof auditParentStartup>[1]) {
     events.push('substitutions'); assert.equal(parent, f.report.parentStartup); assert.equal(source, f.current);
     if (mode === 'substitution-refusal') throw new Error('OriginalSubstitutionRefusal');
   } },
@@ -42,7 +47,7 @@ if (mode === 'invalid-corpus') {
   assert.deepEqual(events, []);
 } else if (mode === 'parent-refusal') {
   assert.throws(() => validate(f.report, f.current, targets, f.read), error =>
-    error.code === 'ERR_ASSERTION' && error.message.includes('actql-current-chain-native-diagnostic/0.1'));
+    (error as NodeJS.ErrnoException).code === 'ERR_ASSERTION' && (error as Error).message.includes('actql-current-chain-native-diagnostic/0.1'));
   assert.deepEqual(events, ['corpus', 'parent']);
 } else if (mode === 'substitution-refusal') {
   assert.throws(() => validate(f.report, f.current, targets, f.read), /OriginalSubstitutionRefusal/);

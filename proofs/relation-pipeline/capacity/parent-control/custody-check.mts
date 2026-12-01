@@ -8,7 +8,7 @@ import { auditCustody, custodyDirectory } from './custody.mjs';
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const requested = process.argv[2] ?? 'all';
 assert(['js', 'all'].includes(requested));
-const targets = requested === 'all' ? ['js', 'wasm', 'native'] : ['js'];
+const targets = (requested === 'all' ? ['js', 'wasm', 'native'] : ['js']) as readonly Parameters<typeof auditCustody>[1][];
 const current = snapshot(root), records = [];
 // Reintroduce each actual premature retirement condition separately. JS
 // mutation detection is distinct from normal correspondence on every target.
@@ -43,15 +43,15 @@ for (const variant of variants) {
     assert.equal(snapshot(root).digest, current.digest, 'Custody mutation source restoration failed');
   }
 }
-for (const target of targets) for (const mode of ['normal', 'pending', 'success']) {
+for (const target of targets) for (const mode of ['normal', 'pending', 'success'] as const) {
   const began = performance.now();
   const run = spawnSync(process.execPath,
     ['proofs/relation-pipeline/capacity/parent-control/custody-run.mjs', target, '--expect-fixed', mode],
     { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   process.stderr.write(run.stderr ?? '');
   assert.equal(run.status, 0, `Actual ${target}/${mode} custody regression failed`);
-  const summary = JSON.parse(run.stdout.trim().split('\n').at(-1));
-  const bytes = readFileSync(join(root, summary.path)), receipt = JSON.parse(bytes);
+  const summary: {path: string} = JSON.parse(run.stdout.trim().split('\n').at(-1)!);
+  const bytes = readFileSync(join(root, summary.path)), receipt = JSON.parse(bytes as unknown as string);
   auditCustody(receipt, target, mode, current, path => readFileSync(join(root, path)));
   records.push({ target, mode, path: summary.path, digest: hash(bytes), durationMs: performance.now() - began });
   console.log(`${target}/${mode}: actual chain reservation held until cleanup, cumulative work preserved`);
