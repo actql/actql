@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import {spawn, execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {spawn, execFileSync, type ChildProcess} from 'node:child_process';
+import {createHash, generateKeyPairSync, sign, type BinaryLike} from 'node:crypto';
+import type {AddressInfo} from 'node:net';
+import type {IncomingMessage} from 'node:http';
 import {once} from 'node:events';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -12,6 +14,10 @@ import {readNativeEffectCaptureProgress} from './fixtures/native-effect-capture-
 import {startNativeBearerServers} from './fixtures/native-bearer-servers.mjs';
 import {failedCoreDriver, diagnoseFailedCoreDriver, observeCoreChildProgress} from './native-compiler-stop-diagnostic.mjs';
 import {redactCommandEvidence} from './packed-query-evidence.mjs';
+
+type HttpObservation = {method: IncomingMessage['method']; path: IncomingMessage['url']};
+type CurrentReport = {queryId: string; queryCid: string; reportCid: string; ledgerHeadCid: string;
+  recoveryAction: number; responseSaved: boolean; bodySha256: string};
 const residentMappedCreate = process.argv.includes('--resident-original-mapped-create-write');
 const residentApprovedRow = residentMappedCreate || process.argv.includes('--resident-approved-row-write');
 const adoptedInitialHost = process.argv.includes('--adopted-initial-host-attestation');
@@ -24,11 +30,11 @@ const residentPreview = residentCheckpoint || process.argv.includes('--resident-
 const residentEffectRuntimeCapture = process.argv.includes('--resident-effect-runtime-capture');
 const residentProposals = residentPreview || residentEffectRuntimeCapture || process.argv.includes('--resident-proposals');
 const coreIndex = process.argv.indexOf('--core-test-json');
-const coreArgs = coreIndex < 0 ? undefined : JSON.parse(process.argv[coreIndex + 1]);
+const coreArgs: string[] | undefined = coreIndex < 0 ? undefined : JSON.parse(process.argv[coreIndex + 1]);
 const countIndex = process.argv.indexOf('--core-test-count');
 const coreExpectedTests = countIndex < 0 ? undefined : Number(process.argv[countIndex + 1]);
 assert(coreExpectedTests === undefined || (coreArgs !== undefined &&
-  Number.isSafeInteger(coreExpectedTests) && coreExpectedTests > 0), 'Invalid Native core test count');
+  Number.isSafeInteger(coreExpectedTests) && coreExpectedTests! > 0), 'Invalid Native core test count');
 assert(!directLocalClaimCustody || (!originalLocalReview && !residentProposals && coreArgs === undefined),
   'Direct Local claim custody requires its own finite fixture selection');
 if (coreArgs !== undefined) {
@@ -36,14 +42,14 @@ if (coreArgs !== undefined) {
     'Invalid Native core fixture invocation');
 }
 const corePartition = process.env.ACTQL_TEST_NATIVE_CORE_PARTITION;
-assert(!corePartition || Array.isArray(coreArgs) && coreArgs.length > 0 &&
-  Number.isSafeInteger(coreExpectedTests) && coreExpectedTests > 0 &&
+assert(!corePartition || Array.isArray(coreArgs) && coreArgs!.length > 0 &&
+  Number.isSafeInteger(coreExpectedTests) && coreExpectedTests! > 0 &&
   /^[1-8]\/(?:2|4|8)$/u.test(corePartition) && Number(corePartition[0]) <= Number(corePartition.at(-1)),
   'Native Core partition requires its original selected case inventory');
 // The unchanged write-oracle package belongs to exactly one ordinary
 // partition. Its sibling retains the same peer but must make zero requests.
 const coreTargetOracle = !corePartition ||
-  coreArgs.includes('src/platform_native/salesforce_effect_preview/native_test');
+  coreArgs!.includes('src/platform_native/salesforce_effect_preview/native_test');
 // The complete file has two authored successful Provider observations: the
 // proposal case and Checkpoint custody. Its revoked-permission case sends none.
 const completeRetainedProposals = residentProposals && !residentPreview && !residentEffectRuntimeCapture;
@@ -54,7 +60,7 @@ assert(typeof scratch === 'string' && scratch.length > 0,
   'ACTQL_TEST_SCRATCH_ROOT is required');
 await mkdir(scratch, {recursive: true});
 const root = await mkdtemp(join(scratch, 'native-salesforce-target-'));
-const openssl = (...args) => execFileSync('openssl', args,
+const openssl = (...args: string[]) => execFileSync('openssl', args,
   {cwd: root, stdio: 'ignore', timeout: 10_000});
 openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout',
   'ca.key', '-out', 'ca.crt', '-days', '1', '-subj', '/CN=ActQL Target Test CA');
@@ -67,13 +73,13 @@ openssl('x509', '-req', '-in', 'server.csr', '-CA', 'ca.crt', '-CAkey',
   '-extfile', 'server.ext');
 await writeFile(join(root, 'credential.secret'), 'native-target-test\n',
   {mode: 0o600});
-const paths = [];
+const paths: HttpObservation[] = [];
 const reviewFixture = nativeEffectReviewFixture('Bearer native-target-test');
 let localRejectionRequests = 0;
 let writes = 0;
 let rejectedWrites = 0;
-const writeBodies = [];
-const effectCurrentReports = [];
+const writeBodies: string[] = [];
+const effectCurrentReports: CurrentReport[] = [];
 const expected = '/services/data/v66.0/sobjects/ActQL_Test_Record__c/';
 const server = createServer({key: await readFile(join(root, 'server.key')),
   cert: await readFile(join(root, 'server.crt'))}, (request, response) => {
@@ -81,7 +87,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     if (request.headers.authorization !== 'Bearer native-target-test') {
       response.writeHead(403); response.end(); return;
     }
-    const chunks = []; let bytes = 0;
+    const chunks: Buffer[] = []; let bytes = 0;
     request.on('data', chunk => {bytes += chunk.length;
       if (bytes > 262144) request.destroy(); else chunks.push(chunk);});
     request.on('end', () => {
@@ -100,7 +106,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
         request.headers['content-type'] !== 'application/json') {
       response.writeHead(403); response.end(); return;
     }
-    const chunks = []; let bytes = 0;
+    const chunks: Buffer[] = []; let bytes = 0;
     request.on('data', chunk => {bytes += chunk.length; if (bytes > 65536) request.destroy(); else chunks.push(chunk);});
     request.on('end', async () => {
       try {
@@ -109,7 +115,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
         assert.notEqual(checkpointReportWire, undefined);
         const body = Buffer.concat(chunks);
         const reply = JSON.parse(body.toString('utf8'));
-        const original = JSON.parse(nativeEffectCheckpointReplyFixture(checkpointReportWire));
+        const original = JSON.parse(nativeEffectCheckpointReplyFixture(checkpointReportWire!));
         assert.equal(reply.version, 'actql-remote-effect-current-reply/0.1');
         for (const field of ['report_cid', 'checkpoint_cid', 'dispatch_request_cid']) {
           assert.equal(reply[field], original[field]);
@@ -135,12 +141,12 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   if (residentOriginalHolder && reviewFixture.handle(request, response)) return;
   if (request.method === 'PATCH' &&
       [expected + '001000000000001', expected + '001000000000002',
-        expected + '001000000000003'].includes(request.url)) {
+        expected + '001000000000003'].includes(request.url!)) {
     if (request.headers.authorization !== 'Bearer native-target-test' ||
         request.headers['content-type'] !== 'application/json') {
       response.writeHead(403); response.end(); return;
     }
-    const chunks = []; let bytes = 0;
+    const chunks: Buffer[] = []; let bytes = 0;
     request.on('data', chunk => {
       bytes += chunk.length;
       if (bytes > 1024) request.destroy(); else chunks.push(chunk);
@@ -172,7 +178,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   if (request.headers.authorization !== 'Bearer native-target-test' ||
       request.method !== 'GET' ||
       ![expected + '001000000000001', expected + '001000000000002']
-        .includes(request.url)) {
+        .includes(request.url!)) {
     response.writeHead(403); response.end(); return;
   }
   // An actual physical fixture record, independent of the proposed update.
@@ -181,13 +187,13 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   response.end(JSON.stringify({Id: '001000000000001AAA',
     Optional_Value__c: 'e\u0301\r\n'}));
 });
-let child;
-let bearer;
+let child: ChildProcess | undefined;
+let bearer: Awaited<ReturnType<typeof startNativeBearerServers>> | undefined;
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const origin = `https://127.0.0.1:${server.address().port}`;
-  const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const hash = (bytes: BinaryLike) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
   // Independent wire fixture, admitted and signature-checked by the real
   // credential Owner. No Cloud materials or Preview success are synthesized.
   const body = JSON.stringify({connector_registration: 'salesforce',
@@ -209,7 +215,7 @@ try {
   const writeSignature = sign(null,
     Buffer.from('actql-remote-credential-grant-signature/0.1\0' + writeCid + '\0' + writeBody),
     keys.privateKey).toString('base64url');
-  const testEnv = {...process.env, ...nativeResolutionFixture(),
+  const testEnv: NodeJS.ProcessEnv = {...process.env, ...nativeResolutionFixture(),
     ACTQL_TEST_EFFECT_RESOLUTION_FIXTURE_URL:origin+'/fixture/effect-resolution',
     ACTQL_TEST_EFFECT_REVIEW_UPLOAD_FIXTURE_URL:origin+'/fixture/effect-review',
     ACTQL_TEST_EFFECT_REVIEW_REPORT_FIXTURE_URL:origin+'/fixture/effect-review-report',
@@ -230,7 +236,7 @@ try {
     ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_CID: cid,
     ACTQL_TEST_NATIVE_CREDENTIAL_SIGNATURE: signature,
     ACTQL_TEST_NATIVE_CREDENTIAL_PUBLIC_KEY:
-      keys.publicKey.export({type: 'spki', format: 'pem'}),
+      keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
   };
   if (originalLocalReview) {
     assert(!residentProposals && coreArgs === undefined,
@@ -274,7 +280,7 @@ try {
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: runtimeCid,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: runtimeBody,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-        runtimeKeys.publicKey.export({type: 'spki', format: 'pem'}),
+        runtimeKeys.publicKey.export({type: 'spki', format: 'pem'}) as string,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: sign(null,
         Buffer.from('actql-remote-runtime-bundle-signature/0.1\0' +
           runtimeCid + '\0' + runtimeBody), runtimeKeys.privateKey)
@@ -324,7 +330,7 @@ try {
     : ['--target', 'native', ...coreArgs];
   const compilerDriver = coreArgs !== undefined && process.platform === 'darwin' &&
       process.env.ACTQL_TEST_NATIVE_COMPILER_DIAGNOSTIC === '1'
-    ? failedCoreDriver(process.cwd(), process.env.MOON_HOME) : undefined;
+    ? failedCoreDriver(process.cwd(), process.env.MOON_HOME!) : undefined;
   // The full Core child includes cold Native compilation and every selected
   // test. Its finite budget is separate from the ordinary fixture oracles.
   child = spawn(process.execPath, ['--input-type=module', '-e',
@@ -337,11 +343,11 @@ try {
 
   {env: testEnv, stdio: compilerDriver ? ['inherit', 'pipe', 'pipe'] : 'inherit'});
   if (compilerDriver) {
-    child.stdout.on('data', chunk => {
+    child.stdout!.on('data', chunk => {
       process.stdout.write(chunk);
       compilerDriver.write(chunk, 'stdout');
     });
-    child.stderr.on('data', chunk => {
+    child.stderr!.on('data', chunk => {
       process.stderr.write(chunk);
       compilerDriver.write(chunk, 'stderr');
     });
@@ -357,7 +363,7 @@ try {
     // Child close drains its pipes, not our forwarded writes. Flush those
     // before a failure assertion can terminate this owner with queued tails.
     await Promise.all([process.stdout, process.stderr].map(stream =>
-      new Promise(resolve => stream.write('', resolve))));
+      new Promise<Error | undefined | null>(resolve => stream.write('', resolve))));
   }
   if (code !== 0 && compilerDriver) {
     let diagnostic;
@@ -379,7 +385,7 @@ try {
     checkpointReportRequests, checkpointReportSha256: checkpointReportWire === undefined ? undefined :
       createHash('sha256').update(checkpointReportWire).digest('hex'),
     provider: bearer?.effectTargets(), providerValue: bearer?.effectTargetValue(),
-    providerCreated: residentMappedCreate ? bearer.effectCreatedValues() : undefined,
+    providerCreated: residentMappedCreate ? bearer!.effectCreatedValues() : undefined,
     captureProgress: residentOriginalHolder ? await readNativeEffectCaptureProgress(join(root, 'retained')) : undefined,
     scope: adoptedInitialHost
       ? 'Actual adopted Host/Source/computation/Preview/Checkpoint -> same initial Reviewer candidate -> explicit independent Account Sign -> first full unsigned Host wrapper/time durable before claim -> actual independent Host signature -> same stored wrapper restore -> original Native Resolution admission/rejection/cleanup; component only, no public CLI approval/whole-engine backing/performance acceptance'
@@ -426,9 +432,9 @@ try {
     assert.deepEqual(paths, []);
   } else if (residentProposals) {
     assert.deepEqual(paths, []);
-    assert.deepEqual(bearer.effectTargets(), {reads: completeRetainedProposals ? 2 : residentMappedCreate || residentEffectRuntimeCapture ? 0 : 1, writes: residentApprovedRow ? 1 : 0});
-    assert.equal(bearer.effectTargetValue(), residentApprovedRow && !residentMappedCreate ? 3 : 7);
-    if (residentMappedCreate) assert.deepEqual(bearer.effectCreatedValues(),
+    assert.deepEqual(bearer!.effectTargets(), {reads: completeRetainedProposals ? 2 : residentMappedCreate || residentEffectRuntimeCapture ? 0 : 1, writes: residentApprovedRow ? 1 : 0});
+    assert.equal(bearer!.effectTargetValue(), residentApprovedRow && !residentMappedCreate ? 3 : 7);
+    if (residentMappedCreate) assert.deepEqual(bearer!.effectCreatedValues(),
       [{Id: '001000000000001AAA', Count__c: 3}]);
   } else if (coreTargetOracle) {
     assert.deepEqual(paths.filter(value => value.method === 'GET'), [
@@ -453,6 +459,6 @@ try {
   }
   if (bearer !== undefined) await bearer.close();
   server.closeAllConnections();
-  await new Promise((resolve, reject) => server.close(error =>
+  await new Promise<void>((resolve, reject) => server.close(error =>
     error ? reject(error) : resolve()));
 }

@@ -84,6 +84,8 @@ target/
 /scripts/native-compiler-stop-diagnostic.d.mts
 /scripts/native-core-progress.test.mjs
 /scripts/native-core-progress.test.d.mts
+/scripts/test-native-salesforce-effect-preview.mjs
+/scripts/test-native-salesforce-effect-preview.d.mts
 /scripts/test-native-core.test.mjs
 /scripts/test-native-core.test.d.mts
 /scripts/native-process-region-fixture.mjs

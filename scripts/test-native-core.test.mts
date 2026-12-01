@@ -2190,7 +2190,7 @@ assert.equal(code,0,\`Native target observation failed: \${signal??code}\`);`;
 test('Native target child keeps a finite cold Core budget without widening ordinary fixture timeouts', () => {
   const source = readFileSync(new URL('test-native-salesforce-effect-preview.mjs', import.meta.url), 'utf8');
   const start = source.indexOf("child = spawn(process.execPath, ['--input-type=module', '-e',");
-  const end = source.indexOf('\n  if (compilerDriver)', start);
+  const end = source.indexOf('if (compilerDriver) {', start);
   assert(start >= 0 && end > start);
   const moonArgs = ['--target', 'native', '--deny-warn', '--release', '--strip', '-j', '1', '--verbose'];
   for (const [coreArgs, originalLocalReview, timeout, coreExpectedTests] of [
@@ -2494,7 +2494,7 @@ test('Core Source peer entrance retains complete package, Native target and nonz
 
 test('focused retained proposal modes preserve independently authored reads and no writes',()=>{
   const source=readFileSync(new URL('test-native-salesforce-effect-preview.mjs',import.meta.url),'utf8');
-  const observation=/^    assert.deepEqual\(bearer.effectTargets\(\),.*$/mu.exec(source)?.[0];assert(observation);
+  const observation=/^[ \t]*assert.deepEqual\(bearer.effectTargets\(\),.*$/mu.exec(source)?.[0];assert(observation);
   for(const [complete,runtime,reads] of [[true,false,2],[false,false,1],[false,true,0]])
     runInNewContext(observation,{assert:{deepEqual:(actual: unknown, expected: unknown)=>
       assert.deepEqual(actual,JSON.parse(JSON.stringify(expected)))},bearer:{effectTargets:()=>({reads,writes:0})},
