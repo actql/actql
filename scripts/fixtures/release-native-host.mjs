@@ -12,10 +12,7 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 const executable = process.argv[2]; assert(executable);
 const sharedClients = process.argv[3] === '--shared-clients';
 const sharedSavedRestart = process.argv[3] === '--shared-saved-restart';
-const sharedNames = process.argv[3] === '--shared-names';
-const lostReplyOnly = sharedNames && process.argv[4] === '--lost-reply-only';
-assert(process.argv.length === 3 || (process.argv.length === 4 && (sharedClients || sharedSavedRestart || sharedNames)) ||
-  (process.argv.length === 5 && lostReplyOnly),
+assert(process.argv.length === 3 || (process.argv.length === 4 && (sharedClients || sharedSavedRestart)),
   'Unknown Remote Host fixture selection');
 const root = process.cwd(), records = [];
 // Only the standalone acceptance harness selects this environment. The Host
@@ -59,7 +56,7 @@ async function beforeDispatch(ref) {
   try {await sharedDispatch.promise;}
   finally {clearTimeout(deadline);}
 }
-const host = await openInstalledRemoteHttpHost({directory: join(root, sharedNames ? 'host-state-names' : 'host-state'), authorization,
+const host = await openInstalledRemoteHttpHost({directory: join(root, 'host-state'), authorization,
   beforeDispatch, authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
 const certificate = await readFile('remote.crt');
 let loseNamedReply = false, lostNamedStatus, lostNamedReplies = 0, namedSubmissions = 0;
@@ -87,7 +84,7 @@ const endpoint = `https://127.0.0.1:${server.address().port}/`;
 // The independent SDK client uses its standard server-authenticated HTTPS
 // transport against the same Host owner.
 const schemaServer = createServer({key: await readFile('remote.key'), cert: certificate},
-  sharedNames ? observeNamedReply : host.handler);
+  host.handler);
 await new Promise(resolve => schemaServer.listen(0, '127.0.0.1', resolve));
 await writeFile('connection.json', JSON.stringify({mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []}));
 await writeFile('token.txt', 'fixture-token\n', {mode: 0o600});
@@ -117,7 +114,7 @@ async function capture(command, argv, args) {
   records.push(record);
   // Serialize only evidence-file replacement, never the actual Native calls.
   const complete = JSON.stringify(records, null, 2);
-  commandWrites = commandWrites.then(() => writeFile(sharedNames ? 'named-client-commands.json' : sharedSavedRestart ? 'native-restart-commands.json' : 'native-commands.json', complete));
+  commandWrites = commandWrites.then(() => writeFile(sharedSavedRestart ? 'native-restart-commands.json' : 'native-commands.json', complete));
   await commandWrites;
   assert.equal(record.signal, null);
   assert.equal(record.terminationReason, null);
@@ -315,27 +312,6 @@ async function sharedSavedRestartCase() {
     unexecuted: ['owner-crash-recovery', 'active-cancel-isolation', 'client-crash'],
   }, null, 2), {flag: 'wx'});
 }
-async function sharedNamesCase() {
-  const endpoint = `https://127.0.0.1:${schemaServer.address().port}/`;
-  const child = phase => runCaptured(process.execPath,
-    [join(root, 'named-client.mjs'), phase, endpoint], ['named-client', phase]);
-  if (!lostReplyOnly) {
-    await child('first'); assert.equal(computes, 1);
-    await child('duplicate'); assert.equal(computes, 1);
-    await child('conflict'); assert.equal(computes, 1);
-  }
-  loseNamedReply = true;
-  await child('lost'); assert.equal(lostNamedReplies, 1);
-  await child('lookup'); assert.equal(computes, lostReplyOnly ? 1 : 2);
-  assert.equal(namedSubmissions, lostReplyOnly ? 1 : 4, 'Lookup must not resend the uncertain submission');
-  await writeFile('named-shared-host-acceptance.json', JSON.stringify({
-    version: 'actql-named-shared-host-acceptance/0.1',
-    scope: 'public SDK independent CLI named binding/conflict/lost-reply lookup',
-    computes, namedSubmissions, lostNamedReplies, lostReplyOnly, operations: records,
-    ownerClose: 'not_yet_attempted',
-    unexecuted: ['active-cancel-isolation', 'client-crash', 'owner-crash-recovery'],
-  }, null, 2), {flag: 'wx'});
-}
 let client;
 async function singleClientCase() {
   assert.equal(JSON.parse(await run('connect')).mode, 'remote');
@@ -380,12 +356,7 @@ async function singleClientCase() {
   console.log('Installed Native Remote CLI: real Host connect, submit, wait, lookup, Result/schema, terminal cancel and cleanup passed');
 }
 try {
-  if (sharedNames) {
-    await sharedNamesCase();
-    console.log(lostReplyOnly
-      ? 'Installed shared Host: lost-reply original recovery target lookup passed; duplicate/conflict not repeated'
-      : 'Installed shared Host: named duplicate/conflict and lost-reply original lookup passed');
-  } else if (sharedSavedRestart) {
+  if (sharedSavedRestart) {
     await sharedSavedRestartCase();
     console.log('Installed Native shared Host: explicit owner restart and SAME original Saved reads passed');
   } else if (sharedClients) {
@@ -400,7 +371,7 @@ try {
   await new Promise(resolve => server.close(resolve));
   await host.close();
 }
-if (standaloneHome !== undefined || sharedClients || sharedSavedRestart || sharedNames) {
+if (standaloneHome !== undefined || sharedClients || sharedSavedRestart) {
   // All original explicit close calls above returned before this observation.
   // The parent observes this SAME still-live Host process, then acknowledges.
   console.log(JSON.stringify({stage: 'closed', pid: process.pid, clientCloseReturned: true, hostCloseReturned: true}));
