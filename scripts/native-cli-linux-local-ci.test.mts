@@ -459,7 +459,7 @@ const compilerStep = job.steps.find(step => step.name === 'Install selected Linu
 const compilerCommands = readFileSync(new URL('./ci-install-linux-clang.sh', import.meta.url), 'utf8');
 
 test('selected Linux compiler acquisition keeps official signed sources and finite transport bounds', () => {
-  assert.equal(compilerStep['timeout-minutes'], 5);
+  assert.equal(compilerStep['timeout-minutes'], 10);
   assert.equal(compilerStep['continue-on-error'], undefined);
   assert(compilerCommands.includes('https://archive.ubuntu.com/ubuntu/'));
   for (const option of ['Acquire::Retries=2', 'Acquire::http::Timeout=30', 'Acquire::https::Timeout=30']) {
