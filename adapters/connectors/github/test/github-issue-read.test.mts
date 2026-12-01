@@ -26,26 +26,35 @@ import {signRemoteCredentialGrant} from
 import {GITHUB_ISSUE_LIST_OPERATION, readGitHubIssues}
   from '../site/github-issue-read.mjs';
 
+import type {TestContext} from 'node:test';
+import type {Exchange} from '../../../site-node/https-exchange-fixture.mjs';
+type SetupOptions = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>;
+type Route = NonNullable<SetupOptions['routes']>[number];
+type Reply = Awaited<ReturnType<Route['handle']>>;
+type ReadOptions = Parameters<typeof readGitHubIssues>[0];
+type ReadPage = Awaited<ReturnType<typeof readGitHubIssues>>['pages'][number];
+type HttpsFixture = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
+type ListingOptions = {query?: Record<string, string>; headers?: (exchange: Exchange) => Record<string, string>};
 const control = runtimeCore(commonMoon).remoteCredentialControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const path = '/repos/octo/hello/issues';
 const since = '2026-10-01T00:00:00Z';
 
-const issue = (number, extra = {}) => ({number, node_id: `I_${number}`,
+const issue = (number: number, extra: Record<string, unknown> = {}) => ({number, node_id: `I_${number}`,
   title: `Issue ${number}`, state: 'open', body: null,
   user: {login: 'octo'}, comments: 0, created_at: '2026-10-02T00:00:00Z',
   updated_at: '2026-10-03T00:00:00Z', closed_at: null, milestone: null, state_reason: null, assignees: [],
   html_url: `https://github.com/octo/hello/issues/${number}`, labels: [], ...extra});
 // GitHub's whole-second timestamps, in the ActQL spelling of the same instant.
-const row = number => ({number: String(number), node_id: `I_${number}`,
+const row = (number: number) => ({number: String(number), node_id: `I_${number}`,
   title: `Issue ${number}`, state: 'open', body: null, author: 'octo',
   comments: '0', state_reason: null, assignees: [], labels: [],
   url: `https://github.com/octo/hello/issues/${number}`, created_at: '2026-10-02T00:00:00.000Z',
   updated_at: '2026-10-03T00:00:00.000Z', closed_at: null, milestone: null});
-const pull = number => issue(number,
+const pull = (number: number) => issue(number,
   {pull_request: {url: `https://api.example/pulls/${number}`}});
 
-async function setup(t, {routes = [], faults = []} = {}) {
+async function setup(t: TestContext, {routes = [], faults = []}: SetupOptions = {}) {
   const fixture = await openHttpsExchangeFixture(t, {routes, faults});
   const root = await mkdtemp(join(tmpdir(), 'actql-github-read-'));
   const authority = generateKeyPairSync('ed25519');
@@ -71,10 +80,10 @@ async function setup(t, {routes = [], faults = []} = {}) {
   const grant = control.prepare(scope);
   journal.acceptGrant(signRemoteCredentialGrant(grant, control,
     {keyId: 'key-a', privateKey: authority.privateKey}), control);
-  const decisions = [];
+  const decisions: number[] = [];
   let reads = 0;
-  const authorize = index => ({grant, scope, useId: `read-${reads}-${index}`});
-  const read = (overrides = {}) => (reads++, readGitHubIssues({moon,
+  const authorize = (index: number) => ({grant, scope, useId: `read-${reads}-${index}`});
+  const read = (overrides: Partial<ReadOptions> = {}) => (reads++, readGitHubIssues({moon,
     origin: fixture.origin, owner: 'octo', repo: 'hello',
     credential: {control, journal, resolveSecret: async () => 'token-a',
       ca: fixture.ca, now: () => 1_999_999_999_999},
@@ -88,10 +97,11 @@ async function setup(t, {routes = [], faults = []} = {}) {
   return {fixture, journal, decisions, read, authorize};
 }
 
-const listing = (fixture, items, {query = {}, headers = () => ({})} = {}) => {
+const listing = (fixture: HttpsFixture, items: readonly unknown[],
+  {query = {}, headers = () => ({})}: ListingOptions = {}): Route => {
   const route = pagedListing({items, origin: fixture.origin, pathname: path,
     maxSize: 2, query});
-  return {method: 'GET', pathname: path, handle: exchange => {
+  return {method: 'GET', pathname: path, handle: (exchange: Exchange) => {
     const reply = route.handle(exchange);
     return {...reply, headers: {...reply.headers, ...headers(exchange)}};
   }};
@@ -122,8 +132,8 @@ test('the first locator refuses repository, page-size and unknown filter before 
 
 test('pages follow Link to completion, exclude pull requests and keep since',
   async t => {
-    let items;
-    const routes = [];
+    let items: ReturnType<typeof issue>[];
+    const routes: Route[] = [];
     const context = await setup(t, {routes});
     items = [issue(1), pull(2), issue(3), issue(4, {body: 'text',
       state: 'closed', closed_at: '2026-10-04T00:00:00Z', user: null})];
@@ -134,7 +144,7 @@ test('pages follow Link to completion, exclude pull requests and keep since',
     assert.equal(result.complete, true);
     assert.deepEqual(result.rows, [row(1), row(3), {...row(4), body: 'text',
       state: 'closed', closed_at: '2026-10-04T00:00:00.000Z', author: null}]);
-    assert.deepEqual(result.pages.map(page => [page.page, page.rows,
+    assert.deepEqual(result.pages.map((page: {page: number; rows: number; excludedPullRequests: number; providerItems: number}) => [page.page, page.rows,
       page.excludedPullRequests, page.providerItems]), [[1, 1, 1, 2], [2, 2, 0, 2]]);
     const seen = context.fixture.seen();
     assert.deepEqual(seen.map(entry => entry.path), [
@@ -152,7 +162,7 @@ test('pages follow Link to completion, exclude pull requests and keep since',
   });
 
 test('an empty listing is a complete read of one request', async t => {
-  const routes = [];
+  const routes: Route[] = [];
   const context = await setup(t, {routes});
   routes.push(listing(context.fixture, []));
   const result = await context.read();
@@ -163,7 +173,7 @@ test('an empty listing is a complete read of one request', async t => {
 
 test('a 200 with no remaining quota is accepted and the read stops before the next request',
   async t => {
-    const routes = [];
+    const routes: Route[] = [];
     const context = await setup(t, {routes});
     routes.push(listing(context.fixture, [issue(1), issue(2), issue(3)], {
       headers: () => ({'x-ratelimit-remaining': '0',
@@ -173,14 +183,14 @@ test('a 200 with no remaining quota is accepted and the read stops before the ne
     assert.equal(error.stopped, true);
     assert.deepEqual(error.basis, {retryAfterSeconds: null,
       resetEpochSeconds: 1790000000, remaining: 0, resource: 'core'});
-    assert.deepEqual(error.acceptedPages.map(page => page.rows), [2]);
+    assert.deepEqual(error.acceptedPages.map((page: ReadPage) => page.rows), [2]);
     assert.deepEqual(error.unfetched, {path,
       query: [['per_page', '2'], ['page', '2']], page: 2});
     assert.equal(context.fixture.seen().length, 1);
   });
 
 test('no remaining quota on the last page still completes', async t => {
-  const routes = [];
+  const routes: Route[] = [];
   const context = await setup(t, {routes});
   routes.push(listing(context.fixture, [issue(1)], {
     headers: () => ({'x-ratelimit-remaining': '0'})}));
@@ -201,7 +211,7 @@ test('429 and header-evidenced 403 stop as rate limits; a plain 403 is a denial'
         'NotFound'],
     ]) {
       const context = await setup(t, {routes: [{method: 'GET', pathname: path,
-        handle: () => reply}]});
+        handle: () => reply as Reply}]});
       const error = await context.read().then(() => undefined, value => value);
       assert.equal(error.code, code, JSON.stringify(reply));
       assert.equal(error.stopped, true);
@@ -220,7 +230,7 @@ test('a foreign or non-advancing Link stops the read; it is never the last page'
       [linkHeader({next: `PLACEHOLDER${path}?page=1`}), 'NonAdvancingPage'],
       ['<garbage', 'MalformedLink'],
     ]) {
-      let origin;
+      let origin: string;
       const context = await setup(t, {routes: [{method: 'GET', pathname: path,
         handle: () => ({headers: {link: link.replace('PLACEHOLDER', origin)},
           body: [issue(1)]})}]});
@@ -228,13 +238,13 @@ test('a foreign or non-advancing Link stops the read; it is never the last page'
       const error = await context.read().then(() => undefined, value => value);
       assert.equal(error.code, 'GitHubLinkRefused');
       assert.equal(error.refusal, refusal);
-      assert.deepEqual(error.acceptedPages.map(page => page.rows), [1]);
+      assert.deepEqual(error.acceptedPages.map((page: ReadPage) => page.rows), [1]);
       assert.equal(context.fixture.seen().length, 1);
     }
   });
 
 test('a page or row ceiling stops with the unfetched locator kept', async t => {
-  const routes = [];
+  const routes: Route[] = [];
   const context = await setup(t, {routes});
   routes.push(listing(context.fixture, [issue(1), issue(2), issue(3)]));
   const pages = await context.read({limits: {maxPages: 1, maxRows: 100,
@@ -246,11 +256,11 @@ test('a page or row ceiling stops with the unfetched locator kept', async t => {
     maxBytes: 100_000, maxNodes: 10_000, maxDepth: 16, maxLocatorUnits: 2048,
     perPage: 2}}).then(() => undefined, value => value);
   assert.equal(rows.code, 'GitHubReadRowLimit');
-  assert.deepEqual(rows.acceptedPages.map(page => page.page), [1]);
+  assert.deepEqual(rows.acceptedPages.map((page: ReadPage) => page.page), [1]);
 });
 
 test('a revoked read decision stops before the next request', async t => {
-  const routes = [];
+  const routes: Route[] = [];
   const context = await setup(t, {routes});
   routes.push(listing(context.fixture, [issue(1), issue(2), issue(3)]));
   const error = await context.read({authorizationFor: async index => {
@@ -262,7 +272,7 @@ test('a revoked read decision stops before the next request', async t => {
   }}).then(() => undefined, value => value);
   assert.equal(error.code, 'ExecutionAuthorizationDenied');
   assert.equal(error.stopped, true);
-  assert.deepEqual(error.acceptedPages.map(page => page.rows), [2]);
+  assert.deepEqual(error.acceptedPages.map((page: ReadPage) => page.rows), [2]);
   assert.equal(error.unfetched.page, 2);
   assert.equal(context.fixture.seen().length, 1);
 });
@@ -276,7 +286,7 @@ test('a lost reply is an error with an unknown credential use, never a page',
     assert.equal(error.stopped, true);
     assert.deepEqual(error.acceptedPages, []);
     assert.equal(error.unfetched.page, 1);
-    assert.equal(context.journal.recover().at(-1).outcome, 'unknown');
+    assert.equal(context.journal.recover().at(-1)!.outcome, 'unknown');
   });
 
 test('a non-ASCII label filter continues on page two with the same value',
@@ -284,7 +294,7 @@ test('a non-ASCII label filter continues on page two with the same value',
     // No space: the fixture spells a space as `+` (form encoding), which an
     // RFC 3986 query reads as a literal plus; that link is refused below.
     const label = '日本語ラベル';
-    const routes = [];
+    const routes: Route[] = [];
     const context = await setup(t, {routes});
     routes.push(listing(context.fixture, [issue(1), issue(2), issue(3)],
       {query: {labels: label}}));
@@ -303,7 +313,7 @@ test('a non-ASCII label filter continues on page two with the same value',
 
 test('NFC and NFD label values stay distinct across pages', async t => {
   for (const label of ['café', 'café']) {
-    const routes = [];
+    const routes: Route[] = [];
     const context = await setup(t, {routes});
     routes.push(listing(context.fixture, [issue(1), issue(2), issue(3)],
       {query: {labels: label}}));
@@ -315,7 +325,7 @@ test('NFC and NFD label values stay distinct across pages', async t => {
 });
 
 test('a continuation that spells a space as + is refused, not guessed', async t => {
-  const routes = [];
+  const routes: Route[] = [];
   const context = await setup(t, {routes});
   routes.push(listing(context.fixture, [issue(1), issue(2), issue(3)],
     {query: {labels: 'a b'}}));
@@ -323,6 +333,6 @@ test('a continuation that spells a space as + is refused, not guessed', async t 
     .then(() => undefined, value => value);
   assert.equal(error.code, 'GitHubLinkRefused');
   assert.equal(error.refusal, 'MalformedLink');
-  assert.deepEqual(error.acceptedPages.map(page => page.rows), [2]);
+  assert.deepEqual(error.acceptedPages.map((page: ReadPage) => page.rows), [2]);
   assert.equal(context.fixture.seen()[0].query.labels, 'a b');
 });

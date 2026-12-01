@@ -213,6 +213,7 @@
     "proofs/relation-pipeline/capacity/parent-audit-order.test.mts",
     "proofs/relation-pipeline/capacity/restored-owner.test.mts",
     "proofs/relation-pipeline/driver-retirement-source-witness.test.mts",
+    "proofs/relation-pipeline/capacity/parent-control/driver-retirement-compilation.mts",
     "proofs/relation-pipeline/capacity/parent-control/current-overlay.mts",
     "proofs/relation-pipeline/capacity/parent-control/driver-retirement-source.mts",
     "proofs/relation-pipeline/capacity/parent-control/snapshot-custody.test.mts",

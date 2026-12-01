@@ -8184,3 +8184,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-cli-source-free-install.test.d.mts
 /scripts/native-cli-mock-scenario.test.mjs
 /scripts/native-cli-mock-scenario.test.d.mts
+
+/adapters/connectors/github/test/github-comment-create.test.mjs
+/adapters/connectors/github/test/github-comment-create.test.d.mts
+/adapters/connectors/github/test/github-issue-read.test.mjs
+/adapters/connectors/github/test/github-issue-read.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/driver-retirement-compilation.mjs
+/proofs/relation-pipeline/capacity/parent-control/driver-retirement-compilation.d.mts

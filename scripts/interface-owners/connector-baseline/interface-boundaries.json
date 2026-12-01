@@ -6321,11 +6321,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "the request is the fixed mutation and its identity is the exact bytes"
               },
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "a lost reply leaves a possible dispatch that is never resent"
               },
               {
@@ -6402,7 +6402,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "the request is the fixed mutation and its identity is the exact bytes"
               }
             ]
@@ -7118,7 +7118,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-issue-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-read.test.mts",
                 "anchor": "a foreign or non-advancing Link stops the read; it is never the last page"
               }
             ]

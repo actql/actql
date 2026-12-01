@@ -62,6 +62,7 @@ const pipelineTypeScriptStems = [
   'capacity/backing/source', 'capacity/census', 'capacity/check', 'capacity/model', 'engine',
   'capacity.test', 'capacity/backing/observer-install.test', 'capacity/instrument',
   'capacity/parent-audit-order.test', 'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
+  'capacity/parent-control/driver-retirement-compilation',
   'capacity/parent-control/current-overlay',
   'capacity/parent-control/driver-retirement-source',
   'capacity/parent-control/snapshot-custody.test',

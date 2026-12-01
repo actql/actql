@@ -3,7 +3,25 @@
 import assert from 'node:assert/strict';
 import {hash} from '../../inventory.mjs';
 
-export const retirementJsOnlyFixtures=Object.freeze([
+import type {ConstructionSourceReader} from './provider-construction-source-review.mjs';
+
+type Range = {begin: number; end: number};
+type Token = Range & {value: string};
+type DigestRange = Range & {digest: string};
+type NamedDigestRange = DigestRange & {name: string};
+type DeclarationHead = {index: number; begin: number; end?: number; name?: string};
+type Declaration = Range & {text: string; name: string; names: Set<string>; identifiers: Set<string>};
+type Input = {
+  offsetUnit?: string; sourceDigest?: string; originalDigest?: string; observedDigest?: string; projectedDigest: string;
+  compilerTarget?: string; selectedTarget?: string; preservedOriginalBytes?: boolean;
+  omittedTests: DigestRange[]; keptDeclarations: NamedDigestRange[]; omittedDeclarations: NamedDigestRange[];
+};
+type SourceInventory = {sources?: Readonly<Record<string, string>>};
+type Import = {path: string; alias: string};
+type ImportLists = {kept: Import[]; omitted: Import[]};
+type Compilation = {scope: string; inputs: Record<string, Input>; imports: ImportLists; omittedTests: number;
+  repositoryTestsRemoved: false; reuseAuthorized: false};
+export const retirementJsOnlyFixtures: readonly string[]=Object.freeze([
   'src/query_integration/strategy_cleanup_current_js_wbtest.mbt',
   'src/query_integration/row_stream_current_js_wbtest.mbt',
 ]);
@@ -11,7 +29,7 @@ const originalTargetClause=`  targets: {
     "strategy_cleanup_current_js_wbtest.mbt": [ "js" ],
     "row_stream_current_js_wbtest.mbt": [ "js" ],
   },`;
-export function retirementPackageTargets(pkg) {
+export function retirementPackageTargets(pkg: string): string {
   // Preserve both existing compiler-owned JS selections and native link block.
   // This diagnostic adds only its one Native fixture to the same target map;
   // it does not interpret target expressions or admit foreign declarations.
@@ -20,8 +38,8 @@ export function retirementPackageTargets(pkg) {
     '    "driver_retirement_native_wbtest.mbt": [ "native" ],\n  },'));
 }
 
-function tokens(source) {
-  const result = [];
+function tokens(source: string): Token[] {
+  const result: Token[] = [];
   let i = 0;
   const comment = () => {
     if (source.startsWith('//', i)) {
@@ -42,7 +60,7 @@ function tokens(source) {
     assert.match(source.slice(source.lastIndexOf('\n', i - 1) + 1, i), /^\s*$/, 'Ambiguous raw line');
     const end = source.indexOf('\n', i); i = end < 0 ? source.length : end; return true;
   };
-  const quoted = quote => {
+  const quoted = (quote: string) => {
     assert.equal(source[i++], quote);
     while (i < source.length) {
       if (source[i] === quote) { i++; return; }
@@ -80,7 +98,7 @@ function tokens(source) {
   return result;
 }
 
-export function omitUnselectedTests(source) {
+export function omitUnselectedTests(source: string): {text: string; omitted: DigestRange[]; originalDigest: string; projectedDigest: string} {
   const ts = tokens(source), omitted = [];
   let depth = 0;
   for (let i = 0; i < ts.length; i++) {
@@ -127,8 +145,8 @@ export function omitUnselectedTests(source) {
   return {text, omitted, originalDigest: hash(source), projectedDigest: hash(text)};
 }
 
-function declarations(source) {
-  const ts = tokens(source), starts = [];
+function declarations(source: string): Declaration[] {
+  const ts = tokens(source), starts: DeclarationHead[] = [];
   let depth = 0, parens = 0, brackets = 0;
   for (let i=0;i<ts.length;i++) {
     const t=ts[i], prefix=source.slice(source.lastIndexOf('\n',t.begin-1)+1,t.begin);
@@ -179,20 +197,22 @@ function declarations(source) {
   });
 }
 
-export function helperCompilation(sources,selected) {
+export function helperCompilation(sources: Readonly<Record<string, string>>, selected: string): {
+  overlay: Record<string, string>; inputs: Record<string, Input>; referencedText: string;
+} {
   const units=Object.entries(sources).map(([path,source])=>({path,source,...omitUnselectedTests(source)}));
   const all=units.flatMap(u=>declarations(u.text).map(d=>({...d,path:u.path})));
-  const byName=new Map();
+  const byName=new Map<string, Declaration & {path: string}>();
   for(const d of all)for(const name of d.names) {
     assert(!byName.has(name),'Ambiguous helper identity '+name); byName.set(name,d);
   }
-  const wanted=new Set(),pending=[...selected.matchAll(/[A-Za-z_]\w*/g)].map(m=>m[0]);
+  const wanted=new Set<Declaration>(),pending=[...selected.matchAll(/[A-Za-z_]\w*/g)].map(m=>m[0]);
   for(let i=0;i<pending.length;i++) {
     const d=byName.get(pending[i]); if(!d||wanted.has(d))continue;
     wanted.add(d); pending.push(...d.identifiers);
   }
   assert([...wanted].some(d=>d.name==='run_current_host_graph_relation_path'),'Missing selected Host helper');
-  const overlay={},inputs={};
+  const overlay: Record<string, string>={}, inputs: Record<string, Input>={};
   for(const unit of units) {
     const kept=all.filter(d=>d.path===unit.path&&wanted.has(d));
     const omitted=all.filter(d=>d.path===unit.path&&!wanted.has(d));
@@ -208,30 +228,31 @@ export function helperCompilation(sources,selected) {
   return {overlay,inputs,referencedText:[selected,...[...wanted].map(d=>d.text)].join('\n')};
 }
 
-export function helperImports(pkg,referencedText) {
+export function helperImports(pkg: string, referencedText: string): {text: string} & ImportLists {
   const aliasNames=new Set([...referencedText.matchAll(/@([A-Za-z_]\w*)/g)].map(m=>m[1]));
   const blocks=[...pkg.matchAll(/import \{([\s\S]*?)\} for "wbtest"/g)];
   assert.equal(blocks.length,1,'Changed whitebox import layout');
-  const kept=[],omitted=[];
+  const kept: (Import & {line: string})[]=[],omitted: (Import & {line: string})[]=[];
   const lines=blocks[0][1].split('\n').filter(l=>l.trim());
   for(const line of lines) {
     const m=/^\s*"([^"]+)"(?:\s+@([A-Za-z_]\w*))?,\s*$/.exec(line);
     assert(m,'Unsupported whitebox import');
-    const alias=m[2]??m[1].split('/').at(-1);
+    const alias=m[2]??m[1].split('/').at(-1)!;
     (aliasNames.has(alias)?kept:omitted).push({path:m[1],alias,line});
   }
   return {text:pkg.replace(blocks[0][0],'import {\n'+kept.map(i=>i.line).join('\n')+'\n} for "wbtest"'),
     kept:kept.map(({path,alias})=>({path,alias})),omitted:omitted.map(({path,alias})=>({path,alias}))};
 }
 
-export function retirementCompilation(read, source, overlay) {
+export function retirementCompilation(read: ConstructionSourceReader, source: SourceInventory,
+  overlay: Record<string, string>): Compilation {
   assert(source.sources, 'Compilation requires the original directory inventory');
   const paths = Object.keys(source.sources).filter(p => /^src\/query_integration\/[^/]+_wbtest\.mbt$/.test(p)).sort();
   assert(paths.length > 0, 'Missing existing Host whitebox input inventory');
   const pkg='src/query_integration/moon.pkg';
   assert.equal(overlay[pkg],retirementPackageTargets(read(pkg).toString()),
     'Changed Native projection target or link metadata');
-  const observedSources = {}, compilerExcludedInputs = {};
+  const observedSources: Record<string, string> = {}, compilerExcludedInputs: Record<string, Input> = {};
   for (const path of paths) {
     const original = read(path).toString();
     assert.equal(hash(original), source.sources[path], 'Changed compilation source '+path);

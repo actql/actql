@@ -60,8 +60,9 @@ export const hash = (value: BinaryLike) => createHash('sha256').update(value).di
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: 'c013fe2fb1d64d435384b9ebfc4ca75904b9b07a484604f6f76b5117ec1c51f2',
+  authoredDigest: '9b05b757c2e92014cf8de0be746ebc8bf8e993a822c520c0f69b07ae6d1f070e',
   previousAuthoredDigests: Object.freeze([
+    'c013fe2fb1d64d435384b9ebfc4ca75904b9b07a484604f6f76b5117ec1c51f2',
     '923ba7782b4b8119c9de7abf69b1e1caa591d45e3a3974f3befda7d29a06fb62',
     '5eeccc16e084154d97047179f6a608f35834989051ca10e718a2fded1c5c635a',
     '16c8906fde21ccf03d3ad69682e777f5311a86b731c8286f53e8690ce19c8da5',

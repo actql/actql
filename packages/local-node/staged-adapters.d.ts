@@ -370,6 +370,23 @@ declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js
   export function slackUserListSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown;
 }
 
+declare module '*_build/js/release/build/connectors/github/host_node/host_node.js' {
+  export function githubRequestHeadersJson(): string;
+  export function githubResponseHeadersJson(): string;
+  export function githubClassifyFailureJson(status: number, names: string[], values: string[]): string;
+  export function githubIssuePageJson(body: Uint8Array, maxBytes: number, maxNodes: number, maxDepth: number, maxRows: number): string;
+  export function githubIssueListStartJson(owner: string, repo: string, perPage: number): string;
+  export function githubIssueListFilterAllowed(name: string): boolean;
+  export function githubNextPageJson(present: boolean, link: string, origin: string, path: string, page: number, maxLocatorUnits: number): string;
+  export function githubRateLimitBasisJson(names: string[], values: string[]): string;
+  export function githubAddCommentRequestJson(subject: string, body: string): string;
+  export function githubCommentSubjectRequestJson(subject: string): string;
+  export function githubCommentSubjectJson(body: Uint8Array, maxBytes: number, maxNodes: number, maxDepth: number,
+    subject: string, nodeId: string, databaseId: number, nameWithOwner: string): string;
+  export function githubCommentOutcomeJson(status: number, names: string[], values: string[], body: Uint8Array,
+    maxBytes: number, maxNodes: number, maxDepth: number, subject: string): string;
+}
+
 declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {
   type Installation = NonNullable<Parameters<typeof import('../../adapters/connectors/gcs/host/installed-gcs-source.mjs').loadInstalledGcsSource>[1]['providerMoon']>;
   type ObjectMutation = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareOwnedGcsObjectDelete>[0]['moon'];
