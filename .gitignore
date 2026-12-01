@@ -7667,3 +7667,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/acquired-data-acceptance.test.mjs
 /scripts/acquired-data-acceptance.test.d.mts
+
+/adapters/workers/finite-runtime-fixture.mjs
+/adapters/workers/finite-runtime-fixture.d.mts
