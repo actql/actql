@@ -330,20 +330,21 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let canonical_journal = if canonical_journal {
-    match
-      @host.select_client_local_journal_installation(
-        configuration,
-        source_body,
-        settings.manifest,
-        physical,
-        intent_body,
-      ) {
-      Ok(value) => Some(value)
-      Err(_) => return Err(CustodyLost)
-    }
-  } else {
-    None
+  let journal_installation = match
+    @host.select_client_local_journal_installation(
+      configuration,
+      source_body,
+      settings.manifest,
+      physical,
+      intent_body,
+      selected_state_name=if canonical_journal {
+        @host.client_local_journal_state_directory()
+      } else {
+        state_name
+      },
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
   }
   if borrowed is Some((original, _)) {
     // The successful Session now owns these exact descriptors. The caller's
@@ -374,7 +375,12 @@ fn begin_native_local_host_adoption_original(
     intent_body,
     intent_generation,
     intent_cid,
-    canonical_journal,
+    journal_installation,
+    canonical_journal: if canonical_journal {
+      Some(journal_installation)
+    } else {
+      None
+    },
     retained_product,
     initialization,
     closed: false,

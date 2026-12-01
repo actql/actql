@@ -52,14 +52,15 @@ fn journal_test_bootstrap_access(
 
 ///|
 test "bootstrap routing retains one original epoch and transaction order" {
-  let database = epoch_test_database("bootstrap-routed-original")
   let crypto = epoch_test_crypto()
+  let session = local_journal_test_session("bootstrap-routed-original", crypto)
+  let (database, first) = local_journal_test_open_first(session, crypto)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(database, calls)
   initialize_native_local_client_custody(
     database,
     crypto,
-    b"original adoption",
+    first,
     bootstrap=Some(access),
   ).unwrap()
   assert_eq(calls[0], "fenced")
@@ -73,14 +74,14 @@ test "bootstrap routing retains one original epoch and transaction order" {
   read_epoch_custody(database).unwrap() |> ignore
   assert_eq(
     database.read("client_local_adoption", "adoption").unwrap().body,
-    b"original adoption",
+    first.exact_row().row.body,
   )
   calls.clear()
   assert_true(
     initialize_native_local_client_custody(
       database,
       crypto,
-      b"replacement",
+      first,
       bootstrap=Some(access),
     )
     is Err(CustodyLost),
@@ -91,13 +92,15 @@ test "bootstrap routing retains one original epoch and transaction order" {
     original_epoch.body,
   )
   database.close_checked().unwrap()
+  assert_true(session.close())
   crypto.close_checked().unwrap()
 }
 
 ///|
 test "bootstrap routed late failure rolls back the same generated originals" {
-  let database = epoch_test_database("bootstrap-routed-rollback")
   let crypto = epoch_test_crypto()
+  let session = local_journal_test_session("bootstrap-routed-rollback", crypto)
+  let (database, first) = local_journal_test_open_first(session, crypto)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(
     database,
@@ -108,7 +111,7 @@ test "bootstrap routed late failure rolls back the same generated originals" {
     initialize_native_local_client_custody(
       database,
       crypto,
-      b"original adoption",
+      first,
       bootstrap=Some(access),
     )
     is Err(Physical(@sqlite.Physical("injected adoption insert failure"))),
@@ -124,6 +127,7 @@ test "bootstrap routed late failure rolls back the same generated originals" {
   }
   assert_true(!database.transaction_fenced())
   database.close_checked().unwrap()
+  assert_true(session.close())
   crypto.close_checked().unwrap()
 }
 
@@ -151,8 +155,9 @@ test "bootstrap foreign database refuses before original callbacks" {
 
 ///|
 test "bootstrap consumed COMMIT without reply remains fenced and never reissues" {
-  let database = epoch_test_database("bootstrap-commit-unknown")
   let crypto = epoch_test_crypto()
+  let session = local_journal_test_session("bootstrap-commit-unknown", crypto)
+  let (database, first) = local_journal_test_open_first(session, crypto)
   let calls : Array[String] = []
   let access = journal_test_bootstrap_access(
     database,
@@ -162,7 +167,7 @@ test "bootstrap consumed COMMIT without reply remains fenced and never reissues"
   guard initialize_native_local_client_custody(
       database,
       crypto,
-      b"original adoption",
+      first,
       bootstrap=Some(access),
     )
     is Err(JournalStepFailed(SqlStep(@sqlite.Commit, observed), None)) &&
@@ -178,17 +183,23 @@ test "bootstrap consumed COMMIT without reply remains fenced and never reissues"
     initialize_native_local_client_custody(
       database,
       crypto,
-      b"replacement",
+      first,
       bootstrap=Some(access),
     )
     is Err(Fenced),
   )
   assert_eq(calls, ["fenced"])
   database.close_checked().unwrap()
-  let retained = epoch_test_database("bootstrap-commit-unknown")
+  let retained = local_journal_test_library()
+    .open_existing_database(
+      session.state_path + "/" + session.journal_filename(),
+      65536L,
+    )
+    .unwrap()
   let original = retained.read("client_local_adoption", "adoption").unwrap()
   assert_eq(original.revision, 0L)
-  assert_eq(original.body, b"original adoption")
+  assert_eq(original.body, first.exact_row().row.body)
   retained.close_checked().unwrap()
+  assert_true(session.close())
   crypto.close_checked().unwrap()
 }

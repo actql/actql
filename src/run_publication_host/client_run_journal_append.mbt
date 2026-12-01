@@ -47,6 +47,26 @@ pub fn client_run_journal_append_rows(
 }
 
 ///|
+/// The original admitted issuance CAS and Run insert. Only the current
+/// physical Write can apply these rows and report the commit outcome.
+pub fn ClientRunJournalAppend::mutations(
+  self : ClientRunJournalAppend,
+) -> (ClientJournalPhysicalMutation, ClientJournalPhysicalMutation) {
+  (
+    {
+      target: { namespace_name: "client_run_custody", key: "issued", },
+      expected_revision: Some(self.issued_revision),
+      body: self.issued_body,
+    },
+    {
+      target: { namespace_name: "client_runs", key: self.key, },
+      expected_revision: None,
+      body: self.body,
+    },
+  )
+}
+
+///|
 /// Lookup precedes any new Plan or policy issuance. The existing validator
 /// must check all saved Run originals/custody, not just decode its outer row.
 /// Query failure is Observation; confirmed NotFound is not resend permission.
@@ -203,8 +223,9 @@ pub fn[E] prepare_indexed_client_run_journal_append(
 pub struct ClientCapturedTaskFirstRunRows {
   preparing : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
-  ready : Bytes
+  ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
+  by_id : ClientSavedRunIdLocatorPlan
   task_materials : ClientTaskMaterialsOriginal[ClientCapturedTaskRunMaterials]
   finite_policy : ClientLocalRunPolicyOriginal
   publication_policy_root : String
@@ -221,9 +242,10 @@ pub fn client_captured_task_first_run_rows_wire(
   )
   let before = candidate.preparing
   client_submitted_run_candidate_wire(
-    (key, before.key, before.body, body, candidate.ready),
+    (key, before.key, before.body, body, candidate.ready.body),
     issued=Some((revision, issued)),
     reference_locator=Some(candidate.locator),
+    run_id_locator=Some(candidate.by_id),
     task_materials=Some(candidate.task_materials),
     preparing_revision=before.revision,
   )
@@ -239,26 +261,28 @@ pub fn client_captured_task_first_run_rows_wire_workspace(
   let decoded = candidate.preparing.body.length().to_int64() +
     body.length().to_int64() +
     issued.length().to_int64() +
-    candidate.ready.length().to_int64() +
-    candidate.locator.1.length().to_int64()
+    candidate.ready.body.length().to_int64() +
+    // The two index values alias one body; each appears in the transport.
+    2L * candidate.locator.1.length().to_int64()
   let keys = key.length().to_int64() +
     candidate.preparing.key.length().to_int64() +
-    candidate.locator.0.length().to_int64()
+    candidate.locator.0.length().to_int64() +
+    candidate.by_id.target.key.length().to_int64()
   let mut chunk_units = 0L
   for (chunk_key, chunk) in candidate.task_materials.chunks {
     chunk_units += chunk_key.length().to_int64() + chunk.length().to_int64()
   }
   let maximum = Int64::min(1048576L, 6L * (decoded + keys + chunk_units) + 512L)
-  guard @encode.text_writer_construction_inventory(maximum.to_int(), 24, 3)
+  guard @encode.text_writer_construction_inventory(maximum.to_int(), 29, 3)
     is Some(writer) else {
     return None
   }
   @execution.preparation_representation_cost({
-    // Candidate field controls, five bounded UTF-8 decoders, their result
+    // Candidate field controls, six bounded UTF-8 decoders, their result
     // strings, up to three borrowed chunk pairs, and the final copied bytes.
-    record_headers: writer.record_headers + 36L,
-    reference_slots: writer.reference_slots + 46L,
-    scalar_words: writer.scalar_words + 36L,
+    record_headers: writer.record_headers + 40L,
+    reference_slots: writer.reference_slots + 54L,
+    scalar_words: writer.scalar_words + 40L,
     owned_utf16_units: writer.owned_utf16_units + 2L * decoded + 40L,
     owned_wire_bytes: maximum,
   })
@@ -280,6 +304,7 @@ pub fn client_captured_task_first_run_rows_retained(
     return None
   }
   let mut text = locator_key.length().to_int64() +
+    candidate.by_id.target.key.length().to_int64() +
     task.cid.length().to_int64() +
     task.publication_policy_originals.length().to_int64()
   for (key, chunk) in chunks {
@@ -289,13 +314,14 @@ pub fn client_captured_task_first_run_rows_retained(
     // Candidate, append, locator and Task original; four new Bytes; three
     // owned fixed strings; the chunk array/control and one tuple + two
     // strings per chunk. Include its actual backing capacity, not its count.
-    record_headers: 13L + 3L * count,
-    reference_slots: 16L + 2L * count + chunks.capacity().to_int64(),
-    scalar_words: 3L,
+    // The by-ID plan and its CAS borrow the same reference body.
+    record_headers: 19L + 3L * count,
+    reference_slots: 28L + 2L * count + chunks.capacity().to_int64(),
+    scalar_words: 6L,
     owned_utf16_units: text,
     owned_wire_bytes: run.length().to_int64() +
     issued.length().to_int64() +
-    candidate.ready.length().to_int64() +
+    candidate.ready.body.length().to_int64() +
     locator.length().to_int64(),
   })
 }
@@ -329,7 +355,8 @@ fn client_first_file_journal_rows_capacity(
   let record = snapshot.record
   let reference = client_submission_reference_record_wire(record.reference)
   guard @scalar.admit_utf8_length(reference, 4096) is Ok(reference_bytes) &&
-    @publication.run_definition_namespace(definition) is Some(run_namespace) else {
+    @publication.run_definition_namespace(definition) is Some(run_namespace) &&
+    @publication.run_definition_run_id(definition) is Ok(run_id) else {
     return None
   }
   let intent = client_submitted_intent_wire(record.intent)
@@ -358,38 +385,40 @@ fn client_first_file_journal_rows_capacity(
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
     return None
   }
-  let locator_units = run_namespace.length().to_int64() + 2L * 71L + 2L
+  let locator_units = run_namespace.length().to_int64() + 2L * 71L + 2L +
+    run_id.length().to_int64() + 71L + 1L
   let body_bytes = run_bytes + ready_bytes + reference_bytes.to_int64() + 10L
   let retained : @execution.PreparationRepresentationUnits = {
     // Include the candidate references to the finite policy and live root CID.
-    record_headers: 14L,
-    reference_slots: 21L,
-    scalar_words: 9L,
-    owned_utf16_units: 2L * 71L + 64L,
+    record_headers: 20L,
+    reference_slots: 33L,
+    scalar_words: 12L,
+    owned_utf16_units: 2L * 71L + 128L,
     owned_wire_bytes: body_bytes,
   }
   let work : @execution.PreparationRepresentationUnits = {
     // Run and Ready each use the request encoder. Keep the admission
     // envelope's String while Ready consumes it. The locator uses the
-    // existing namespace/scope/definition preimage and one SHA/hex call.
+    // existing namespace/scope/definition and scope/Run ID preimages.
+    // The two hash calls are sequential.
     record_headers: run.record_headers +
     ready.record_headers +
     2L * request.record_headers +
     admission.record_headers +
     hash.record_headers +
-    44L,
+    56L,
     reference_slots: run.reference_slots +
     ready.reference_slots +
     2L * request.reference_slots +
     admission.reference_slots +
     hash.reference_slots +
-    60L,
+    76L,
     scalar_words: run.scalar_words +
     ready.scalar_words +
     2L * request.scalar_words +
     admission.scalar_words +
     hash.scalar_words +
-    48L,
+    56L,
     owned_utf16_units: run.owned_utf16_units +
     ready.owned_utf16_units +
     2L * request.owned_utf16_units +
@@ -420,6 +449,10 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
   max_records : Int,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_locator : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
   validate_run : (ClientJournalPhysicalRow) -> Result[
     ClientRunJournalInspection,
     E,
@@ -567,22 +600,31 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
     Err(issue) => return Err(issue)
   }
   let ready = match
-    client_submitted_intent_journal_row_body(
-      client_submission_reference_record_wire(record.reference),
+    prepare_client_first_run_ready_mutation(
+      record.reference,
       intent,
-      run_admission=Some(
-        (request, @publication.publication_contract_identity(definition), 0L),
-      ),
-      run_state_observation=Some((0L, None)),
+      (request, @publication.publication_contract_identity(definition), 0L),
+      preparing.revision,
+      InitializeSavedObservation,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
-  let locator = match
-    client_saved_run_reference_locator(record.reference, request, definition) {
+  let locators = match
+    prepare_client_saved_run_locators(
+      record.reference, request, definition, read_locator,
+      _ => Err(custody_lost),
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(Encoding(issue))
+    Err(Observation(issue)) => return Err(Observation(issue))
+    Err(_) => return Err(InvalidOriginal)
   }
+  // This first captured Task owns two unoccupied lookups. Any earlier or
+  // ambiguous original belongs to the existing retained/collision paths.
+  guard locators.first_insertions() is Some((by_id, reference)) else {
+    return Err(ForeignRun)
+  }
+  let locator = (reference.target.key, reference.body)
   // Construction may call back through the physical ports. Keep the actual
   // predecessor pinned before transferring the complete set of candidates.
   require_client_captured_task_preparing_row(preparing, read, custody_lost).map(_ => {
@@ -590,6 +632,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
       run,
       ready,
       locator,
+      by_id,
       task_materials,
       finite_policy: local_policy_original,
       publication_policy_root,
@@ -606,6 +649,10 @@ pub fn[E] check_client_captured_task_first_run_rows_current(
   max_records : Int,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_locator : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
   validate_run : (ClientJournalPhysicalRow) -> Result[
     ClientRunJournalInspection,
     E,
@@ -642,10 +689,23 @@ pub fn[E] check_client_captured_task_first_run_rows_current(
     Ok(Some(_)) => return Err(ForeignRun)
     Err(issue) => return Err(issue)
   }
-  match read("client_run_reference_index", candidate.locator.0) {
-    Ok(None) => ()
-    Ok(Some(_)) => return Err(Observation(custody_lost))
-    Err(issue) => return Err(Observation(issue))
+  let (reference_key, _) = candidate.locator
+  let points = [
+    candidate.by_id.point(),
+    {
+      key: {
+        namespace_name: CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
+        key: reference_key,
+      },
+      max_body_bytes: CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64(),
+    },
+  ]
+  for point in points {
+    match read_locator(point) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(Observation(custody_lost))
+      Err(issue) => return Err(Observation(issue))
+    }
   }
   let (count, revision) = match
     observe_client_first_run_append_issuance(
@@ -707,7 +767,7 @@ fn client_first_captured_task_saved_rows_match(
     before.revision < 9223372036854775807L &&
     after.key == before.key &&
     after.revision == before.revision + 1L &&
-    after.body == candidate.ready &&
+    after.body == candidate.ready.body &&
     saved.run is Some(run) &&
     run.key == run_key &&
     run.revision == 0L &&
@@ -759,10 +819,12 @@ pub fn client_first_captured_task_saved_admission_wire(
   materials : ClientCapturedTaskRunMaterials,
   candidate : ClientCapturedTaskFirstRunRows,
   locator : ClientJournalPhysicalRow,
+  by_id : ClientJournalPhysicalRow?,
 ) -> Result[String, ClientSavedSubmissionViewIssue] {
   guard client_first_captured_task_saved_rows_match(
-    preparing, saved, materials, candidate, locator,
-  ) else {
+      preparing, saved, materials, candidate, locator,
+    ) &&
+    client_saved_run_id_locator_matches_successor(candidate.by_id, by_id) else {
     return Err(CustodyLost)
   }
   client_saved_submission_admission_wire(saved)
@@ -1000,7 +1062,6 @@ fn[E] encode_client_run_journal_append_with_policy(
     ClientJournalEncodingIssue,
   ])? = None,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
-  let (count, revision) = issuance
   let observation = match run_observation_originals {
     None => None
     Some(original) => {
@@ -1028,6 +1089,39 @@ fn[E] encode_client_run_journal_append_with_policy(
       Err(issue) => return Err(issue)
     }
   }
+  prepare_client_run_journal_initial_append(
+    request,
+    definition,
+    issuance,
+    local_run_policy_originals=policy,
+    run_observation_originals=observation,
+    task_materials_cid~,
+    publication_policy_originals~,
+    effect_material_originals~,
+    publication_binding~,
+    before_construction~,
+  ).map_err(issue => Encoding(issue))
+}
+
+///|
+/// Encode the first row from the actual admitted Run and same-Write counter.
+/// The callers have already selected the original policy and observation.
+pub fn prepare_client_run_journal_initial_append(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  issuance : (Int, Int64),
+  local_run_policy_originals? : String? = None,
+  run_observation_originals? : String? = None,
+  task_materials_cid? : String? = None,
+  publication_policy_originals? : String? = None,
+  effect_material_originals? : String? = None,
+  publication_binding? : String? = None,
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
+) -> Result[ClientRunJournalAppend, ClientJournalEncodingIssue] {
+  let (count, revision) = issuance
   let record : ClientRunJournalEncoding = {
     request,
     definition,
@@ -1043,12 +1137,12 @@ fn[E] encode_client_run_journal_append_with_policy(
   let body = match
     client_run_journal_row_body(
       record,
-      local_run_policy_originals=policy,
-      run_observation_originals=observation,
+      local_run_policy_originals~,
+      run_observation_originals~,
       before_construction~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Encoding(issue))
+    Err(issue) => return Err(issue)
   }
   Ok({
     key: client_request_scope_cid(request),

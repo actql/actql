@@ -412,3 +412,75 @@ test "standard and protected local-cli SDK bootstrap keep distinct Account admis
     is Err(UnsupportedAsset),
   )
 }
+
+///|
+test "installed SDK Mock uses the exact adopted original Result role" {
+  let (principal, connection) = client_local_product_default_control()
+  let subjects : @authorization.LocalMockAccountSubjects = {
+    account_id: principal,
+    principal,
+    control_connection: connection,
+    sources: [("salesforce", "accounts")],
+    model_tasks: [],
+    request_target: None,
+    update_target: None,
+    signing_key_resource: None,
+  }
+  let source = "/project/.actql/source"
+  let sdk = client_local_product_sdk_mock_bootstrap_originals(
+    source,
+    "2026-11-01T00:00:00.000Z",
+    subjects,
+    [],
+    _ => true,
+  ).unwrap()
+  let read_wire = @publication.local_sdk_result_read_selection_wire(sdk.read)
+  let profile = client_local_run_policy_profile_cid(sdk.profile)
+  let policy = sdk.profile.result_policy_cid
+  let settings = @utf8.encode("exact settings")
+  fn install(account_body : Bytes) {
+    let physical : ClientLocalInitializationPhysical = {
+      nonce: "0".repeat(64),
+      parent: (1UL, 2UL),
+      root: (1UL, 3UL),
+      source_root: (1UL, 4UL),
+      source_file: "account.json",
+      source_path: source,
+      source_generation: (1UL, 5UL, account_body.length().to_int64()),
+      state_name: client_local_journal_state_directory(),
+    }
+    let wire = @utf8.decode(account_body) catch { _ => panic() }
+    let account = @authorization.admit_account_configuration_json(wire).unwrap()
+    let initialization = client_local_initialization_body(
+      account, account_body, settings, physical,
+    ).unwrap()
+    select_client_local_journal_installation(
+      account, account_body, settings, physical, initialization,
+    ).unwrap()
+  }
+  let original = install(sdk.original.common.account)
+  let selected = admit_client_local_product_installed_sdk_read(
+    original, read_wire, profile, policy,
+  ).unwrap()
+  assert_eq(
+    @publication.local_sdk_result_read_selection_wire(selected),
+    read_wire,
+  )
+  let named = @authorization.local_mock_account_configuration(subjects).unwrap()
+  let named_original = install(@utf8.encode(named))
+  assert_true(
+    admit_client_local_product_installed_sdk_read(
+      named_original, read_wire, profile, policy,
+    )
+    is Err(UnsupportedAsset),
+  )
+  assert_true(
+    admit_client_local_product_installed_sdk_read(
+      original,
+      read_wire + " ",
+      profile,
+      policy,
+    )
+    is Err(UnsupportedAsset),
+  )
+}

@@ -196,8 +196,8 @@ fn[T] command_preparation_result(
         Some(name) => "LocalCommandPreparationUnavailable:" + name + ":" + kind
       }
       let disclosed = match issue {
-        CommandAdoption(InterruptedInitialization) if stage is
-          Some("retained-installation") =>
+        CommandAdoption(InterruptedInitialization) if stage
+          is Some("retained-installation") =>
           message +
           ". Local installation did not finish initializing. Use a new, unused --state-dir."
         CommandCapture(original) =>
@@ -379,13 +379,35 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     project.profile == Some("mock")
   let initial_signing = operation == "adopt" &&
     selected_child.flags.get("initialize-signing").unwrap_or(false)
+  let operator_requested = initial_signing ||
+    optional(matches, "host-config") is Some(_)
+  let mock = if first &&
+    operation == "adopt" &&
+    (declared_mock || operator_requested) &&
+    self.project is Some(project) &&
+    project.mock_declarations is Some(declarations) {
+    Some(
+      declarations
+      .account_subjects(request => self.prepare_account_construction(request))
+      .unwrap_or_else(() => stop("LocalMockAccountConstructionUnavailable"))
+      .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable")),
+    )
+  } else {
+    None
+  }
+  let sdk_mock = if declared_mock &&
+    !operator_requested &&
+    mock is Some((subjects, targets)) &&
+    !subjects.sources.is_empty() &&
+    targets.is_empty() &&
+    subjects.model_tasks.is_empty() {
+    Some(subjects)
+  } else {
+    None
+  }
   let initial_operator = first &&
     operation == "adopt" &&
-    (
-      declared_mock ||
-      initial_signing ||
-      optional(matches, "host-config") is Some(_)
-    )
+    ((declared_mock && sdk_mock is None) || operator_requested)
   if first &&
     declared_mock &&
     operation != "adopt" &&
@@ -404,7 +426,10 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     if local_sdk_product_command_requested(matches) {
       if operation == "adopt" {
         return self.execute_sdk_product_adoption(
-          location, configuration_root, selected_child,
+          location,
+          configuration_root,
+          selected_child,
+          mock=sdk_mock,
         )
       }
       return self.execute_sdk_product_operation(
@@ -418,15 +443,8 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     let ownership = parent
       .bootstrap_parent_ownership()
       .unwrap_or_else(() => stop("LocalProductHomeUntrusted"))
-    let (mock, mock_preparation, host_configuration) = match self.project {
-      Some(project) if operation == "adopt" &&
-        project.mock_declarations is Some(mock) => {
-        let (subjects, targets) = mock
-          .account_subjects(request => {
-            self.prepare_account_construction(request)
-          })
-          .unwrap_or_else(() => stop("LocalMockAccountConstructionUnavailable"))
-          .unwrap_or_else(() => stop("LocalProjectBindingsUnavailable"))
+    let (mock, mock_preparation, host_configuration) = match mock {
+      Some((subjects, targets)) => {
         let signing = !targets.is_empty()
         let plural = targets.length() > 1
         // The selected subject record, returned triple and its tagged
@@ -583,13 +601,14 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
   location : LocalProductLocation,
   parent : String,
   child : @argparse.Matches,
+  mock? : @authorization.LocalMockAccountSubjects? = None,
 ) -> String raise ClientStop {
   guard self.native_storage.publication_snapshot_bytes is Some(_) &&
     self.native_storage.journal_shared_wal_bytes > 0L else {
     stop("LocalPublicationOriginalStorageUnavailable")
   }
   let source_path = parent + "/source"
-  self.stage_fresh_sdk_product(location, source_path)
+  self.stage_fresh_sdk_product(location, source_path, mock~)
   self.prepare_sdk_product_journal(
     parent,
     source_path,
@@ -623,11 +642,38 @@ fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
   self : LocalCommandPreparationOriginal,
   location : LocalProductLocation,
   source_path : String,
+  mock? : @authorization.LocalMockAccountSubjects? = None,
 ) -> Unit raise ClientStop {
-  let originals = @run_host.client_local_product_sdk_bootstrap_originals(
-    source_path,
-    local_utc_now(),
-  ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
+  let at = local_utc_now()
+  let selected = match mock {
+    Some(subjects) => {
+      let prepare = request => self.prepare_account_construction(request)
+      guard @authorization.local_mock_control_connection_prepared(
+          subjects.control_connection,
+          None,
+          None,
+          subjects.sources,
+          [],
+          prepare,
+        )
+        is Some(Ok(control)) &&
+        control == subjects.control_connection else {
+        stop("LocalProjectBindingsUnavailable")
+      }
+      @run_host.client_local_product_sdk_mock_bootstrap_originals(
+        source_path,
+        at,
+        subjects,
+        [],
+        prepare,
+      )
+    }
+    None =>
+      @run_host.client_local_product_sdk_bootstrap_originals(source_path, at)
+  }
+  let originals = selected.unwrap_or_else(() => {
+    stop("LocalProductDefaultsNotAdmitted")
+  })
   command_preparation_result(
     self.stage_installation(location, originals.source_files()),
     stage=Some("product-stage"),

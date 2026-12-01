@@ -738,7 +738,15 @@ fn check_file_named_result_first_run_rows(
   let issued_revision = Ref(4L)
   let preparing_body = Ref(preparing.body)
   let locator_present = Ref(false)
-  let original_locator : Ref[(String, Bytes)?] = Ref(None)
+  let reference = @publication_host.client_saved_submission_record(snapshot).reference
+  let original_locator = @publication_host.client_saved_run_reference_locator(
+    reference, request, definition,
+  ).unwrap()
+  let by_id = @publication_host.client_saved_run_id_locator_point(
+    @publication_host.client_request_authority_scope_cid(request),
+    @publication.run_definition_run_id(definition).unwrap(),
+  )
+  let by_id_present = Ref(false)
   let cancel_issue : Ref[String?] = Ref(None)
   fn scan(
     table : String,
@@ -768,14 +776,33 @@ fn check_file_named_result_first_run_rows(
         @publication_host.client_request_scope_cid(request) => Ok(retained.val)
       "client_run_custody" if key == "issued" =>
         Ok(Some({ key, revision: issued_revision.val, body: b"0", }))
-      "client_run_reference_index" if original_locator.val is Some((name, body)) &&
-        key == name =>
+      "client_run_reference_index" if key == original_locator.0 =>
         if locator_present.val {
-          Ok(Some({ key, revision: 0L, body, }))
+          Ok(Some({ key, revision: 0L, body: original_locator.1, }))
         } else {
           Ok(None)
         }
       _ => Err("foreign read")
+    }
+  }
+  fn read_locator(
+    point : @publication_host.ClientJournalPhysicalBodyTarget,
+  ) -> Result[@publication_host.ClientJournalPhysicalRow?, String] {
+    guard point.max_body_bytes == 4096L else {
+      return Err("foreign locator extent")
+    }
+    if point.key == by_id.key {
+      if by_id_present.val {
+        Ok(Some({
+          key: point.key.key,
+          revision: 0L,
+          body: original_locator.1,
+        }))
+      } else {
+        Ok(None)
+      }
+    } else {
+      read(point.key.namespace_name, point.key.key)
     }
   }
   fn inspect(
@@ -823,6 +850,7 @@ fn check_file_named_result_first_run_rows(
       1024,
       scan,
       read,
+      read_locator,
       inspect,
       confirm_cancellation,
       "custody lost",
@@ -948,7 +976,7 @@ fn check_file_named_result_first_run_rows(
     candidate.run,
   )
   assert_eq((expected_issued_revision, issued), (4L, b"1"))
-  original_locator.val = Some(candidate.locator)
+  assert_eq(candidate.locator, original_locator)
   fn check_current() -> Result[
     Unit,
     @publication_host.ClientRunJournalAppendIssue[String],
@@ -959,6 +987,7 @@ fn check_file_named_result_first_run_rows(
       1024,
       scan,
       read,
+      read_locator,
       inspect,
       confirm_cancellation,
       "custody lost",
@@ -988,6 +1017,9 @@ fn check_file_named_result_first_run_rows(
   locator_present.val = true
   assert_true(check_current() is Err(Observation("custody lost")))
   locator_present.val = false
+  by_id_present.val = true
+  assert_true(check_current() is Err(Observation("custody lost")))
+  by_id_present.val = false
   retained.val = Some({ key, body: run, revision: 0L, })
   assert_true(check_current() is Err(ForeignRun))
   retained.val = None
@@ -1019,7 +1051,7 @@ fn check_file_named_result_first_run_rows(
     @publication_host.client_captured_task_run_materials_wire(materials),
   )
   let ready = @publication_host.decode_client_submitted_journal_row(
-    candidate.ready,
+    candidate.ready.body,
   ).unwrap()
   assert_eq(ready.run_state_observation, Some((0L, None)))
   assert_eq(
@@ -1035,7 +1067,7 @@ fn check_file_named_result_first_run_rows(
   ).unwrap()
   let physical_rows = run.length().to_int64() +
     issued.length().to_int64() +
-    candidate.ready.length().to_int64() +
+    candidate.ready.body.length().to_int64() +
     candidate.locator.1.length().to_int64()
   let mut chunk_units = 0L
   for (name, text) in chunks {
@@ -1045,6 +1077,12 @@ fn check_file_named_result_first_run_rows(
   assert_true(transport.contains("\"preparing_revision\":\"6\""))
   assert_true(transport.contains("\"task_materials\":["))
   assert_true(transport.contains("\"reference_locator\":"))
+  let id = @publication_host.client_saved_run_id_locator_mutation(candidate.by_id).unwrap()
+  assert_true(id.target == by_id.key)
+  assert_eq(id.expected_revision, None)
+  assert_eq(id.body, original_locator.1)
+  assert_true(transport.contains("\"run_id_locator\":{"))
+
   let locator : @publication_host.ClientJournalPhysicalRow = {
     key: candidate.locator.0,
     body: candidate.locator.1,
@@ -1067,7 +1105,7 @@ fn check_file_named_result_first_run_rows(
               Some({
                 ..preparing,
                 revision: ready_revision,
-                body: candidate.ready,
+                body: candidate.ready.body,
               }),
             )
           "client_runs" if name == key =>
@@ -1119,7 +1157,7 @@ fn check_file_named_result_first_run_rows(
       returned.submitted.revision,
       returned.submitted.body,
     ),
-    (preparing.key, preparing.revision + 1L, candidate.ready),
+    (preparing.key, preparing.revision + 1L, candidate.ready.body),
   )
   assert_true(
     saved_originals(saved_rows(preparing.revision + 1L, 1L), locator)
@@ -1128,24 +1166,44 @@ fn check_file_named_result_first_run_rows(
   assert_true(
     saved_originals(first, { ..locator, body: b"foreign", }) is Err(CustodyLost),
   )
-  let admit = (saved, index) => {
+  let id_row : @publication_host.ClientJournalPhysicalRow = {
+    key: id.target.key,
+    body: id.body,
+    revision: 0L,
+  }
+  let admit = (saved, index, id_row) => {
     @publication_host.client_first_captured_task_saved_admission_wire(
-      snapshot, saved, materials, candidate, index,
+      snapshot, saved, materials, candidate, index, id_row,
     )
   }
   assert_eq(
-    admit(first, locator).unwrap(),
+    admit(first, locator, Some(id_row)).unwrap(),
     @publication_host.client_saved_submission_admission_wire(first).unwrap(),
   )
+  assert_true(admit(first, locator, None) is Err(CustodyLost))
   assert_true(
-    admit(saved_rows(preparing.revision + 2L, 0L), locator) is Err(CustodyLost),
+    admit(first, locator, Some({ ..id_row, body: b"foreign", }))
+    is Err(CustodyLost),
   )
   assert_true(
-    admit(saved_rows(preparing.revision + 1L, 1L), locator) is Err(CustodyLost),
+    admit(first, locator, Some({ ..id_row, revision: 1L, }))
+    is Err(CustodyLost),
   )
-  assert_true(admit(first, { ..locator, revision: 1L, }) is Err(CustodyLost))
   assert_true(
-    admit(first, { ..locator, body: b"foreign", }) is Err(CustodyLost),
+    admit(saved_rows(preparing.revision + 2L, 0L), locator, Some(id_row))
+    is Err(CustodyLost),
+  )
+  assert_true(
+    admit(saved_rows(preparing.revision + 1L, 1L), locator, Some(id_row))
+    is Err(CustodyLost),
+  )
+  assert_true(
+    admit(first, { ..locator, revision: 1L, }, Some(id_row))
+    is Err(CustodyLost),
+  )
+  assert_true(
+    admit(first, { ..locator, body: b"foreign", }, Some(id_row))
+    is Err(CustodyLost),
   )
   retained.val = Some({ key, revision: 0L, body: run, })
   let before = (scans.val, quotes.val, cancellation.val)

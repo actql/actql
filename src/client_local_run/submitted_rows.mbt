@@ -208,13 +208,14 @@ fn prepare_local_submitted_run_rows_original(
     Err(issue) => return Err(Encoding(issue))
   }
   let submitted = match
-    @host.client_submitted_intent_journal_row_body(
-      reference_wire,
+    @host.prepare_client_first_run_ready_mutation(
+      reference,
       intent,
-      run_admission=Some((plan.request, local_run_definition_cid(plan), 0L)),
-      run_state_observation=Some((0L, None)),
+      (plan.request, local_run_definition_cid(plan), 0L),
+      0L,
+      @host.InitializeSavedObservation,
     ) {
-    Ok(value) => value
+    Ok(value) => value.body
     Err(issue) => return Err(Encoding(issue))
   }
   Ok({

@@ -4,6 +4,8 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
   let account = local_scope_test_account()
   let physical = initialization_fixture_physical()
   let settings_original = b"{\"files\":[],\"managed_root\":null,\"version\":\"actql-native-local-configuration-selection/0.1\"}"
+  let settings = prepare_client_local_journal_settings_original([], None).unwrap()
+  assert_eq(settings.manifest(), settings_original)
   let configuration_generation = (9UL, 10UL, 270L)
   let initialization = initialization_fixture_body()
   let configuration = client_local_configuration_custody_body(
@@ -32,6 +34,7 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
         configuration,
         journal_original,
         observed,
+        first_settings=Some(settings),
       )
     })
   }
@@ -39,6 +42,24 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
     account, account_original, settings_original, physical, initialization,
   ).unwrap()
   assert_eq(client_local_journal_installation_state(installed), (3UL, 4UL))
+  let explicit = { ..physical, state_name: "selected-state", }
+  let explicit_marker = client_local_initialization_body(
+    account, account_original, settings_original, explicit,
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_installation(
+      account, account_original, settings_original, explicit, explicit_marker,
+    )
+    is Err(ForeignState),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      account, account_original, settings_original, explicit, explicit_marker,
+      selected_state_name="selected-state",
+    )
+    is Ok(_),
+  )
+
   assert_true(
     select_client_local_journal_adoption(
       installed,
@@ -52,15 +73,66 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
     is Err(ForeignState),
   )
   let current = (11UL, 12UL)
+  assert_true(
+    select_client_local_journal_adoption(
+      installed,
+      physical.root,
+      configuration_generation,
+      (11UL, 12UL, 0L),
+      configuration,
+      journal,
+      FirstFile(current),
+    )
+    is Err(ChangedOriginal),
+  )
   let first = select(FirstFile(current), 0L, physical, journal, current).unwrap()
-  guard first is InitializeOriginal(row) else {
+  guard first is InitializeOriginal(original) else {
     fail("expected first original")
   }
+  let row = original.exact_row()
   assert_eq(row.namespace_name, "client_local_adoption")
   assert_eq(row.row.key, "adoption")
   assert_eq(row.row.revision, 0L)
   assert_eq(row.row.body, journal)
   assert_true(confirm_client_local_journal_adoption(first, Some(row.row)))
+
+  let (genesis, installation) = prepare_client_local_journal_first_write(
+    original,
+    Bytes::make(32, 0),
+  ).unwrap()
+  assert_eq(genesis.length(), 7)
+  assert_eq(installation.length(), 2)
+  assert_eq(installation[0].target.namespace_name, "client_local_settings")
+  assert_eq(installation[0].target.key, "manifest")
+  assert_eq(installation[0].body, settings_original)
+  assert_eq(installation[1].target.namespace_name, row.namespace_name)
+  assert_eq(installation[1].target.key, row.row.key)
+  assert_eq(installation[1].body, journal)
+  assert_true(installation.iter().all(row => row.expected_revision is None))
+  let foreign_file = select_client_local_journal_settings_file(
+    "store.json",
+    b"other",
+    (15UL, 16UL, 5L),
+    body => Ok("sha256:" + @sha.hex(body)),
+    "invalid",
+  ).unwrap()
+  let foreign_settings = prepare_client_local_journal_settings_original(
+    [foreign_file],
+    None,
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_adoption(
+      installed,
+      physical.root,
+      configuration_generation,
+      (11UL, 12UL, 0L),
+      configuration,
+      journal,
+      FirstFile(current),
+      first_settings=Some(foreign_settings),
+    )
+    is Err(ChangedOriginal),
+  )
 
   let retained = select(
     RetainedMarker(journal),
@@ -130,6 +202,71 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
       current,
     )
     is Err(ChangedOriginal),
+  )
+}
+
+///|
+test "first Journal includes exact settings file body from the selected generation" {
+  let account = local_scope_test_account()
+  let account_body = initialization_fixture_account()
+  let physical = initialization_fixture_physical()
+  let selected = select_client_local_journal_settings_file(
+    "store.json",
+    b"original",
+    (21UL, 22UL, 8L),
+    body => Ok("sha256:" + @sha.hex(body)),
+    "invalid",
+  ).unwrap()
+  let files = [selected]
+  let settings = prepare_client_local_journal_settings_original(files, None).unwrap()
+  // Mutating the caller's collection cannot alter the adopted file loan.
+  files.clear()
+  let initialization = client_local_initialization_body(
+    account,
+    account_body,
+    settings.manifest(),
+    physical,
+  ).unwrap()
+  let installed = select_client_local_journal_installation(
+    account,
+    account_body,
+    settings.manifest(),
+    physical,
+    initialization,
+  ).unwrap()
+  let config_generation = (9UL, 10UL, account_body.length().to_int64())
+  let config = client_local_configuration_custody_body(
+    initialization, config_generation,
+  ).unwrap()
+  let database = (11UL, 12UL)
+  let journal = client_local_journal_custody_body(
+    initialization, config, database,
+  ).unwrap()
+  guard select_client_local_journal_adoption(
+      installed,
+      physical.root,
+      config_generation,
+      (11UL, 12UL, 0L),
+      config,
+      journal,
+      FirstFile(database),
+      first_settings=Some(settings),
+    )
+    is Ok(InitializeOriginal(first)) else {
+    fail("expected first Journal")
+  }
+  let (_, rows) = prepare_client_local_journal_first_write(
+    first,
+    Bytes::make(32, 0),
+  ).unwrap()
+  assert_eq(rows.length(), 3)
+  assert_eq(rows[1].target.namespace_name, "client_local_settings")
+  assert_eq(rows[1].target.key, "file:store.json")
+  assert_eq(rows[1].body, b"original")
+  assert_eq(rows[1].expected_revision, None)
+  assert_true(
+    prepare_client_local_journal_first_write(first, Bytes::make(31, 0))
+    is Err(Encoding),
   )
 }
 

@@ -228,6 +228,47 @@ pub fn client_local_product_standard_installation_control(
 }
 
 ///|
+/// Admit the stored installed-original SDK read for this adopted Account.
+/// The Mock profile needs the exact original Result role from that Account.
+/// This observes installed data; every actual Result still needs current auth.
+pub fn admit_client_local_product_installed_sdk_read(
+  installation : ClientLocalJournalInstallationOriginal,
+  read_wire : String,
+  profile_cid : String,
+  result_policy_cid : String,
+) -> Result[
+  @publication.LocalSDKResultReadSelection,
+  ClientLocalProductConfigurationIssue,
+] {
+  let account = installation.account
+  let (principal, connection) = client_local_product_default_control()
+  guard account.account_id() == principal else { return Err(UnsupportedAsset) }
+  if account.bootstrap_profile() is Some(profile) &&
+    (
+      profile != @authorization.local_mock_profile_identity() ||
+      !@authorization.local_account_has_installed_original_result_read_role(
+        account, principal, connection,
+      )
+    ) {
+    return Err(UnsupportedAsset)
+  }
+  guard @publication.admit_local_sdk_result_read_selection(
+      read_wire,
+      profile_cid,
+      result_policy_cid,
+      principal~,
+      connection~,
+    )
+    is Ok(read) &&
+    @publication.local_sdk_result_read_selection_uses_installed_result_authority(
+      read,
+    ) else {
+    return Err(UnsupportedAsset)
+  }
+  Ok(read)
+}
+
+///|
 /// Verify the named SDK read against the original adopted and current Account.
 /// The transport supplies the bounded, current Account bytes and physical
 /// caller observation. Per-operation permission is still checked by the reader.

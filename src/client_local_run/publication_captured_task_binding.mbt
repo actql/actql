@@ -161,7 +161,7 @@ fn[Store, E] captured_task_publication_companions_match(
   let candidate = step.candidate
   submitted.key == candidate.preparing.key &&
   submitted.revision == candidate.preparing.revision + 1L &&
-  submitted.body == candidate.ready &&
+  submitted.body == candidate.ready.body &&
   captured_task_publication_locator_matches(step, locator)
 }
 

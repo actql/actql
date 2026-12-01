@@ -237,6 +237,13 @@ _START_MUTATION_ROW_BYTES = 1024 * 1024
 _START_MUTATION_MAX = _START_MUTATION_ROW_BYTES + 2 * 4096 + 28
 _DELIVERY_MUTATION_HEADER = 8
 _DELIVERY_MUTATION_ROW_HEADER = 20
+_FIRST_JOURNAL_MUTATION_ROWS = 20
+_FIRST_JOURNAL_MUTATION_ROW_BYTES = 65536
+# Six base settings at 64 KiB, two SDK and three approval settings at
+# 8 KiB, the manifest and adoption at 8 KiB, plus epoch and six counters.
+_FIRST_JOURNAL_MUTATION_MAX = (6 * 65536 + 7 * 8192 + 4096 + 8
+    + _DELIVERY_MUTATION_HEADER
+    + _FIRST_JOURNAL_MUTATION_ROWS * (_DELIVERY_MUTATION_ROW_HEADER + 2 * 4096))
 _EVIDENCE_RESERVATION_HEADER = 71 + 4 * 8 + 4
 _EVIDENCE_RESERVATION_NAMESPACE = 'client_local_read_evidence'
 
@@ -270,14 +277,23 @@ class _ProjectedDeliveryWrite:
 
 
 def _decode_journal_mutations(packet: bytearray, *, start: bool = False,
-                              first_evidence: bool = False) -> _JournalMutationGroup:
+                              first_evidence: bool = False,
+                              first_journal: bool = False) -> _JournalMutationGroup:
     """Decode bounded physical fields without interpreting a contract body."""
-    packet_max = _START_MUTATION_MAX if start else _DELIVERY_MUTATION_MAX
-    row_max = _START_MUTATION_ROW_BYTES if start else _DELIVERY_MUTATION_ROW_BYTES
+    if first_journal:
+        if start or first_evidence:
+            raise ValueError('Conflicting original Local mutation packet purposes')
+        packet_max, row_max, row_count = (
+            _FIRST_JOURNAL_MUTATION_MAX, _FIRST_JOURNAL_MUTATION_ROW_BYTES, _FIRST_JOURNAL_MUTATION_ROWS)
+    elif start:
+        packet_max, row_max, row_count = _START_MUTATION_MAX, _START_MUTATION_ROW_BYTES, 1
+    else:
+        packet_max, row_max, row_count = _DELIVERY_MUTATION_MAX, _DELIVERY_MUTATION_ROW_BYTES, _DELIVERY_MUTATION_ROWS
     if type(packet) is not bytearray or not _DELIVERY_MUTATION_HEADER <= len(packet) <= packet_max:
         raise ValueError('Invalid original Local mutation packet extent')
     count, replay_ordinal = _unpack_from('<II', packet)
-    if not 0 < count <= (1 if start else _DELIVERY_MUTATION_ROWS) or not replay_ordinal < count:
+    minimum_rows = 9 if first_journal else 1
+    if not minimum_rows <= count <= row_count or not replay_ordinal < count:
         raise ValueError('Invalid original Local mutation packet coordinates')
     writes: list[ByteWrite] = []
     seen: set[str] = set()
@@ -308,6 +324,8 @@ def _decode_journal_mutations(packet: bytearray, *, start: bool = False,
                 or not -1 <= revision < 2**63 - 1):
             raise ValueError('Invalid original Local mutation row extent or revision')
         namespace = str(source[pos:key_at], 'utf-8')
+        if first_journal and revision != -1:
+            raise ValueError('Original Local installation mutations must insert')
         if start and (namespace != 'client_runs' or revision < 0 or body_bytes == 0):
             raise ValueError('Invalid original Local start mutation coordinates')
         key = LocalByteStore.namespaced_key(namespace, str(source[key_at:body_at], 'utf-8'))
@@ -1584,6 +1602,7 @@ class LocalByteStore:
                            current: Callable[[], object],
                            _sample_stamp: bool = False,
                            _installation_read: _InstallationRead | None = None,
+                           _retain_task_points: bool = False,
                            _read_fence: tuple[str, Callable[[StoredBytes | None], ByteFence],
                                               Callable[[], ByteFence | None]] | None = None) -> None:
         """Supply original namespace queries in a fenced read-only transaction.
@@ -1648,7 +1667,8 @@ class LocalByteStore:
                         raise LocalStorageError('Original Local namespace fences changed')
                     self._inspect_namespace_locked(inspect, read_fences, current, _readonly=True,
                                                    _metadata=metadata, _stamp=stamp, _entered=entered,
-                                                   _epoch_fence=epoch_fence)
+                                                   _epoch_fence=epoch_fence,
+                                                   _retain_task_points=_retain_task_points)
                     self._fenced_current(current)
                     if not metadata.matches(False):
                         raise LocalStorageError('Original Local namespace fences changed')
@@ -2937,7 +2957,6 @@ class LocalByteStore:
             current: Callable[[], object],
             before_lookup: Callable[[], object],
             _before_row: Callable[[_NamespaceReader], object] | None = None,
-            _retain_task_points: bool = False,
             _effect_points: tuple[ByteFence, ...] = ()) -> None:
         """Borrow typed current and raw Core-issued keys in the same read TX.
 
@@ -2955,7 +2974,6 @@ class LocalByteStore:
         self._inspect_publication_projected(
             inspect, originals, current=before_lookup, namespace=namespace,
             fences=fences, physical_current=current, row_current=_before_row,
-            _retain_task_points=_retain_task_points,
             _effect_points=_effect_points)
 
     def _inspect_publication_projected(
@@ -2966,7 +2984,7 @@ class LocalByteStore:
             fences: tuple[ByteFence, ...] = (),
             physical_current: Callable[[], object] | None = None,
             row_current: Callable[[_NamespaceReader], object] | None = None,
-            _retain_task_points: bool = False, _effect_points: tuple[ByteFence, ...] = ()) -> None:
+            _effect_points: tuple[ByteFence, ...] = ()) -> None:
         """Transport bounded original-key reads under one physical snapshot.
 
         The trusted Host holds Core, then File, before this Store lock. It
@@ -3151,7 +3169,7 @@ class LocalByteStore:
 
                     self._inspect_namespace_locked(
                         consume_namespace, fences, physical_current,
-                        _readonly=True, _retain_task_points=_retain_task_points, _effect_points=_effect_points,
+                        _readonly=True, _effect_points=_effect_points,
                         _metadata=metadata)
                 if consumption_failure is not None:
                     raise consumption_failure

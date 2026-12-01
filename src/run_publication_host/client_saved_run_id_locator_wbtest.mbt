@@ -50,6 +50,113 @@ test "Run ID locator retains the original reference and exact Write preimage" {
 }
 
 ///|
+test "Run ID and Definition select both original mutations and authenticate competing references" {
+  let run = saved_snapshot_run()
+  let reference = saved_snapshot_reference()
+  let scope = client_request_authority_scope_cid(run.request)
+  let old = prepare_client_submission_reference_record(
+    client_submission_reference_record_epoch(reference),
+    "definition-competitor",
+  ).unwrap()
+  let old_request = derive_client_request_identity(
+    {
+      program_definition_cid: client_request_program_cid(run.request),
+      parameter_values_cid: client_request_parameters_cid(run.request),
+    },
+    scope,
+    client_submission_reference_record_request_id(old),
+    client_request_input_cid(run.request),
+  ).unwrap()
+  let reads : Array[String] = []
+  let plan = prepare_client_saved_run_locators(
+    reference,
+    run.request,
+    run.definition,
+    point => {
+      if point.max_body_bytes != 4096L {
+        return Err("wrong point extent")
+      }
+      reads.push(point.key.namespace_name)
+      Ok(None)
+    },
+    _ => Err("unexpected retained original"),
+  ).unwrap()
+  assert_eq(reads, ["client_run_id_index", "client_run_reference_index"])
+  assert_true(plan.first_insertions() is Some(_))
+  let mutations = plan.mutations()
+  assert_eq(mutations.length(), 2)
+  assert_eq(mutations[0].target.namespace_name, "client_run_id_index")
+  assert_eq(mutations[1].target.namespace_name, "client_run_reference_index")
+  for row in mutations {
+    assert_eq(row.body, @utf8.encode(reference.wire))
+    assert_true(row.expected_revision is None)
+  }
+  let previous = inventory_row(
+    mutations[1].target.key,
+    @utf8.encode(old.wire),
+    revision=4L,
+  )
+  let point_read = (point : ClientJournalPhysicalBodyTarget) => {
+    if point.key == mutations[0].target {
+      Ok(Some(inventory_row(point.key.key, mutations[0].body)))
+    } else {
+      Ok(Some(previous))
+    }
+  }
+  assert_true(
+    prepare_client_saved_run_locators(
+      reference,
+      run.request,
+      run.definition,
+      point_read,
+      _ => Err("old epoch denied"),
+    )
+    is Err(Observation("old epoch denied")),
+  )
+  let retained = prepare_client_saved_run_locators(
+    reference,
+    run.request,
+    run.definition,
+    point_read,
+    actual => {
+      if actual.wire == old.wire {
+        Ok((old_request, run.definition))
+      } else {
+        Err("wrong competing Reference")
+      }
+    },
+  ).unwrap()
+  assert_true(retained.first_insertions() is None)
+  let retained_rows = retained.mutations()
+  assert_eq(retained_rows.length(), 1)
+  assert_true(retained_rows[0].target == mutations[1].target)
+  assert_true(retained_rows[0].expected_revision is Some(4L))
+  assert_eq(retained_rows[0].body, b"ambiguous")
+  let inspected = Ref(0)
+  let both = prepare_client_saved_run_locators(
+    reference,
+    run.request,
+    run.definition,
+    point => Ok(Some({ ..previous, key: point.key.key, })),
+    actual => {
+      inspected.val += 1
+      if actual.wire == old.wire {
+        Ok((old_request, run.definition))
+      } else {
+        Err("wrong competing Reference")
+      }
+    },
+  ).unwrap()
+  assert_eq(inspected.val, 1)
+  let affected = both.mutations()
+  assert_eq(affected.length(), 2)
+  for row in affected {
+    assert_true(row.expected_revision is Some(4L))
+    assert_eq(row.body, b"ambiguous")
+  }
+}
+
+///|
 test "Run ID locator distinguishes a scoped original, a denied original and an ambiguous ID" {
   let run = saved_snapshot_run()
   let reference = saved_snapshot_reference()

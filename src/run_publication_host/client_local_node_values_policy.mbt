@@ -81,19 +81,13 @@ pub fn select_client_local_node_values_installed_policy(
     }
     None => {
       let (principal, connection) = client_local_product_default_control()
-      guard installation.account.account_id() == principal &&
-        installation.account.bootstrap_profile() is None &&
-        @publication.admit_local_sdk_result_read_selection(
+      guard admit_client_local_product_installed_sdk_read(
+          installation,
           read_text,
           profile_cid,
           profile.result_policy_cid,
-          principal~,
-          connection~,
         )
-        is Ok(read) &&
-        @publication.local_sdk_result_read_selection_uses_installed_result_authority(
-          read,
-        ) else {
+        is Ok(read) else {
         return Err(InvalidOriginal)
       }
       (principal, connection, read)

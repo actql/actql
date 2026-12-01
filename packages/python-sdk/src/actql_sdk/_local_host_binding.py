@@ -706,6 +706,7 @@ class OriginalHostBinding:
     def inspect(self, consume: Callable[[_Output], object], *,
                 _sample_stamp: bool = False, _closed_read: bool = False,
                 _lend_journal_facts: bool = False,
+                _retain_task_points: bool = False,
                 _additional_fences: tuple[ByteFence, ...] = ()) -> None:
         """Run protected Core work only within the same original read snapshot.
 
@@ -744,7 +745,7 @@ class OriginalHostBinding:
                         _closed_read=_closed_read, _lend_journal_facts=_lend_journal_facts),
                     current=self._current_observer, _sample_stamp=_sample_stamp,
                     _read_fence=(_SUBMISSION_EPOCH_KEY, borrow_epoch, lend_epoch) if epoch_in_read else None,
-                    _installation_read=reuse_installation)
+                    _installation_read=reuse_installation, _retain_task_points=_retain_task_points)
             except BaseException:
                 self._returned_stamped_reader = 0
                 raise
@@ -757,7 +758,7 @@ class OriginalHostBinding:
             self, operation: Callable[[_Output, _PublicationInspection], _T],
             *, journal_fences: tuple[ByteFence, ...] = (),
             _sample_stamp: bool = False, _closed_read: bool = False,
-            _lend_journal_facts: bool = False) -> _T:
+            _lend_journal_facts: bool = False, _retain_task_points: bool = False) -> _T:
         """Run one synchronous original Store operation inside the Journal Read."""
         result: list[_T] = []
 
@@ -770,7 +771,7 @@ class OriginalHostBinding:
 
         self.inspect(entered, _additional_fences=journal_fences,
                      _sample_stamp=_sample_stamp, _closed_read=_closed_read,
-                     _lend_journal_facts=_lend_journal_facts)
+                     _lend_journal_facts=_lend_journal_facts, _retain_task_points=_retain_task_points)
         return result[0]
 
     def with_publication_write(

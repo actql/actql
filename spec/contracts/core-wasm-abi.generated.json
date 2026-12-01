@@ -1,5 +1,5 @@
 {
-  "abi_version": 172,
+  "abi_version": 173,
   "import_module": "actql_host",
   "imports": [
     {
