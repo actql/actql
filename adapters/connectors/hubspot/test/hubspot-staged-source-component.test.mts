@@ -3,36 +3,48 @@
 // claimed. Real Common/Resource admission is a distinct MoonBit component.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as moon from '../../../../_build/js/debug/build/connectors/hubspot/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {prepareHubSpotManagedSequence} from '../site/hubspot-managed-sequence.mjs';
 import {HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
 
+type SequenceOptions = Parameters<typeof prepareHubSpotManagedSequence>[0];
+type Provider = SequenceOptions['moon'];
+type Reader = Parameters<ReturnType<typeof prepareHubSpotManagedSequence>['read']>[0];
+type Rows = Parameters<Reader['consumePage']>[0];
+type Mode = 'ok' | 'grow' | 'http' | 'mutate' | 'cancel' | 'bom';
+
+const providerPath = '../../../../_build/js/debug/build/connectors/hubspot/host_node/host_node.js';
+const moon = await import(providerPath) as Provider;
+
 const limits=Object.freeze({maxResponseBytes:100000,maxNodes:1000,maxDepth:16,maxProperties:8,
   maxNameUnits:100,maxPages:1,maxRows:1,maxRequests:4,perPage:1,maxColumns:2,maxCursorUnits:64,
   maxValueNodes:100,maxValueTextBytes:10000,maxRowsWireBytes:10000,maxRowsWireNodes:100,maxRowsWireDepth:16});
 const schema={results:[{name:'name',type:'string',fieldType:'text'}],unknown:'日'.repeat(10000)};
-const bytes=value=>Buffer.from(JSON.stringify(value));
+const bytes=(value: unknown)=>Buffer.from(JSON.stringify(value));
 
-function fixture(mode) {
+function fixture(mode: Mode) {
   const original=checked(moon.hubspotProjectProperties(bytes(schema),'companies',100000,1000,16,8,100));
-  const controller=new AbortController(),events=[];
-  let count=0,total=0n,staged,legacy=0,consumed=0,retired=0;
+  const controller=new AbortController();
+  const events: string[]=[];
+  let count=0,total=0n,legacy=0,consumed=0,retired=0;
+  let staged: ReturnType<Provider['hubspotPreparePropertyResponseSource']>;
   const primary=Object.assign(new Error('selected grow refused'),{code:'SelectedGrowRefusal'});
-  const provider={...moon,
+  const provider: Provider={...moon,
     hubspotPreparePropertyResponseSource(...args){events.push('preflight');return staged=moon.hubspotPreparePropertyResponseSource(...args);},
     hubspotConsumePropertyResponseSource(...args){consumed++;events.push('consume');return moon.hubspotConsumePropertyResponseSource(...args);},
     hubspotRetirePropertyResponseSource(...args){retired++;moon.hubspotRetirePropertyResponseSource(...args);},
     hubspotProjectProperties(...args){legacy++;return moon.hubspotProjectProperties(...args);},
   };
-  let currentBody,rows;
+  let currentBody: Buffer;
+  let rows: Rows | undefined;
   const sequence=prepareHubSpotManagedSequence({moon:provider,originalPortalId:'7',originalCatalog:original,
     objectType:'companies',properties:['name'],limits,
     async authorizeMetadata(operation){return {originalAuthorization:{operation},authorization:{operation},verifyCurrent(){}};},
     responseCapacity(bodies,received,geometry){
       assert.equal(received,total);assert.equal(bodies.length,count);events.push('reserve');
       if(count===2){
+        assert.ok(geometry);
         assert.equal(geometry.length,mode==='http'?0:12);
         if(geometry.length){assert(geometry[11]<32);assert.equal(geometry[0],currentBody.byteLength);}
         if(mode==='grow')throw primary;
@@ -42,7 +54,7 @@ function fixture(mode) {
       return {sameOriginalPrefix:bodies};
     },
   });
-  const context=Object.freeze({signal:controller.signal,
+  const context: Reader=Object.freeze({signal:controller.signal,
     async readChild(input){
       const prepared=input.prepare();
       const body=input.operation===HUBSPOT_ACCOUNT_DETAILS_OPERATION?bytes({portalId:7}):

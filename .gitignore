@@ -8750,3 +8750,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/normal-openai-installed.fixture.mjs
 /scripts/fixtures/normal-openai-installed.fixture.d.mts
+/adapters/connectors/hubspot/test/hubspot-staged-source-component.test.mjs
+/adapters/connectors/hubspot/test/hubspot-staged-source-component.test.d.mts
