@@ -212,8 +212,7 @@ test "Selected command preparation frontend does not acquire before covered oper
   assert_true(
     local_command_preparation_selected(initialization.matches.unwrap()),
   )
-  // An unmeasured process must not select the compatibility path. Main performs
-  // this real original observation before parse; reproduce that order here.
+  // Require bounded original arguments before checking for a packaged runtime.
   let unmeasured = try {
     prepare_native_command_invocation(control.matches.unwrap())
     false
@@ -226,7 +225,13 @@ test "Selected command preparation frontend does not acquire before covered oper
       command_preargument_bound(1048576, 1048576, 1048576, 8192),
     ),
   )
-  prepare_native_command_invocation(control.matches.unwrap())
+  let unavailable = try {
+    prepare_native_command_invocation(control.matches.unwrap())
+    "unexpected success"
+  } catch {
+    ClientStop(message) => message
+  }
+  assert_eq(unavailable, "PackagedLocalRuntimeUnavailable")
   assert_true(command_preparation_invocation.val is None)
 }
 
