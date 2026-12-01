@@ -1,6 +1,6 @@
 // Routing/observation ports only. Actual ordinary Host acceptance is executed
 // by the required Node22/24 same-artifact runner, never by these doubles.
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, writeFile, readlink, access, rm, unlink, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -9,8 +9,14 @@ import {fileURLToPath} from 'node:url';
 import {packedAccountCases, packedAccountMembers, assertPackedAccountOutcome,
   runPackedAccountControls} from './packed-account-controls.mjs';
 
+type AccountInput = Parameters<typeof runPackedAccountControls>[0];
+type CurrentControls = {sameAccountRestriction: {code: string; sameAccountId: boolean};
+  changedAccount: {code: string; differentAccountId: boolean}; restoredRows: {n: number}[]};
+type PartialAccount = {primary: {code: string}; firstClose: string};
+
 function explicitPort(pid = 43) {
-  const cases = packedAccountCases.map(id => ({id, complete: true, hostOpenCalls: 1,
+  const cases: (Parameters<typeof assertPackedAccountOutcome>[0]['cases'][number] &
+    {currentControls?: CurrentControls})[] = packedAccountCases.map(id => ({id, complete: true, hostOpenCalls: 1,
     firstClose: 'returned', firstCloseCalls: 1, beforeCloseRecorded: true,
     aliveScopedFD: {before: 0, after: 0}, cleanup: [], rows: [{n: 7}],
     ref: {namespaceId: 'local', authorityScopeCid: 'fixture', runDefinitionCid: 'fixture'}, resultName: 'main'}));
@@ -22,14 +28,14 @@ function explicitPort(pid = 43) {
   }});
   return {case: 'packed-account-construction', pid, complete: true, cleanup: [], cases};
 }
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-account-routing-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const consumer = join(root, 'original-consumer'); await mkdir(join(consumer, 'node_modules'), {recursive: true});
-  const prepared = {consumer, manifest: {source: 'explicit test port'}, manifestPath: join(root, 'manifest.json')};
-  const report = {account: {completed: false, status: 'unexecuted', unexecutedReason: 'not run'}}, cleanup = [];
+  const prepared = {consumer, manifest: {source: 'explicit test port'} as unknown as AccountInput['prepared']['manifest'], manifestPath: join(root, 'manifest.json')};
+  const report: Required<AccountInput['report']> = {account: {completed: false, status: 'unexecuted', unexecutedReason: 'not run'}}, cleanup: AccountInput['cleanup'] = [];
   let checks = 0;
-  const verifyPackages = async (...args) => {checks++; assert.deepEqual(args,
+  const verifyPackages = async (...args: Parameters<NonNullable<AccountInput['verifyPackages']>>) => {checks++; assert.deepEqual(args,
     [prepared.manifest, prepared.manifestPath, consumer]);};
   return {root, prepared, report, cleanup, verifyPackages, checks: () => checks,
     repository: fileURLToPath(new URL('../', import.meta.url))};
@@ -57,9 +63,9 @@ test('Account helper stages only its two members and uses the same installed art
 
 test('missing case, current denial, large raw input, before-close evidence, or first close cannot count as acceptance', () => {
   assertPackedAccountOutcome(explicitPort(), 43);
-  for (const alter of [value => value.cases.pop(), value => {value.cases[2].currentControls.sameAccountRestriction.code = 'Unknown';},
+  for (const alter of [value => value.cases.pop(), value => {value.cases[2].currentControls!.sameAccountRestriction.code = 'Unknown';},
     value => {value.cases[1].rawBytes = 1000000;}, value => {value.cases[0].beforeCloseRecorded = false;},
-    value => {value.cases[1].firstClose = 'pending';}, value => {value.cases[2].firstCloseCalls = 2;}]) {
+    value => {value.cases[1].firstClose = 'pending';}, value => {value.cases[2].firstCloseCalls = 2;}] satisfies ((value: ReturnType<typeof explicitPort>) => unknown)[]) {
     const value = explicitPort(); alter(value); assert.throws(() => assertPackedAccountOutcome(value, 43));
   }
 });
@@ -75,8 +81,8 @@ test('timeout preserves same-child original pre-close cause and pending first cl
     throw original;
   }}), error => error === original);
   assert.equal(f.report.account.completed, false); assert.equal(f.report.account.status, 'timeout');
-  assert.deepEqual(f.report.account.partial[0].primary, {code: 'OriginalAccountFailure'});
-  assert.equal(f.report.account.partial[0].firstClose, 'pending'); assert.equal(f.checks(), 2);
+  assert.deepEqual((f.report.account.partial![0] as PartialAccount).primary, {code: 'OriginalAccountFailure'});
+  assert.equal((f.report.account.partial![0] as PartialAccount).firstClose, 'pending'); assert.equal(f.checks(), 2);
   await assert.rejects(access(join(f.root, 'collection/account-controls/node_modules')), {code: 'ENOENT'});
 });
 
