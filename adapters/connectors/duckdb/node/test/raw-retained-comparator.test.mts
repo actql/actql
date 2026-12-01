@@ -18,8 +18,8 @@ test('raw comparison preserves every stage and verifies independent output for a
       assert.equal(report.materializations, workload === workloads[1] ? 5 : 4);
       assert.deepEqual(report.stages.map(stage => stage.stage), workload === workloads[1]
         ? ['capture', 'a', 'b', 'join', 'count'] : ['capture', 'a', 'b', 'c']);
-      for (const key of ['executionMs', 'verificationMs', 'cleanupMs']) {
-        assert(Number.isFinite(report[key]) && report[key] >= 0);
+      for (const key of ['executionMs', 'verificationMs', 'cleanupMs'] as const) {
+        assert(Number.isFinite(report[key]) && report[key]! >= 0);
       }
       // Transaction-local outputs are cleaned up; the immutable source remains.
       const tables = (await connection.runAndReadAll('SHOW TABLES')).getRowObjects();
@@ -50,19 +50,19 @@ test('cancellation after native work settles rolls back before another stage can
   const db = await DuckDBInstance.create(':memory:');
   const connection = await db.connect();
   const abort = new AbortController();
-  const calls = [];
+  const calls: string[] = [];
   try {
     await connection.run(fixture.createSourceSql);
     const observed = {
       interrupt: () => connection.interrupt(),
-      async run(sql) {
+      async run(sql: string) {
         calls.push(sql);
         const result = await connection.run(sql);
         if (sql.startsWith('CREATE TEMP')) abort.abort();
         return result;
       },
     };
-    await assert.rejects(runRawRetainedComparator(observed, workloads[0], 'narrow', 100, abort.signal),
+    await assert.rejects(runRawRetainedComparator(observed as Parameters<typeof runRawRetainedComparator>[0], workloads[0], 'narrow', 100, abort.signal),
       {name: 'AbortError'});
     assert.equal(calls.filter(sql => sql.startsWith('CREATE TEMP')).length, 1);
     assert.equal(calls.at(-1), 'ROLLBACK');

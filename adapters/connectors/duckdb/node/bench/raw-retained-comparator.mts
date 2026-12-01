@@ -1,19 +1,30 @@
 // Benchmark-only raw engine reference. Never an ActQL completion issuer or an
 // equivalent-obligations comparator. Call with a dedicated, prepared connection.
 import assert from 'node:assert/strict';
+import type {DuckDBConnection} from '@duckdb/node-api';
 import {retainedCase, workloads} from '../../../../../benchmarks/retained-results/fixtures.mjs';
 
-export async function runRawRetainedComparator(connection, workload, layout, rows, signal) {
+type RawConnection = Pick<DuckDBConnection, 'run' | 'runAndReadAll' | 'stream' | 'interrupt'>;
+type Stage = 'capture' | 'a' | 'b' | 'join' | 'count' | 'c';
+type Timing = Readonly<{stage: Stage; milliseconds: number}>;
+type RawReport = {
+  comparator: 'direct-duckdb'; scope: 'raw-engine-diagnostic'; caseId: string;
+  status: 'completed'; executionMs: number; verificationMs: number; cleanupMs?: number;
+  stages: readonly Timing[]; materializations: number; observedRows: number; excludes: readonly string[];
+};
+
+export async function runRawRetainedComparator(connection: RawConnection, workload: string,
+  layout: string, rows: number, signal?: AbortSignal): Promise<Readonly<RawReport>> {
   const fixture = retainedCase(workload, layout, rows);
   const selected = workload === workloads[2] ? fixture.fields.join(', ') : 'id';
-  const stages = [
+  const stages: readonly (readonly [Stage, string])[] = [
     ['capture', `SELECT ${selected} FROM records WHERE id > ${fixture.minimum} ORDER BY rowid`],
     ['a', `SELECT ${selected} FROM bench_capture WHERE id >= 0 ORDER BY rowid`],
     ['b', `SELECT ${selected} FROM bench_capture WHERE id >= 0 ORDER BY rowid`],
     ...(workload === workloads[1] ? [
       ['join', 'SELECT l.id FROM bench_a l INNER JOIN bench_b r ON l.id = r.id ORDER BY l.rowid, r.rowid'],
       ['count', 'SELECT CAST(COUNT(*) AS DOUBLE) AS n, CAST(COUNT(id) AS DOUBLE) AS present FROM bench_join'],
-    ] : [['c', `SELECT ${selected} FROM bench_a WHERE id >= 0 ORDER BY rowid`]]),
+    ] as const : [['c', `SELECT ${selected} FROM bench_a WHERE id >= 0 ORDER BY rowid`]] as const),
   ];
   signal?.throwIfAborted();
   let timedOut = false;
@@ -25,12 +36,12 @@ export async function runRawRetainedComparator(connection, workload, layout, row
     if (timedOut) throw Error('RawComparatorTimeout');
   };
   let transaction = false;
-  let report;
+  let report: RawReport | undefined;
   try {
     const started = performance.now();
     await connection.run('BEGIN TRANSACTION');
     transaction = true;
-    const timings = [];
+    const timings: Timing[] = [];
     for (const [stage, query] of stages) {
       check();
       const before = performance.now();
@@ -45,9 +56,9 @@ export async function runRawRetainedComparator(connection, workload, layout, row
     for (const [stage] of stages) {
       check();
       const count = await connection.runAndReadAll(`SELECT COUNT(*) AS n FROM bench_${stage}`);
-      assert.equal(count.getRowObjects()[0].n, BigInt(fixture.cardinalities[stage]), `${fixture.id}/${stage}`);
+      assert.equal(count.getRowObjects()[0].n, BigInt((fixture.cardinalities as Partial<Record<Stage, number>>)[stage]!), `${fixture.id}/${stage}`);
     }
-    const result = await connection.stream(`SELECT * FROM bench_${stages.at(-1)[0]} ORDER BY rowid`);
+    const result = await connection.stream(`SELECT * FROM bench_${stages.at(-1)![0]} ORDER BY rowid`);
     const names = result.columnNames();
     let observedRows = 0;
     for await (const chunk of result) {
