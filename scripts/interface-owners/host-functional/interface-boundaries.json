@@ -120941,7 +120941,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/workers-finite.test.mjs",
+                "path": "packages/run-host-core/workers-finite.test.mts",
                 "anchor": "test('finite package metadata describes every exact audited payload byte', () => {"
               },
               {
@@ -121085,7 +121085,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/workers-finite.test.mjs",
+                "path": "packages/run-host-core/workers-finite.test.mts",
                 "anchor": "test('finite package metadata describes every exact audited payload byte', () => {"
               },
               {
