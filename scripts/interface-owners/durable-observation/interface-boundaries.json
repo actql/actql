@@ -1849,7 +1849,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -2045,7 +2045,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -6750,11 +6750,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "HTTPS request-target is sent exactly as admitted before the use claim"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "invalid binary limits and framing refuse before the real journal claim or secret resolution"
               }
             ]
@@ -7476,7 +7476,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -7504,11 +7504,11 @@
                 "anchor": "failed outcome recording keeps original current failure and its same pending cleanup receiver"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone token presentation uses the retained secret"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone lost response retains the original Unknown use"
               },
               {
@@ -7528,15 +7528,15 @@
                 "anchor": "### Original Run current fences"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "physical conditional request representation after caller mutation"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "actual default Accept without inventing absent conditions"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "representation on the original fenced acquisition"
               },
               {
@@ -7683,19 +7683,19 @@
                 "anchor": "- Run response verification:"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "Run response original retains the exact immutable physical POST text without deriving it from length"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "physical conditional request representation after caller mutation"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "actual default Accept without inventing absent conditions"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "representation on the original fenced acquisition"
               },
               {
@@ -8270,7 +8270,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -8298,11 +8298,11 @@
                 "anchor": "failed outcome recording keeps original current failure and its same pending cleanup receiver"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone token presentation uses the retained secret"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone lost response retains the original Unknown use"
               },
               {
@@ -8322,15 +8322,15 @@
                 "anchor": "### Original Run current fences"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "physical conditional request representation after caller mutation"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "actual default Accept without inventing absent conditions"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "representation on the original fenced acquisition"
               },
               {

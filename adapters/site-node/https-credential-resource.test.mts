@@ -3,9 +3,11 @@ import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {readFile, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 // The typed exchange and its HTTPS fixture run with this boundary's tests.
 import '../host-common/http-exchange.test.mjs';
 import './https-exchange-fixture.test.mjs';
@@ -23,14 +25,23 @@ import {signRemoteCredentialGrant} from
   './remote-credential-signature.mjs';
 
 const control = runtimeCore(moon).remoteCredentialControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type OpenOptions = Parameters<typeof openHttpsCredentialBinding>[0];
+type CallOptions = Parameters<typeof callHttpsCredentialResource>[0];
+type RunOptions = Extract<CallOptions, {control: {kind?: never}}>;
+type Scope = RunOptions['scope'];
+type CallOverrides = Partial<CallOptions>;
+type Response = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
+type Setup = Awaited<ReturnType<typeof fixture>>;
+type CredentialJournal = Setup['journal'];
+type OnRequest = (request: IncomingMessage, response: ServerResponse) => unknown;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
-function openssl(root, ...arguments_) {
+function openssl(root: string, ...arguments_: string[]) {
   execFileSync('openssl', arguments_, {cwd: root, stdio: 'ignore'});
 }
 
-async function fixture(t, {onRequest,
-  retain = process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'} = {}) {
+async function fixture(t: TestContext, {onRequest,
+  retain = process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'}: {onRequest?: OnRequest; retain?: boolean} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-credential-resource-'));
   openssl(root, 'genrsa', '-out', 'ca.key', '2048');
   openssl(
@@ -75,8 +86,8 @@ async function fixture(t, {onRequest,
   ]);
   let requests = 0;
   let redirected = 0;
-  const mutationBodies = [];
-  const exactTargets = [];
+  const mutationBodies: string[] = [];
+  const exactTargets: {method: string | undefined; path: string | undefined; body: string}[] = [];
   const server = createServer({cert, key}, (request, response) => {
     requests++;
     if (onRequest?.(request, response)) return;
@@ -92,7 +103,7 @@ async function fixture(t, {onRequest,
       response.writeHead(429, {'content-type': 'application/json'});
       response.end('[{"errorCode":"REQUEST_LIMIT_EXCEEDED"}]');
     } else if (request.url === '/mutate' && request.method === 'POST') {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.once('end', () => {
         mutationBodies.push(Buffer.concat(chunks).toString('utf8'));
@@ -102,9 +113,9 @@ async function fixture(t, {onRequest,
     } else if (request.url === '/mutation-redirect' &&
         request.method === 'POST') {
       response.writeHead(302, {location: '/redirected'}).end();
-    } else if (request.url.startsWith('/exact/') &&
-        ['GET', 'POST', 'PATCH'].includes(request.method)) {
-      const chunks = [];
+    } else if (request.url!.startsWith('/exact/') &&
+        ['GET', 'POST', 'PATCH'].includes(request.method!)) {
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.once('end', () => {
         exactTargets.push({method: request.method, path: request.url,
@@ -116,11 +127,11 @@ async function fixture(t, {onRequest,
       response.writeHead(404).end();
     }
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  const address = server.address();
+  const address = server.address() as AddressInfo;
   const origin = `https://127.0.0.1:${address.port}`;
   const authority = generateKeyPairSync('ed25519');
   if (retain) await Promise.all([
@@ -147,7 +158,7 @@ async function fixture(t, {onRequest,
     ca,
     origin,
     journal,
-    sign: grant => signRemoteCredentialGrant(grant, control, {
+    sign: (grant: Parameters<typeof signRemoteCredentialGrant>[0]) => signRemoteCredentialGrant(grant, control, {
       keyId: 'credential-key-a',
       privateKey: authority.privateKey,
     }),
@@ -158,7 +169,7 @@ async function fixture(t, {onRequest,
   });
 }
 
-function scope(origin, operation = 'records:read') {
+function scope(origin: string, operation = 'records:read') {
   return Object.freeze({
     issuerAuthority: 'credential-authority-a',
     principal: 'principal-a',
@@ -179,7 +190,7 @@ function scope(origin, operation = 'records:read') {
   });
 }
 
-const operations = Object.freeze(new Map([
+const operations = Object.freeze(new Map<string, Readonly<{method: string; path: string; body?: string}>>([
   ['records:read', Object.freeze({method: 'GET', path: '/records'})],
   ['records:redirect', Object.freeze({method: 'GET', path: '/redirect'})],
   ['records:limit', Object.freeze({method: 'GET', path: '/limit'})],
@@ -189,7 +200,7 @@ const operations = Object.freeze(new Map([
     path: '/mutation-redirect', body: '{"Name":"new"}'})],
 ]));
 
-async function call(setup, grant, grantScope, useId, overrides = {}) {
+async function call(setup: Setup, grant: unknown, grantScope: CallOptions['scope'], useId: string, overrides: CallOverrides = {}) {
   return await callHttpsCredentialResource({
     grant,
     useId,
@@ -202,7 +213,7 @@ async function call(setup, grant, grantScope, useId, overrides = {}) {
     now: () => 1_999_999_999_999,
     maxResponseBytes: 1024,
     ...overrides,
-  });
+  } as CallOptions);
 }
 
 test('Run response original retains the actual physical claim, request and bytes', async t => {
@@ -210,14 +221,14 @@ test('Run response original retains the actual physical claim, request and bytes
   const selected = scope(setup.origin);
   const prepared = control.prepare(selected);
   setup.journal.acceptGrant(setup.sign(prepared), control);
-  let claimed;
-  const journal = Object.freeze({...setup.journal, claim(...args) {
+  let claimed!: ReturnType<CredentialJournal['claim']>;
+  const journal = Object.freeze({...setup.journal, claim(...args: Parameters<CredentialJournal['claim']>) {
     claimed = setup.journal.claim(...args);
     return claimed;
   }});
   const response = await call({...setup, journal}, prepared, selected, 'captured',
     {retainRunResponseOriginal: true});
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
   const digest = createHash('sha256').update('{"records":[1,2]}').digest('hex');
   const useCid = withHttpsCredentialRunResponseOriginal(response, control, journal, original => {
     assert.equal(original.grant, claimed.grant);
@@ -256,7 +267,7 @@ test('Run response original retains the exact immutable physical POST text witho
     assert.equal(Object.hasOwn(original, 'secret'), false);
   });
   assert.deepEqual(setup.mutationBodies(), [body]);
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
   assert.equal(setup.requests(), 1);
 });
 
@@ -293,7 +304,7 @@ test('Run response original retains the physical conditional request representat
   withHttpsCredentialRunResponseOriginal(response, control, setup.journal, facts => {
     assert.deepEqual(facts.requestRepresentation, expected);
     assert.equal(Object.isFrozen(facts.requestRepresentation), true);
-    assert.throws(() => { facts.requestRepresentation.ifMatch = '*'; }, TypeError);
+    assert.throws(() => { (facts.requestRepresentation as {ifMatch: string}).ifMatch = '*'; }, TypeError);
     assert.deepEqual(facts.response.headers, [['etag', '"original-response"'],
       ['content-encoding', 'identity']]);
     assert.equal(Object.isFrozen(facts.response.headers), true);
@@ -302,7 +313,7 @@ test('Run response original retains the physical conditional request representat
     assert.equal(Object.hasOwn(facts.requestRepresentation, 'secret'), false);
   });
   assert.equal(Object.hasOwn(response, 'requestRepresentation'), false);
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
   assert.equal(setup.requests(), 1);
 });
 
@@ -319,7 +330,7 @@ test('Run response original retains the actual default Accept without inventing 
     assert.equal(Object.isFrozen(facts.requestRepresentation), true);
   });
   assert.equal(setup.requests(), 1);
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
 });
 
 test('Run response original retains representation on the original fenced acquisition', async t => {
@@ -348,7 +359,7 @@ test('Run response original retains representation on the original fenced acquis
       assert.deepEqual(facts.requestRepresentation, expected);
       assert.equal(Object.isFrozen(facts.requestRepresentation), true);
     });
-    assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+    assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
     assert.equal(setup.requests(), 1);
   } finally {
     assert.equal(closeHttpsCredentialBinding(binding), 'closed');
@@ -369,7 +380,7 @@ test('Run response original refuses copies, foreign owners and default uncapture
     [captured, {...control}, setup.journal],
     [captured, control, {...setup.journal}],
     [uncaptured, control, setup.journal],
-  ]) assert.throws(() => withHttpsCredentialRunResponseOriginal(response,
+  ] as const) assert.throws(() => withHttpsCredentialRunResponseOriginal(response,
     ownerControl, ownerJournal, () => assert.fail('foreign receiver')), absent);
   assert.deepEqual(Object.keys(captured), Object.keys(uncaptured));
   assert.equal(setup.requests(), 2);
@@ -389,7 +400,7 @@ test('Run response original permanently refuses changed bytes without changing t
   assert.throws(read, {code: 'RemoteCredentialRunResponseChanged'});
   response.body[0] = byte;
   assert.throws(read, {code: 'RemoteCredentialRunResponseChanged'});
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
   assert.equal(setup.requests(), 1);
 });
 
@@ -407,7 +418,7 @@ test('Run response original consumer failure cannot reclassify or resend a confi
     setup.journal, async () => undefined), {code: 'InvalidRemoteCredentialRunResponseConsumer'});
   assert.equal(withHttpsCredentialRunResponseOriginal(response, control,
     setup.journal, original => control.useIdentity(original.use)), response.useCid);
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
   await assert.rejects(call(setup, grant, selected, 'observer',
     {retainRunResponseOriginal: true}), {code: 'RemoteCredentialUseAlreadyClaimed'});
   assert.equal(setup.requests(), 1);
@@ -424,7 +435,7 @@ test('Run response original lost reply retains Unknown and provides no replaceme
   assert.equal(setup.journal.recover()[0].outcome, 'unknown');
   await assert.rejects(call(setup, grant, selected, 'lost-original',
     {retainRunResponseOriginal: true}), {code: 'RemoteCredentialUseAlreadyClaimed'});
-  assert.throws(() => withHttpsCredentialRunResponseOriginal({}, control,
+  assert.throws(() => withHttpsCredentialRunResponseOriginal({} as Response, control,
     setup.journal, () => assert.fail('lost response receiver')),
   {code: 'RemoteCredentialRunResponseOriginalUnavailable'});
   assert.equal(setup.requests(), 1);
@@ -494,7 +505,7 @@ test('scoped credential is claimed before an authenticated HTTPS request',
     setup.journal.acceptGrant(setup.sign(grant), control);
     const result = await call(setup, grant, grantScope, 'use-a');
     assert.equal(result.body.toString('utf8'), '{"records":[1,2]}');
-    assert.equal(setup.journal.inspect(result.useCid).outcome, 'succeeded');
+    assert.equal(setup.journal.inspect(result.useCid)!.outcome, 'succeeded');
     assert.equal(setup.requests(), 1);
     await assert.rejects(
       call(setup, grant, grantScope, 'use-a'),
@@ -592,7 +603,7 @@ test('revocation during secret resolution fences the final request and retains t
     assert.equal(setup.requests(), 0);
     const retained = setup.journal.recover();
     assert.equal(retained.length, 1);
-    assert.equal(retained[0].useCid, original.useCid);
+    assert.equal(retained[0].useCid, original!.useCid);
     assert.equal(retained[0].outcome, 'failed');
     await assert.rejects(call(setup, grant, grantScope, 'revoked-after-await'));
     assert.equal(setup.requests(), 0);
@@ -626,7 +637,7 @@ test('scoped reads can inspect a rejected response without claiming success',
     assert.equal(result.statusCode, 429);
     assert.equal(result.body.toString('utf8'),
       '[{"errorCode":"REQUEST_LIMIT_EXCEEDED"}]');
-    assert.equal(setup.journal.inspect(result.useCid).outcome, 'failed');
+    assert.equal(setup.journal.inspect(result.useCid)!.outcome, 'failed');
     assert.equal(setup.requests(), 1);
     await assert.rejects(
       call(setup, grant, grantScope, 'use-limit', {
@@ -643,9 +654,9 @@ test('401 invalidates only the used credential and never retries the request',
     const grantScope = scope(setup.origin);
     const grant = control.prepare(grantScope);
     setup.journal.acceptGrant(setup.sign(grant), control);
-    const invalidated = [];
+    const invalidated: string[] = [];
     const resolveSecret = async () => 'revoked-secret';
-    resolveSecret.invalidate = token => invalidated.push(token);
+    resolveSecret.invalidate = (token: string) => invalidated.push(token);
     const response = await call(setup, grant, grantScope, 'use-unauthorized', {
       resolveSecret, returnRejectedResponse: true,
     });
@@ -653,7 +664,7 @@ test('401 invalidates only the used credential and never retries the request',
     assert.equal(response.statusCode, 401);
     assert.deepEqual(invalidated, ['revoked-secret']);
     assert.equal(setup.requests(), 1);
-    assert.equal(setup.journal.inspect(response.useCid).outcome, 'failed');
+    assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'failed');
   });
 
 test('scoped mutation sends exact bounded body once with a durable use',
@@ -667,7 +678,7 @@ test('scoped mutation sends exact bounded body once with a durable use',
     });
     assert.equal(response.statusCode, 201);
     assert.deepEqual(setup.mutationBodies(), ['{"Name":"new"}']);
-    assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+    assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
     await assert.rejects(call(setup, grant, grantScope, 'create-a'), {
       code: 'RemoteCredentialUseAlreadyClaimed',
     });
@@ -692,7 +703,7 @@ test('mutation bound and redirect preserve uncertain-send distinction',
       'redirected-write'), {code: 'RemoteCredentialRedirectRejected'});
     assert.equal(setup.requests(), 1);
     assert.equal(setup.redirected(), 0);
-    assert.equal(setup.journal.recover().at(-1).outcome, 'unknown');
+    assert.equal(setup.journal.recover().at(-1)!.outcome, 'unknown');
   });
 
 test('resource operation attempt and revocation scope stop before HTTPS I/O',
@@ -722,11 +733,11 @@ test('resource operation attempt and revocation scope stop before HTTPS I/O',
   });
 
 
-function boundFixture(setup, grantScope, resolveSecret, maxSecretBytes = 64,
-  secretPresentation) {
+function boundFixture(setup: Setup, grantScope: Scope, resolveSecret: OpenOptions['resolveSecret'],
+  maxSecretBytes = 64, secretPresentation?: OpenOptions['secretPresentation']) {
   const binding = openHttpsCredentialBinding({scope: grantScope, control,
     journal: setup.journal, resolveSecret, maxSecretBytes, secretPresentation});
-  const invoke = (scope, useId, overrides = {}) => {
+  const invoke = (scope: Scope, useId: string, overrides: CallOverrides = {}) => {
     const grant = control.prepare(scope);
     setup.journal.acceptGrant(setup.sign(grant), control);
     return call(setup, grant, scope, useId,
@@ -736,14 +747,14 @@ function boundFixture(setup, grantScope, resolveSecret, maxSecretBytes = 64,
 }
 
 function deferred() {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
   return {promise, resolve};
 }
 
 test('kintone token presentation uses the retained secret for separately authorized form and page requests',
   async t => {
-    const seen = [];
+    const seen: {path: string | undefined; originalToken: boolean; otherCredential: boolean}[] = [];
     const setup = await fixture(t, {onRequest(request, response) {
       const originalToken = request.headers['x-cybozu-api-token'] === 'provider-secret';
       const otherCredential = request.headers.authorization !== undefined ||
@@ -794,9 +805,9 @@ test('kintone presentation refuses foreign registration and unknown presentation
     const original = {...scope(setup.origin), connectorRegistration: 'kintone'};
     for (const overrides of [
       {scope: scope(setup.origin)},
-      {secretPresentation: 'x-cybozu-authorization'},
-      {secretPresentation: 'KINTONE-API-TOKEN'},
-      {secretPresentation: null},
+      {secretPresentation: 'x-cybozu-authorization' as OpenOptions['secretPresentation']},
+      {secretPresentation: 'KINTONE-API-TOKEN' as OpenOptions['secretPresentation']},
+      {secretPresentation: null as unknown as OpenOptions['secretPresentation']},
       {authentication: {}},
     ]) {
       assert.throws(() => openHttpsCredentialBinding({scope: original, control,
@@ -822,7 +833,7 @@ test('kintone credential headers cannot be supplied or observed by the provider 
       for (const [field, value, code] of [
         ['headers', [[name, 'replacement-secret']], 'ReservedHttpRequestHeader'],
         ['responseHeaders', [name], 'InvalidHttpResponseHeaderNames'],
-      ]) {
+      ] as const) {
         await assert.rejects(invoke(original, `${name}-${field}`, {
           operations: new Map([[original.operation,
             {method: 'GET', path: '/records', [field]: value}]]),
@@ -836,7 +847,7 @@ test('kintone credential headers cannot be supplied or observed by the provider 
 
 test('kintone rotation across resolver await refuses replacement and permanently retains the original binding',
   async t => {
-    const seen = [];
+    const seen: boolean[] = [];
     const setup = await fixture(t, {onRequest(request, response) {
       seen.push(request.headers['x-cybozu-api-token'] === 'provider-secret');
       response.end('{}');
@@ -943,7 +954,7 @@ test('kintone cleanup remains pending until the original sent request and socket
 
 test('bound identity and page are separate authorized uses without exposing credential material',
   async t => {
-    const seen = [];
+    const seen: (string | undefined)[][] = [];
     const setup = await fixture(t, {retain: true, onRequest(request, response) {
       seen.push([request.url, request.headers.authorization]);
       response.end(request.url === '/identity' ? '{"portal":7}' : '{"rows":[1]}');
@@ -957,7 +968,7 @@ test('bound identity and page are separate authorized uses without exposing cred
     assert.deepEqual(Reflect.ownKeys(binding), []);
     assert.equal(resolutions, 0);
     assert.equal(setup.journal.recover().length, 0);
-    for (const [selected, path] of [[identity, '/identity'], [page, '/page']]) {
+    for (const [selected, path] of [[identity, '/identity'], [page, '/page']] as const) {
       const grant = control.prepare(selected);
       setup.journal.acceptGrant(setup.sign(grant), control);
       const response = await invokeScopedCredentialOperation({
@@ -966,7 +977,7 @@ test('bound identity and page are separate authorized uses without exposing cred
           ca: setup.ca, now: () => 1_999_999_999_999},
         callResource: callHttpsCredentialResource, operation: selected.operation,
         method: 'GET', path, maxRequestBytes: 1, maxResponseBytes: 1024,
-      });
+      }) as Response;
       assert.equal(response.accepted, true);
     }
     assert.deepEqual(seen, [['/identity', 'Bearer provider-secret'],
@@ -1038,7 +1049,7 @@ test('rotation across the current resolver await cannot replace the retained mat
 test('rotation during an awaited response keeps its original request and refuses the next page',
   async t => {
     let current = 'provider-secret';
-    const seen = [];
+    const seen: (string | undefined)[] = [];
     const setup = await fixture(t, {retain: true, onRequest(request, response) {
       seen.push(request.headers.authorization);
       current = 'foreign-portal-secret';
@@ -1093,7 +1104,7 @@ test('bound scope includes every generated subject field and the actual original
     const {binding} = boundFixture(setup, original, resolveSecret);
     const grant = control.prepare(original);
     setup.journal.acceptGrant(setup.sign(grant), control);
-    const invoke = (scope, useId, overrides = {}) => call(setup, grant, scope,
+    const invoke = (scope: Scope, useId: string, overrides: CallOverrides = {}) => call(setup, grant, scope,
       useId, {binding, resolveSecret, ...overrides});
     for (const key of credentialInvocationBindingKeys) {
       const value = original[key];
@@ -1243,7 +1254,7 @@ test('a private binding supplies no implicit identity operation or permission',
 
 test('revocation while awaiting identity response refuses the next page before resolving again',
   async t => {
-    let revoke;
+    let revoke!: () => void;
     const setup = await fixture(t, {retain: true, onRequest(request, response) {
       revoke();
       response.end('{"portal":7}');
@@ -1268,7 +1279,7 @@ test('revocation while awaiting identity response refuses the next page before r
 test('physical current callback follows the resolver without receiving credential material', async t => {
   const setup = await fixture(t, {retain: true});
   const original = scope(setup.origin);
-  const order = [];
+  const order: string[] = [];
   const resolveSecret = async () => { order.push('resolver'); return 'provider-secret'; };
   const {binding, invoke} = boundFixture(setup, original, resolveSecret);
   const cause = Object.assign(new Error('OriginalHostCurrentDenied'),
@@ -1334,7 +1345,7 @@ test('physical current callback shape fails before a nominal claim or resolver l
   let resolutions = 0;
   const resolveSecret = async () => { resolutions++; return 'provider-secret'; };
   const {binding, invoke} = boundFixture(setup, original, resolveSecret);
-  await assert.rejects(invoke(original, 'invalid-current', {currentBeforeSend: true}),
+  await assert.rejects(invoke(original, 'invalid-current', {currentBeforeSend: true as unknown as CallOptions['currentBeforeSend']}),
     {code: 'InvalidRemoteCredentialCall'});
   assert.equal(resolutions, 0); assert.equal(setup.requests(), 0);
   assert.equal(setup.journal.recover().length, 0);
@@ -1378,9 +1389,9 @@ test('known changed binding refuses before a subsequent Host current callback', 
 
 test('bounded binary invocation sends exact non-UTF8 bytes after the original current credential fence',
   async t => {
-    const received = [];
+    const received: {bytes: Buffer; type: string | undefined; length: string | undefined; path: string | undefined}[] = [];
     const setup = await fixture(t, {retain: true, onRequest(request, response) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.once('end', () => {
         received.push({bytes: Buffer.concat(chunks), type: request.headers['content-type'],
@@ -1405,7 +1416,7 @@ test('bounded binary invocation sends exact non-UTF8 bytes after the original cu
       method: 'POST', path: '/upload', query: [['name', 'é%2F.bin']],
       bodyBytes: backing.subarray(1, 7), bodyMediaType: 'multipart/related; boundary="original"',
       maxRequestBytes: 6, maxResponseBytes: 128,
-    });
+    }) as Promise<Response>;
     const pending = invoke();
     await entered.promise;
     backing.fill(77);
@@ -1418,7 +1429,7 @@ test('bounded binary invocation sends exact non-UTF8 bytes after the original cu
     assert.equal(received[0].type, 'multipart/related; boundary="original"');
     assert.equal(received[0].length, '6');
     assert.equal(received[0].path, '/upload?name=e%CC%81%252F.bin');
-    assert.equal(setup.journal.inspect(result.useCid).outcome, 'succeeded');
+    assert.equal(setup.journal.inspect(result.useCid)!.outcome, 'succeeded');
     await assert.rejects(invoke(), {code: 'RemoteCredentialUseAlreadyClaimed'});
     assert.equal(setup.requests(), 1);
     assert.equal(closeHttpsCredentialBinding(binding), 'closed');
@@ -1452,9 +1463,9 @@ test('invalid binary limits and framing refuse before the real journal claim or 
 
 test('binary response loss retains the original unknown use and never resends it',
   async t => {
-    const received = [];
+    const received: Buffer[] = [];
     const setup = await fixture(t, {retain: true, onRequest(request, response) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.once('end', () => {
         received.push(Buffer.concat(chunks));
@@ -1520,30 +1531,31 @@ test('Run binding current fence refuses stale originals before claim or secret l
   assert.equal(setup.requests(), 0); assert.equal(setup.journal.recover().length, 0);
 });
 
-function fencedRun(setup, original, assertCurrent, resolveSecret = async () => 'provider-secret') {
+function fencedRun(setup: Setup, original: Scope, assertCurrent: NonNullable<OpenOptions['assertCurrent']>,
+  resolveSecret: OpenOptions['resolveSecret'] = async () => 'provider-secret') {
   const grant = control.prepare(original);
   setup.journal.acceptGrant(setup.sign(grant), control);
   const binding = openHttpsCredentialBinding({scope: original, control,
     journal: setup.journal, resolveSecret, maxSecretBytes: 64, assertCurrent});
-  return {grant, binding, invoke: (useId, currentBeforeSend, overrides = {}) =>
+  return {grant, binding, invoke: (useId: string, currentBeforeSend?: CallOptions['currentBeforeSend'], overrides: CallOverrides = {}) =>
     call(setup, grant, original, useId, {binding, resolveSecret,
       currentBeforeSend, ...overrides})};
 }
 
 test('Run binding current fence preserves original callback and confirmed claim correspondence', async t => {
   const setup = await fixture(t, {retain: true});
-  const original = scope(setup.origin), order = [];
-  const f = fencedRun(setup, original, function (...args) {
+  const original = scope(setup.origin), order: string[] = [];
+  const f = fencedRun(setup, original, function (this: undefined, ...args: unknown[]) {
     assert.equal(this, undefined); assert.deepEqual(args, []); order.push('fence');
   }, async () => { order.push('resolver'); return 'provider-secret'; });
   t.after(() => assert.equal(closeHttpsCredentialBinding(f.binding), 'closed'));
-  const response = await f.invoke('fenced-success', async function (...args) {
+  const response = await f.invoke('fenced-success', async function (this: undefined, ...args: unknown[]) {
     assert.equal(this, undefined); assert.deepEqual(args, []); order.push('observe');
   }, {retainRunResponseOriginal: true});
   assert.deepEqual(order, ['fence', 'observe', 'fence', 'resolver', 'observe',
     'fence', 'fence', 'observe', 'fence']);
   assert.equal(setup.requests(), 1);
-  assert.equal(setup.journal.inspect(response.useCid).outcome, 'succeeded');
+  assert.equal(setup.journal.inspect(response.useCid)!.outcome, 'succeeded');
   withHttpsCredentialRunResponseOriginal(response, control, setup.journal, facts => {
     assert.notEqual(facts.grant, f.grant);
     assert.equal(control.useIdentity(facts.use), response.useCid);
@@ -1556,7 +1568,7 @@ test('Run binding current fence requires synchronous void and the awaited origin
   const original = scope(setup.origin);
   const resolveSecret = async () => { assert.fail('No secret lookup'); };
   assert.throws(() => openHttpsCredentialBinding({scope: original, control,
-    journal: setup.journal, resolveSecret, maxSecretBytes: 64, assertCurrent: true}),
+    journal: setup.journal, resolveSecret, maxSecretBytes: 64, assertCurrent: true as unknown as OpenOptions['assertCurrent']}),
   {code: 'InvalidRemoteCredentialBinding'});
   for (const assertCurrent of [() => true, async () => {}, () => Promise.reject(new Error('OriginalFence'))]) {
     const f = fencedRun(setup, original, assertCurrent, resolveSecret);
@@ -1641,13 +1653,13 @@ test('Run binding current fence retains an unconfirmed original outcome without 
   let claims = 0, finishes = 0, resolutions = 0;
   const cause = Object.assign(new Error('OriginalOutcomeCommitUnconfirmed'), {code: 'OriginalOutcomeCommitUnconfirmed'});
   const journal = Object.freeze({...setup.journal,
-    claim(...args) { claims++; return setup.journal.claim(...args); },
+    claim(...args: Parameters<CredentialJournal['claim']>) { claims++; return setup.journal.claim(...args); },
     finish() { finishes++; throw cause; },
   });
   const resolveSecret = async () => { resolutions++; return 'provider-secret'; };
   const binding = openHttpsCredentialBinding({scope: original, control, journal,
     resolveSecret, maxSecretBytes: 64, assertCurrent: () => {}});
-  const invoke = useId => call({...setup, journal}, prepared, original, useId,
+  const invoke = (useId: string) => call({...setup, journal}, prepared, original, useId,
     {binding, resolveSecret, currentBeforeSend: async () => {}});
   await assert.rejects(invoke('commit-unconfirmed'), error => error === cause);
   await assert.rejects(invoke('no-new-attempt'), error => error === cause);

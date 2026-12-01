@@ -8389,3 +8389,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/external-rest/fixture-source/adapters/host-common/http-exchange.d.mts
 /scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs
 /scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.d.mts
+/adapters/site-node/https-agent-authorization.test.mjs
+/adapters/site-node/https-agent-authorization.test.d.mts
+
+/adapters/site-node/https-credential-resource.test.mjs
+/adapters/site-node/https-credential-resource.test.d.mts
