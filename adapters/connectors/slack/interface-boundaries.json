@@ -625,7 +625,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel duplicate keys"
               },
               {
@@ -647,7 +647,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel current or stop"
               },
               {
@@ -725,11 +725,11 @@
                 "anchor": "test('installed Slack original workspace observation"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channels actual SQL/AQL"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel count preserves"
               },
               {
@@ -938,7 +938,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel duplicate keys"
               },
               {
@@ -968,7 +968,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel current or stop"
               },
               {
@@ -1070,11 +1070,11 @@
                 "anchor": "test('installed Slack original workspace observation"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channels actual SQL/AQL"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel count preserves"
               },
               {
@@ -1643,7 +1643,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel duplicate keys"
               },
               {
@@ -1661,7 +1661,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel current or stop"
               },
               {
@@ -1719,11 +1719,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channels actual SQL/AQL"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel count preserves"
               },
               {
@@ -2394,19 +2394,19 @@
                 "anchor": "test('Slack identity consumption currentness is checked before preparing any history request'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history captures original columns without invoking a native array own slice'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history reads each original column index getter exactly once before awaits'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history rejects the captured invalid column despite native own validation methods'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history ignores native array custom iterator some and slice while retaining its indexed values'"
               },
               {
@@ -2486,7 +2486,7 @@
                 "anchor": "test('Slack projection preserves the original current callback receiver across completed reader reuse'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-window-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-window-read.test.mts",
                 "anchor": "test('Slack original window survives cursor and exact-time pagination at the real HTTP caller'"
               },
               {

@@ -23,7 +23,7 @@ test('eight hosted proof owners keep exact independent atoms and full logical mu
   for (const id of ['L-M0', 'L-M1', 'L-C0', 'L-C1', 'L-M6', 'foreign'])
     assert.throws(() => partFamily(id), /Unknown proof part/u);
   assert.equal(planDigest, createHash('sha256').update(JSON.stringify(plan)).digest('hex'));
-  assert.throws(() => plan.parts['L-M2'].variants.push('extra'), TypeError);
+  assert.throws(() => (plan.parts['L-M2'].variants as string[]).push('extra'), TypeError);
 });
 
 test('capacity hosted roles retain complete normal tuple support receipts and all five mutant atoms', () => {
@@ -38,9 +38,9 @@ test('capacity hosted roles retain complete normal tuple support receipts and al
     'duplicate-index-release', 'handoff-copy-without-accounting', 'oversized-metadata-map']);
   assert.deepEqual(logicalCapacityObligationsByPart['L-C1'].mutations, capacityMutationNames);
   assert.equal(logicalCapacityObligationsByPart['L-C1'].healthy, 15);
-  for (const id of ['L-C4', 'L-C5']) {
+  for (const id of ['L-C4', 'L-C5'] as const) {
     const value = capacityObligationsByPart[id];
-    assert.equal(value.healthy, value.mutations.length * value.replayTargets.length);
-    assert.equal(value.ownerLocalRestoration.caseCount, value.mutations.length);
+    assert.equal(value.healthy, value.mutations!.length * value.replayTargets!.length);
+    assert.equal(value.ownerLocalRestoration!.caseCount, value.mutations!.length);
   }
 });

@@ -5,8 +5,8 @@ import {messageHistoryFixture} from './message-history-read.fixture.mjs';
 // Actual Common projection, Account/Credential, original journal and TLS.
 // The charge/consumer callbacks are explicit sequencing fixtures, not a RowRun
 // capture, ReaderLoan supplier or proof of normal installed funding.
-function selectedReader(f,names){
-  const selected=[];
+function selectedReader(f: Awaited<ReturnType<typeof messageHistoryFixture>>, names: readonly string[]) {
+  const selected: unknown[] = [];
   const reader=f.create({names,
     chargeResponse:body=>Object.freeze({body}),
     consumeObservation:()=>{},

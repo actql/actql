@@ -7638,3 +7638,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/site-node/https-exchange-fixture-custody.test.d.mts
 /proofs/bounded-session/proof-command-lean.test.mjs
 /proofs/bounded-session/proof-command-lean.test.d.mts
+
+/adapters/connectors/salesforce/test/named-recovery-staging.test.mjs
+/adapters/connectors/salesforce/test/named-recovery-staging.test.d.mts
+/adapters/connectors/slack/test/channel-list-read.test.mjs
+/adapters/connectors/slack/test/channel-list-read.test.d.mts
+/adapters/connectors/slack/test/message-history-selection.test.mjs
+/adapters/connectors/slack/test/message-history-selection.test.d.mts
+/adapters/connectors/slack/test/message-history-window-read.test.mjs
+/adapters/connectors/slack/test/message-history-window-read.test.d.mts
+/proofs/relation-pipeline/proof-parts.test.mjs
+/proofs/relation-pipeline/proof-parts.test.d.mts
