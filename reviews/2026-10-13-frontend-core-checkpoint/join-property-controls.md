@@ -40,3 +40,5 @@ existing nonzero 60s/TERM5 non-Heavy guard:
 `node reviews/2026-10-13-frontend-core-checkpoint/join-property-prepared-checks.mjs`.
 New external-installed E2E0; full Core, Heavy, Native/Wasm runtime, package/provider
 campaign and Hosted CI0. This unit does not establish all frontend scope coverage.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/17301cbbd7f76ec91252846f8153b8a7ffe5721c/reviews/2026-10-13-frontend-core-checkpoint/join-property-oracle.test.mjs) for this review revision.
