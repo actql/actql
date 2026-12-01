@@ -9,10 +9,13 @@ import {admitEnvironment, prepareEffect, compileEffect, prepareEffectRequest,
   projectEffectSiteRun, issueEffectSourceDispatch} from './index.mjs';
 import {createJournal, admitDispatchJson, prepareIntent, admissionDurableJson} from '@actql/coordinator-core';
 
-const read = name => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8').trimEnd();
+type SavedClaims = NonNullable<Parameters<typeof projectEffectSiteRun>[6]>;
+type Probe = {reset(): void; count(): number};
+
+const read = (name: string) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8').trimEnd();
 const document = read('completion-free-update-source.program.json');
 const environmentWire = read('completion-free-update-source.environment.json');
-const fixed = c => 'sha256:' + c.repeat(64);
+const fixed = (c: string) => 'sha256:' + c.repeat(64);
 const authority = fixed('c'), observedAt = '2026-10-09T00:01:00.000Z';
 function original(program = document) {
   const environment = admitEnvironment(environmentWire, JSON.parse(environmentWire).evidence_bundle_cid, {rela: true});
@@ -25,8 +28,8 @@ function original(program = document) {
   const request = prepareEffectRequest(prepared, compilation, authority, 'original-effect-projection');
   const claims = inspectEffectTaskProgress(allowed, definition, authority, []).tasks.map(task => ({
     taskKey: task.taskKey, dispatchCid: null, dispatchReserved: false, physicalStartClaimed: false}));
-  const project = (wires = [], cancelled = false, saved = claims) =>
-    projectEffectSiteRun(allowed, definition, authority, wires, observedAt, cancelled, saved);
+  const project = (wires: unknown = [], cancelled = false, saved: unknown = claims) =>
+    projectEffectSiteRun(allowed, definition, authority, wires as readonly string[], observedAt, cancelled, saved as SavedClaims);
   return {allowed, definition, request, claims, project};
 }
 
@@ -70,11 +73,11 @@ test('complete saved claims refuse foreign duplicate missing or inconsistent ori
 
 test('native Array facts are captured once without caller-owned iteration or validation methods', () => {
   const f = original();
-  const wires = []; wires.some = () => {throw new Error('CallerSome');};
+  const wires: string[] = []; wires.some = () => {throw new Error('CallerSome');};
   wires[Symbol.iterator] = () => {throw new Error('CallerIterator');};
   const claims = f.claims.slice(); let reads = 0;
   Object.defineProperty(claims, 0, {get() {reads++; return reads === 1 ? f.claims[0] : {...f.claims[0], taskKey: 'foreign'};}});
-  claims.slice = () => [{taskKey: 'foreign'}]; claims.some = () => false;
+  claims.slice = () => [{taskKey: 'foreign'}] as unknown as typeof claims; claims.some = () => false;
   assert.equal(JSON.parse(f.project(wires, false, claims).stateWire).status, 'preparing');
   assert.equal(reads, 1);
   const oversized = new Array(f.claims.length + 1); let oversizedReads = 0;
@@ -138,7 +141,7 @@ for (const field of ['savedClaims', 'durableWires']) {
 test('Effect projection reduces durable progress at most once without an empty progress probe', () => {
   const name = 'Effect projection reduces durable progress at most once without an empty progress probe';
   const key = Symbol.for('actql.test.effect-progress-work');
-  const probe = globalThis[key];
+  const probe = (globalThis as typeof globalThis & {[key]?: Probe})[key];
   if (probe === undefined) {
     const module = new URL('./dist/client_values_host_abi.js', import.meta.url).href;
     const preload = `import {mock} from 'node:test';

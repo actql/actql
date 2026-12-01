@@ -7737,7 +7737,7 @@
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('retirement failure preserves the same holder for its original retry'"
               },
               {
@@ -7971,7 +7971,7 @@
                 "anchor": "Foreign controls, copies, raw wires, unavailable original bounds or stricter"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('restored wrappers take full checking and copied or foreign wrappers refuse'"
               },
               {
@@ -8065,7 +8065,7 @@
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('the original captured preparation reaches both checks with unchanged argument order'"
               },
               {
@@ -9069,7 +9069,7 @@
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('retirement failure preserves the same holder for its original retry'"
               },
               {
@@ -9255,7 +9255,7 @@
                 "anchor": "Foreign controls, copies, raw wires, unavailable original bounds or stricter"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('restored wrappers take full checking and copied or foreign wrappers refuse'"
               },
               {
@@ -9337,7 +9337,7 @@
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('the original captured preparation reaches both checks with unchanged argument order'"
               },
               {
@@ -13341,7 +13341,7 @@
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('retirement failure preserves the same holder for its original retry'"
               },
               {
@@ -13571,7 +13571,7 @@
                 "anchor": "Foreign controls, copies, raw wires, unavailable original bounds or stricter"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('restored wrappers take full checking and copied or foreign wrappers refuse'"
               },
               {
@@ -13665,7 +13665,7 @@
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('the original captured preparation reaches both checks with unchanged argument order'"
               },
               {
@@ -14181,7 +14181,7 @@
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('retirement failure preserves the same holder for its original retry'"
               },
               {
@@ -14411,7 +14411,7 @@
                 "anchor": "Foreign controls, copies, raw wires, unavailable original bounds or stricter"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('restored wrappers take full checking and copied or foreign wrappers refuse'"
               },
               {
@@ -14505,7 +14505,7 @@
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "test('the original captured preparation reaches both checks with unchanged argument order'"
               },
               {
@@ -20816,7 +20816,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/captured-computation-retention.test.mjs",
+                "path": "adapters/host-common/captured-computation-retention.test.mts",
                 "anchor": "retirement is exact-wrapper local despite equal visible capture identities"
               }
             ]
@@ -24642,7 +24642,7 @@
             },
             "verification": [
               {
-                "path": "adapters/host-common/result-access-clock.test.mjs",
+                "path": "adapters/host-common/result-access-clock.test.mts",
                 "anchor": "one public Result operation has one durable clock observation"
               }
             ]

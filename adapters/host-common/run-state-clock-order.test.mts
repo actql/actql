@@ -6,21 +6,31 @@ import {tmpdir} from 'node:os';
 import {syncBuiltinESMExports} from 'node:module';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from './publication-contract-control.fixture.mjs';
-import {inspectAuthorizedRunState,installRunStateAuthority,installRunStateService}
+import {inspectAuthorizedRunState as inspect,installRunStateAuthority,installRunStateService}
   from './run-state-access.mjs';
 
 // Physical-port doubles isolate clock enqueue order. Actual Common, encrypted
 // Store, Journal and HTTPS coverage is qualified separately in the handoff.
-const cid=digit=>'sha256:'+digit.repeat(64);
+type AuthorityOptions = Parameters<typeof installRunStateAuthority>[0];
+type ServiceOptions = Parameters<typeof installRunStateService>[0];
+type Mutable<Value> = {-readonly [Key in keyof Value]: Value[Key]};
+type Sample = (identity: string, sample: () => string) => unknown;
+type FixtureOptions = {names?: string[]; readRetention?: (identity: string) => unknown; now?: () => string | undefined;
+  authorize?: AuthorityOptions['authorizeRunState']; resultPolicy?: AuthorityOptions['resultPolicyAvailable'];
+  sampleClock?: true | null | Sample; clockFor?: (retention: string) => string};
+type Availability = {state: string; reason?: string; observed_at: string};
+type State = Awaited<ReturnType<typeof inspect>> & {result_availability: Record<string, Availability>; updated_at: string};
+const inspectAuthorizedRunState = inspect as (...args: Parameters<typeof inspect>) => Promise<State>;
+const cid=(digit: string)=>'sha256:'+digit.repeat(64);
 const request={indexKey:{namespaceId:'clock-order',authorityScopeCid:cid('a'),
-  runDefinitionCid:cid('b')},principalId:'reader',purpose:'inspect'};
-function fixture({names=['answer'],readRetention,now,authorize,resultPolicy,sampleClock,clockFor}={}){
-  const calls=[],samples=[];let serial=0,previous;
+  runDefinitionCid:cid('b')},principalId:'reader',purpose:'inspect'} as const;
+function fixture({names=['answer'],readRetention,now,authorize,resultPolicy,sampleClock,clockFor}: FixtureOptions={}){
+  const calls: unknown[][]=[],samples: string[]=[];let serial=0,previous: string | undefined;
   const authority=installRunStateAuthority({
     authorizeRunState:authorize??(facts=>{calls.push(['authorize',facts.stage]);return true;}),
     resultPolicyAvailable:resultPolicy??(()=>true),
   });
-  const store={
+  const store: Omit<ServiceOptions['store'], 'sampleTrustedClock'> & {sampleTrustedClock?: Sample | null}={
     async confirmCommittedIndex(){return{public_index_entry_cid:cid('c'),publication_attempt_cid:cid('d'),
       result_manifest_cid:cid('e'),run_definition_cid:cid('b')};},
     async readPublicationContract(identity,kind){
@@ -40,13 +50,13 @@ function fixture({names=['answer'],readRetention,now,authorize,resultPolicy,samp
     async withCommittedResult(_key,_definition,authorize,use){assert.equal(authorize(),true);return use();},
     async readCommittedResultRetentionExtension(){return undefined;},
   };
-  const control={manifestResultNames:()=>names,
+  const control: Mutable<ServiceOptions['control']>={manifestResultNames:()=>names,
     resultReadDefinitionCid:(_manifest,name)=>'definition:'+name,
     resultReadRetentionPolicyCid:(_manifest,name)=>'retention:'+name,
-    resultRetentionClockContractCid:retention=>{assert.match(retention.originalRetention,/^retention:/u);
-      return clockFor?.(retention.originalRetention)??cid('f');},
+    resultRetentionClockContractCid:retention=>{assert.match((retention as {originalRetention: string}).originalRetention,/^retention:/u);
+      return clockFor?.((retention as {originalRetention: string}).originalRetention)??cid('f');},
     resultReadAvailability:(_manifest,name,retention,at)=>{
-      calls.push(['retention_evaluation',name,retention.originalRetention,at]);return'available';},
+      calls.push(['retention_evaluation',name,(retention as {originalRetention: string}).originalRetention,at]);return'available';},
     resultReadExtendedAvailability(){throw Error('Unexpected extension');},
     runDefinitionRunId:()=> 'same-original-run',projectCommittedPublicationState:()=> 'succeeded',
     issueSucceededRunState({runId,updatedAt,observations}){
@@ -57,7 +67,7 @@ function fixture({names=['answer'],readRetention,now,authorize,resultPolicy,samp
   };
   if(sampleClock!==undefined){
     const clockControl=createPublicationContractControlFixture();
-    store.sampleTrustedClock=sampleClock===null?null:async function(identity,sample){
+    store.sampleTrustedClock=sampleClock===null?null:async function(this: typeof store,identity,sample){
       assert.strictEqual(this,store);calls.push(['durable_sample',identity]);
       if(typeof sampleClock==='function')return sampleClock(identity,sample);
       const at=sample();samples.push(at);return at;
@@ -66,7 +76,7 @@ function fixture({names=['answer'],readRetention,now,authorize,resultPolicy,samp
       assert.strictEqual(this,control);return clockControl.trustedClockNotBefore(before,after);
     };
   }
-  const service=installRunStateService({store,control,authority,
+  const service=installRunStateService({store:store as ServiceOptions['store'],control,authority,
     now:()=>{const at=now?.()??`2026-10-17T00:00:00.${String(serial++).padStart(3,'0')}Z`;
       calls.push(['sample',at]);return at;},limits:{maxWireBytes:65536,maxNodes:4096,maxDepth:64}});
   return{service,calls,samples,store,control};
@@ -130,7 +140,7 @@ test('Run clock observation retains a real Store floor and releases the original
   const physicalControl=createPublicationContractControlFixture();
   const configuration={directory,storeAuthorityCid:cid('a'),capacityBytes:1048576,
     maxObjectBytes:65536,maxObjects:100,maxContractNodes:4096,maxContractDepth:64};
-  let store;
+  let store: Awaited<ReturnType<typeof openLocalPublicationStore>>;
   t.after(async()=>{t.mock.restoreAll();syncBuiltinESMExports();await store?.close();await fs.rm(directory,{recursive:true});});
   store=await openLocalPublicationStore(configuration,physicalControl);
   const before='2026-10-17T00:00:00.000Z';
@@ -138,12 +148,12 @@ test('Run clock observation retains a real Store floor and releases the original
   const path=join(directory,'clocks',cid('f').slice(7)+'.json');
   let syncs=0,closes=0,serial=1;
   const open=fs.open;
-  t.mock.method(fs,'open',async function(file,...args){
-    const handle=await Reflect.apply(open,this,[file,...args]);
+  t.mock.method(fs,'open',async function(this: typeof fs,file: Parameters<typeof open>[0],...args: unknown[]){
+    const handle=await Reflect.apply(open,this,[file,...args]) as Awaited<ReturnType<typeof open>>;
     if(String(file)===path){
       const sync=handle.sync,close=handle.close;
-      handle.sync=function(...values){syncs++;return Reflect.apply(sync,this,values);};
-      handle.close=function(...values){closes++;return Reflect.apply(close,this,values);};
+      handle.sync=function(this: Awaited<ReturnType<typeof open>>,...values: unknown[]){syncs++;return Reflect.apply(sync,this,values);};
+      handle.close=function(this: Awaited<ReturnType<typeof open>>,...values: unknown[]){closes++;return Reflect.apply(close,this,values);};
     }
     return handle;
   });
@@ -154,10 +164,10 @@ test('Run clock observation retains a real Store floor and releases the original
   const state=await inspectAuthorizedRunState(f.service,request);
   assert.equal(state.result_availability.answer.observed_at,'2026-10-17T00:00:00.001Z');
   assert.equal(state.result_availability.second.observed_at,'2026-10-17T00:00:00.002Z');
-  assert.equal((await store.readClockObservation(cid('f'))).observedAt,'2026-10-17T00:00:00.001Z');
+  assert.equal((await store.readClockObservation(cid('f')))!.observedAt,'2026-10-17T00:00:00.001Z');
   assert.equal(syncs,1);assert.equal(closes,1,'The one real clock writer closes its original FD');
   await inspectAuthorizedRunState(f.service,request);
-  assert.equal((await store.readClockObservation(cid('f'))).observedAt,'2026-10-17T00:00:00.003Z');
+  assert.equal((await store.readClockObservation(cid('f')))!.observedAt,'2026-10-17T00:00:00.003Z');
   assert.equal(syncs,2);assert.equal(closes,2);
   await store.close();store=await openLocalPublicationStore(configuration,physicalControl);
   await assert.rejects(store.sampleTrustedClock(cid('f'),()=>before),{code:'PublicationClockUncertain'});
@@ -187,7 +197,7 @@ test('invalid sampled Run clock replies cannot become observation timestamps',as
 });
 
 test('original retention completion reordering cannot enqueue a stale pre-read sample',async()=>{
-  const held=Promise.withResolvers(),release=Promise.withResolvers();let first=true;
+  const held=Promise.withResolvers<void>(),release=Promise.withResolvers<void>();let first=true;
   const f=fixture({readRetention:async()=>{if(first){first=false;held.resolve();await release.promise;}}});
   const delayed=inspectAuthorizedRunState(f.service,request);
   try{
@@ -203,7 +213,7 @@ test('original retention completion reordering cannot enqueue a stale pre-read s
 });
 
 test('each Result evaluates original retention at its enqueued sample and aggregate uses the last',async()=>{
-  const policy=[];
+  const policy: Parameters<AuthorityOptions['resultPolicyAvailable']>[0][]=[];
   const f=fixture({names:['answer','second'],resultPolicy:facts=>{policy.push(facts);return true;}});
   const state=await inspectAuthorizedRunState(f.service,request);
   assert.equal(state.result_availability.answer.observed_at,f.samples[0]);
@@ -212,10 +222,10 @@ test('each Result evaluates original retention at its enqueued sample and aggreg
   assert.equal(policy.length,2);
   for(let index=0;index<2;index++){
     assert.equal(policy[index].observedAt,f.samples[index]);
-    assert.equal(policy[index].retention.originalRetention,'retention:'+['answer','second'][index]);
+    assert.equal((policy[index].retention as {originalRetention: string}).originalRetention,'retention:'+['answer','second'][index]);
     const sample=f.calls.findIndex(value=>value[0]==='sample'&&value[1]===f.samples[index]);
     assert.equal(f.calls[sample+1][0],'clock_enqueue','No awaited operation between sample and enqueue');
-    assert.deepEqual(f.calls.find(value=>value[0]==='retention_evaluation'&&value[1]===['answer','second'][index]).slice(2),
+    assert.deepEqual(f.calls.find(value=>value[0]==='retention_evaluation'&&value[1]===['answer','second'][index])!.slice(2),
       ['retention:'+['answer','second'][index],f.samples[index]]);
   }
   assert.deepEqual(f.calls.filter(value=>value[0]==='authorize'),[['authorize','request'],['authorize','response']]);

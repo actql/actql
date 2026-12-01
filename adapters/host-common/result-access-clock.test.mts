@@ -5,10 +5,28 @@ import {deliverPublishedResult} from './result-delivery.mjs';
 import * as packaged from '../../packages/run-host-core/result-access.mjs';
 import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
 
-const cid = value => `sha256:${value.repeat(64)}`;
-const instant = value => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
+type Authority = Parameters<typeof source.installResultAccessAuthority>[0];
+type Service = Parameters<typeof source.installResultAccessService>[0];
+type Request = Parameters<typeof source.deliverAuthorizedResult>[1];
+type Index = {public_index_entry_cid: string; result_manifest_cid: string};
+type DeliveryFacts = Parameters<Authority['authorizeResultRead']>[0];
+type Clock = {wall: string; bound?: string; observations: number;
+  admissions: Parameters<Authority['admitResultRead']>[0][]; authorizations: DeliveryFacts[];
+  availability: string[]; grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
+  chunks: string[]; finishes: number; contractReads: string[]; indexObservations: number; selectedObservations: number;
+  replacementIndex?: Index; operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
+type Fixture = {retentionEnd?: string; grantEnd?: string; mutableContracts?: boolean;
+  beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
+  afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
+  authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>; sampleResult?: unknown;
+  selectedPublication?: true | null | (() => unknown); legacy?: boolean};
+type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
+  resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
+  read: (accept: (line: string) => Promise<unknown>) => Promise<void>) => unknown;
+const cid = (value: string) => `sha256:${value.repeat(64)}`;
+const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
 const limits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20};
-const contract = (name, value, body = {}) => Object.freeze({
+const contract = (name: string, value: string, body: unknown = {}) => Object.freeze({
   name, identityField: `${name}_cid`, identity: cid(value),
   wire: JSON.stringify(body),
 });
@@ -16,22 +34,22 @@ const contract = (name, value, body = {}) => Object.freeze({
 // This fixture isolates the common owner's time handoff. The real MoonBit
 // clock predicate and access progression are retained; physical IO and the
 // already-covered Result contract/serializer decisions are bounded doubles.
-function fixture(api, options = {}) {
+function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'installResultAccessService' | 'deliverAuthorizedResult'>, options: Fixture = {}) {
   const semantic = openResultDeliveryControl();
-  const state = {wall: instant(0), bound: undefined, observations: 0,
+  const state: Clock = {wall: instant(0), bound: undefined, observations: 0,
     admissions: [], authorizations: [], availability: [], grantChecks: [],
     attempts: [], records: [], chunks: [], finishes: 0,
     contractReads: [], indexObservations: 0, selectedObservations: 0,
     replacementIndex: undefined, operations: [], selections: [], retentionSelections: []};
   const retentionEnd = options.retentionEnd ?? instant(100);
   const grantEnd = options.grantEnd ?? instant(100);
-  const publication = (name, value) => options.mutableContracts
+  const publication = (name: string, value: string) => options.mutableContracts
     ? {...contract(name, value)} : contract(name, value);
   const index = publication('public_index_entry', '1');
   const manifest = publication('result_manifest', '2');
   const retention = contract('result_retention_policy', '3');
   const grant = contract('result_read_grant', '4');
-  const request = {
+  const request: Request = {
     indexKey: {namespaceId: 'clock-test', authorityScopeCid: cid('a'),
       runDefinitionCid: cid('b')},
     principalId: 'principal', purpose: 'download', resultName: 'answer',
@@ -42,57 +60,59 @@ function fixture(api, options = {}) {
     state.observations++;
     await options.beforeSample?.(state);
   };
-  const acceptClock = at => {
+  const acceptClock = (at: string) => {
     if (!semantic.trustedClockNotBefore(state.bound, at)) {
       throw new Error('ClockRegressed');
     }
     state.bound = at;
     return at;
   };
-  const store = {
+  const baseStore = {
     async confirmCommittedIndex() {
       state.indexObservations++;
       if (state.replacementIndex !== undefined) return state.replacementIndex;
       return {public_index_entry_cid: index.identity,
         result_manifest_cid: manifest.identity};
     },
-    async readPublicationContract(_cid, name) {
+    async readPublicationContract(_cid: string, name: 'public_index_entry' | 'result_manifest' | 'result_retention_policy') {
       state.contractReads.push(name);
       return {public_index_entry: index, result_manifest: manifest,
         result_retention_policy: retention}[name];
     },
-    async readCommittedResultRetentionExtension(_key, _definition, original) {
+    async readCommittedResultRetentionExtension(_key: unknown, _definition: string, original: unknown) {
       state.retentionSelections.push(original);
     },
-    async observeTrustedClock(_cid, at) {
+    async observeTrustedClock(_cid: string, at: string) {
       await readClock();
       acceptClock(at);
       await options.afterSample?.(state);
     },
-    async sampleTrustedClock(_cid, sample) {
+    async sampleTrustedClock(_cid: string, sample: () => string) {
       await readClock();
       const at = acceptClock(sample());
       await options.afterSample?.(state);
       return options.sampleResult === undefined ? at : options.sampleResult;
     },
-    async createDeliveryAttempt(wire) {
+    async createDeliveryAttempt(wire: string) {
       state.attempts.push(JSON.parse(wire));
       return {created: true, attempt: JSON.parse(wire)};
     },
     async latestDeliveryRecord() {},
     async latestDeliveryRecordContract() {},
     async confirmDeliveryRecord() {},
-    async appendDeliveryRecord(wire) { state.records.push(JSON.parse(wire)); },
+    async appendDeliveryRecord(wire: string) { state.records.push(JSON.parse(wire)); },
     async putPublicationContract() {},
-    async withCommittedResultRows(_key, _definition, _authorize, _limits, use) {
+    async withCommittedResultRows(_key: unknown, _definition: string, _authorize: unknown, _limits: unknown, use: RowUse) {
       return use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
         resultSchemaCid: cid('7'), resultSchemaWire: '{}',
         resultFields: ['id'], rowCount: 1, payloadBytes: 9},
       async accept => { await accept('{"id":1}'); });
     },
   };
+  const store = baseStore as Omit<typeof baseStore, 'sampleTrustedClock'> & {readCommittedPublication?: (() => Promise<unknown>) | null;
+    sampleTrustedClock?: (identity: string, sample: () => string) => Promise<unknown>};
   if (options.selectedPublication !== undefined) {
-    store.readCommittedPublication = options.selectedPublication === null ? null : async function () {
+    store.readCommittedPublication = options.selectedPublication === null ? null : async function (this: typeof store) {
       assert.strictEqual(this, store);
       state.selectedObservations++;
       const selected = typeof options.selectedPublication === 'function' ? options.selectedPublication()
@@ -107,36 +127,37 @@ function fixture(api, options = {}) {
     // This time-handoff fixture issues bounded contract doubles, not the
     // nominal contracts required by the optional original-attempt capture.
     captureIssuedDeliveryAttempt: undefined,
-    admit(name, wire, bounds) {
+    admit(name: string, wire: string, bounds: typeof limits) {
       return name === 'delivery_attempt'
         ? contract(name, 'a', JSON.parse(wire)) : semantic.admit(name, wire, bounds);
     },
     resultReadRetentionPolicyCid: () => retention.identity,
     resultReadDefinitionCid: () => cid('8'),
     resultRetentionClockContractCid: () => cid('9'),
-    resultReadAvailability(_manifest, _name, _retention, at) {
+    resultReadAvailability(_manifest: unknown, _name: string, _retention: unknown, at: string) {
       state.availability.push(at);
       return at <= retentionEnd ? 'available' : 'retention_expired';
     },
     issueResultReadGrant: () => grant,
-    resultReadGrantValidAt(_grant, at) {
+    resultReadGrantValidAt(_grant: unknown, at: string) {
       state.grantChecks.push(at);
       return at <= grantEnd;
     },
     resultReadGrantAllowsBytes: () => true,
-    issueDeliveryAttempt(_index, _manifest, _grant, value) {
+    issueDeliveryAttempt(_index: unknown, _manifest: unknown, _grant: unknown, value: {requestedAt: string}) {
       return contract('delivery_attempt', 'a',
         {...value, requested_at: value.requestedAt});
     },
-    issueDeliveryRecord(_attempt, _previous, value) {
+    issueDeliveryRecord(_attempt: unknown, _previous: unknown, value: unknown) {
       return contract('delivery_record', 'b', value);
     },
     deliveryResultDefinitionCid: () => cid('8'),
     prepareResultDeliverySerializer: () => ({}),
     beginResultDelivery: () => '',
-    nextResultDeliveryRow: (_serializer, row) => `${row}\n`,
+    nextResultDeliveryRow: (_serializer: unknown, row: string) => `${row}\n`,
     finishResultDelivery: () => '',
-    prepareResultDeliverySuccess(_index, _manifest, _grant, _attempt, _streaming, value, observedAt) {
+    prepareResultDeliverySuccess(_index: unknown, _manifest: unknown, _grant: unknown, _attempt: unknown,
+      _streaming: unknown, value: {byteCount: number; sha256: string}, observedAt: string) {
       return {
         receipt: contract('result_delivery_receipt', 'c'),
         record: contract('delivery_record', 'b', {
@@ -168,7 +189,7 @@ function fixture(api, options = {}) {
   const configuration = {store, control, authority, now, limits,
     frameLimits: {maxRowBytes: 1000, maxDepth: 20, maxFrameBytes: 1000},
     createDigest: () => ({update() {}, async finish() { return '0'.repeat(64); }})};
-  const service = api.installResultAccessService(configuration);
+  const service = api.installResultAccessService(configuration as unknown as Service);
   return {state, configuration, request, grant,
     publication: {store, control, index, manifest},
     deliver: () => api.deliverAuthorizedResult(service, request, {
@@ -180,7 +201,7 @@ function fixture(api, options = {}) {
     })};
 }
 
-for (const [name, api] of [['source', source], ['packaged', packaged]]) {
+for (const [name, api] of [['source', source], ['packaged', packaged]] as const) {
   test(`${name}: Result resolution consumes the same selected publication original`, async () => {
     const input = fixture(api, {selectedPublication: true});
     input.configuration.store.readCommittedPublication = () => assert.fail('Use the captured original');
@@ -205,7 +226,7 @@ for (const [name, api] of [['source', source], ['packaged', packaged]]) {
       [() => null, 'InvalidCommittedPublicationState'],
       [() => ({entry: {}, index: null}), 'InvalidCommittedPublicationState'],
       [() => { throw Object.assign(new Error('read failed'), {code: 'EIO'}); }, 'EIO'],
-    ]) {
+    ] as const) {
       const input = fixture(api, {selectedPublication: read});
       await assert.rejects(input.deliver(), {code});
       assert.equal(input.state.selectedObservations, 1);
@@ -292,9 +313,9 @@ test('retained Result contracts cannot substitute a foreign Store or control', a
       finish() { assert.fail('no completion before original binding'); }},
     signal: undefined,
   };
-  for (const field of ['store', 'control']) {
-    await assert.rejects(deliverPublishedResult(options,
-      {...input.publication, [field]: {...input.publication[field]}}),
+  for (const field of ['store', 'control'] as const) {
+    await assert.rejects(deliverPublishedResult(options as unknown as Parameters<typeof deliverPublishedResult>[0],
+      {...input.publication, [field]: {...input.publication[field]}} as unknown as Parameters<typeof deliverPublishedResult>[1]),
     {code: 'InvalidResultDeliveryRequest'});
   }
   assert.equal(input.state.indexObservations, 0);
@@ -309,7 +330,7 @@ test('one public Result operation has one durable clock observation', async () =
   assert.ok(Object.isFrozen(operation));
   assert.ok(input.state.operations.every(value => value === operation),
     'request, admission and delivery consume the same existing owned request');
-  assert.equal(input.state.records.at(-1).state, 'succeeded');
+  assert.equal(input.state.records.at(-1)!.state, 'succeeded');
   await input.deliver();
   assert.equal(input.state.observations, 2, 'a new public operation observes its own clock');
   assert.notStrictEqual(input.state.operations.at(-1), operation);
@@ -326,7 +347,7 @@ test('explicit authority callback refusals cannot dispatch or complete delivery'
     if (stage !== 'receipt') assert.equal(input.state.finishes, 0);
   }
 });
-for (const [name, api] of [['source', source], ['packaged', packaged]]) {
+for (const [name, api] of [['source', source], ['packaged', packaged]] as const) {
   test(`${name}: later concurrent observation does not reject an earlier sample`, async () => {
     const input = fixture(api, {afterAdmission(state) {
       // Another operation may advance the head. Consuming the already
@@ -339,7 +360,7 @@ for (const [name, api] of [['source', source], ['packaged', packaged]]) {
     assert.equal(input.state.authorizations[0].delivery.observedAt, instant(1));
     assert.deepEqual(input.state.chunks, ['{"id":1}\n']);
     assert.equal(input.state.finishes, 1);
-    assert.equal(input.state.records.at(-1).state, 'succeeded');
+    assert.equal(input.state.records.at(-1)!.state, 'succeeded');
     assert.equal(input.state.bound, instant(1));
   });
 
@@ -374,7 +395,7 @@ for (const [name, api] of [['source', source], ['packaged', packaged]]) {
     const input = fixture(api, {grantEnd: instant(0), retentionEnd: instant(0)});
     await input.deliver();
     assert.deepEqual(input.state.chunks, ['{"id":1}\n']);
-    assert.equal(input.state.records.at(-1).state, 'succeeded');
+    assert.equal(input.state.records.at(-1)!.state, 'succeeded');
   });
 
   test(`${name}: true clock rollback is refused with no sink effect`, async () => {
@@ -397,7 +418,7 @@ for (const [name, api] of [['source', source], ['packaged', packaged]]) {
         afterAdmission(state) { if (phase === 'callback') state.wall = instant(2); },
         authorize(state) { if (phase === 'callback') state.wall = instant(1); }});
       await assert.rejects(input.deliver(), error =>
-        error.message === (phase === 'durable' ? 'ClockRegressed' :
+        (error as Error).message === (phase === 'durable' ? 'ClockRegressed' :
           'InvalidResultAccessClock'));
       assert.equal(input.state.chunks.length, 0);
       assert.equal(input.state.finishes, 0);
@@ -412,7 +433,7 @@ for (const [name, api] of [['source', source], ['packaged', packaged]]) {
       assert.throws(() => api.installResultAccessService({
         ...input.configuration,
         store: {...input.configuration.store, sampleTrustedClock},
-      }), {code: 'InvalidResultAccessService'});
+      } as unknown as Service), {code: 'InvalidResultAccessService'});
     }
   });
 

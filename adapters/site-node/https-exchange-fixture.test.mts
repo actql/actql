@@ -8,7 +8,7 @@ import test from 'node:test';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {invokeScopedCredentialOperation} from
+import {invokeScopedCredentialOperation as invokeScoped} from
   '../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from './https-credential-resource.mjs';
 import {linkHeader, openHttpsExchangeFixture, pagedListing} from
@@ -16,8 +16,14 @@ import {linkHeader, openHttpsExchangeFixture, pagedListing} from
 import {openSqliteCredentialJournal} from './sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from './remote-credential-signature.mjs';
 
+import type {TestContext} from 'node:test';
+import type {Exchange} from './https-exchange-fixture.mjs';
+
+const invokeScopedCredentialOperation = invokeScoped as (request: Parameters<typeof invokeScoped>[0]) =>
+  ReturnType<typeof callHttpsCredentialResource>;
+type Reply = Awaited<ReturnType<NonNullable<NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['routes']>[number]['handle']>>;
 const control = runtimeCore(moon).remoteCredentialControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 test('the fixture redacts both kintone credential headers from routes and retained observations',
   async t => {
@@ -27,14 +33,14 @@ test('the fixture redacts both kintone credential headers from routes and retain
       }}),
     }]});
     for (const name of ['x-cybozu-api-token', 'x-cybozu-authorization']) {
-      const body = await new Promise((resolve, reject) => {
+      const body = await new Promise<{authorized: boolean; headers: Record<string, unknown>}>((resolve, reject) => {
         const call = request(`${fixture.origin}/credential-header`, {
           ca: fixture.ca, headers: {[name]: 'private-test-credential'},
           agent: false,
         }, response => {
-          const chunks = [];
+          const chunks: Buffer[] = [];
           response.on('data', chunk => chunks.push(chunk));
-          response.once('end', () => resolve(JSON.parse(Buffer.concat(chunks))));
+          response.once('end', () => resolve(JSON.parse(Buffer.concat(chunks) as unknown as string)));
         });
         call.once('error', reject);
         call.end();
@@ -52,9 +58,9 @@ test('the fixture redacts both kintone credential headers from routes and retain
   });
 
 test('the fixture holds an asynchronous reply until its explicit release', async t => {
-  let entered, release;
-  const reached = new Promise(resolve => { entered = resolve; });
-  const held = new Promise(resolve => { release = resolve; });
+  let entered!: () => void, release!: () => void;
+  const reached = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
   const fixture = await openHttpsExchangeFixture(t, {routes: [{
     pathname: '/held', async handle() {
       entered();
@@ -67,9 +73,9 @@ test('the fixture holds an asynchronous reply until its explicit release', async
   const reply = new Promise((resolve, reject) => {
     const call = request(`${fixture.origin}/held`, {ca: fixture.ca}, response => {
       answered = true;
-      const chunks = [];
+      const chunks: Buffer[] = [];
       response.on('data', chunk => chunks.push(chunk));
-      response.once('end', () => resolve(JSON.parse(Buffer.concat(chunks))));
+      response.once('end', () => resolve(JSON.parse(Buffer.concat(chunks) as unknown as string)));
     });
     call.once('error', reject);
     call.end();
@@ -83,7 +89,7 @@ test('the fixture holds an asynchronous reply until its explicit release', async
 // A signed grant for `operation` at the fixture's origin, and the credential
 // the product's resource boundary applies: the fixture sees a Bearer header
 // and the test never sees its value again.
-async function credential(t, origin, operation) {
+async function credential(t: Pick<TestContext, 'after'>, origin: string, operation: string) {
   const root = await mkdtemp(join(tmpdir(), 'actql-exchange-journal-'));
   const authority = generateKeyPairSync('ed25519');
   const journal = openSqliteCredentialJournal(join(root, 'journal'), {
@@ -150,7 +156,7 @@ test('the fixture answers routes, logs requests without credentials and consumes
       operations: new Map([['items:create', {method: 'POST', path: '/items',
         body: '{"body":"x"}'}]]), ca: fixture.ca}));
     // The mutation's reply was lost after the request started: unknown.
-    assert.equal(writer.journal.recover().at(-1).outcome, 'unknown');
+    assert.equal(writer.journal.recover().at(-1)!.outcome, 'unknown');
     const seen = fixture.seen();
     assert.equal(seen.length, 3);
     assert.deepEqual(seen.map(entry => [entry.method, entry.path,
@@ -242,7 +248,7 @@ test('an over-long declared header refuses the exchange instead of shortening it
     // A response arrived but its observation was refused: the credential use
     // is recorded unknown, like every failure after the request started, and
     // the provider infers neither success nor failure from it.
-    assert.equal(resource.journal.recover().at(-1).outcome, 'unknown');
+    assert.equal(resource.journal.recover().at(-1)!.outcome, 'unknown');
     const undeclared = await invokeScopedCredentialOperation({
       authorization: authorization(), credential: {...resource, ca: fixture.ca},
       callResource: callHttpsCredentialResource, operation: 'wide:read',
@@ -257,34 +263,34 @@ test('paged listings link pages and the last page carries no next relation',
     const fixture = await openHttpsExchangeFixture(t);
     const route = pagedListing({items, origin: fixture.origin,
       pathname: '/repos/o/r/issues', maxSize: 2, query: {state: 'open'}});
-    const page = (number, size = 2) => route.handle({query: {state: 'open',
-      per_page: String(size), page: String(number)}});
+    const page = (number: number, size = 2) => route.handle({query: {state: 'open',
+      per_page: String(size), page: String(number)}} as unknown as Exchange);
     assert.deepEqual(page(1).body, items.slice(0, 2));
-    assert.equal(page(1).headers.link, linkHeader({
+    assert.equal(page(1).headers!.link!, linkHeader({
       next: `${fixture.origin}/repos/o/r/issues?state=open&per_page=2&page=2`,
       last: `${fixture.origin}/repos/o/r/issues?state=open&per_page=2&page=3`}));
-    assert.match(page(2).headers.link, /rel="next".*rel="prev"/s);
+    assert.match(page(2).headers!.link!, /rel="next".*rel="prev"/s);
     assert.deepEqual(page(3).body, items.slice(4));
-    assert.doesNotMatch(page(3).headers.link, /rel="next"/);
+    assert.doesNotMatch(page(3).headers!.link!, /rel="next"/);
     assert.deepEqual(page(1, 500).body, items.slice(0, 2),
       'page size is bounded by the listing, not the caller');
-    assert.equal(route.handle({query: {state: 'closed'}}).status, 404);
-    assert.equal(route.handle({query: {state: 'open', page: '0'}}).status, 422);
+    assert.equal(route.handle({query: {state: 'closed'}} as unknown as Exchange).status, 404);
+    assert.equal(route.handle({query: {state: 'open', page: '0'}} as unknown as Exchange).status, 422);
   });
 
 test('a since-filtered listing continues on page two with the same date, encoded once',
   async t => {
     const since = '2026-10-01T00:00:00Z';
     const items = Array.from({length: 3}, (_, index) => ({number: index + 1}));
-    let route;
+    let route: ReturnType<typeof pagedListing>;
     const fixture = await openHttpsExchangeFixture(t, {routes: [{
       method: 'GET', pathname: '/repos/o/r/issues',
-      handle: exchange => route.handle(exchange)}]});
+      handle: exchange => route.handle(exchange) as Reply}]});
     route = pagedListing({items, origin: fixture.origin,
       pathname: '/repos/o/r/issues', maxSize: 2, query: {state: 'all', since}});
     const {authorization, resource} = await credential(t, fixture.origin,
       'issues:list');
-    const list = query => invokeScopedCredentialOperation({
+    const list = (query: readonly (readonly [string, string])[]) => invokeScopedCredentialOperation({
       authorization: authorization(), credential: {...resource, ca: fixture.ca},
       callResource: callHttpsCredentialResource, operation: 'issues:list',
       method: 'GET', path: '/repos/o/r/issues', query,
@@ -339,7 +345,7 @@ for (const {method, operation, body, status, responseBody} of [
         method === 'PUT' ? '16' : undefined);
       assert.equal(setup.resolved(), 1);
       assert.equal(setup.journal.recover().length, 1);
-      assert.equal(setup.journal.inspect(result.useCid).outcome, 'succeeded');
+      assert.equal(setup.journal.inspect(result.useCid)!.outcome, 'succeeded');
       // Transport acceptance remains only a credential-use observation. The
       // provider still receives the literal failure payload or empty 204; this
       // boundary creates no business Effect outcome or success evidence.
@@ -369,7 +375,7 @@ for (const {method, operation, body, status, responseBody} of [
           body, maxRequestBytes: 16, maxResponseBytes: 4096});
         await assert.rejects(invoke(), path === '/redirect'
           ? {code: 'RemoteCredentialRedirectRejected'} : {code: 'ECONNRESET'});
-        assert.equal(setup.journal.recover().at(-1).outcome, 'unknown');
+        assert.equal(setup.journal.recover().at(-1)!.outcome, 'unknown');
         await assert.rejects(invoke(), {code: 'RemoteCredentialUseAlreadyClaimed'});
       }
       assert.deepEqual(fixture.seen().map(entry => [entry.method, entry.path,
@@ -425,7 +431,8 @@ test('new scoped methods preserve operation, grant scope and current authority g
       const operation = `items:${method}`;
       const setup = await credential(t, fixture.origin, operation);
       const body = method === 'PUT' ? '{}' : undefined;
-      const invoke = (authorization, named = operation, credential = {}) =>
+      const invoke = (authorization: ReturnType<typeof setup.authorization>, named = operation,
+        credential: {now?: () => number; resolveSecret?: (...args: unknown[]) => Promise<string>} = {}) =>
         invokeScopedCredentialOperation({authorization,
           credential: {...setup.resource, ca: fixture.ca, ...credential},
           callResource: callHttpsCredentialResource, operation: named,
@@ -442,7 +449,7 @@ test('new scoped methods preserve operation, grant scope and current authority g
       await assert.rejects(async () => invoke(setup.authorization(), operation, {
         now: () => now,
         resolveSecret: async scope => {
-          const secret = await setup.resource.resolveSecret(scope);
+          const secret = await (setup.resource.resolveSecret as (scope: unknown) => Promise<string>)(scope);
           now = 2_000_000_000_000;
           return secret;
         },

@@ -5,11 +5,36 @@ import {describeAuthorizedResult, installResultAccessAuthority, installResultDes
 import * as packaged from '../../packages/run-host-core/result-access.mjs';
 import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type Authority = Parameters<typeof installResultAccessAuthority>[0];
+type Service = Parameters<typeof installResultAccessService>[0];
+type Description = Parameters<typeof installResultDescription>[0];
+type Clock = (identity: string, sample: () => string) => unknown;
+type Observation = (identity: string, at: string) => unknown;
+type Fixture = {authorize?: Authority['authorizeResultDescription']; admit?: Authority['admitResultDescription'];
+  retained?: (at: string) => boolean; committed?: () => boolean;
+  grantValid?: (grant: unknown, at: string) => boolean;
+  sampleClock?: Clock | null; observeClock?: Observation; now?: () => string;
+  selectedPublication?: true | null | (() => unknown);
+  api?: {installResultAccessAuthority: typeof installResultAccessAuthority;
+    installResultAccessService: typeof installResultAccessService;
+    describeAuthorizedResult?: typeof describeAuthorizedResult}};
+type Facts = Parameters<NonNullable<Authority['authorizeResultDescription']>>[0];
+type Request = Parameters<typeof describeAuthorizedResult>[1];
+type MockStore = {
+  confirmCommittedIndex(ref: Request['indexKey']): Promise<unknown>;
+  readPublicationContract(): Promise<unknown>;
+  observeTrustedClock(...args: Parameters<Observation>): Promise<unknown>;
+  readCommittedResultRetentionExtension(): Promise<void>;
+  readCommittedResultDescriptionEvidence(key: Request['indexKey'], definition: string, original: unknown): Promise<unknown>;
+  consumeManifestReadGrant(): Promise<void>;
+  readCommittedPublication?: (() => Promise<unknown>) | null;
+  sampleTrustedClock?: Clock | null;
+};
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const key = {namespaceId: 'description', authorityScopeCid: cid('a'),
   runDefinitionCid: cid('b')};
 const request = () => ({indexKey: {...key}, principalId: 'principal',
-  purpose: 'inspect', resultName: 'answer', format: 'jsonl', attemptId: 'metadata',
+  purpose: 'inspect' as const, resultName: 'answer', format: 'jsonl' as const, attemptId: 'metadata',
   maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64});
 const projected = {programDefinitionCid: cid('c'), resultDefinitionCid: cid('d'),
   resultArtifactCid: cid('e'), resultSchemaCid: cid('f'), resultName: 'answer',
@@ -23,10 +48,10 @@ function fixture({authorize = async () => true, admit,
   grantValid = () => true, sampleClock, observeClock,
   now = () => '2026-09-30T00:00:00.000Z',
   selectedPublication,
-  api = {installResultAccessAuthority, installResultAccessService}} = {}) {
-  const calls = [];
+  api = {installResultAccessAuthority, installResultAccessService}}: Fixture = {}) {
+  const calls: unknown[][] = [];
   const index = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
-  const store = {
+  const store: MockStore = {
     async confirmCommittedIndex(ref) {
       calls.push(['index', ref]); return committed() ? index : undefined;
     },
@@ -41,9 +66,9 @@ function fixture({authorize = async () => true, admit,
     async consumeManifestReadGrant() { calls.push(['consume']); },
   };
   if (selectedPublication !== undefined) {
-    store.readCommittedPublication = selectedPublication === null ? null : async function () {
+    store.readCommittedPublication = selectedPublication === null ? null : async function (this: MockStore) {
       assert.strictEqual(this, store);
-      const observed = ['selected', index];
+      const observed: unknown[] = ['selected', index];
       calls.push(observed);
       const selected = typeof selectedPublication === 'function' ? selectedPublication() :
         Object.freeze({entry: Object.freeze({...index}), index: Object.freeze({})});
@@ -63,7 +88,7 @@ function fixture({authorize = async () => true, admit,
     resultReadDefinitionCid: () => cid('d'),
     resultReadRetentionPolicyCid: () => cid('4'),
     resultRetentionClockContractCid: () => cid('5'),
-    resultMetadataRetentionState: (_retention, at) =>
+    resultMetadataRetentionState: (_retention: unknown, at: string) =>
       retained(at) ? 'retained' : 'delete_due',
     issueManifestReadGrant: () => ({wire: 'manifest grant'}),
     manifestReadGrantAllowsBytes: () => true,
@@ -77,22 +102,23 @@ function fixture({authorize = async () => true, admit,
     authorizeResultReadRequest() {}, admitResultRead() {}, authorizeResultRead() {},
     authorizeResultDescription: authorize,
     admitResultDescription: admit ?? (async () => admission),
-  });
-  return {calls, store, control, authority, now, service: api.installResultAccessService({store, control, authority,
+  } as unknown as Authority);
+  return {calls, store, control: control as typeof control & Description['control'], authority, now, service: api.installResultAccessService({store, control, authority,
     now, createDigest() {},
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
-    frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}})};
+    frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}} as unknown as Service)};
 }
 
 test('description uses the same selected evidence for grant consumption and response confirmation', async () => {
-  const order = [];
+  const order: string[] = [];
   const {control, authority, now} = fixture({authorize(facts) {
     order.push(facts.stage);
     return true;
   }});
   const original = Object.freeze({index: {}, manifest: {}, retention: {},
-    evidence: {bindings: [], definition: {}, schemaWire: '{}'}});
-  let readRequest, current = true, consumeFailure;
+    evidence: {bindings: [], definition: {}, schemaWire: '{}'}}) as unknown as
+      NonNullable<Awaited<ReturnType<Description['store']['read']>>>;
+  let readRequest: Parameters<Description['store']['read']>[0], current = true, consumeFailure: unknown;
   const describe = installResultDescription({authority, control, now,
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     sampleClock(clock) {assert.equal(clock, cid('5')); order.push('clock'); return now();},
@@ -101,7 +127,7 @@ test('description uses the same selected evidence for grant consumption and resp
       consume(selected, grant, request) {
         assert.strictEqual(selected, original);
         assert.strictEqual(request, readRequest);
-        assert.equal(grant.wire, 'manifest grant');
+        assert.equal((grant as {wire: string}).wire, 'manifest grant');
         order.push('consume');
         if (consumeFailure !== undefined) throw consumeFailure;
       },
@@ -131,8 +157,8 @@ test('description resolution consumes its selected publication without an Index 
   assert.equal(calls.filter(([kind]) => kind === 'contract').length, 2);
   assert.equal(calls.filter(([kind]) => kind === 'index').length, 1,
     'Final response head confirmation remains');
-  assert.strictEqual(calls.find(([kind]) => kind === 'metadata')[1],
-    calls.find(([kind]) => kind === 'selected')[2], 'Metadata consumes the identical Store original');
+  assert.strictEqual(calls.find(([kind]) => kind === 'metadata')![1],
+    calls.find(([kind]) => kind === 'selected')![2], 'Metadata consumes the identical Store original');
   assert.deepEqual(await describeAuthorizedResult(service, request()), {ref: key, ...projected});
   assert.equal(calls.filter(([kind]) => kind === 'selected').length, 2);
   const selections = calls.filter(([kind]) => kind === 'selected').map(item => item[2]);
@@ -150,7 +176,7 @@ test('selected description preserves denial, invalid input, physical failure and
     [() => null, 'InvalidCommittedPublicationState'],
     [() => ({entry: null, index: {}}), 'InvalidCommittedPublicationState'],
     [() => { throw Object.assign(new Error('read failed'), {code: 'EIO'}); }, 'EIO'],
-  ]) {
+  ] as const) {
     const input = fixture({selectedPublication: read});
     await assert.rejects(describeAuthorizedResult(input.service, request()), {code});
     assert.deepEqual(input.calls.map(([kind]) => kind), ['selected']);
@@ -175,9 +201,9 @@ test('description denial occurs before Store I/O and hides publication', async (
 });
 
 test('description owns the authorized Run and request snapshot across await', async () => {
-  let enter, resume, facts;
-  const entered = new Promise(resolve => { enter = resolve; });
-  const gate = new Promise(resolve => { resume = resolve; });
+  let enter!: () => void, resume!: () => void, facts!: Facts;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
   const {service, calls} = fixture({authorize: async value => {
     if (value.stage === 'request') { facts = value; enter(); await gate; }
     return true;
@@ -191,12 +217,12 @@ test('description owns the authorized Run and request snapshot across await', as
   assert.deepEqual(await pending, {ref: key, ...projected});
   assert.equal(Object.isFrozen(facts.indexKey), true);
   assert.ok(calls.filter(([kind]) => kind === 'index')
-    .every(([, ref]) => ref.namespaceId === key.namespaceId));
+    .every(([, ref]) => (ref as Request['indexKey']).namespaceId === key.namespaceId));
 });
 
 test('current authorization is rechecked after admission and before response', async () => {
   for (const deniedStage of ['read', 'response']) {
-    const stages = [];
+    const stages: string[] = [];
     const {service} = fixture({authorize: async value => {
       stages.push(value.stage); return value.stage !== deniedStage;
     }});
@@ -254,12 +280,12 @@ test('an aborted metadata request opens neither payload nor Run cancellation', a
   assert.deepEqual(calls, []);
 });
 
-const instant = value => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
+const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
 for (const [name, api] of [['source', {describeAuthorizedResult,
-  installResultAccessAuthority, installResultAccessService}], ['packaged', packaged]]) {
+  installResultAccessAuthority, installResultAccessService}], ['packaged', packaged]] as const) {
   test(`${name}: metadata sampling tolerates advancing concurrent observations`, async () => {
     const clock = openResultDeliveryControl();
-    let wall = instant(0), bound = instant(0), admittedAt;
+    let wall = instant(0), bound = instant(0), admittedAt: string | undefined;
     const input = fixture({api, now: () => wall,
       admit(facts) { admittedAt = facts.observedAt; return {
         authorizationContextCid: cid('6'), dataCeilingCid: cid('7'),
@@ -324,8 +350,8 @@ for (const [name, api] of [['source', {describeAuthorizedResult,
   });
 
   test(`${name}: metadata grant equality remains valid but deletion equality does not`, async () => {
-    const common = {api, now: () => instant(1), sampleClock: (_cid, now) => now(),
-      grantValid: (_grant, at) => at <= instant(1)};
+    const common = {api, now: () => instant(1), sampleClock: (_cid: string, now: () => string) => now(),
+      grantValid: (_grant: unknown, at: string) => at <= instant(1)};
     const valid = fixture({...common, retained: at => at < instant(2)});
     assert.deepEqual(await api.describeAuthorizedResult(valid.service, request()),
       {ref: key, ...projected});
