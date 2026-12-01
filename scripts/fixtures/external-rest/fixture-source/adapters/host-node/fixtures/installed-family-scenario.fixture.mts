@@ -2,25 +2,26 @@
 // Provider fixtures supply authored Project data, routes and independent
 // expectations. The installed product creates grants, capacity, journals,
 // Runs, approval claims and their actual retirement.
-import {generateKeyPairSync, randomBytes} from 'node:crypto';
+import {generateKeyPairSync, randomBytes, type KeyObject} from 'node:crypto';
 import {mkdir, mkdtemp, realpath, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {openHttpsExchangeFixture} from '../../site-node/https-exchange-fixture.mjs';
+import type {TestContext} from 'node:test';
+import {openHttpsExchangeFixture, type Exchange, type Fault, type Route} from '../../site-node/https-exchange-fixture.mjs';
 import {ownRequestHeaders} from '../../host-common/http-exchange.mjs';
 
-function inside(root, path) {
+function inside(root: string, path: string) {
   const suffix = relative(root, path);
   return suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix);
 }
 
-function pem(key) {
+function pem(key: KeyObject): string {
   return key.export({format: 'pem',
-    type: key.type === 'private' ? 'pkcs8' : 'spki'});
+    type: key.type === 'private' ? 'pkcs8' : 'spki'}) as string;
 }
 
-async function writeKeys(root, role) {
+async function writeKeys(root: string, role: string) {
   const pair = generateKeyPairSync('ed25519');
   const privateKeyPath = join(root, `${role}.key`);
   const publicKeyPath = join(root, `${role}.pub`);
@@ -30,9 +31,23 @@ async function writeKeys(root, role) {
     publicKeyPem: pem(pair.publicKey)});
 }
 
-export async function createInstalledFamilyScenario(t, {scratchParent, scenario,
+type SecretPresentation = 'bearer' | 'kintone-api-token';
+type Provider = Readonly<{handle(request: Readonly<{method: string; target: string; body: string;
+  headers?: ReturnType<typeof ownRequestHeaders>}>):
+  {statusCode: number; body: string; dropAfterApply?: boolean} |
+  PromiseLike<{statusCode: number; body: string; dropAfterApply?: boolean}>}>;
+type ScenarioInput<Scenario> = {
+  scratchParent?: string; scenario?: Scenario; accountConfigurationWire?: string;
+  accountConfigurationForKeys?: (keys: Readonly<{hostPublicKeyPem: string;
+    reviewerPublicKeyPem: string; credentialAuthorityPublicKeyPem: string}>) => string | PromiseLike<string>;
+  routes?: readonly Route[]; faults?: readonly Fault[]; provider?: Provider;
+  maxRequestBytes?: number; port?: number; secretPresentation?: SecretPresentation;
+};
+
+export async function createInstalledFamilyScenario<Scenario extends {id: string}>(
+  t: Pick<TestContext, 'after'> | undefined, {scratchParent, scenario,
   accountConfigurationWire, accountConfigurationForKeys,
-  routes = [], faults = [], provider, maxRequestBytes, port, secretPresentation = 'bearer'} = {}) {
+  routes = [], faults = [], provider, maxRequestBytes, port, secretPresentation = 'bearer'}: ScenarioInput<Scenario> = {}) {
   if (typeof scratchParent !== 'string' || !isAbsolute(scratchParent)) {
     throw new TypeError('InstalledFamilyScratchParentRequired');
   }
@@ -51,7 +66,7 @@ export async function createInstalledFamilyScenario(t, {scratchParent, scenario,
     throw new TypeError('InstalledFamilySecretPresentationRequired');
   }
   if (provider !== undefined && (routes.length !== 0 || faults.length !== 0 ||
-      !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0)) {
+      !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes! <= 0)) {
     throw new TypeError('InstalledFamilyProviderTransportRequired');
   }
   const providerRoute = provider === undefined ? undefined
@@ -102,7 +117,7 @@ export async function createInstalledFamilyScenario(t, {scratchParent, scenario,
     resourceHttps: Object.freeze({origin: https.origin,
       caPem: https.ca.toString('utf8'), caPath: https.caPath}),
     https,
-    async writeProjectInput(name, bytes) {
+    async writeProjectInput(name: string, bytes: string) {
       if (typeof name !== 'string' || name.length === 0 || isAbsolute(name)) {
         throw new TypeError('InstalledFamilyRelativeInputRequired');
       }
@@ -118,7 +133,7 @@ export async function createInstalledFamilyScenario(t, {scratchParent, scenario,
       for (const component of relative(project, parent).split(sep).filter(Boolean)) {
         current = join(current, component);
         try { await mkdir(current, {mode: 0o700}); }
-        catch (cause) { if (cause.code !== 'EEXIST') throw cause; }
+        catch (cause) { if ((cause as NodeJS.ErrnoException).code !== 'EEXIST') throw cause; }
         if (!inside(projectOriginal, await realpath(current))) {
           throw new TypeError('InstalledFamilyInputOutsideProject');
         }
@@ -132,14 +147,15 @@ export async function createInstalledFamilyScenario(t, {scratchParent, scenario,
 // Thin DATA adaptation only. The provider owns the independent business
 // expectations and records every write. TLS owns actual authentication,
 // request-byte admission and the socket loss after a successful handler.
-export function installedFamilyProviderRoute(provider, {secretPresentation = 'bearer'} = {}) {
+export function installedFamilyProviderRoute(provider: Provider,
+  {secretPresentation = 'bearer'}: {secretPresentation?: SecretPresentation} = {}) {
   if (!['bearer', 'kintone-api-token'].includes(secretPresentation)) {
     throw new TypeError('InstalledFamilySecretPresentationRequired');
   }
   if (typeof provider?.handle !== 'function') {
     throw new TypeError('InstalledFamilyProviderHandlerRequired');
   }
-  return Object.freeze({async handle(exchange) {
+  return Object.freeze({async handle(exchange: Pick<Exchange, 'method' | 'path' | 'body'> & Partial<Pick<Exchange, 'headers'>>) {
     let headers;
     if (secretPresentation === 'kintone-api-token') {
       // Select only original nonsecret DATA. The existing HTTP Owner checks
@@ -151,8 +167,8 @@ export function installedFamilyProviderRoute(provider, {secretPresentation = 'be
       }
       headers = ownRequestHeaders([['x-http-method-override', original.value]]);
     }
-    const reply = await provider.handle({method: exchange.method,
-      target: exchange.path, body: exchange.body, ...(headers === undefined ? {} : {headers})});
+    const reply = await provider.handle({method: exchange.method!,
+      target: exchange.path!, body: exchange.body, ...(headers === undefined ? {} : {headers})});
     if (reply === null || typeof reply !== 'object' ||
         !Number.isInteger(reply.statusCode) || reply.statusCode < 200 || reply.statusCode > 599 ||
         typeof reply.body !== 'string' || reply.dropAfterApply !== undefined &&
@@ -168,7 +184,7 @@ export function installedFamilyProviderRoute(provider, {secretPresentation = 'be
 // its public package export; a development alias escaping node_modules is
 // refused. Release/source/hash verification stays the existing producer and
 // verifyPackageRelease duty and is done once per cohort, not per operation.
-export async function installedFamilyNodeClient(nodeModules) {
+export async function installedFamilyNodeClient(nodeModules: string) {
   if (typeof nodeModules !== 'string' || !isAbsolute(nodeModules)) {
     throw new TypeError('InstalledFamilyNodeModulesRequired');
   }
