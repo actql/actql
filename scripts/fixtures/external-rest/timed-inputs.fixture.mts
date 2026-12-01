@@ -1,6 +1,17 @@
 // Independently authored rows and wall-clock observations, never product output.
 import assert from 'node:assert/strict';
 import {externalRestProgram} from './provider.fixture.mjs';
+import type {Execution, RunReference} from '@actql/sdk';
+
+type Row = Readonly<Record<string, unknown>>;
+type WallInstant = Pick<ReturnType<typeof wallObservation>, 'milliseconds'>;
+type TimedRowsCheck = {requestKind: 'values' | 'source'; phase: 'read' | 'saved';
+  before: WallInstant; after: WallInstant; originalRows?: readonly Row[]};
+type Explanation = Awaited<ReturnType<Execution['explain']>>;
+type SourceStage = ReturnType<typeof externalRestProgram>['stages'][number];
+type TimedSourceStage = Omit<SourceStage, 'steps'> & {
+  steps: (SourceStage['steps'][number] | {from: string; derive: {observed: {current_timestamp: []}}; as: string})[];
+};
 
 const valueRows = Object.freeze([{id: 1, label: 'e\u0301'}, {id: 2, label: '東京'}]);
 const sourceRows = Object.freeze([
@@ -20,10 +31,10 @@ export function timedValuesProgram() {
     results: {rows: {from: {stage: 'main', result: 'rows'}}}};
 }
 
-export function timedSourceProgram(connectorId) {
+export function timedSourceProgram(connectorId: string) {
   const program = externalRestProgram(connectorId);
   program.id = 'timed-external-rest-read';
-  const stage = program.stages[0];
+  const stage: TimedSourceStage = program.stages[0];
   stage.steps.push({from: 'selected', derive: {observed: {current_timestamp: []}}, as: 'timed'});
   stage.results.rows = {from: 'timed', fields: ['id', 'amount', 'note', 'observed']};
   return program;
@@ -35,14 +46,14 @@ export function wallObservation() {
     sampler: 'fixture original Date.now', comparisonPrecision: 'milliseconds only'};
 }
 
-export function assertTimedRows(rows, {requestKind, phase, before, after, originalRows}) {
+export function assertTimedRows(rows: readonly Row[], {requestKind, phase, before, after, originalRows}: TimedRowsCheck) {
   assert(['values', 'source'].includes(requestKind));
   assert(['read', 'saved'].includes(phase));
   assert(Number.isSafeInteger(before.milliseconds) && Number.isSafeInteger(after.milliseconds));
   assert(after.milliseconds >= before.milliseconds, 'FixtureWallClockRegressed');
   const expected = requestKind === 'values' ? valueRows : sourceRows;
   assert(Array.isArray(rows)); assert.equal(rows.length, expected.length);
-  const observed = rows[0]?.observed;
+  const observed = rows[0]?.observed as string;
   assert.equal(typeof observed, 'string');
   assert.match(observed, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/u);
   const milliseconds = Date.parse(observed);
@@ -60,7 +71,7 @@ export function assertTimedRows(rows, {requestKind, phase, before, after, origin
       'InvocationTimestampOutsideOriginalPublicSubmissionAndResultWindow');
   } else {
     assert.deepEqual(rows, originalRows, 'Cold Saved must retain the complete original rows');
-    assert.equal(observed, originalRows[0].observed);
+    assert.equal(observed, originalRows![0].observed);
     // Do not manufacture separation with a clock override, sleep or retry.
     // A missing later boundary is incomplete evidence and fails this case.
     assert(before.milliseconds > milliseconds, 'LaterSavedWallBoundaryNotObserved');
@@ -74,7 +85,7 @@ export function assertTimedRows(rows, {requestKind, phase, before, after, origin
 // Additional independent oracle for the SAME authored Values program. The
 // public SDK owns closed wire/identity validation; this does not issue Facts,
 // infer permission from a CID, or reconstruct compiler meaning from rows.
-export function assertTimedValuesExplanation(view, originalRef, savedOriginal) {
+export function assertTimedValuesExplanation(view: Explanation, originalRef: RunReference, savedOriginal?: Explanation) {
   assert.equal(view.version, 'actql-run-explanation-view/0.1');
   assert.deepEqual(view.run_ref, originalRef);
   assert.equal(view.explanation.state, 'projected', 'OriginalStructuralFactsNotRetained');

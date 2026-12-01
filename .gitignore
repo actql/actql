@@ -7655,3 +7655,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/workers/runtime.d.mts
 /adapters/workers/runtime.test.mjs
 /adapters/workers/runtime.test.d.mts
+/scripts/fixtures/external-rest/conformance.mjs
+/scripts/fixtures/external-rest/conformance.d.mts
+/scripts/fixtures/external-rest/timed-inputs.fixture.mjs
+/scripts/fixtures/external-rest/timed-inputs.fixture.d.mts
