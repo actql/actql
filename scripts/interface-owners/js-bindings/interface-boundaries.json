@@ -23533,7 +23533,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -23645,7 +23645,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -43079,7 +43079,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -43192,7 +43192,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -43304,7 +43304,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -182442,7 +182442,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -182554,7 +182554,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]

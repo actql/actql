@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import * as owner from '../_build/js/release/build/interface_action_probe/interface_action_probe.js';
 import {publicationAction} from '../adapters/host-common/publication-action.mjs';
 import {strategyAction} from '../adapters/host-common/strategy-actions.mjs';
 import {actionBoundaries} from './js-action-boundaries.mjs';
+
+type ActionRow = readonly ['publication', Parameters<typeof publicationAction>[0], string, string, string] |
+  readonly ['strategy', keyof typeof strategyAction, string, string, string];
+type OwnerActionProbe = Readonly<{
+  bindingActionCodes(): readonly ActionRow[];
+  bindingHoldingPendingClose(): number;
+  bindingHoldingConfirmedClose(): number;
+  bindingPublicationCommitUnknown(): number;
+}>;
+const probePath = '../_build/js/release/build/interface_action_probe/interface_action_probe.js';
+const owner: OwnerActionProbe = await import(probePath);
 
 test('generated names agree with every actual compiled Owner action projection', () => {
   const rows = owner.bindingActionCodes();
@@ -26,7 +36,7 @@ test('real Owner pending close does not become release; confirmed close does', (
   assert.equal(publicationAction('commitFailure',owner.bindingPublicationCommitUnknown()),'append_unknown');
 });
 
-const swappedModule = async (path,first,second) => {
+const swappedModule = async (path: string, first: string, second: string) => {
   const original = readFileSync(new URL(path,import.meta.url),'utf8');
   const a = JSON.stringify(first), b = JSON.stringify(second);
   assert.equal(original.split(a).length,2);

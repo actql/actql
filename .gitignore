@@ -8514,3 +8514,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/independent-source-command-addition.test.mjs
 /scripts/independent-source-command-addition.test.d.mts
+
+/scripts/js-action-binding-runtime.test.mjs
+/scripts/js-action-binding-runtime.test.d.mts
