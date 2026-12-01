@@ -4,27 +4,46 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, isAbsolute} from 'node:path';
 import {setTimeout} from 'node:timers/promises';
 import {open} from '@actql/node';
+import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
+
+type Failure = Readonly<{name?: string; code?: string; message: string}>;
+type ObservedFailure = {name?: string; code?: string; message?: string};
+type Span = <T>(step: string, operation: () => Promise<T>) => Promise<T>;
+type HostCase = {
+  id: string; complete: boolean; hostOpenCalls?: number; firstClose?: string;
+  firstCloseCalls?: number; cleanup?: Failure[]; step?: string; firstFailedStep?: string;
+  primary?: Failure; beforeCloseRecorded?: boolean;
+  scopedOpenPaths?: {before: readonly string[]; after: readonly string[]};
+  aliveScopedFD?: {before: number; after: number}; ref?: RunReference; resultName?: string;
+  rows?: unknown; accountId?: string; profile?: string; rawBytes?: number;
+  canonicalAccountUnchanged?: boolean; unexecutedReason?: string;
+  sameLiveHost?: boolean; currentControls?: unknown;
+};
+type Account = {account_id: string; bootstrap?: {profile_id?: string}};
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
 
 const [prefix] = process.argv.slice(2);
-assert.equal(typeof prefix, 'string'); assert(isAbsolute(prefix));
-const report = {case: 'packed-account-construction', pid: process.pid,
+assert.equal(typeof prefix, 'string'); assert(isAbsolute(prefix!));
+const report: {case: string; pid: number; cases: HostCase[]; cleanup: Failure[]; complete: boolean; primary?: Failure} = {case: 'packed-account-construction', pid: process.pid,
   cases: [], cleanup: [], complete: false};
-const failures = [];
-const facts = error => ({name: error?.name, code: error?.code, message: String(error?.message ?? '').slice(0, 2048)});
-const save = (path, body) => writeFile(path, JSON.stringify(body, null, 2) + '\n', {mode: 0o600});
+const failures: unknown[] = [];
+const facts = (error: unknown): Failure => ({name: (error as ObservedFailure | undefined)?.name,
+  code: (error as ObservedFailure | undefined)?.code,
+  message: String((error as ObservedFailure | undefined)?.message ?? '').slice(0, 2048)});
+const save = (path: string, body: unknown) => writeFile(path, JSON.stringify(body, null, 2) + '\n', {mode: 0o600});
 const progress = () => save(prefix + '.progress.json', report);
 const directory = process.cwd(), defaultState = join(directory, 'default-state');
 const defaultAccount = join(defaultState, 'account', 'account.json');
-let originalDefault;
+let originalDefault: Account;
 
-async function withHost(id, options, action) {
-  const row = {id, hostOpenCalls: 0, firstClose: 'not-attempted', firstCloseCalls: 0,
+async function withHost(id: string, options: {stateDir: string; installation?: {authorization?: {accountConfig?: string}}},
+  action: (client: Client, row: HostCase, span: Span) => Promise<void>) {
+  const row: HostCase & {hostOpenCalls: number; firstCloseCalls: number} = {id, hostOpenCalls: 0, firstClose: 'not-attempted', firstCloseCalls: 0,
     cleanup: [], complete: false};
   report.cases.push(row);
-  let client, primary;
-  const cleanup = [];
-  const span = async (step, operation) => {
+  let client: Client | undefined, primary: unknown;
+  const cleanup: unknown[] = [];
+  const span: Span = async (step, operation) => {
     row.step = step; await progress();
     try {return await operation();}
     catch (error) {row.firstFailedStep ??= step; throw error;}
@@ -69,25 +88,25 @@ async function withHost(id, options, action) {
   }
   return row;
 }
-async function smallResult(client, row, span) {
+async function smallResult(client: Client, row: HostCase, span: Span) {
   const run = await span('submit-small', () => client.startSource('SELECT 7 AS n', {format: 'sql'}));
   row.ref = run.ref; await progress();
   const terminal = await span('wait-small', () => run.wait());
   assert.equal(terminal.status, 'succeeded'); assert.equal(terminal.result_available, true);
-  const names = terminal.next_action?.results;
+  const names = (terminal.next_action as {results?: string[]} | undefined)?.results;
   assert(Array.isArray(names) && names.length === 1);
   row.resultName = names[0];
-  const result = run.result(names[0]);
+  const result = run.result(names[0]!);
   row.rows = await span('read-small', () => result.all());
   assert.deepEqual(row.rows, [{n: 7}]);
   return result;
 }
-async function refusedRead(result) {
-  let original;
-  try {await result.all();} catch (error) {original = error;}
+async function refusedRead(result: ReturnType<Execution['result']>): Promise<{code: string; sameAccountId?: boolean; differentAccountId?: boolean}> {
+  let original: ObservedFailure | undefined;
+  try {await result.all();} catch (error) {original = error as ObservedFailure;}
   assert(original, 'Current Account restriction must refuse the actual public Result read');
   assert.equal(original.code, 'ResultAccessDenied');
-  return {code: original.code};
+  return {code: original.code!};
 }
 
 await withHost('bootstrap', {stateDir: defaultState}, async (client, row, span) => {
@@ -98,7 +117,7 @@ await withHost('bootstrap', {stateDir: defaultState}, async (client, row, span) 
   row.profile = originalDefault.bootstrap?.profile_id;
   assert.equal(row.profile, 'actql-local-standard');
 });
-if (report.cases[0].complete) {
+if (report.cases[0]!.complete) {
   const original = await readFile(defaultAccount, 'utf8');
   const padded = ' '.repeat(1000001) + original;
   await writeFile(defaultAccount, padded, {mode: 0o600});
@@ -120,7 +139,7 @@ const explicitAccount = join(explicitDirectory, 'account.json');
 const authored = {version: 'actql-execution-account-config/0.1', account_id: 'packed-account-operator',
   entries: [{entry_id: 'actual-current-read', outcome: 'allow', principal: {all: true},
     connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}]};
-const wire = value => ' '.repeat(1000001) + JSON.stringify(value);
+const wire = (value: unknown) => ' '.repeat(1000001) + JSON.stringify(value);
 await writeFile(explicitAccount, wire(authored), {mode: 0o600});
 await withHost('installed-explicit', {stateDir: join(explicitDirectory, 'state'),
   installation: {authorization: {accountConfig: explicitAccount}}}, async (client, row, span) => {
@@ -130,7 +149,7 @@ await withHost('installed-explicit', {stateDir: join(explicitDirectory, 'state')
   // All controls use this SAME live Host and its original Result. No reopen,
   // copied permit or replacement submission can conceal stale currency.
   row.sameLiveHost = true;
-  const restricted = structuredClone(authored); restricted.entries[0].outcome = 'deny';
+  const restricted = structuredClone(authored); restricted.entries[0]!.outcome = 'deny';
   await span('restrict-same-account', () => writeFile(explicitAccount, wire(restricted), {mode: 0o600}));
   const sameAccountRestriction = await span('read-same-account-denied', () => refusedRead(result));
   sameAccountRestriction.sameAccountId = restricted.account_id === authored.account_id;

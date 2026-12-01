@@ -8,21 +8,24 @@ import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
+import type {AddressInfo} from 'node:net';
+import type {NodeConnectionOptions} from "../../packages/node/index.d.ts";
+import type {Client, Execution, SubmissionLookup} from '../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost} from
   '@actql/local-node/http-host';
 
 const source = await readFile('fixtures/graph-parallel.program.json',
   'utf8');
 const deferred = () => {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
   return {promise, resolve};
 };
 
-for (const mode of ['local', 'remote']) {
+for (const mode of ['local', 'remote'] as const) {
   const entered = deferred();
   const release = deferred();
-  const steps = [];
+  const steps: string[] = [];
   const keys = generateKeyPairSync('ed25519');
   const reviewer = generateKeyPairSync('ed25519');
   const authorization = {
@@ -40,7 +43,7 @@ for (const mode of ['local', 'remote']) {
     reviewReaders: [userInfo().username],
     hostKey: {keyId: 'sga-cancel-host', privateKey: keys.privateKey.export({
       type: 'pkcs8', format: 'pem'})},
-    async faultInjection(name) {
+    async faultInjection(name: string) {
       steps.push(name);
       if (name === 'dispatch_reserved') {
         entered.resolve();
@@ -49,12 +52,12 @@ for (const mode of ['local', 'remote']) {
     },
   };
   let host;
-  let server;
-  let client;
-  let submission;
+  let server: ReturnType<typeof createServer> | undefined;
+  let client: Client | undefined;
+  let submission: Promise<Execution> | undefined;
   try {
     const directory = resolve(`sga-cancel-${mode}-state`);
-    let options;
+    let options: NodeConnectionOptions;
     if (mode === 'local') {
       options = {mode, owner: 'local', durability: 'durable',
         installation: {directory, authorization}};
@@ -64,9 +67,9 @@ for (const mode of ['local', 'remote']) {
           ? userInfo().username : undefined});
       server = createServer({key: await readFile('remote.key'),
         cert: await readFile('remote.crt')}, host.handler);
-      await new Promise(done => server.listen(0, '127.0.0.1', done));
+      await new Promise<void>(done => server!.listen(0, '127.0.0.1', done));
       options = {mode, durability: 'durable', token: 'sga-cancel-token',
-        endpoint: `https://127.0.0.1:${server.address().port}/`};
+        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`};
     }
     client = await connect(options);
     const submissionRef = client.newSubmission({nonce: `sga-cancel-${mode}-${randomUUID()}`});
@@ -78,28 +81,28 @@ for (const mode of ['local', 'remote']) {
       delay(30000, undefined, {ref: false}).then(() => {
         throw new Error('SgaCancellationBoundaryNotReached');
       })]);
-    const lookup = await client.lookupSubmission(submissionRef);
+    const lookup = await client.lookupSubmission(submissionRef) as Extract<SubmissionLookup, {kind: 'ready'}>;
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.submissionRef, submissionRef);
     const execution = await client.attach(lookup.admission.ref);
     assert.equal((await execution.status()).status, 'running');
     const cancelled = await execution.cancel();
     assert.equal(cancelled.kind, 'accepted');
-    assert.equal((await execution.status()).control.cancellation_requested, true);
+    assert.equal((await execution.status()).control!.cancellation_requested, true);
     release.resolve();
     const accepted = await submission;
     assert.deepEqual(accepted.ref, execution.ref);
     const terminal = await execution.wait({signal: AbortSignal.timeout(30000)});
     assert.equal(terminal.status, 'cancelled', JSON.stringify(terminal));
-    assert.equal(terminal.control.physical_stop, 'confirmed');
+    assert.equal(terminal.control!.physical_stop, 'confirmed');
     assert.equal(terminal.result_available, false);
     // This access-controlled Host requires a committed publication index.
     // A pre-start cancellation has none, so lookup is denied without payload.
     await assert.rejects(execution.result('answer').all(),
-      error => error.code === 'ResultAccessDenied');
+      error => (error as {code?: string}).code === 'ResultAccessDenied');
     assert.deepEqual((await client.startSource(source,
       {format: 'json', submissionRef})).ref, execution.ref);
-    assert.deepEqual((await client.lookupSubmission(submissionRef)).admission.ref, execution.ref);
+    assert.deepEqual((await client.lookupSubmission(submissionRef) as Extract<SubmissionLookup, {kind: 'ready'}>).admission.ref, execution.ref);
     assert.equal((await (await client.attach(execution.ref)).status()).status,
       'cancelled');
     if (mode === 'local') {
@@ -107,7 +110,7 @@ for (const mode of ['local', 'remote']) {
       // Host. Reconnect reads the durable cancelled Run instead of dispatching.
       await client.close();
       client = await connect(options);
-      assert.deepEqual((await client.lookupSubmission(submissionRef)).admission.ref, execution.ref);
+      assert.deepEqual((await client.lookupSubmission(submissionRef) as Extract<SubmissionLookup, {kind: 'ready'}>).admission.ref, execution.ref);
       const restored = await client.attach(execution.ref);
       assert.equal((await restored.status()).status, 'cancelled');
       assert.deepEqual((await client.startSource(source,
@@ -124,7 +127,7 @@ for (const mode of ['local', 'remote']) {
     await client?.close();
     if (server !== undefined) {
       server.closeAllConnections();
-      await new Promise(done => server.close(done));
+      await new Promise<Error | undefined>(done => server!.close(done));
     }
     await host?.close();
   }

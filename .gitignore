@@ -8405,3 +8405,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/graph-public-failure.test.d.mts
 /scripts/graph-source-snapshot.test.mjs
 /scripts/graph-source-snapshot.test.d.mts
+
+/scripts/fixtures/packed-account-construction.mjs
+/scripts/fixtures/packed-account-construction.d.mts
+/scripts/fixtures/packed-sga-cancellation.mjs
+/scripts/fixtures/packed-sga-cancellation.d.mts
+/scripts/fixtures/shared-host-source-client.mjs
+/scripts/fixtures/shared-host-source-client.d.mts
