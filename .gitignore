@@ -7934,3 +7934,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/test-native-https-server.mjs
 /scripts/test-native-https-server.d.mts
+
+/proofs/relation-pipeline/capacity/parent-control/provider-construction-adopted-review.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-construction-adopted-review.d.mts
+/proofs/relation-pipeline/capacity/parent-control/provider-construction-current-review.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-construction-current-review.d.mts
+/proofs/relation-pipeline/capacity/parent-control/provider-construction-source-review.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-construction-source-review.d.mts
+/proofs/relation-pipeline/fixtures/retained-construction-source.mjs
+/proofs/relation-pipeline/fixtures/retained-construction-source.d.mts

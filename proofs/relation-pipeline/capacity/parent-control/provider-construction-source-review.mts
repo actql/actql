@@ -2,22 +2,51 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {hash} from '../../inventory.mjs';
 
+export type ConstructionProfile = {
+  providers: readonly {path: string, name: string}[];
+  sourcePremises: Readonly<Record<string,string>>;
+};
+export type ConstructionSourceReader = (path: string) => string | Buffer;
+type ReviewDigests = Readonly<Record<string,string>>;
+type ConstructionSourceReview = {
+  version: string;
+  currentRecipeDigest: string;
+  originalRecipeDigest: string;
+  historicalSourcePremises: ReviewDigests;
+  historicalReviewRevision: string;
+
+  selectedDigest: string;
+  managedDigest: string;
+  generatedVariants: readonly {
+    digest: string;
+    revision: string;
+    previousDigest?: string;
+    additionalExclusions: readonly string[];
+    constructorRename?: boolean;
+    boundaryExclusions?: boolean;
+  }[];
+  wrapperDigests: ReviewDigests;
+  selectedFactoryOutsideAcceptsDigest: string;
+  lifecycleReview: {previousRevision: string; previousSelectedDigest: string; previousProviderDigests: ReviewDigests};
+  boundaryDispatchReview: {recipeDigest: string; selectedDigest: string};
+};
+
 const reviewBytes = readFileSync(new URL('./provider-construction-source-review.json', import.meta.url));
-export const constructionSourceReview = JSON.parse(reviewBytes);
+export const constructionSourceReview = JSON.parse(reviewBytes.toString()) as ConstructionSourceReview;
 const recipePath = 'proofs/relation-pipeline/capacity/parent-control/provider-construction.json';
 
 // Extract only these pinned declarations. This is an exact reviewed source
 // correspondence, not a general MoonBit parser or a proof of capture inference.
-export function reviewedFunction(source, name) {
+export function reviewedFunction(source: string, name: string): string {
   const pattern = new RegExp(`^(?:pub )?fn ${name}\\(`, 'gm');
   const starts = [...source.matchAll(pattern)];
   assert.equal(starts.length, 1, `Changed reviewed function ${name}`);
-  const start = starts[0].index;
+  const start = starts[0]!.index;
   const end = source.indexOf('\n///|', start);
   return source.slice(start, end < 0 ? source.length : end);
 }
 
-export function selectedFactoryOutsideAccepts(source) {
+export function selectedFactoryOutsideAccepts(source: string): string {
   const factory = reviewedFunction(source, 'selected_relation_provider');
   const start = factory.indexOf('    sequence => {');
   const end = factory.indexOf('\n    sequence => {', start + 1);
@@ -25,14 +54,14 @@ export function selectedFactoryOutsideAccepts(source) {
   return factory.slice(0, start) + '    REVIEWED_ACCEPTS_CALLBACK,\n' + factory.slice(end);
 }
 
-const replaceOnce = (source, from, to = '') => {
+const replaceOnce = (source: string, from: string, to = '') => {
   assert.equal(source.split(from).length, 2, 'Changed reviewed representation delta');
   return source.replace(from, to);
 };
 
 // The added execution-owner observer is separate from candidate construction.
 // Reverse only its exact guarded callback, never an arbitrary map or function.
-export function selectedBeforeRowCleanupContinuation(source) {
+export function selectedBeforeRowCleanupContinuation(source: string): string {
   return replaceOnce(source, `  ).map(owner => {
     owner.cleanup_continuation = Some(() => {
       @execution.bounded_binding_rows_cleanup_continuation(active)
@@ -41,7 +70,7 @@ export function selectedBeforeRowCleanupContinuation(source) {
   })`, '  )');
 }
 
-export function selectedBeforeCleanupContinuation(source) {
+export function selectedBeforeCleanupContinuation(source: string): string {
   return replaceOnce(source, `  ).map(active => {
     active.cleanup_continuation = Some(fn() {
       // Only the existing reverse cleanup cursor selects a stopped child.
@@ -60,7 +89,7 @@ export function selectedBeforeCleanupContinuation(source) {
 
 // This quote-only change leaves the eleven-candidate constructor unchanged.
 // Preserve the complete prior preimage rather than refreshing its old digest.
-export function selectedBeforeBoundedChainQuote(source) {
+export function selectedBeforeBoundedChainQuote(source: string): string {
   return replaceOnce(source, `    // This audited chain constructs bounded children and exact-count handles,
     // not the generic sequence table/measurement workspace. Keep every child
     // output, the live scratch peak and the original output-copy retention.
@@ -75,7 +104,7 @@ export function selectedBeforeBoundedChainQuote(source) {
     ),`, '    Int64::max(base.execution_bytes, live_children + handles + preparation),');
 }
 
-export function managedBeforeCleanupContinuation(source) {
+export function managedBeforeCleanupContinuation(source: string): string {
   let prior = replaceOnce(source, '  mut cleanup_continuation : (() -> Int64)?\n');
   prior = replaceOnce(prior, '    cleanup_continuation: None,\n');
   return replaceOnce(prior, `///|
@@ -95,13 +124,13 @@ pub fn managed_provider_cleanup_continuation(
 
 // Exact current callback-execution support delta, never a runtime fallback.
 // The complete normalized blob is compared with the existing review below.
-export function selectedBeforeBoundaryDispatch(source) {
+export function selectedBeforeBoundaryDispatch(source: string): string {
   return replaceOnce(source, `    | Some(@lower.SequenceMatchStep(_))
     | Some(@lower.InferBoundary(_))
     | Some(@lower.SerializationBoundary(_)) => true`,
     '    | Some(@lower.SequenceMatchStep(_)) => true');
 }
-export function generatedBeforeBoundaryExclusions(source) {
+export function generatedBeforeBoundaryExclusions(source: string): string {
   return replaceOnce(source, `      | @lower.InferBoundary(_)
       | @lower.SerializationBoundary(_)
       | @lower.CompletedProducerBoundary(_) => false`,
@@ -110,7 +139,7 @@ export function generatedBeforeBoundaryExclusions(source) {
 
 // Exact callback-execution delta only. This is not an old runtime path.
 // No provider record, callback field, capture input or candidate array changes.
-export function selectedBeforeInputOnly(source) {
+export function selectedBeforeInputOnly(source: string): string {
   source = selectedBeforeBoundaryDispatch(source);
   let prior = replaceOnce(source, `      if count < 1 {
         return @lower.node_count(prepared) == 0 &&
@@ -132,7 +161,7 @@ export function selectedBeforeInputOnly(source) {
 `);
 }
 
-export function managedBeforePausePolls(source) {
+export function managedBeforePausePolls(source: string): string {
   let prior = replaceOnce(source,
     '  Waiting(progress~ : Int64, work~ : Int64)\n  Settling(Int, progress~ : Int64, work~ : Int64)\n');
   const start = prior.indexOf('///|\n/// No Compute is ready until the existing Host supplies current authority.');
@@ -152,7 +181,7 @@ export function managedBeforePausePolls(source) {
 // The lower cleanup Bool reports a transition; the managed Bool reports completion.
 // Values/Append/analytic/UNPIVOT/UNNEST extend private-scratch eligibility without changing the factory,
 // parent state or capture roles. Their accepted output lifetime remains separate.
-export function selectedBeforeReviewedLifecycle(source) {
+export function selectedBeforeReviewedLifecycle(source: string): string {
   source = selectedBeforeInputOnly(source);
   const execution = reviewedFunction(source, 'selected_binding_rows_execution');
   const currentCleanup = `          Ok(_) => {
@@ -224,7 +253,7 @@ export function selectedBeforeReviewedLifecycle(source) {
 // Result.map callbacks in set/Nest execute during cleanup, outside the eleven
 // candidate constructors. No temporary execution/cleanup allocation is charged
 // to the conditional construction component by this correspondence.
-export function providerBeforeReviewedCleanup(source, name) {
+export function providerBeforeReviewedCleanup(source: string, name: string): string {
   const direct = ['cross_join', 'append', 'global_count', 'group', 'row_window',
     'unpivot', 'unnest', 'values'];
   const kernel = name.replace(/_provider$/u, '');
@@ -252,7 +281,23 @@ export function providerBeforeReviewedCleanup(source, name) {
   return replaceOnce(source, current, previous);
 }
 
-export function checkConstructionSourceReview(profile, read) {
+export type ConstructionReviewResult = {
+  reviewDigest: string;
+  recipeDigest: string;
+  previousReviewedRecipeDigest: string;
+  historicalRecipeDigest: string;
+  selectedDigest: string;
+  managedDigest: string;
+  generatedDigest: string;
+  reviewedGeneratedRevision: string;
+  scope: string;
+  completeConstructorByteCorrespondence: false;
+  completeParentUpper: false;
+  completePipelineUpper: false;
+};
+
+export function checkConstructionSourceReview(profile: ConstructionProfile,
+  read: ConstructionSourceReader): ConstructionReviewResult {
   const review = constructionSourceReview;
   assert.equal(review.version, 'actql-provider-construction-source-review/0.1');
   const recipeBytes=read(recipePath).toString();
@@ -284,7 +329,7 @@ export function checkConstructionSourceReview(profile, read) {
   assert.equal(hash(selectedFactoryOutsideAccepts(selectedBeforeInputOnly(selected))), review.selectedFactoryOutsideAcceptsDigest,
     'Changed selected construction outside accepts');
   assert.equal(profile.sourcePremises[managedPath], review.managedDigest, 'Recipe does not bind current managed source');
-  assert.equal(profile.sourcePremises[generatedPath], review.generatedVariants[0].digest,
+  assert.equal(profile.sourcePremises[generatedPath], review.generatedVariants[0]!.digest,
     'Recipe does not bind the reviewed main generated source');
   assert.equal(hash(managedBeforePausePolls(managed)), review.historicalSourcePremises[managedPath],
     'Waiting/Settling changed more than the reviewed poll representation');

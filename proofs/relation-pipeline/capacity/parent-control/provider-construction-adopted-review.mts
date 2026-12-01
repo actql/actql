@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {hash} from '../../inventory.mjs';
-import {historicalConstructionSource, currentConstructionReview} from './provider-construction-current-review.mjs';
+import {historicalConstructionSource, currentConstructionReview, type ConstructionSourceDelta} from './provider-construction-current-review.mjs';
 
+type AdoptedConstructionReview = {
+  previousRevision: string;
+  sources: readonly ConstructionSourceDelta[];
+};
 export const adoptedConstructionReview = JSON.parse(readFileSync(
-  new URL('./provider-construction-adopted-review.json', import.meta.url)));
+  new URL('./provider-construction-adopted-review.json', import.meta.url), 'utf8')) as AdoptedConstructionReview;
 
 // Exact immutable source correspondence only. Reconstructed text is never
 // executed and cannot authenticate an observation from a different layout.
-export function beforeAdoptedConstructionSource(source, path) {
+export function beforeAdoptedConstructionSource(source: string, path: string): string {
   const entry = adoptedConstructionReview.sources.find(entry => entry.path === path);
   if (!entry) return source;
   assert.equal(hash(source), entry.currentSha256, `Unreviewed adopted constructor source ${path}`);
@@ -22,8 +26,8 @@ export function beforeAdoptedConstructionSource(source, path) {
   return previous;
 }
 
-export function retainedConstructionRead(read) {
-  return path => {
+export function retainedConstructionRead(read: (path: string) => Buffer): (path: string) => Buffer {
+  return (path: string) => {
     const entry = currentConstructionReview.sources.find(entry => entry.path === path);
     return entry ? Buffer.from(historicalConstructionSource(beforeAdoptedConstructionSource(read(path).toString(), path), entry))
       : read(path);
