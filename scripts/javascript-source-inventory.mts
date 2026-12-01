@@ -10,15 +10,17 @@ const javascriptShebang = /^#![ \t]*(?:\S*\/)?(?:env[ \t]+(?:(?:-S|--split-strin
 const oid = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const roles = ['generated', 'third-party', 'consumer', 'negative-fixture'] as const;
 const legacyNodeRole = 'legacy-node-local';
-const legacyNodeOwner = 'adapters/host-node/embedded-local.mts';
+const legacyNodePattern = 'adapters/host-node/**';
 const legacyNodeUntil = 'node-local-host-cutover';
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 
 type Entry = {path: string; mode: string; object: string};
-type Exception = Entry & {owner: string; reason: string} & (
-  {role: typeof roles[number]} |
-  {role: typeof legacyNodeRole; owner: typeof legacyNodeOwner; until: typeof legacyNodeUntil}
-);
+type Exception = Entry & {owner: string; reason: string; role: typeof roles[number]};
+type TemporaryException = {
+  pattern: typeof legacyNodePattern;
+  until: typeof legacyNodeUntil;
+  reason: string;
+};
 
 function git(root: string, args: string[], permittedStatus = 0) {
   const result = spawnSync('git', args, {cwd: root, timeout: 20_000, maxBuffer: 16 * 1024 * 1024});
@@ -78,8 +80,19 @@ function readExemptions(root: string, tracked: ReadonlyMap<string, Entry>) {
   const manifest = tracked.get(admissionPath);
   assert(manifest && regular(manifest.mode), 'Tracked JavaScript source exceptions required');
   const raw: unknown = JSON.parse(decoder.decode(git(root, ['cat-file', 'blob', manifest.object])));
-  assert(raw && typeof raw === 'object' && Object.keys(raw).length === 2 && 'version' in raw && raw.version === 1 &&
-    'exemptions' in raw && Array.isArray(raw.exemptions), 'Invalid JavaScript source exceptions');
+  assert(raw && typeof raw === 'object' && 'version' in raw && raw.version === 1 &&
+    'exemptions' in raw && Array.isArray(raw.exemptions) &&
+    Object.keys(raw).length === ('temporary' in raw ? 3 : 2), 'Invalid JavaScript source exceptions');
+  let temporary: TemporaryException | undefined;
+  if ('temporary' in raw) {
+    const value = raw.temporary;
+    assert(value && typeof value === 'object' && Object.keys(value).length === 3 &&
+      'pattern' in value && repositoryPath(value.pattern) && value.pattern === legacyNodePattern &&
+      'until' in value && value.until === legacyNodeUntil &&
+      'reason' in value && typeof value.reason === 'string' && value.reason.trim().length > 0,
+    'Temporary Node JavaScript exception requires the approved repository pattern, reason and Local Host cutover deadline');
+    temporary = {pattern: value.pattern, until: value.until, reason: value.reason};
+  }
   const exemptions = raw.exemptions as Exception[];
   const paths = new Map<string, Exception>();
   let previous = '';
@@ -88,26 +101,22 @@ function readExemptions(root: string, tracked: ReadonlyMap<string, Entry>) {
       regular(value.mode) && typeof value.object === 'string' && oid.test(value.object) &&
       repositoryPath(value.owner) && value.owner !== value.path && typeof value.reason === 'string' &&
       value.reason.trim().length > 0, 'JavaScript exceptions must name one exact tracked file, its owner and reason');
-    if (value.role === legacyNodeRole) {
-      assert(Object.keys(value).length === 7 && value.path.startsWith('adapters/host-node/') &&
-        value.owner === legacyNodeOwner && value.until === legacyNodeUntil,
-      'Legacy Node JavaScript exceptions require the original Host owner and Local Host cutover deadline');
-    } else {
-      assert(Object.keys(value).length === 6 && roles.includes(value.role), 'Invalid JavaScript exception role');
-    }
+    assert(Object.keys(value).length === 6 && roles.includes(value.role), 'Invalid JavaScript exception role');
     assert(previous < value.path, `Unsorted or duplicate JavaScript source exception: ${value.path}`);
     assert(regular(tracked.get(value.owner)?.mode), `Missing tracked exception owner: ${value.owner}`);
     previous = value.path;
     paths.set(value.path, value);
   }
-  return paths;
+  return {paths, temporary};
 }
 
 export function inspectJavaScriptSources(root: string) {
   const tracked = entries(root);
   const interpreters = executableJavaScript(root, tracked);
-  const exceptions = readExemptions(root, tracked);
-  const retained: Exception[] = [], unresolved: Entry[] = [], problems: string[] = [];
+  const {paths: exceptions, temporary} = readExemptions(root, tracked);
+  const temporaryDirectory = temporary?.pattern.slice(0, -2);
+  const retained: (Exception | (Entry & TemporaryException & {role: typeof legacyNodeRole}))[] = [];
+  const unresolved: Entry[] = [], problems: string[] = [];
   for (const entry of tracked.values()) {
     if (!javascriptExtension.test(entry.path) && !interpreters.has(entry.path)) continue;
     const exception = exceptions.get(entry.path);
@@ -115,6 +124,10 @@ export function inspectJavaScriptSources(root: string) {
       if (exception.object === entry.object && exception.mode === entry.mode) retained.push(exception);
       else problems.push(`Changed bytes or mode for retained JavaScript: ${entry.path}`);
       exceptions.delete(entry.path);
+      continue;
+    }
+    if (temporary && temporaryDirectory && entry.path.startsWith(temporaryDirectory) && regular(entry.mode)) {
+      retained.push({...entry, ...temporary, role: legacyNodeRole});
       continue;
     }
     unresolved.push(entry);

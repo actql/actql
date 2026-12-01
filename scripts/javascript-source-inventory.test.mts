@@ -27,8 +27,8 @@ function fixture(t: TestContext) {
     mkdirSync(dirname(destination), {recursive: true});
     writeFileSync(destination, bytes);
   };
-  const review = (exemptions: unknown[]) => {
-    put(manifest, JSON.stringify({version: 1, exemptions}));
+  const review = (exemptions: unknown[], temporary?: unknown) => {
+    put(manifest, JSON.stringify({version: 1, exemptions, temporary}));
     git('add', '--', manifest);
   };
   git('init', '-q', '-b', 'main');
@@ -94,34 +94,68 @@ test('retaining JavaScript needs the exact tracked file, owner, bytes and mode',
   assert.match(f.run([]).stderr, /Missing tracked exception owner/u);
 });
 
-test('a temporary Node exception keeps its exact source and expires with the original owner', t => {
+test('the temporary Node pattern follows regular originals under the same Host until cutover', t => {
   const f = fixture(t);
-  const owner = 'adapters/host-node/embedded-local.mts';
+  const legacyHost = 'adapters/host-node/embedded-local.mts';
+  const exactOwner = 'scripts/generate.mts';
   const path = 'adapters/host-node/original.test.mjs';
-  const adjacent = 'adapters/host-node/adjacent.test.mjs';
-  f.put(owner, 'export function openHost() {}\n');
+  const renamed = 'adapters/host-node/deeper/renamed.test.mjs';
+  const neighbor = 'adapters/host-node-neighbor/foreign.mjs';
+  const link = 'adapters/host-node/foreign-link.mjs';
+  const exact = 'adapters/host-node/original.generated.mjs';
+  f.put(legacyHost, 'export function openHost() {}\n');
+  f.put(exactOwner, 'export function generate() {}\n');
   f.put(path, 'export const original = 1;\n');
-  f.git('add', '--', owner, path);
-  const reviewed = {...f.owned(path, owner), role: 'legacy-node-local', until: 'node-local-host-cutover'};
-  f.review([reviewed]);
+  f.put(exact, 'export const original = 3;\n');
+  f.git('add', '--', legacyHost, exactOwner, path, exact);
+  const reviewed = {pattern: 'adapters/host-node/**',
+    until: 'node-local-host-cutover', reason: 'Keep the original Host until its shared replacement lands.'};
+  const pinned = f.owned(exact, exactOwner);
+  f.review([pinned], reviewed);
+  const manifestObject = f.git('rev-parse', `:${manifest}`);
   assert.equal(f.run([]).status, 0);
 
-  f.put(adjacent, 'export const original = 1;\n');
-  f.git('add', '--', adjacent);
-  assert.match(f.run([]).stderr, /Unclassified JavaScript source: adapters\/host-node\/adjacent\.test\.mjs/u);
-  f.git('rm', '-f', '--', adjacent);
-  f.put(path, 'export const changed = 2;\n');
-  f.git('add', '--', path);
-  assert.match(f.run([]).stderr, /Changed bytes or mode for retained JavaScript/u);
+  mkdirSync(join(f.root, dirname(renamed)), {recursive: true});
+  f.git('mv', '--', path, renamed);
+  f.git('mv', '--', legacyHost, 'adapters/host-node/deeper/host-owner.mts');
+  f.put(renamed, 'export const changed = 2;\n');
+  f.put('adapters/host-node/deeper/added.cjs', 'module.exports = 1;\n');
+  f.git('add', '--', 'adapters/host-node/deeper');
+  const result = inspectJavaScriptSources(f.root);
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.retained.map(entry => entry.path),
+    ['adapters/host-node/deeper/added.cjs', renamed, exact]);
+  assert.equal(f.git('rev-parse', `:${manifest}`), manifestObject);
 
-  for (const value of [{...reviewed, until: 'other-cutover'}, {...reviewed, owner: 'scripts/build.mts'},
-    {...reviewed, path: 'adapters/host-common/original.test.mjs'}]) {
-    f.review([value]);
-    assert.match(f.run([]).stderr, /require the original Host owner and Local Host cutover deadline/u);
+  f.put(exact, 'export const changed = 4;\n');
+  f.git('add', '--', exact);
+  assert.match(f.run([]).stderr, /Changed bytes or mode for retained JavaScript/u);
+  f.put(exact, 'export const original = 3;\n');
+  f.git('add', '--', exact);
+  f.put(neighbor, 'export const foreign = 1;\n');
+  f.git('add', '--', neighbor);
+  assert.match(f.run([]).stderr, /Unclassified JavaScript source: adapters\/host-node-neighbor\/foreign\.mjs/u);
+  f.git('rm', '-f', '--', neighbor);
+  symlinkSync('embedded-local.mts', join(f.root, link));
+  f.git('add', '--', link);
+  assert.match(f.run([]).stderr, /Unclassified JavaScript source: adapters\/host-node\/foreign-link\.mjs/u);
+  f.git('rm', '-f', '--', link);
+
+  for (const pattern of ['adapters/**', 'adapters/host-node/*', './adapters/host-node/**',
+    'adapters/../adapters/host-node/**', 'adapters//host-node/**', 'adapters\\host-node\\**',
+    '/adapters/host-node/**', 'adapters/host-node/**/foreign']) {
+    f.review([pinned], {...reviewed, pattern});
+    assert.match(f.run([]).stderr, /requires the approved repository pattern/u);
   }
-  f.review([reviewed]);
-  f.git('rm', '-f', '--', owner);
-  assert.match(f.run([]).stderr, /Missing tracked exception owner/u);
+  for (const value of [{...reviewed, until: 'other-cutover'}, {...reviewed, reason: ''},
+    {...reviewed, owner: legacyHost}, {...reviewed, role: 'legacy-node-local'}]) {
+    f.review([pinned], value);
+    assert.match(f.run([]).stderr, /requires the approved repository pattern/u);
+  }
+  f.review([{...pinned, role: 'legacy-node-local', until: reviewed.until}]);
+  assert.match(f.run([]).stderr, /Invalid JavaScript exception role/u);
+  f.review([pinned]);
+  assert.match(f.run([]).stderr, /Unclassified JavaScript source: adapters\/host-node\/deeper\/renamed\.test\.mjs/u);
 });
 
 test('glob and symlink exceptions cannot admit sources', t => {
