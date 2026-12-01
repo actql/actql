@@ -8086,3 +8086,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/external-rest/installed-modules.mjs
 /scripts/fixtures/external-rest/installed-modules.d.mts
+
+/scripts/fixtures/installed-node-guide.mjs
+/scripts/fixtures/installed-node-guide.d.mts
