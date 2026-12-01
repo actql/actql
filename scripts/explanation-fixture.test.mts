@@ -7,29 +7,59 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 
-const schemas = JSON.parse(readFileSync('spec/contracts/actql-protocol-schemas.json', 'utf8'));
-const schema = schemas.artifact_schemas.explanation;
-const fixture = JSON.parse(readFileSync('spec/fixtures/v01-explanation.json', 'utf8'));
+type Schema = boolean | {
+  $ref?: string;
+  type?: string | string[];
+  const?: unknown;
+  enum?: unknown[];
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  minimum?: number;
+  maximum?: number;
+  minItems?: number;
+  maxItems?: number;
+  items?: Schema;
+  required?: string[];
+  properties?: Record<string, Schema>;
+  additionalProperties?: Schema;
+  allOf?: Schema[];
+  anyOf?: Schema[];
+  oneOf?: Schema[];
+  not?: Schema;
+  if?: Schema;
+  then?: Schema;
+  else?: Schema;
+};
 
-function resolveRef(ref) {
+type Fixture = {
+  contract: string;
+  cases: {id: string; valid: boolean; value: unknown}[];
+};
+
+const schemas = JSON.parse(readFileSync('spec/contracts/actql-protocol-schemas.json', 'utf8'));
+const schema: Schema = schemas.artifact_schemas.explanation;
+const fixture: Fixture = JSON.parse(readFileSync('spec/fixtures/v01-explanation.json', 'utf8'));
+
+function resolveRef(ref: string): Schema {
   assert.ok(ref.startsWith('#/'), `only local refs are supported: ${ref}`);
-  return ref.slice(2).split('/').reduce((node, key) => node[key], schema);
+  return ref.slice(2).split('/').reduce<Schema>((node, key) => (node as Record<string, Schema>)[key], schema);
 }
 
-function typeOf(value) {
+function typeOf(value: unknown) {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
   if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'number';
   return typeof value;
 }
 
-function matchesType(value, type) {
+function matchesType(value: unknown, type: string | string[]) {
   const actual = typeOf(value);
   const types = Array.isArray(type) ? type : [type];
   return types.some(t => t === actual || (t === 'number' && actual === 'integer'));
 }
 
-function valid(value, node) {
+function valid(value: unknown, node: Schema): boolean {
   if (node === true) return true;
   if (node === false) return false;
   if (node.$ref) return valid(value, resolveRef(node.$ref));
@@ -49,7 +79,7 @@ function valid(value, node) {
   if (Array.isArray(value)) {
     if (node.minItems !== undefined && value.length < node.minItems) return false;
     if (node.maxItems !== undefined && value.length > node.maxItems) return false;
-    if (node.items !== undefined && !value.every(item => valid(item, node.items))) return false;
+    if (node.items !== undefined && !value.every(item => valid(item, node.items!))) return false;
   }
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     for (const key of node.required ?? []) if (!(key in value)) return false;
@@ -87,20 +117,22 @@ for (const c of fixture.cases) {
 
 test('an explanation with an unknown pushdown decision is refused', () => {
   const base = fixture.cases.find(c => c.id === 'redacted-condition-has-no-text');
-  const value = structuredClone(base.value);
+  const value = structuredClone(base!.value) as {pushdown: {decision: string}[]};
   value.pushdown[0].decision = 'deferred';
   assert.equal(valid(value, schema), false);
 });
 
 test('an effect without its policy attribute is refused', () => {
   const base = fixture.cases.find(c => c.id === 'static-effect-has-conditional-checkpoint');
-  const value = structuredClone(base.value);
+  const value = structuredClone(base!.value) as {effects: {policy?: unknown}[]};
   delete value.effects[0].policy;
   assert.equal(valid(value, schema), false);
 });
 
 test('explanation string limits count Unicode code points rather than UTF-16 units', () => {
-  const value = structuredClone(fixture.cases.find(c => c.id === 'local-site-fixed-engine-deferred').value);
+  const value = structuredClone(fixture.cases.find(c => c.id === 'local-site-fixed-engine-deferred')!.value) as {
+    steps: {step_id: string}[];
+  };
   value.steps[0].step_id = '\u{1f9ed}'.repeat(256);
   assert.equal(valid(value, schema), true);
   value.steps[0].step_id += '\u{1f9ed}';

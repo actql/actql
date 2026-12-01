@@ -7483,3 +7483,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/acquisition.d.mts
 /proofs/ci-evidence/acquisition.test.mjs
 /proofs/ci-evidence/acquisition.test.d.mts
+
+/scripts/explanation-fixture.test.mjs
+/scripts/explanation-fixture.test.d.mts
