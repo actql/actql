@@ -38224,7 +38224,7 @@
     },
     {
       "module": "adapters/host-node/local-publication-plan.mjs",
-      "sha256": "e1f205df944c461dc692728199c30c09e28464c9ce53cd6052aacaa451547ffe",
+      "sha256": "b50d415a0c702a417d4bee1a70b99cc95c0a800529f66b53a1336ea7b2a9df7e",
       "exports": [
         "buildLocalPublicationPlan",
         "effectPublicationAdmission",
@@ -38265,7 +38265,8 @@
             "modelEvidence",
             "outputLimits",
             "retentionSelection",
-            "originalRetention"
+            "originalRetention",
+            "preparedSourceFreeRetention"
           ],
           "async": false
         },
@@ -38448,12 +38449,17 @@
               {
                 "path": "adapters/host-node/client-publication-plan-original.test.mts",
                 "anchor": "publication reads the same original before admission and after its move to the live Run"
+              },
+              {
+                "path": "adapters/host-common/run-publication-preflight-capacity.test.mts",
+                "anchor": "publication reaches the existing preflight with original contracts"
               }
             ]
           }
         }
       ],
       "imports": [
+        "../host-common/runtime-effect-preparation-control.mjs",
         "../host-common/runtime-result.mjs",
         "./local-publication-limits.mjs",
         "./local-query-invocation.mjs",

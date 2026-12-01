@@ -184,7 +184,9 @@ export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
     originalRetention = control.issueProgramInitialRetention(publicationPreparation, preparedProgram,
       requestIdentity, dataPolicyCid, clock, retentionDependencies, limits);
   }
-  const plan = localPublicationPlan({control, originalRetention, admission, runDefinition, invocation,
+  const plan = localPublicationPlan({control, originalRetention,
+    preparedSourceFreeRetention: publicationOriginal?.kind === 'preparation' ? true : undefined,
+    admission, runDefinition, invocation,
     observation, compiledPlanCid: compiledPlan.identity,
     programDefinitionCid: moon.clientProgramDefinitionCid(preparedProgram),
     inputRelationCids: [], sourceEvidence: [], authorityScopeCid,
@@ -269,7 +271,9 @@ export function sourceFreeTaskPlan<Retention>(options: PublicationOptions<Retent
   const originalRetention = publicationOriginal?.kind !== 'installed_run' ? undefined :
     control.issueProgramInitialRetention(publicationPreparation, preparedProgram, acquired.requestIdentity, dataPolicyCid,
       control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
-  const plan = localPublicationPlan({control, originalRetention, admission: acquired.admission,
+  const plan = localPublicationPlan({control, originalRetention,
+    preparedSourceFreeRetention: publicationOriginal?.kind === 'preparation' ? true : undefined,
+    admission: acquired.admission,
     runDefinition: acquired.runDefinition, invocation, observation,
     compiledPlanCid: acquired.compiledPlan.identity,
     programDefinitionCid: moon.clientProgramDefinitionCid(preparedProgram),

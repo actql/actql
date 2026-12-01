@@ -33962,14 +33962,27 @@
             "createEffectPreparationControls/init:issueInstalledEffectInitialRetention/init:issueInstalledEffectInitialRetention",
             "createEffectPreparationControls/init:issueProgramInitialRetention/init:issueProgramInitialRetention",
             "createEffectPreparationControls/init:issueNodeValuesInstalledRetention/init:issueNodeValuesInstalledRetention",
-            "createEffectPreparationControls/init:selectLocalNodePublicationClock/init:selectLocalNodePublicationClock"
+            "createEffectPreparationControls/init:selectLocalNodePublicationClock/init:selectLocalNodePublicationClock",
+            "localResultRetentionPolicyWire",
+            "preparedLocalResultRetentionWire"
           ],
-          "exports": [],
+          "exports": [
+            "localResultRetentionPolicyWire",
+            "preparedLocalResultRetentionWire"
+          ],
           "attributes": {
             "responsibility": [
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "export function localResultRetentionPolicyWire("
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "export function preparedLocalResultRetentionWire("
               }
             ],
             "inputsOutputs": [
@@ -33984,6 +33997,10 @@
               {
                 "path": "adapters/host-common/runtime-effect-preparation-control.mts",
                 "anchor": "moon.clientProgramIssueNodeValuesInstalledRetention(owner, prepared, request, original,"
+              },
+              {
+                "path": "src/run_publication_host/client_local_node_policy_clock.mbt",
+                "anchor": "pub fn ClientLocalNodePublicationClock::bounds("
               }
             ],
             "identity": [
@@ -34044,13 +34061,19 @@
               {
                 "path": "adapters/host-node/infer-original-result-policy.test.mjs",
                 "anchor": "Model first Write receives its held compilation and funds its materials before staging"
+              },
+              {
+                "path": "adapters/host-common/run-publication-preflight-capacity.test.mts",
+                "anchor": "publication reaches the existing preflight with original contracts"
               }
             ]
           }
         }
       ],
       "exports": [
-        "createEffectPreparationControls"
+        "createEffectPreparationControls",
+        "localResultRetentionPolicyWire",
+        "preparedLocalResultRetentionWire"
       ],
       "operations": [
         {
@@ -34612,6 +34635,22 @@
             "retainUntil"
           ],
           "async": false
+        },
+        {
+          "name": "localResultRetentionPolicyWire",
+          "parameters": [
+            "policy",
+            "times"
+          ],
+          "async": false
+        },
+        {
+          "name": "preparedLocalResultRetentionWire",
+          "parameters": [
+            "moon",
+            "body"
+          ],
+          "async": false
         }
       ],
       "imports": [
@@ -34620,7 +34659,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "1e10370e70e5a76fac908a272004ea8baeb42b1b756f7c933c8aad3c517a74da"
+      "sha256": "16424054e28e36d5f8069dcb151e3eaa3ef433f94df953c88ae817f2fca3a048"
     },
     {
       "module": "adapters/host-common/runtime-model-preparation-control.mjs",
@@ -130709,7 +130748,7 @@
     {
       "module": "adapters/host-node/local-publication-plan.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "e1f205df944c461dc692728199c30c09e28464c9ce53cd6052aacaa451547ffe",
+      "sha256": "b50d415a0c702a417d4bee1a70b99cc95c0a800529f66b53a1336ea7b2a9df7e",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -130752,7 +130791,8 @@
             "modelEvidence",
             "outputLimits",
             "retentionSelection",
-            "originalRetention"
+            "originalRetention",
+            "preparedSourceFreeRetention"
           ],
           "async": false
         },
@@ -131271,6 +131311,10 @@
               {
                 "path": "docs/design/check-sdk.md",
                 "anchor": "## Original Request authoring context in the Node publication path"
+              },
+              {
+                "path": "adapters/host-common/run-publication-preflight-capacity.test.mts",
+                "anchor": "publication reaches the existing preflight with original contracts"
               }
             ]
           }
@@ -131510,6 +131554,7 @@
         }
       ],
       "imports": [
+        "../host-common/runtime-effect-preparation-control.mjs",
         "../host-common/runtime-result.mjs",
         "./local-publication-limits.mjs",
         "./local-query-invocation.mjs",
