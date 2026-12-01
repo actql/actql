@@ -7524,3 +7524,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/graph-delta-json-source.d.mts
 /scripts/fixtures/graph-delta-source-input.mjs
 /scripts/fixtures/graph-delta-source-input.d.mts
+
+/reviews/2026-10-14-temporal-join-release-matrix/prepared-release-public.mjs
+/reviews/2026-10-14-temporal-join-release-matrix/prepared-release-public.d.mts
+/reviews/2026-10-15-real-cross-connector-installed/prepared-public.mjs
+/reviews/2026-10-15-real-cross-connector-installed/prepared-public.d.mts
+/scripts/real-cross-connector-fixtures.mjs
+/scripts/real-cross-connector-fixtures.d.mts

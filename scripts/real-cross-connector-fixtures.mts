@@ -19,24 +19,25 @@ export const realCrossConnectorFixturePaths = Object.freeze([
   'scripts/gcs-files-content-environment.mjs',
 ]);
 
-export function realCrossConnectorFormat(args) {
+export function realCrossConnectorFormat(args: readonly string[]) {
   return realCrossConnectorSelection(args).format;
 }
 
-export function realCrossConnectorSelection(args) {
+export function realCrossConnectorSelection(args: readonly string[]) {
   const selection = {format: 'sql', transport: 'local'}, seen = new Set();
-  const choices = new Map([['--format', ['format', ['sql', 'aql']]],
+  const choices = new Map<string, readonly [keyof typeof selection, readonly string[]]>([['--format', ['format', ['sql', 'aql']]],
     ['--transport', ['transport', ['local', 'https']]]]);
   for (let index = 0; index < args.length; index += 2) {
-    const [field, values] = choices.get(args[index]) ?? [];
-    assert(field && !seen.has(field) && values.includes(args[index + 1]),
+    const choice = choices.get(args[index]);
+    assert(choice && !seen.has(choice[0]) && choice[1].includes(args[index + 1]),
       'Use one optional --format sql|aql and --transport local|https; no extra physical scenarios');
+    const [field] = choice;
     seen.add(field); selection[field] = args[index + 1];
   }
   return Object.freeze(selection);
 }
 
-export function realCrossConnectorEnvironment(base, {root, node}) {
+export function realCrossConnectorEnvironment(base: NodeJS.ProcessEnv, {root, node}: {root: string; node: string}) {
   const env = {...base};
   for (const key of Object.keys(env)) {
     if (key.startsWith('ACTQL_') || key.startsWith('MOON_') ||
