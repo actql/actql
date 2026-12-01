@@ -8062,3 +8062,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-stage.test.d.mts
 /scripts/native-owned-growth.test.mjs
 /scripts/native-owned-growth.test.d.mts
+/scripts/fixtures/native-effect-checkpoint-server.mjs
+/scripts/fixtures/native-effect-checkpoint-server.d.mts
+/scripts/fixtures/native-effect-review-fixture.mjs
+/scripts/fixtures/native-effect-review-fixture.d.mts
