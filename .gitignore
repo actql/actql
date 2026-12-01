@@ -7762,3 +7762,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/gmail/test/gmail-label-list-read.test.d.mts
 /adapters/connectors/gmail/test/gmail-label-list.fixture.mjs
 /adapters/connectors/gmail/test/gmail-label-list.fixture.d.mts
+
+/scripts/fixtures/external-rest/conformance.test.mjs
+/scripts/fixtures/external-rest/conformance.test.d.mts

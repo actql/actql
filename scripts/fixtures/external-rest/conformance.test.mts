@@ -5,10 +5,28 @@ import {syncBuiltinESMExports} from 'node:module';
 import {realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {SpawnSyncOptionsWithStringEncoding} from 'node:child_process';
 import {captureStandardRestRead, observeOwnScopedStateFds, scopedStateFdCommand} from './conformance.mjs';
 import {cancelStandardRestAtPageBarrier} from './cancel-conformance.mjs';
 import {assertTimedValuesExplanation} from './timed-inputs.fixture.mjs';
+
+type ReadClient = Parameters<typeof captureStandardRestRead>[0];
+type ReadSdk = Parameters<typeof captureStandardRestRead>[1]['publicSdk'];
+type CancelClient = Parameters<typeof cancelStandardRestAtPageBarrier>[0];
+type CancelSdk = Parameters<typeof cancelStandardRestAtPageBarrier>[1]['publicSdk'];
+type SpawnResult = {status: number | null; stdout: string; stderr: string; error?: Error};
+type CloseReport = {acknowledged: boolean; fd: {scopedStateFd0: boolean; aliveAfterClose: boolean}};
+type OutcomeReport = {passed: boolean; primary: {code?: string; message: string};
+  publicCloseAcknowledged: boolean; scopedStateFd0: boolean};
+type Reports = {'first-close.json': CloseReport; 'outcome.json': OutcomeReport;
+  'original-submission-input.json': unknown; 'original-reference.json': unknown; 'original-wait.json': unknown};
+type Explanation = Parameters<typeof assertTimedValuesExplanation>[0];
+type ValuesView = {version: string; run_ref: {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
+  explanation: {state: string; facts: {disclosure: string; compiled_plan_cid: string;
+    steps: {step_id: string; key: {self_cid: string; compiled_plan_cid: string}; operator: string;
+      meaning: {kind: string; row_count?: number; schema: {fields: {name: string; presence: string;
+        type: {projection: string; kind: string; nullable: boolean; value?: string}}[]}}}[]}}};
 
 test('scoped FD observations select the existing Linux and Darwin lsof locations', () => {
   assert.equal(scopedStateFdCommand('linux'), '/usr/bin/lsof');
@@ -18,9 +36,9 @@ test('scoped FD observations select the existing Linux and Darwin lsof locations
 test('scoped FD command failure or nonempty output cannot become an empty observation', t => {
   // Explicit command results cover only this observer's refusal logic, not a
   // physical descriptor observation or product cleanup acknowledgement.
-  let result;
-  const calls = [];
-  t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
+  let result: SpawnResult;
+  const calls: {command: string; args: readonly string[]; options: SpawnSyncOptionsWithStringEncoding}[] = [];
+  t.mock.method(childProcess, 'spawnSync', (command: string, args: readonly string[], options: SpawnSyncOptionsWithStringEncoding) => {
     calls.push({command, args, options}); return result;
   });
   syncBuiltinESMExports();
@@ -32,7 +50,7 @@ test('scoped FD command failure or nonempty output cannot become an empty observ
       [{status: 2, stdout: '', stderr: 'authored failure'}, false],
       [{status: 0, stdout: 'p1\nf3\nn/authored-root/file\n', stderr: ''}, false],
       [{status: 1, stdout: '', stderr: 'authored warning'}, false],
-    ]) {
+    ] satisfies [SpawnResult, boolean][]) {
       result = value;
       const observed = observeOwnScopedStateFds(['/authored-root']);
       assert.equal(observed.scopedStateFd0, empty);
@@ -48,27 +66,28 @@ test('scoped FD command failure or nonempty output cannot become an empty observ
   }
 });
 
-async function fixture(t) {
+async function fixture(t: TestContext): Promise<{root: string; state: string; outputRoot: string;
+  read: <Name extends keyof Reports>(name: Name) => Promise<Reports[Name]>; originalMarker?: Buffer}> {
   const root = await mkdtemp(join(realpathSync(tmpdir()), 'actql-rest-caller-mechanism-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const state = join(root, 'state'); await mkdir(state);
   const outputRoot = join(root, 'report');
-  return {root, state, outputRoot, read: async name => JSON.parse(await readFile(join(outputRoot, name), 'utf8'))};
+  return {root, state, outputRoot, read: async <Name extends keyof Reports>(name: Name): Promise<Reports[Name]> => JSON.parse(await readFile(join(outputRoot, name), 'utf8'))};
 }
 
 test('conformance caller captures the actual original pending projection before wait and closes once', async t => {
-  const f = await fixture(t), events = [];
+  const f = await fixture(t), events: string[] = [];
   const reference = {run: 'synthetic-mechanism-only'}, rows = [{id: 'authored'}];
   const execution = {ref: reference, wait: async () => {events.push('wait');return {status: 'succeeded'};},
-    status: async () => ({status: 'succeeded'}), result: name => {
+    status: async () => ({status: 'succeeded'}), result: (name: string) => {
       assert.equal(name, 'rows'); return {all: async () => structuredClone(rows)};
     }};
   const pending = Promise.resolve(execution);
-  const publicSdk = {getSubmissionInput(value) {assert.equal(value, pending);
-    events.push('original-getter'); return {original: 'synthetic-input'};}};
+  const publicSdk = {getSubmissionInput(value: unknown) {assert.equal(value, pending);
+    events.push('original-getter'); return {original: 'synthetic-input'};}} as unknown as ReadSdk;
   const client = {startSource() {events.push('start'); return pending;},
     close: async () => events.push('first-close')};
-  const result = await captureStandardRestRead(client, {publicSdk, program: {version: 'synthetic'},
+  const result = await captureStandardRestRead(client as unknown as ReadClient, {publicSdk, program: {version: 'synthetic'},
     assertRows: actual => assert.deepEqual(actual, rows), outputRoot: f.outputRoot, stateRoots: [f.state]});
   assert.deepEqual(events, ['start', 'original-getter', 'wait', 'first-close']);
   assert.deepEqual(result, {reference, rows});
@@ -81,7 +100,7 @@ test('conformance caller captures the actual original pending projection before 
 });
 
 test('author conformance submits the original Program and bindings once', async t => {
-  const f = await fixture(t), events = [];
+  const f = await fixture(t), events: string[] = [];
   const program = {version: 'synthetic'};
   const parameters = {depth: 9};
   const pending = Promise.resolve({
@@ -89,7 +108,7 @@ test('author conformance submits the original Program and bindings once', async 
     status: async () => ({status: 'succeeded'}), result: () => ({all: async () => [{depth: 9}]}),
   });
   const client = {
-    start(original, options) {
+    start(original: unknown, options: unknown) {
       assert.equal(original, program);
       assert.deepEqual(options, {parameters});
       events.push('start');
@@ -97,7 +116,7 @@ test('author conformance submits the original Program and bindings once', async 
     },
     async close() {events.push('close');},
   };
-  await captureStandardRestRead(client, {publicSdk: {getSubmissionInput: () => ({})}, program,
+  await captureStandardRestRead(client as unknown as ReadClient, {publicSdk: {getSubmissionInput: () => ({})} as unknown as ReadSdk, program,
     parameters, programInput: true, assertRows: rows => assert.deepEqual(rows, [{depth: 9}]),
     outputRoot: f.outputRoot, stateRoots: [f.state]});
   assert.deepEqual(events, ['start', 'close']);
@@ -107,8 +126,8 @@ test('a pre-ref public rejection keeps original input and failure without an inv
   const f = await fixture(t), primary = Object.assign(new Error('original synthetic unknown'), {code: 'SubmissionUnknown'});
   const pending = Promise.reject(primary); let starts = 0, closes = 0;
   const client = {startSource() {starts++; return pending;}, close: async () => {closes++;}};
-  const publicSdk = {getSubmissionInput(value) {assert.equal(value, pending); return {original: 'before-ref'};}};
-  await assert.rejects(captureStandardRestRead(client, {publicSdk, program: {},
+  const publicSdk = {getSubmissionInput(value: unknown) {assert.equal(value, pending); return {original: 'before-ref'};}} as unknown as ReadSdk;
+  await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {publicSdk, program: {},
     assertRows: () => assert.fail('No rows available'), outputRoot: f.outputRoot, stateRoots: [f.state]}),
   cause => cause === primary);
   assert.equal(starts, 1); assert.equal(closes, 1);
@@ -126,8 +145,8 @@ test('empty scoped descriptors never turn a failed first close into ACK or succe
   let closes = 0;
   const client = {startSource: () => Promise.resolve(execution),
     close: async () => {closes++; throw cleanup;}};
-  await assert.rejects(captureStandardRestRead(client, {
-    publicSdk: {getSubmissionInput: () => ({original: 'close-case'})}, program: {},
+  await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {
+    publicSdk: {getSubmissionInput: () => ({original: 'close-case'})} as unknown as ReadSdk, program: {},
     assertRows: rows => assert.deepEqual(rows, []), outputRoot: f.outputRoot, stateRoots: [f.state]}),
   cause => cause === cleanup);
   assert.equal(closes, 1);
@@ -141,7 +160,7 @@ test('a missing canonical SDK getter still closes the opened client without subm
   const f = await fixture(t); let starts = 0, closes = 0;
   const client = {startSource() {starts++; throw new Error('Must not submit');},
     close: async () => {closes++;}};
-  await assert.rejects(captureStandardRestRead(client, {publicSdk: {}, program: {},
+  await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {publicSdk: {} as ReadSdk, program: {},
     assertRows() {}, outputRoot: f.outputRoot, stateRoots: [f.state]}), {code: 'ERR_ASSERTION'});
   assert.equal(starts, 0); assert.equal(closes, 1);
   const report = await f.read('outcome.json');
@@ -155,8 +174,8 @@ test('a throwing canonical submission getter keeps the same pending rejection ob
   let starts = 0, closes = 0;
   const pending = Promise.reject(submissionFailure);
   const client = {startSource() {starts++; return pending;}, close: async () => {closes++;}};
-  const publicSdk = {getSubmissionInput(value) {assert.equal(value, pending);throw projectionFailure;}};
-  await assert.rejects(captureStandardRestRead(client, {publicSdk, program: {},
+  const publicSdk = {getSubmissionInput(value: unknown) {assert.equal(value, pending);throw projectionFailure;}} as unknown as ReadSdk;
+  await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {publicSdk, program: {},
     assertRows() {assert.fail('No rows are available');},
     outputRoot: f.outputRoot, stateRoots: [f.state]}), cause => cause === projectionFailure);
   assert.equal(starts, 1);assert.equal(closes, 1);
@@ -167,7 +186,7 @@ test('a throwing canonical submission getter keeps the same pending rejection ob
 });
 
 test('an original failed wait cannot be replaced by later successful status or rows', async t => {
-  const f = await fixture(t), events = [];
+  const f = await fixture(t), events: string[] = [];
   const reference = {run: 'synthetic-original-failed-wait'};
   const waited = {status: 'failed', result_available: false};
   const pending = Promise.resolve({ref: reference,
@@ -176,8 +195,8 @@ test('an original failed wait cannot be replaced by later successful status or r
     result: () => ({all: async () => {events.push('rows');return [];}})});
   const client = {startSource: () => {events.push('start');return pending;},
     close: async () => {events.push('first-close');}};
-  await assert.rejects(captureStandardRestRead(client, {
-    publicSdk: {getSubmissionInput(value) {assert.equal(value, pending);return {original: 'failed-wait'};}},
+  await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {
+    publicSdk: {getSubmissionInput(value: unknown) {assert.equal(value, pending);return {original: 'failed-wait'};}} as unknown as ReadSdk,
     program: {}, assertRows: rows => assert.deepEqual(rows, []),
     outputRoot: f.outputRoot, stateRoots: [f.state]}), {code: 'ERR_ASSERTION'});
   assert.deepEqual(events, ['start', 'wait', 'first-close']);
@@ -191,12 +210,12 @@ test('an original failed wait cannot be replaced by later successful status or r
 
 // Explicit synthetic public ports exercise only the existing fixture caller.
 // They supply no product Run, authority, provider or physical-stop evidence.
-function cancellationPorts(events) {
+function cancellationPorts(events: string[]) {
   const reference = {run: 'synthetic-marker-only'};
   const execution = {ref: reference,
     status: async () => ({status: 'running', result_available: false,
       control: {physical_stop: 'unknown', revision: 2}}),
-    cancel: async options => {
+    cancel: async (options: {cancelId: string; expectedRevision: number}) => {
       events.push('cancel');
       return {kind: 'accepted', cancellation: {kind: 'accepted', ref: reference,
         cancelRef: {...reference, cancelId: options.cancelId, expectedRevision: options.expectedRevision}}};
@@ -207,18 +226,18 @@ function cancellationPorts(events) {
   const pending = Promise.resolve(execution);
   return {client: {startSource() {events.push('start');return pending;},
     close: async () => {events.push('close');}},
-  publicSdk: {getSubmissionInput(value) {assert.equal(value, pending);return {original: 'synthetic'};},
-    explainCancellation: answer => ({kind: answer.kind})}};
+  publicSdk: {getSubmissionInput(value: unknown) {assert.equal(value, pending);return {original: 'synthetic'};},
+    explainCancellation: (answer: {kind: string}) => ({kind: answer.kind})}};
 }
 
 test('REST cancel marker stays absent until the original write has complete bytes', async t => {
-  const f = await fixture(t), events = [];
+  const f = await fixture(t), events: string[] = [];
   await mkdir(f.outputRoot);
   const pageEnteredPath = join(f.root, 'page-entered.json');
   await writeFile(pageEnteredPath, JSON.stringify({page: 2, replyHeld: true}));
-  const marker = join(f.root, 'cancel-returned.json'), partial = Promise.withResolvers();
-  const release = Promise.withResolvers(), originalWrite = fs.writeFile, originalOpen = fs.open;
-  t.mock.method(fs, 'writeFile', async (path, data, options) => {
+  const marker = join(f.root, 'cancel-returned.json'), partial = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>(), originalWrite = fs.writeFile, originalOpen = fs.open;
+  t.mock.method(fs, 'writeFile', async (path: string, data: string | Buffer, options: {flag: string; mode?: number}) => {
     if (path !== marker && path !== marker + '.pending') return originalWrite(path, data, options);
     const handle = await originalOpen(path, options.flag, options.mode);
     try {
@@ -231,10 +250,11 @@ test('REST cancel marker stays absent until the original write has complete byte
   });
   syncBuiltinESMExports();
   const ports = cancellationPorts(events);
-  const flight = cancelStandardRestAtPageBarrier(ports.client, {publicSdk: ports.publicSdk,
+  const flight = cancelStandardRestAtPageBarrier(ports.client as unknown as CancelClient, {publicSdk: ports.publicSdk as unknown as CancelSdk,
     program: {}, outputRoot: f.outputRoot, stateRoots: [f.state],
     pageEnteredPath, cancellationReturnedPath: marker});
-  const observed = flight.then(value => ({value}), error => ({error}));
+  const observed = flight.then<{value: Awaited<typeof flight>; error?: never}, {error: unknown}>
+    (value => ({value}), error => ({error}));
   try {
     const entered = await Promise.race([partial.promise.then(() => true), observed]);
     assert.equal(entered, true, 'Existing caller did not reach original marker write');
@@ -242,7 +262,7 @@ test('REST cancel marker stays absent until the original write has complete byte
     release.resolve();
     const terminal = await observed;
     assert.equal(terminal.error, undefined);
-    const value = JSON.parse(await readFile(marker, 'utf8'));
+    const value: {returned: boolean; answer: {kind: string}} = JSON.parse(await readFile(marker, 'utf8'));
     assert.equal(value.returned, true);assert.equal(value.answer.kind, 'accepted');
     await assert.rejects(readFile(marker + '.pending'), {code: 'ENOENT'});
     assert.deepEqual(events, ['start', 'cancel', 'wait', 'close']);
@@ -257,9 +277,9 @@ test('REST cancel marker refuses replacement and keeps the original complete mar
   const pageEnteredPath = join(f.root, 'page-entered.json');
   await writeFile(pageEnteredPath, JSON.stringify({page: 2, replyHeld: true}));
   for (const index of [0, 1]) {
-    const events = [], ports = cancellationPorts(events), outputRoot = join(f.root, 'attempt-' + index);
+    const events: string[] = [], ports = cancellationPorts(events), outputRoot = join(f.root, 'attempt-' + index);
     await mkdir(outputRoot);
-    const flight = cancelStandardRestAtPageBarrier(ports.client, {publicSdk: ports.publicSdk,
+    const flight = cancelStandardRestAtPageBarrier(ports.client as unknown as CancelClient, {publicSdk: ports.publicSdk as unknown as CancelSdk,
       program: {}, outputRoot, stateRoots: [f.state], pageEnteredPath, cancellationReturnedPath: marker});
     if (index === 0) await flight;
     else await assert.rejects(flight, {code: 'EEXIST'});
@@ -271,11 +291,11 @@ test('REST cancel marker refuses replacement and keeps the original complete mar
 });
 
 test('REST cancel keeps malformed published page markers as failure without parsing retries', async t => {
-  const f = await fixture(t), events = [], ports = cancellationPorts(events);
+  const f = await fixture(t), events: string[] = [], ports = cancellationPorts(events);
   await mkdir(f.outputRoot);
   const pageEnteredPath = join(f.root, 'page-entered.json');
   await writeFile(pageEnteredPath, '{');
-  await assert.rejects(cancelStandardRestAtPageBarrier(ports.client, {publicSdk: ports.publicSdk,
+  await assert.rejects(cancelStandardRestAtPageBarrier(ports.client as unknown as CancelClient, {publicSdk: ports.publicSdk as unknown as CancelSdk,
     program: {}, outputRoot: f.outputRoot, stateRoots: [f.state], pageEnteredPath,
     cancellationReturnedPath: join(f.root, 'must-not-exist.json')}), SyntaxError);
   assert.deepEqual(events, ['start', 'close']);
@@ -284,7 +304,7 @@ test('REST cancel keeps malformed published page markers as failure without pars
 
 // These are caller-oracle DATA controls, not a compiler issuance or a closed
 // envelope admission. The real normal caller receives the SDK-validated view.
-function authoredValuesExplanation() {
+function authoredValuesExplanation(): ValuesView {
   const ref = {namespaceId: 'synthetic-oracle', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
     runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
   const plan = 'sha256:' + 'c'.repeat(64), step = 'sha256:' + 'd'.repeat(64);
@@ -299,24 +319,24 @@ function authoredValuesExplanation() {
 
 test('timed Values Facts oracle requires its authored schema and complete same-Saved original', () => {
   const original = authoredValuesExplanation(), saved = structuredClone(original);
-  assert.deepEqual(assertTimedValuesExplanation(original, original.run_ref), {
+  assert.deepEqual(assertTimedValuesExplanation(original as unknown as Explanation, original.run_ref), {
     originalRefExact: true, authoredValuesSchemaExact: true, savedWholeOriginalExact: false});
-  assert.equal(assertTimedValuesExplanation(saved, original.run_ref, original).savedWholeOriginalExact, true);
+  assert.equal(assertTimedValuesExplanation(saved as unknown as Explanation, original.run_ref, original as unknown as Explanation).savedWholeOriginalExact, true);
   saved.explanation.facts.disclosure = 'changed';
-  assert.throws(() => assertTimedValuesExplanation(saved, original.run_ref, original));
+  assert.throws(() => assertTimedValuesExplanation(saved as unknown as Explanation, original.run_ref, original as unknown as Explanation));
 });
 
 test('timed Values Facts oracle refuses absence, foreign originals and literal/cardinality leakage', () => {
   for (const mutate of [
-    view => {view.explanation = {state: 'not_projected', reason: 'not_retained'};},
+    view => {view.explanation = {state: 'not_projected', reason: 'not_retained'} as unknown as ValuesView['explanation'];},
     view => {view.run_ref.namespaceId = 'foreign';},
     view => {view.explanation.facts.steps[0].key.compiled_plan_cid = 'foreign';},
     view => {view.explanation.facts.steps[0].meaning.schema.fields[0].name = 'changed';},
     view => {view.explanation.facts.steps[0].meaning.row_count = 2;},
     view => {view.explanation.facts.steps[0].meaning.schema.fields[1].type.value = '東京';},
-  ]) {
+  ] satisfies ((view: ValuesView) => void)[]) {
     const original = authoredValuesExplanation(), changed = structuredClone(original);
     mutate(changed);
-    assert.throws(() => assertTimedValuesExplanation(changed, original.run_ref));
+    assert.throws(() => assertTimedValuesExplanation(changed as unknown as Explanation, original.run_ref));
   }
 });
