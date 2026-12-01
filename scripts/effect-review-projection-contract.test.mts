@@ -8,30 +8,51 @@ import {verifyIdentity} from './check-canonical-json.mjs';
 import {canonicalText,hash,vectors,expectedCids,legacy,legacyBody,legacyCid,mutations} from
   './fixtures/effect-review-projection-vectors.mjs';
 
-const registry=JSON.parse(readFileSync('spec/contracts/actql-protocol-schemas.json'));
-test('Effect review reuses the exact closed strength guard change and ResourceRef owners',()=>{
-  const member=registry.artifact_schemas.effect_preview.properties.effects.items;
-  const review=registry.artifact_schemas.review_projection;
-  const row=review.properties.displayed_rows.items;
-  assert.equal(review.required.length,14);assert.equal(review.additionalProperties,false);
-  assert.equal(row.additionalProperties,false);
-  for(const name of ['preview_strength','target_guard','intended_changes']){
-    assert(!row.required.includes(name),'legacy absent bytes remain structurally admitted');
-    assert.deepEqual(row.properties[name],name==='preview_strength'
-      ?member.properties[name]:member.properties.changes.items.properties[name]);
+type Registry = Parameters<typeof correctedEffectReviewContracts>[0];
+type Schema = Registry['artifact_schemas'][string];
+const registry: Registry = JSON.parse(readFileSync('spec/contracts/actql-protocol-schemas.json', 'utf8'));
+function properties(schema: Schema) {
+  assert.ok(schema.properties);
+  return schema.properties;
+}
+function items(schema: Schema) {
+  assert.ok(schema.items);
+  return schema.items;
+}
+function alternatives(schema: Schema) {
+  assert.ok(schema.oneOf);
+  return schema.oneOf;
+}
+
+test('Effect review reuses the exact closed strength guard change and ResourceRef owners', () => {
+  const member = properties(items(properties(registry.artifact_schemas.effect_preview).effects));
+  const review = registry.artifact_schemas.review_projection;
+  const fields = properties(review);
+  const row = items(fields.displayed_rows);
+  const rowFields = properties(row);
+  const changes = properties(items(member.changes));
+  assert.ok(review.required && row.required);
+  assert.equal(review.required.length, 14);
+  assert.equal(review.additionalProperties, false);
+  assert.equal(row.additionalProperties, false);
+  for (const name of ['preview_strength', 'target_guard', 'intended_changes']) {
+    assert(!row.required.includes(name), 'legacy absent bytes remain structurally admitted');
+    assert.deepEqual(rowFields[name], name === 'preview_strength' ? member[name] : changes[name]);
   }
-  assert.deepEqual(row.required,['effect_id','row_preview_cid','target_row_identity','before','after']);
-  assert.deepEqual(row.properties.before,{});assert.deepEqual(row.properties.after,{});
-  const identity=member.properties.changes.items.properties.target_row_identity;
-  assert.deepEqual(row.properties.target_row_identity,identity);
-  assert.deepEqual(identity.oneOf.filter(branch=>branch.type==='array'),[
-    {type:'array',minItems:2,items:{type:'string'}},
+  assert.deepEqual(row.required, ['effect_id', 'row_preview_cid', 'target_row_identity', 'before', 'after']);
+  assert.deepEqual(rowFields.before, {});
+  assert.deepEqual(rowFields.after, {});
+  const identity = changes.target_row_identity;
+  assert.deepEqual(rowFields.target_row_identity, identity);
+  assert.deepEqual(alternatives(identity).filter(branch => branch.type === 'array'), [
+    {type: 'array', minItems: 2, items: {type: 'string'}},
   ]);
-  for(const scope of [member.properties.target,
-    review.properties.displayed_scope.properties.effects.items.properties.target]){
-    assert.equal(scope.oneOf.length,3,'only String, field selector and the closed ResourceRef');
-    assert.deepEqual(scope.oneOf.at(-1),registry.schemas.resource_ref);
-    assert.equal(scope.oneOf[1].properties.field.type,'string');
+  const displayedEffects = items(properties(fields.displayed_scope).effects);
+  for (const scope of [member.target, properties(displayedEffects).target]) {
+    const shapes = alternatives(scope);
+    assert.equal(shapes.length, 3, 'only String, field selector and the closed ResourceRef');
+    assert.deepEqual(shapes.at(-1), registry.schemas.resource_ref);
+    assert.equal(properties(shapes[1]).field.type, 'string');
   }
 });
 
@@ -39,7 +60,7 @@ test('scoped review generation preserves every unrelated adopted schema and old 
   const next=correctedEffectReviewContracts(registry);
   assert.deepEqual(next,registry,'read-only review freshness');
   const changed=structuredClone(registry);
-  delete changed.artifact_schemas.review_projection.properties.displayed_rows.items.properties.target_guard;
+  delete properties(items(properties(changed.artifact_schemas.review_projection).displayed_rows)).target_guard;
   const refreshed=correctedEffectReviewContracts(changed);
   for(const [name,schema]of Object.entries(registry.artifact_schemas)){
     if(!['effect_preview','review_projection'].includes(name))assert.deepEqual(refreshed.artifact_schemas[name],schema,name);
@@ -54,7 +75,7 @@ test('independent Effect review preimages and historical absence have fixed iden
   for(const v of vectors){
     assert.equal(hash(v.body),v.cid);assert.equal(canonicalText(v.review),v.reviewWire);
     assert.equal(v.review.displayed_rows[0].preview_strength,v.preview.effects[0].preview_strength);
-    for(const name of ['before','after','target_guard','intended_changes'])assert.deepEqual(
+    for(const name of ['before','after','target_guard','intended_changes'] as const)assert.deepEqual(
       v.review.displayed_rows[0][name],v.preview.effects[0].changes[0][name]);
   }
   verifyIdentity(legacyBody,legacyCid);assert.equal(legacy.review_projection_cid,legacyCid);
@@ -75,8 +96,12 @@ test('independent Python SHA agrees on literal legacy and exact Unicode data pre
     'import sys,json,hashlib; b=json.load(sys.stdin); print(json.dumps(["sha256:"+hashlib.sha256(json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")).hexdigest() for v in b]))'],
   {input:JSON.stringify(bodies),encoding:'utf8',timeout:15000}));
   assert.deepEqual(actual,[...expectedCids,legacyCid]);
-  const exact=vectors.at(-1).review.displayed_rows[0];
-  assert.equal(Object.keys(exact.before.value).length,3);
-  assert.notEqual(exact.before.value['e\u0301'],exact.before.value['é']);
-  assert.equal(exact.before.value.line,'raw\r\n');
+  const exact = vectors.at(-1)?.review.displayed_rows[0];
+  assert.ok(exact);
+  const value = exact.before.value;
+  assert.ok(value && typeof value === 'object' && !Array.isArray(value));
+  const fields: Readonly<Record<string, unknown>> = value;
+  assert.equal(Object.keys(fields).length, 3);
+  assert.notEqual(fields['e\u0301'], fields['é']);
+  assert.equal(fields.line, 'raw\r\n');
 });

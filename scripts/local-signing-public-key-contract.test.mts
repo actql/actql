@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-const load = name => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url)));
+const load = (name: string) => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
 const pins = load('fixtures/local-signing-public-key-pins.json');
 const vectors = load('fixtures/local-signing-public-key-vectors.json').vectors;
 const schema = load('actql-local-signing-public-key.schema.json');
-const digest = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const digest = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 
 test('independent authored bytes reproduce exact Common identity bodies and CIDs', () => {
   assert.equal(pins.identity_domain, 'actql-local-signing-public-key/0.1');
@@ -48,9 +48,12 @@ test('different independent public PEM layouts contain the same authored bytes',
   // Fixed SPKI framing for this authored Ed25519 public vector; no private key.
   const raw = Buffer.from(vectors[1].raw32_hex, 'hex');
   const encoded = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]).toString('base64');
-  const pem = width => '-----BEGIN PUBLIC KEY-----\n' +
-    encoded.match(new RegExp('.{1,' + width + '}', 'gu')).join('\n') + '\n-----END PUBLIC KEY-----\n';
-  const publicBytes = wire => {
+  const pem = (width: number) => {
+    const lines = encoded.match(new RegExp('.{1,' + width + '}', 'gu'));
+    assert.ok(lines);
+    return '-----BEGIN PUBLIC KEY-----\n' + lines.join('\n') + '\n-----END PUBLIC KEY-----\n';
+  };
+  const publicBytes = (wire: string) => {
     const der = Buffer.from(wire.replace(/-----[^-]+-----|\s+/gu, ''), 'base64');
     assert.equal(der.subarray(0, 12).toString('hex'), '302a300506032b6570032100');
     assert.equal(der.length, 44);

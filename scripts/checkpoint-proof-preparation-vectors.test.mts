@@ -3,12 +3,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-const fixture = JSON.parse(readFileSync(new URL('../portability/corpus/checkpoint-resolution-proof-preparation.json', import.meta.url)));
-const sorted = value => Array.isArray(value) ? value.map(sorted) : value !== null && typeof value === 'object'
-  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
-const canonical = value => JSON.stringify(sorted(value));
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
-const without = (value, ...names) => Object.fromEntries(Object.entries(value).filter(([key]) => !names.includes(key)));
+
+type Preimage = Record<string, unknown>;
+type Checkpoint = Preimage & {checkpoint_cid: string; required_artifact: {artifact_cid: string}};
+const fixture = JSON.parse(readFileSync(new URL('../portability/corpus/checkpoint-resolution-proof-preparation.json', import.meta.url), 'utf8')) as {
+  checkpoint: Checkpoint; unsigned: Preimage; emitted: Preimage;
+  expected_preimage: string; key_id: string; signature: string;
+};
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : value !== null && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted((value as Preimage)[key])])) : value;
+const canonical = (value: unknown) => JSON.stringify(sorted(value));
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+const without = (value: Preimage, ...names: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !names.includes(key)));
 
 test('independent fixed Checkpoint and unsigned preimage identities', () => {
   assert.equal(fixture.checkpoint.checkpoint_cid, cid(without(fixture.checkpoint, 'checkpoint_cid')));
@@ -35,7 +41,9 @@ test('fixed proof attachment uses the existing domains and exact 64 encoding byt
 
 test('Moon fixed inputs and expectations are the independent corpus bytes', () => {
   const source = readFileSync(new URL('../src/checkpoint_runtime/resolution_proof_preparation_wbtest.mbt', import.meta.url), 'utf8');
-  for (const [name, value] of [['checkpoint', fixture.checkpoint], ['unsigned', fixture.unsigned], ['emitted', fixture.emitted]]) {
+  const preimages = [['checkpoint', fixture.checkpoint], ['unsigned', fixture.unsigned],
+    ['emitted', fixture.emitted]] as const;
+  for (const [name, value] of preimages) {
     const match = source.match(new RegExp('let proof_preparation_' + name + '_wire : String =\\s*#\\|([^\\n]+)'));
     assert.ok(match, name);
     assert.equal(match[1], canonical(value));

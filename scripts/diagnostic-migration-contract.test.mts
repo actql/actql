@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {JsonValue} from './historical-json.mjs';
 
 // Frozen normative Git input, not output from the new checker or catalog issuer.
 // The original boundary had no legacy emitter or published catalog body.
@@ -20,15 +21,25 @@ const currentPlanResult = Object.freeze({
   specFamilyBlob: '25b41f7926896e2a2105002ef4bc0e545839357e',
   schemaCid: 'sha256:30b762e781c467c305110ca83ad9b724275422380eb060b3c6654d7d6807583b',
 });
-const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+const canonical = (value: JsonValue): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
   : value !== null && typeof value === 'object'
     ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
-const invalid = registry => registry.artifact_schemas.plan_result.oneOf.find(
-  branch => branch.properties.status?.const === 'invalid');
-const pin = family => family.documents.find(owner => owner.spec_id === fixture.machine_owner)
-  .machine_contracts.find(reference => reference.pointer === fixture.machine_import.pointer);
+const cid = (value: JsonValue) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+type InvalidPlanBranch = {properties: {
+  status?: {const: string};
+  diagnostics: {properties: {version: {const: string}}};
+}};
+type Registry = {artifact_schemas: {plan_result: {oneOf: InvalidPlanBranch[]}}};
+type Family = {documents: {spec_id: string; machine_contracts: {pointer: string; cid: string}[]}[]};
+const invalid = (registry: Registry) => {
+  const branch = registry.artifact_schemas.plan_result.oneOf.find(
+    candidate => candidate.properties.status?.const === 'invalid');
+  assert(branch);
+  return branch;
+};
+const pin = (family: Family) => family.documents.find(owner => owner.spec_id === fixture.machine_owner)
+  ?.machine_contracts.find(reference => reference.pointer === fixture.machine_import.pointer);
 
 test('legacy diagnostic payload retains the frozen schema and identity', () => {
   assert.equal(execFileSync('git', ['rev-parse',
