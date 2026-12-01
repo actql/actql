@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {runNodeProcessBenchmark} from './benchmark-node-process-operations.mjs';
 import {nodeOperationProtocol, runNodeWarmBenchmark} from './benchmark-node-operations.mjs';
-import {assessPerformanceEvidence} from './operation-performance.mjs';
+import {assessPerformanceEvidence, operationTargets, publicLatencyTarget} from './operation-performance.mjs';
 
 const hash = (b: BinaryLike) => createHash('sha256').update(b).digest('hex');
 type FixtureOptions = Pick<Parameters<typeof runNodeProcessBenchmark>[0], 'mode' | 'operation'> &
@@ -83,7 +83,13 @@ test('cold-existing uses initialized same-candidate state then a distinct NEW Ru
   assert.equal(report.cleanup.allChildrenExited, true);
   assert.equal(report.cleanup.allOriginalClientsClosed, true);
   assert.equal(report.installedPayloadsUnchanged, true);
-  assert.equal(report.assessments![0].status, 'incomplete'); assert.equal(report.assessments![0].summary.p95Ms, null);
+  // Diagnostic children still record real durations and may cross the public limit under CI load.
+  const assessment = report.assessments![0];
+  const observedMaxMs = Math.max(...series.samples.map(row => row.wallNs)) / 1e6;
+  assert.equal(assessment.summary.maxMs, observedMaxMs);
+  assert.equal(assessment.status, observedMaxMs > publicLatencyTarget.maxMs ? 'failed' : 'incomplete');
+  assert(assessment.missing.includes(`${operationTargets['cold-existing'].samples} successful raw samples`));
+  assert.equal(assessment.summary.p95Ms, null);
   assert.equal(report.fullAcceptance, false);
 });
 test('final initialization records thirty real child processes and thirty distinct empty states', async t => {
