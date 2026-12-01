@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {canonicalJson} from '../../sdk/host-port.mjs';
 import {staticExplanationReadModel} from '../../explorer-ui/read-model.mjs';
+import type {createExplorerGateway} from '../gateway.mjs';
 import {createExplorerBrowserSource} from '../browser-source.mjs';
 import {harness, origin, ref} from '../gateway-test.fixture.mjs';
 import {effectfulStaticExplanationFixture} from '../../../scripts/fixtures/effectful-static-plan-vectors.mjs';
 
-function browserForGateway(gateway) {
-  let cookie;
+function browserForGateway(gateway: ReturnType<typeof createExplorerGateway>) {
+  let cookie: string | undefined;
   return createExplorerBrowserSource({origin, fetch: async (url, init) => {
     const response = await gateway.fetch(new Request(url, {...init,
-      headers: {...init.headers, Host: '127.0.0.1:43210', Origin: origin, ...(cookie ? {Cookie: cookie} : {})}}));
+      headers: {...init!.headers, Host: '127.0.0.1:43210', Origin: origin, ...(cookie ? {Cookie: cookie} : {})}}));
     const setCookie = response.headers.get('set-cookie');
     if (setCookie !== null) cookie = setCookie.split(';')[0];
     return response;
@@ -25,13 +26,14 @@ test('Static Context renders deterministic EN and JA from one unchanged Plan', a
     await import('@actql/local-node/_internal/explanation-narrative');
   const original = effectfulStaticExplanationFixture();
   const wire = canonicalJson(original, {dataKeys: true});
-  for (const locale of ['en', 'ja']) {
+  for (const locale of ['en', 'ja'] as const) {
     assert.deepEqual(renderInstalled(wire, locale), renderStaticExplanationNarrative(wire, locale));
   }
-  assert.throws(() => renderInstalled(wire, 'fr'), {code: 'InvalidStaticExplanationNarrative'});
+  type Locale = Parameters<typeof renderStaticExplanationNarrative>[1];
+  assert.throws(() => renderInstalled(wire, 'fr' as Locale), {code: 'InvalidStaticExplanationNarrative'});
   assert.throws(() => renderInstalled(' '.repeat(65537), 'en'), {code: 'StaticExplanationNarrativeLimit'});
   assert.throws(() => renderInstalled('{}', 'en'), {code: 'InvalidStaticExplanationNarrative'});
-  const render = (view, locale) => {
+  const render: NonNullable<Parameters<typeof staticExplanationReadModel>[1]['render']> = (view, locale) => {
     assert.equal(view, original);
     return renderStaticExplanationNarrative(wire, locale);
   };
@@ -50,17 +52,17 @@ test('Static Context renders deterministic EN and JA from one unchanged Plan', a
   assert.equal(en.context[2].text, 'Declare Result "updates"');
   assert.equal(en.context[3].text, 'Declared write update "connector://crm/account" on fields "tag" · Contract minimum approval: required · Current decision unknown');
   assert.match(ja.context[3].text, /更新.*対象フィールド "tag".*現在の判断は不明/u);
-  assert.equal(en.plan.effectful.observations.approval.state, 'unknown');
+  assert.equal(en.plan.effectful!.observations.approval.state, 'unknown');
   assert.deepEqual(en.story.capabilities.sample_capture, []);
   assert(Object.isFrozen(en.context[0].origin));
-  assert.throws(() => renderStaticExplanationNarrative(wire, 'fr'), {code: 'InvalidStaticExplanationNarrative'});
+  assert.throws(() => renderStaticExplanationNarrative(wire, 'fr' as Locale), {code: 'InvalidStaticExplanationNarrative'});
   assert.throws(() => renderStaticExplanationNarrative(' '.repeat(65537), 'en'),
     {code: 'StaticExplanationNarrativeLimit'});
   assert.throws(() => renderStaticExplanationNarrative('{}', 'en'), {code: 'InvalidStaticExplanationNarrative'});
 });
 
 test('Explorer static explanation uses one SDK read through the original authenticated Gateway', async () => {
-  const original = effectfulStaticExplanationFixture(), calls = [];
+  const original = effectfulStaticExplanationFixture(), calls: unknown[] = [];
   const h = harness({client: {explain(input, options) {
     calls.push({input, options}); return structuredClone(original);
   }, plan() {assert.fail('no separate Plan compilation');}, attach() {assert.fail('no Run');}}});
@@ -83,11 +85,11 @@ test('Explorer static explanation uses one SDK read through the original authent
 });
 
 test('Explorer static explanation discards a late read after the original Gateway session changes', async () => {
-  const entered = Promise.withResolvers(), pending = Promise.withResolvers();
+  const entered = Promise.withResolvers<void>(), pending = Promise.withResolvers<ReturnType<typeof effectfulStaticExplanationFixture>>();
   const h = harness({client: {explain() {entered.resolve(); return pending.promise;},
     attach() {assert.fail('no replacement Run');}}});
   const original = await h.connect();
-  const read = h.read('static-explanation', {input: 'SELECT 1'}, original);
+  const read = Promise.resolve(h.read('static-explanation', {input: 'SELECT 1'}, original));
   await Promise.race([entered.promise, read.then(() => assert.fail('read did not start'))]);
   await h.connect();
   pending.resolve(effectfulStaticExplanationFixture());
@@ -105,7 +107,7 @@ function originalSavedContext() {
 }
 
 test('Explorer renders retained Saved Context from one attached Execution read', async t => {
-  const original = originalSavedContext(), calls = [];
+  const original = originalSavedContext(), calls: unknown[] = [];
   const h = harness({client: {attach(reference) {
     calls.push(['attach', reference]);
     return {explainContext(options) {
@@ -123,15 +125,16 @@ test('Explorer renders retained Saved Context from one attached Execution read',
   assert.deepEqual(calls, [['attach', ref], ['context', {maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64}]]);
   assert.deepEqual(value.runRef, ref);
   assert.equal(value.explanation.state, 'projected');
-  assert.equal(value.plan.logicalMapCid, original.explanation.view.context.binding.logical_map_cid);
+  assert.equal(value.plan!.logicalMapCid, original.explanation.view.context.binding.logical_map_cid);
   assert.equal(value.explanation.story.scope, 'computation_component');
   assert.deepEqual(value.explanation.context.map(item => item.origin), original.explanation.view.context.items);
   assert.equal(value.explanation.context[1].text, 'モデルタスク "model-task:review" を各入力行に適用');
-  assert.match(value.explanation.context.at(-1).text, /現在の判断は不明/u);
+  assert.match(value.explanation.context.at(-1)!.text, /現在の判断は不明/u);
 });
 
 test('Explorer preserves authorized Saved absence and refuses a foreign original', async t => {
-  let reply = {version: 'actql-run-explanation-context-view/0.1', run_ref: structuredClone(ref),
+  let reply: ReturnType<typeof originalSavedContext> | {version: string; run_ref: typeof ref;
+    explanation: {state: 'not_projected'; reason: 'not_retained'}} = {version: 'actql-run-explanation-context-view/0.1', run_ref: structuredClone(ref),
     explanation: {state: 'not_projected', reason: 'not_retained'}};
   const h = harness({client: {attach() {return {explainContext: () => structuredClone(reply),
     plan() {assert.fail('missing Context cannot trigger another read');}};}}});
@@ -149,13 +152,13 @@ test('Explorer preserves authorized Saved absence and refuses a foreign original
 });
 
 test('Explorer discards retained Saved Context when the selected session changes in flight', async t => {
-  const entered = Promise.withResolvers(), pending = Promise.withResolvers();
+  const entered = Promise.withResolvers<void>(), pending = Promise.withResolvers<ReturnType<typeof originalSavedContext>>();
   const h = harness({client: {attach(reference) {
     assert.deepEqual(reference, ref); return {explainContext() {entered.resolve(); return pending.promise;}};
   }}});
   t.after(async () => {pending.resolve(originalSavedContext()); await h.gateway.close();});
   const selected = await h.connect();
-  const lookup = h.read('run-explanation-context', {ref}, selected);
+  const lookup = Promise.resolve(h.read('run-explanation-context', {ref}, selected));
   await Promise.race([entered.promise, lookup.then(() => assert.fail('original read did not start'))]);
   await h.connect();
   pending.resolve(originalSavedContext());

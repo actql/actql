@@ -38807,7 +38807,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -38921,7 +38921,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -39035,7 +39035,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -39149,7 +39149,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]

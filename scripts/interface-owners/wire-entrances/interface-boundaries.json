@@ -2864,7 +2864,7 @@
                 "anchor": "test('installed static SDK explains effect-free SQL, Source JOIN and Source INFER without starting a Run'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
