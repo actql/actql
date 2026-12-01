@@ -27,10 +27,22 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {CLIENT_PACKAGES, checkoutState, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from
   './packed-client-packages.mjs';
 
+type Evidence = Parameters<typeof compatibilityReport>[0];
+type Command = NonNullable<Evidence['commands']>[number] & {
+  command: string; args: string[]; cwd: string; elapsedMs: number;
+};
+type RunOptions = {
+  cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number; allowFailure?: boolean;
+  kind?: string; project?: string;
+};
+type ProbeCase = Evidence['specification']['cases'][number] & {project: string; model: string};
+type Specification = Omit<Evidence['specification'], 'cases'> & {cases: ProbeCase[]};
+type Recorded = Pick<Evidence, 'installed' | 'outcomes' | 'fault'>;
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const probe = join(repository, 'probes', 'dbt-compat');
 const build = join(repository, '_build');
-const specification = JSON.parse(await readFile(join(probe, 'cases.json'),
+const specification: Specification = JSON.parse(await readFile(join(probe, 'cases.json'),
   'utf8'));
 const started = Date.now();
 const evidence = join(build, 'dbt-compat-evidence',
@@ -45,15 +57,15 @@ const scratch = await createOwnedScratch({parent: build, prefix: 'dbt-compat-',
     join('install', `actql-${name}-0.0.0-development.tgz`))});
 const root = scratch.path;
 
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const commands = [];
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const commands: Command[] = [];
 const persistCommands = () => writeFile(join(evidence, 'commands.json'),
   JSON.stringify(commands, null, 2) + '\n');
 
 // Run one command, keep its argv, exit, duration and streams as evidence,
 // and fail the probe on an unexpected exit.
-async function run(command, args, {cwd = root, env = process.env,
-  timeout = 600_000, allowFailure = false, kind = 'setup', project} = {}) {
+async function run(command: string, args: readonly string[], {cwd = root, env = process.env,
+  timeout = 600_000, allowFailure = false, kind = 'setup', project}: RunOptions = {}) {
   const begin = performance.now();
   const result = spawnSync(command, args, {cwd, env, encoding: 'utf8',
     timeout, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024});
@@ -64,7 +76,7 @@ async function run(command, args, {cwd = root, env = process.env,
       '<repository>/')), cwd: relative(root, cwd) || '.',
   status: result.status, signal: result.signal,
   elapsedMs: Math.round(performance.now() - begin),
-  error: result.error?.code ?? null});
+  error: (result.error as NodeJS.ErrnoException | undefined)?.code ?? null});
   await writeFile(join(evidence, `${id}.stdout.log`), result.stdout ?? '');
   await writeFile(join(evidence, `${id}.stderr.log`), result.stderr ?? '');
   await persistCommands();
@@ -75,16 +87,16 @@ async function run(command, args, {cwd = root, env = process.env,
   return result;
 }
 
-const versions = {};
-const compileChecks = {};
-const compiled = {};
-const compiledFiles = {};
-const programs = {};
-const tarballs = {};
-const packages = [];
-const source = {};
-let recorded = {outcomes: [], installed: []};
-let fault;
+const versions: Record<string, string> = {};
+const compileChecks: Record<string, NonNullable<Evidence['compileChecks']>[string] & {isolation: string}> = {};
+const compiled: Record<string, string> = {};
+const compiledFiles: Record<string, ReturnType<typeof textIdentity> & {file: string}> = {};
+const programs: Record<string, string> = {};
+const tarballs: Record<string, string> = {};
+const packages: (NonNullable<Evidence['packages']>[number] & {filename: string})[] = [];
+const source: NonNullable<Evidence['source']> = {};
+let recorded: Recorded = {outcomes: [], installed: []};
+let fault: unknown;
 try {
 source.before = checkoutState(repository);
 await cp(join(probe, 'cases.json'), join(evidence, 'cases.json'));
@@ -165,14 +177,14 @@ for (const project of ['project', 'project-default-quoting']) {
 }
 
 // 3. Compiled SQL exactly as written by dbt, with its manifest provenance.
-const manifestExcerpt = {};
+const manifestExcerpt: Record<string, object> = {};
 for (const item of specification.cases) {
   const directory = join(projects, item.project);
   const file = join(directory, 'target', 'compiled', 'actql_probe', 'models',
     'cases', `${item.model}.sql`);
   const bytes = await readFile(file);
   compiled[item.name] = bytes.toString('utf8');
-  if (!Buffer.from(compiled[item.name], 'utf8').equals(bytes)) {
+  if (!Buffer.from(compiled[item.name]!, 'utf8').equals(bytes)) {
     throw new Error(`Compiled SQL is not lossless UTF-8: ${item.name}`);
   }
   compiledFiles[item.name] = {file: `compiled/${item.name}.sql`,
@@ -208,7 +220,7 @@ for (const name of CLIENT_PACKAGES) {
   await mkdir(unpack, {recursive: true});
   await run('tar', ['-xzf', join(install, file), '-C', unpack]);
   packages.push({...await packageIdentity(join(unpack, 'package')),
-    filename: file, sha256: tarballs[file], revision: source.before.revision});
+    filename: file, sha256: tarballs[file]!, revision: source.before.revision});
 }
 await writeFile(join(install, 'package.json'),
   '{"private":true,"type":"module"}\n');
@@ -235,7 +247,7 @@ await run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
   '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: install});
 
 // 5. The compiled models through installed Local and HTTP.
-const runtimeEnv = {...npmEnv, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+const runtimeEnv: NodeJS.ProcessEnv = {...npmEnv, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
   NODE_EXTRA_CA_CERTS: join(install, 'remote.crt')};
 for (const name of ['MOON_HOME', 'ACTQL_LOCAL_STATE_DIR',
   'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE']) {
@@ -254,10 +266,10 @@ fault = recorded.fault ?? (acceptance.status === 0 ? undefined
 
 // The outer report also runs for setup/compile/pack failures.
 } catch (error) {
-  fault = {message: String(error.message), code: error.code ?? null};
+  fault = {message: String((error as Error).message), code: (error as NodeJS.ErrnoException).code ?? null};
 } finally {
   try { source.after = checkoutState(repository); }
-  catch (error) { fault ??= {message: String(error.message)}; }
+  catch (error) { fault ??= {message: String((error as Error).message)}; }
   const results = recorded.outcomes ?? [];
   const report = compatibilityReport({specification, compiled, programs,
     commands, versions, source, packages, installed: recorded.installed ?? [],

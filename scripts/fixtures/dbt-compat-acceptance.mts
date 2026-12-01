@@ -4,6 +4,9 @@
 // records where it stops. Expected rows and schema come from cases.json,
 // written from the synthetic source rows, not from ActQL output.
 import assert from 'node:assert/strict';
+import type {AddressInfo} from 'node:net';
+import type {Client, Execution} from '../../packages/sdk/index.mjs';
+import type {NodeConnectionOptions} from '../../packages/node/index.d.ts';
 import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -18,10 +21,32 @@ import {openInstalledRemoteHttpHost} from
 import {canonical, judge, packageIdentity, textIdentity} from
   './dbt-compat-judge.mjs';
 
+type Format = Parameters<Client['startSource']>[1]['format'];
+type Transport = 'local' | 'http';
+type Expectation = Parameters<typeof judge>[0];
+type Row = {id: number; amount: number | null};
+type ProbeCase = Expectation & {name: string; format: Format; program?: string; emptySource?: boolean};
+type Specification = {source: {table: string; relation: string; rows: Row[]; columns: unknown};
+  cases: ProbeCase[]; reproductions?: (ProbeCase & {text: string})[]};
+type ProbeOutcome = Pick<Parameters<typeof judge>[1], 'stage' | 'all' | 'streamed' | 'streamState' | 'columns' | 'code'> & {state?: unknown; injected?: boolean;
+  message?: string; causes?: unknown[]; syntax?: unknown; checked?: unknown};
+type Entry = ProbeOutcome & {case: string; transport: Transport; entry: string;
+  module: string; format: Format; input: ReturnType<typeof textIdentity>; verdict: string};
+type Fault = Error & {code?: string; cause?: Fault};
+type Diagnostics = Record<string, unknown> & {
+  issue?: unknown; span?: {start_line?: number; start_column?: number};
+  tree?: DiagnosticNode[]; index?: number; cause?: Diagnostics;
+};
+type DiagnosticNode = {edge?: Record<string, string>; parent: number};
+type DuckDB = {DuckDBInstance: {create(path: string): Promise<{
+  connect(): Promise<{run(sql: string, values?: readonly (number | null)[]): Promise<unknown>; closeSync(): void}>;
+  closeSync(): void;
+}>}};
+
 const [casesPath, compiledPath, resultsPath] = process.argv.slice(2);
-const specification = JSON.parse(await readFile(casesPath, 'utf8'));
+const specification: Specification = JSON.parse(await readFile(casesPath!, 'utf8'));
 // {case name: compiled SQL text exactly as dbt wrote it}
-const compiled = JSON.parse(await readFile(compiledPath, 'utf8'));
+const compiled: Record<string, string> = JSON.parse(await readFile(compiledPath!, 'utf8'));
 const installed = await Promise.all(['client-wire', 'sdk', 'run-host-core',
   'local-node', 'node'].map(name => packageIdentity(
   resolve('node_modules', '@actql', name))));
@@ -54,12 +79,12 @@ delete environment.evidence_bundle_cid;
 environment.evidence_bundle_cid = 'sha256:' + createHash('sha256')
   .update(canonical(environment)).digest('hex');
 
-const {DuckDBInstance} = createRequire(new URL(
+const {DuckDBInstance}: DuckDB = createRequire(new URL(
   './node_modules/@actql/local-node/package.json', import.meta.url))(
   '@duckdb/node-api');
 const database = resolve('probe.duckdb');
 const source = specification.source;
-async function installRows(rows) {
+async function installRows(rows: readonly Row[]) {
   const instance = await DuckDBInstance.create(database);
   const connection = await instance.connect();
   try {
@@ -94,7 +119,7 @@ await writeFile(sourceProfilePath, canonical({
       operation: {any_of: ['read']}, exclusions: []}]}),
 }));
 
-async function readAnswer(execution) {
+async function readAnswer(execution: Execution) {
   const result = execution.result('answer');
   const reader = result.rows();
   const streamed = [];
@@ -105,12 +130,12 @@ async function readAnswer(execution) {
 
 // Each link of an error's cause chain without stacks: the Host's internal
 // preparation issue is at the end where the transport carries it.
-function causeChain(cause) {
+function causeChain(cause: unknown) {
   const chain = [];
   for (let depth = 0; cause !== undefined && cause !== null && depth < 8;
     depth += 1) {
     if (cause instanceof Error) {
-      const {stack, cause: next, ...fields} = cause;
+      const {stack, cause: next, ...fields}: Error = cause;
       chain.push({name: cause.name, message: cause.message,
         ...(Object.keys(fields).length === 0 ? {}
           : {fields: inspect(fields, {depth: 4, breakLength: Infinity})})});
@@ -127,29 +152,29 @@ function causeChain(cause) {
 // Best effort, from the field names the installed issue keeps: a syntax
 // issue carries {issue, span}; a checker diagnostic carries the lowered
 // Program {tree, index} and the node it refers to. Absent on HTTP.
-function diagnosticLocation(error) {
-  let value = error;
+function diagnosticLocation(error: unknown) {
+  let value = error as Diagnostics;
   while (value?.cause !== undefined && value instanceof Error) {
-    value = value.cause;
+    value = value.cause!;
   }
   for (let depth = 0; value !== null && typeof value === 'object' &&
     depth < 16; depth += 1) {
     if ('issue' in value && value.span?.start_line !== undefined) {
       const issue = value.issue;
       const text = typeof issue === 'object' && issue !== null &&
-        Object.keys(issue).length === 1 ? issue[Object.keys(issue)[0]] : issue;
+        Object.keys(issue).length === 1 ? (issue as Record<string, unknown>)[Object.keys(issue)[0]!] : issue;
       return {syntax: {issue: String(text), line: value.span.start_line,
         column: value.span.start_column}};
     }
     if (Array.isArray(value.tree) && Number.isInteger(value.index)) {
-      const edge = node => {
+      const edge = (node: DiagnosticNode) => {
         const keys = Object.keys(node.edge ?? {});
-        return keys.length === 0 ? null : node.edge[keys[0]];
+        return keys.length === 0 ? null : node.edge![keys[0]!]!;
       };
       const path = [];
-      for (let at = value.index; at >= 0 && value.tree[at] !== undefined;
-        at = value.tree[at].parent) {
-        const key = edge(value.tree[at]);
+      for (let at = value.index!; at >= 0 && value.tree[at] !== undefined;
+        at = value.tree[at]!.parent) {
+        const key = edge(value.tree[at]!);
         if (key !== null) path.unshift(key);
       }
       const children = value.tree.filter(node =>
@@ -157,22 +182,22 @@ function diagnosticLocation(error) {
       return {checked: {path: path.join('.'), children}};
     }
     const keys = Object.keys(value);
-    value = value[keys.includes('cause') ? 'cause' : keys[0]];
+    value = value[keys.includes('cause') ? 'cause' : keys[0]!] as Diagnostics;
   }
   return {};
 }
 
 // Submit one text and classify where it stops. Faults are thrown.
-async function submit(client, requestId, text, format) {
+async function submit(client: Client, requestId: string, text: string, format: Format): Promise<ProbeOutcome> {
   let execution;
   try {
     execution = await client.startSource(text, {format, requestId});
   } catch (error) {
-    if (refusalCodes.has(error?.code)) {
+    if (refusalCodes.has((error as Fault | undefined)?.code!)) {
       // The installed Host's preparation issue, where the transport carries
       // it (in-process Local); HTTP returns only the public code.
-      return {stage: 'actql-submission-refused', code: error.code,
-        message: String(error.message), causes: causeChain(error.cause),
+      return {stage: 'actql-submission-refused', code: (error as Fault).code,
+        message: String((error as Fault).message), causes: causeChain((error as Fault).cause),
         ...diagnosticLocation(error)};
     }
     throw error;
@@ -185,7 +210,8 @@ async function submit(client, requestId, text, format) {
 }
 
 // Submit, apply a test-only injected Run failure, judge and record.
-async function record(client, transport, name, item, text, format) {
+async function record(client: Client, transport: Transport, name: string,
+  item: Expectation, text: string, format: Format) {
   let outcome = await submit(client,
     `dbt-${transport}-${name.replaceAll(':', '-')}`, text, format);
   if (injectedRunFailures.has(name) && outcome.stage === 'named-result') {
@@ -193,7 +219,7 @@ async function record(client, transport, name, item, text, format) {
       state: {status: 'failed',
         reason: 'injected by ACTQL_DBT_PROBE_INJECT_RUN_FAILURE'}};
   }
-  const entry = {case: name, transport, entry: '@actql/node:client.startSource',
+  const entry: Entry = {case: name, transport, entry: '@actql/node:client.startSource',
     module, format, input: textIdentity(text), ...outcome,
     ...judge(item, outcome, source.columns)};
   outcomes.push(entry);
@@ -201,21 +227,21 @@ async function record(client, transport, name, item, text, format) {
   return entry;
 }
 
-const outcomes = [];
+const outcomes: Entry[] = [];
 // A fault (anything but a classified outcome) stops the run; the outcomes so
 // far and the fault are written first, so the evidence shows where it stopped.
-async function writeOutcomes(fault) {
-  await writeFile(resultsPath, JSON.stringify({installed, outcomes,
+async function writeOutcomes(fault?: unknown) {
+  await writeFile(resultsPath!, JSON.stringify({installed, outcomes,
     ...(fault === undefined ? {} : {fault})}, null, 2) + '\n');
 }
 
-async function exercise(transport, options) {
+async function exercise(transport: Transport, options: NodeConnectionOptions) {
   const client = await connect(options);
   try {
     for (const item of specification.cases) {
       const text = compiled[item.name];
       assert.equal(typeof text, 'string', `no compiled text for ${item.name}`);
-      const entry = await record(client, transport, item.name, item, text,
+      const entry = await record(client, transport, item.name, item, text!,
         item.format);
       if (entry.stage === 'named-result' && item.program !== undefined) {
         // The same filter and projection authored as a JSON Program. It goes
@@ -236,7 +262,7 @@ async function exercise(transport, options) {
     await installRows([]);
     for (const item of specification.cases.filter(item => item.emptySource)) {
       await record(client, transport, `${item.name}:empty-source`,
-        {...item, rows: []}, compiled[item.name], item.format);
+        {...item, rows: []}, compiled[item.name]!, item.format);
     }
     await installRows(source.rows);
   } finally {
@@ -257,22 +283,22 @@ const host = await openInstalledRemoteHttpHost({
 });
 const server = createServer({key: await readFile('remote.key'),
   cert: await readFile('remote.crt')}, host.handler);
-await new Promise(done => server.listen(0, '127.0.0.1', done));
+await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
 try {
   await exercise('http', {mode: 'remote',
-    endpoint: `https://127.0.0.1:${server.address().port}/`,
+    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
     token: 'probe-token', durability: 'durable'});
 } finally {
   server.closeAllConnections();
-  await new Promise(done => server.close(done));
+  await new Promise<Error | undefined>(done => server.close(done));
   await host.close();
 }
 } catch (error) {
   await writeOutcomes({transport: current,
-    after: outcomes.at(-1)?.case ?? null, code: error?.code ?? null,
-    message: String(error?.message),
-    cause: error?.cause?.code ?? error?.cause?.message ?? null,
-    rootCause: error?.cause?.cause?.message ?? null});
+    after: outcomes.at(-1)?.case ?? null, code: (error as Fault | undefined)?.code ?? null,
+    message: String((error as Fault | undefined)?.message),
+    cause: (error as Fault | undefined)?.cause?.code ?? (error as Fault | undefined)?.cause?.message ?? null,
+    rootCause: (error as Fault | undefined)?.cause?.cause?.message ?? null});
   throw error;
 }
 await writeOutcomes();
