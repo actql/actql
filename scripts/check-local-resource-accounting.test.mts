@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {validateResourceAccounting, executableBoundaryFixturePresent} from './validate-local-resource-accounting.mjs';
 import {deepFreeze, loadResourceAccountingSources} from './local-resource-accounting-sources.mjs';
 import {boundedSorterAliases, isProductionMoonSource, localResourceApiIssues} from './local-resource-api-guard.mjs';
-import {registeredResourceEnvironmentCase, registeredDirectTraversalHostCase} from './local-resource-environment-fixtures.mjs';
+import {graphRuntimeSource, registeredResourceEnvironmentCase, registeredDirectTraversalHostCase} from './local-resource-environment-fixtures.mjs';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import type {AccountingSources} from './local-resource-accounting-sources.mjs';
 import type {
@@ -178,20 +178,23 @@ test('resource sequence evidence keeps both registered overlap cases connected',
   assert.equal(registeredResourceEnvironmentCase({...item, fixture: 'absent'}, source), false);
 });
 
+const registeredGraphCase: typeof registeredResourceEnvironmentCase = (item, source, registry, operation) =>
+  registeredResourceEnvironmentCase(item, graphRuntimeSource(source), registry, operation);
+
 test('resource Graph evidence follows the captured registry and the suite registration', () => {
-  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mjs')).text;
+  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mts')).text;
   const registry = fixtureSource(join(root, 'scripts/fixtures/graph-host-cases.mts')).text;
   const item = {suite: 'node:graph_public_host', role: 'graph_projection_public_store',
     fixture: 'presence selection sort and take survives Relation Store and public Named Results through local'};
-  assert.equal(registeredResourceEnvironmentCase(item, source, registry, 'node_rows'), true);
+  assert.equal(registeredGraphCase(item, source, registry, 'node_rows'), true);
   for (const [before, after] of [
     ["'./fixtures/graph-host-cases.mjs'", "'./unrelated.mjs'"],
-    ['of graphPublicHostCases)', 'of unrelatedCases)'],
+    ['of graphPublicHostCases', 'of unrelatedCases'],
     ['test(name,', 'unregistered(name,'],
     ["presenceFilterScenario(empty, profile === 'presence-selection')", 'unrelated(empty)'],
   ]) {
     assert.ok(source.includes(before), before);
-    assert.equal(registeredResourceEnvironmentCase(item, source.replace(before, after), registry, 'node_rows'), false);
+    assert.equal(registeredGraphCase(item, source.replace(before, after), registry, 'node_rows'), false);
   }
   for (const [before, after] of [
     ["['local','remote']", "['remote']"],
@@ -200,21 +203,21 @@ test('resource Graph evidence follows the captured registry and the suite regist
     ["'presence-selection':", "'presence-selection-absent':"],
   ]) {
     assert.ok(registry.includes(before), before);
-    assert.equal(registeredResourceEnvironmentCase(item, source, registry.replace(before, after), 'node_rows'), false);
+    assert.equal(registeredGraphCase(item, source, registry.replace(before, after), 'node_rows'), false);
   }
-  assert.equal(registeredResourceEnvironmentCase(item, source, '', 'node_rows'), false);
-  assert.equal(registeredResourceEnvironmentCase({...item, fixture: 'absent'}, source, registry, 'node_rows'), false);
-  assert.equal(registeredResourceEnvironmentCase(item, source, registry, 'edge_rows'), false,
+  assert.equal(registeredGraphCase(item, source, '', 'node_rows'), false);
+  assert.equal(registeredGraphCase({...item, fixture: 'absent'}, source, registry, 'node_rows'), false);
+  assert.equal(registeredGraphCase(item, source, registry, 'edge_rows'), false,
     'the node-only selection case cannot establish edge projection custody');
   const projection = {...item,
     fixture: 'Graph row projections preserve presence through Store and public local'};
   for (const operation of ['node_rows', 'edge_rows']) {
-    assert.equal(registeredResourceEnvironmentCase(projection, source, registry, operation), true);
+    assert.equal(registeredGraphCase(projection, source, registry, operation), true);
   }
-  const missingEdges = source.replace("for (const projection of ['node_rows','edge_rows']) {\n        const document = structuredClone(presenceFixture);",
-    "for (const projection of ['node_rows']) {\n        const document = structuredClone(presenceFixture);");
+  const missingEdges = source.replace(/(for \(const projection of \['node_rows'),'edge_rows'(\][^)\n]*\) \{\s*const document = structuredClone\(presenceFixture\);)/u,
+    '$1$2');
   assert.notEqual(missingEdges, source);
-  assert.equal(registeredResourceEnvironmentCase(projection, missingEdges, registry, 'edge_rows'), false);
+  assert.equal(registeredGraphCase(projection, missingEdges, registry, 'edge_rows'), false);
 });
 
 const graphOperationCancellationEvidence = [
@@ -225,29 +228,29 @@ const graphOperationCancellationEvidence = [
 ];
 
 test('current Graph cancellation evidence resolves the actual positive-work operation cases', () => {
-  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mjs')).text;
+  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mts')).text;
   const registry = fixtureSource(join(root, 'scripts/fixtures/graph-host-cases.mts')).text;
   for (const [operation, prefix, , title] of graphOperationCancellationEvidence) {
     for (const mode of ['local', 'remote']) {
       const item = {suite: 'node:graph_public_host', case: 'assertOperationCancellation',
         role: `${prefix}_public_in_flight_cancel_cleanup`,
         fixture: `${title} ${mode}${prefix === 'mean' ? ' (asymmetric)' : ''}`};
-      assert.equal(registeredResourceEnvironmentCase(item, source, registry, operation), true,
+      assert.equal(registeredGraphCase(item, source, registry, operation), true,
         `${operation}/${mode}`);
     }
   }
 });
 
 test('current Graph cancellation evidence refuses missing work stop cleanup and reuse checks', () => {
-  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mjs')).text;
+  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mts')).text;
   const registry = fixtureSource(join(root, 'scripts/fixtures/graph-host-cases.mts')).text;
   for (const [before, after] of [
     ["name === 'local_compute_advanced' && detail.task === cancellationTask", "name === 'computed' && detail.task === cancellationTask"],
     ['assert.ok(BigInt(detail.work) > 0n)', 'assert.ok(BigInt(detail.work) >= 0n)'],
-    ['await releaseCancellation.promise', 'void releaseCancellation.promise'],
+    ['await releaseCancellation', 'void releaseCancellation'],
     ['await cancelled.cancel()', 'await cancelled.status()'],
-    ["assert.notEqual(pending.control.physical_stop, 'confirmed')", "assert.equal(pending.control.physical_stop, 'confirmed')"],
-    ["assert.equal(stopped.control.physical_stop, 'confirmed')", "assert.notEqual(stopped.control.physical_stop, 'confirmed')"],
+    ["assert.notEqual(pending.control", "assert.equal(pending.control"],
+    ["assert.equal(stopped.control", "assert.notEqual(stopped.control"],
     ["await assert.rejects(cancelled.result(name).all())", "await cancelled.result(name).all()"],
     ["assert.deepEqual(repeated.ref, cancelled.ref)", "assert.notDeepEqual(repeated.ref, cancelled.ref)"],
     ["assert.equal(physicalSteps.filter(name => name === 'local_compute_advanced').length, advanced)", "assert.ok(advanced >= 0)"],
@@ -256,26 +259,26 @@ test('current Graph cancellation evidence refuses missing work stop cleanup and 
     const item = {suite: 'node:graph_public_host', case: 'assertOperationCancellation',
       role: 'reach_public_in_flight_cancel_cleanup',
       fixture: graphOperationCancellationEvidence[0][3] + ' local'};
-    assert.equal(registeredResourceEnvironmentCase(item, source.replace(before, after), registry, 'reach'), false,
+    assert.equal(registeredGraphCase(item, source.replace(before, after), registry, 'reach'), false,
       before);
   }
 });
 
 test('current Graph cancellation evidence cannot borrow another operation basic Mean or a missing call', () => {
-  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mjs')).text;
+  const source = fixtureSource(join(root, 'scripts/graph-public-host.test.mts')).text;
   const registry = fixtureSource(join(root, 'scripts/fixtures/graph-host-cases.mts')).text;
   for (const [operation, prefix, , title] of graphOperationCancellationEvidence) {
     const item = {suite: 'node:graph_public_host', case: 'assertOperationCancellation',
       role: `${prefix}_public_in_flight_cancel_cleanup`,
       fixture: `${title} local${prefix === 'mean' ? ' (asymmetric)' : ''}`};
-    assert.equal(registeredResourceEnvironmentCase(item, source, registry,
+    assert.equal(registeredGraphCase(item, source, registry,
       operation === 'reach' ? 'shortest_path' : 'reach'), false);
-    assert.equal(registeredResourceEnvironmentCase({...item, fixture: 'absent'}, source, registry, operation), false);
+    assert.equal(registeredGraphCase({...item, fixture: 'absent'}, source, registry, operation), false);
   }
   const mean = {suite: 'node:graph_public_host', case: 'assertOperationCancellation',
     role: 'mean_public_in_flight_cancel_cleanup',
     fixture: graphOperationCancellationEvidence[3][3] + ' local'};
-  assert.equal(registeredResourceEnvironmentCase(mean, source, registry, 'mean_graphs'), false);
+  assert.equal(registeredGraphCase(mean, source, registry, 'mean_graphs'), false);
   for (const [before, operation, prefix, title] of [
     ["await assertOperationCancellation(cancellationSample, 3)", 'reach', 'reach', graphOperationCancellationEvidence[0][3]],
     ["if (graft) await assertOperationCancellation(graphGraftSourceSuccesses[0], 3)", 'graft_graph', 'graft', graphOperationCancellationEvidence[2][3]],
@@ -285,7 +288,7 @@ test('current Graph cancellation evidence cannot borrow another operation basic 
     const item = {suite: 'node:graph_public_host', case: 'assertOperationCancellation',
       role: `${prefix}_public_in_flight_cancel_cleanup`,
       fixture: `${title} local${prefix === 'mean' ? ' (asymmetric)' : ''}`};
-    assert.equal(registeredResourceEnvironmentCase(item, source.replace(before, 'removed_operation_cancel'), registry, operation), false);
+    assert.equal(registeredGraphCase(item, source.replace(before, 'removed_operation_cancel'), registry, operation), false);
   }
 });
 
@@ -1341,7 +1344,7 @@ test('current Graph strict accounting rejects missing direct Host boundaries', (
 });
 
 test('current Graph registered lifecycle cannot lose its actual public operation barrier', () => {
-  const file = join(root, 'scripts/graph-public-host.test.mjs');
+  const file = join(root, 'scripts/graph-public-host.test.mts');
   const sources = Object.freeze({...sourceTemplate,
     [file]: Object.freeze({...fixtureSource(file), text: fixtureSource(file).text.replace(
       'await cancelled.cancel()', 'await cancelled.status()')})});
@@ -1434,24 +1437,25 @@ test('synthetic Graph refusal evidence requires durable nonadmission and its pro
   const fixture = graphRefusalCounterfixture();
   assert.equal(validateResourceAccounting(fixture).errors.includes(
     'current Graph refusals lack the shared required public pre-execution boundary'), false);
-  const file = join(root, 'scripts/graph-public-host.test.mjs');
+  const file = join(root, 'scripts/graph-public-host.test.mts');
   const source = fixture.sources[file];
   assert.ok(source?.exists && !source.directory);
-  for (const marker of [
-    "assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramImplementationLimit')",
-    'assert.ok(error instanceof ClientError)',
-    "assert.equal(error.code, 'SubmissionNotAccepted')",
-    'outcome = getSubmissionOutcome(error)',
-    "assert.equal(outcome.kind, 'not_accepted')",
-    'assert.deepEqual(outcome.submissionRef, submissionRef)',
-    'assert.equal(outcome.problem.code, code)',
-    "assert.equal(Object.hasOwn(outcome, 'admission'), false)",
-    'assert.deepEqual(await client.lookupSubmission(submissionRef), outcome)',
-    'for (const externalInput of [false,true])',
+  for (const [marker, replacement] of [
+    ["assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramImplementationLimit')",
+      "assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramInvalidInput')"],
+    ['assert.ok(error instanceof ClientError)', 'assert.ok(error)'],
+    ["assert.equal(error.code, 'SubmissionNotAccepted')", "assert.equal(error.code, 'SubmissionUnknown')"],
+    ['outcome = getSubmissionOutcome(error)', 'outcome = undefined'],
+    [".kind, 'not_accepted')", ".kind, 'accepted')"],
+    ['.submissionRef, submissionRef)', '.submissionRef, undefined)'],
+    ['.problem.code, code)', '.problem.code, undefined)'],
+    ["'admission'), false)", "'admission'), true)"],
+    ['assert.deepEqual(await client.lookupSubmission(submissionRef), outcome)', 'assert.ok(outcome)'],
+    ['const externalInput of [false,true]', 'const externalInput of [false]'],
   ]) {
     assert.ok(source.text.includes(marker), marker);
     const sources = Object.freeze({...fixture.sources,
-      [file]: Object.freeze({...source, text: source.text.replace(marker, 'removed_boundary_check')})});
+      [file]: Object.freeze({...source, text: source.text.replace(marker, replacement)})});
     const errors = validateResourceAccounting({...fixture, sources}).errors;
     assert.ok(errors.includes('current Graph refusals lack the shared required public pre-execution boundary'), marker);
   }
@@ -4931,10 +4935,11 @@ test('synthetic typed refusals retain successful CLI summary-write and cleanup c
   const fixture = graphRefusalCounterfixture();
   const directory = mkdtempSync(join(tmpdir(), 'actql-resource-refusal-cli-'));
   try {
-    // Reuse the repository's exact locked parser dependency; no registry access
-    // or substitute source is introduced by this isolated CLI fixture.
+    // Reuse the tooling dependencies of the actual validator in this snapshot.
     mkdirSync(join(directory, 'node_modules'), {recursive: true});
-    symlinkSync(join(root, 'node_modules/acorn'), join(directory, 'node_modules/acorn'), 'dir');
+    for (const dependency of ['acorn', 'typescript']) {
+      symlinkSync(join(root, 'node_modules', dependency), join(directory, 'node_modules', dependency), 'dir');
+    }
     for (const [file, record] of Object.entries(fixture.sources)) {
       const local = relative(root, file);
       assert.equal(local.startsWith('../'), false);

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {sourceAccess} from './local-resource-accounting-sources.mjs';
 import {localResourceApiIssues} from './local-resource-api-guard.mjs';
-import {registeredResourceEnvironmentCase, registeredDirectTraversalHostCase} from './local-resource-environment-fixtures.mjs';
+import {graphRuntimeSource, registeredResourceEnvironmentCase, registeredDirectTraversalHostCase} from './local-resource-environment-fixtures.mjs';
 import {hasExecutableTestCase} from './executable-test-cases.mjs';
 import type {Entrypoint, EntrypointName, EvidenceFixture, FamilyInventory, LifecycleAssurance,
   ProductionRouteInventory, RelationInventory, ResourceAccountingInputs,
@@ -280,7 +280,10 @@ export function validateResourceAccounting({
   const routeEntries = routes.routes ?? [];
   const refusal = routes.refusal_boundary;
   const publicRefusalPath = 'scripts/graph-public-host.test.mjs';
-  const publicRefusal = fs.readFileSync(path.join(root, publicRefusalPath), 'utf8');
+  // The route and package script still name the executable emit. Evidence
+  // comes from the captured authored fixture, as does its case registry.
+  const graphHostSource = graphRuntimeSource(fs.readFileSync(path.join(root, 'scripts/graph-public-host.test.mts'), 'utf8'));
+  const publicRefusal = graphHostSource.replace(/\s+/gu, '');
   const sourceCheck = fs.readFileSync(path.join(root, 'src/program_check/check.mbt'), 'utf8');
   const checkStart = sourceCheck.indexOf('fn check_supported_source(');
   const checkEnd = sourceCheck.indexOf('///|', checkStart);
@@ -293,17 +296,17 @@ export function validateResourceAccounting({
       checkStart < 0 || !check.includes('raise UnitBuildFailure::UnsupportedStaticPath(step)') ||
       [...graphRefusals].some(operation => check.includes(`"${operation}"`)) ||
       !publicRefusal.includes('coverage.current_graph_profile.classification[entry.operation]') ||
-      !publicRefusal.includes("assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramImplementationLimit')") ||
-      !publicRefusal.includes('assert.ok(error instanceof ClientError)') ||
-      !publicRefusal.includes("assert.equal(error.code, 'SubmissionNotAccepted')") ||
-      !publicRefusal.includes('outcome = getSubmissionOutcome(error)') ||
-      !publicRefusal.includes("assert.equal(outcome.kind, 'not_accepted')") ||
-      !publicRefusal.includes('assert.deepEqual(outcome.submissionRef, submissionRef)') ||
-      !publicRefusal.includes('assert.equal(outcome.problem.code, code)') ||
-      !publicRefusal.includes("assert.equal(Object.hasOwn(outcome, 'admission'), false)") ||
-      !publicRefusal.includes('assert.deepEqual(await client.lookupSubmission(submissionRef), outcome)') ||
-      !publicRefusal.includes('physicalSteps.slice(before), []') ||
-      !publicRefusal.includes('for (const externalInput of [false,true])') ||
+      !publicRefusal.includes("assertRejectedSubmission(client,canonicalText(rejected),submissionRef,'ClientProgramImplementationLimit')") ||
+      !publicRefusal.includes('assert.ok(errorinstanceofClientError)') ||
+      !publicRefusal.includes("assert.equal(error.code,'SubmissionNotAccepted')") ||
+      !publicRefusal.includes('outcome=getSubmissionOutcome(error)') ||
+      !publicRefusal.includes("assert.equal(outcome.kind,'not_accepted')") ||
+      !publicRefusal.includes('assert.deepEqual(outcome.submissionRef,submissionRef)') ||
+      !publicRefusal.includes('assert.equal(outcome.problem.code,code)') ||
+      !publicRefusal.includes("assert.equal(Object.hasOwn(outcome,'admission'),false)") ||
+      !publicRefusal.includes('assert.deepEqual(awaitclient.lookupSubmission(submissionRef),outcome)') ||
+      !publicRefusal.includes('physicalSteps.slice(before),[]') ||
+      !publicRefusal.includes('for(constexternalInputof[false,true])') ||
       !packageScripts['check:distribution-client']?.includes(publicRefusalPath) ||
       !packageScripts['check:distribution-client']?.includes('scripts/test-packed-graph.mjs'))) {
     fail('current Graph refusals lack the shared required public pre-execution boundary');
@@ -1072,10 +1075,11 @@ export function validateResourceAccounting({
         fail(`${label}: environment evidence must name an executable suite`);
         continue;
       }
-      const sourceText = fs.readFileSync(path.join(root, suitePath), 'utf8');
+      const sourceText = item.suite === 'node:graph_public_host'
+        ? graphHostSource : fs.readFileSync(path.join(root, suitePath), 'utf8');
       if (item.suite === 'node:graph_public_host' &&
-        !fs.readFileSync(path.join(root, 'package.json'), 'utf8')
-          .includes('scripts/graph-public-host.test.mjs')) {
+          (!fs.existsSync(path.join(root, suitePath)) ||
+            !fs.readFileSync(path.join(root, 'package.json'), 'utf8').includes(suitePath))) {
         fail(`${label}: Graph projection public fixture is not suite-connected`);
       }
       if (item.suite === 'node:embedded_vector_records' &&
