@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import {createHash} from 'node:crypto';
 import {DuckDBInstance} from '@duckdb/node-api';
-import * as moon from '../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as moonArtifact from '../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as fixture from '../../../../../_build/js/release/build/connectors/duckdb/conformance/conformance.js';
 import {canonicalText} from '../../../../../scripts/check-canonical-json.mjs';
 import {runtimeCore} from '../../../../host-common/runtime-core.mjs';
@@ -31,28 +31,146 @@ import {openLocalPublicationStore} from '../../../../store-local/publication-sto
 import {pinnedEngineContracts} from './pinned-engine-contracts.mjs';
 import {closeManagedFixtureExecution, managedFixtureCleanupDiagnostic} from './managed-fixture-cleanup.mjs';
 
+type LocalOperations = {
+  complete(...args: unknown[]): {$tag: number};
+  execution_stopped(): boolean;
+  advance_finalization(quantum: number): {$tag: number; _0: {progress: bigint; complete: boolean}};
+  material(): unknown;
+  advance(quantum: number): {$tag: number; _0: {work: bigint; complete: boolean}};
+};
+type Cursor = {live: number; inputs?: unknown};
+type StoreValidation = {state?: object};
+type Snapshot = {
+  parent: {receipt?: unknown; retained?: unknown};
+  phase: {$tag: number; _0: {live: number; fields: unknown[];
+    phase: {$tag: number; _0: {text?: {offset: number}}}}};
+};
+type Transformation = {core: {borrow?: unknown; preparation: {preparation: {
+  rows: {closed: boolean; comparison: {phase: number; offset: number}};
+  metadata?: {schema_cursor?: {phase: number;
+    contract?: {pending: {_0?: {values?: unknown}; _1: unknown}[]}}};
+}}}};
+type FixtureMoon = typeof moonArtifact &
+  Awaited<ReturnType<Parameters<typeof createNodeHostEntry>[0]>> &
+  Parameters<typeof installStrategyContributions>[0] &
+  Parameters<typeof identifyRetainedCapturedSource>[0] &
+  Parameters<typeof openFundedClientPreparation>[0]['moon'] &
+  Parameters<typeof sourceFreeTaskPlan>[0]['moon'] &
+  Parameters<typeof acquiredTaskPublicationPlan>[0]['moon'] & {
+  clientProgramCheckEnvironmentWithGraphProfile(body: string, cid: string, strict: boolean, vectors: boolean,
+    relations: boolean, graph: boolean, events: boolean, effects: boolean, inference: boolean,
+    reductions: string, graphLaws: string): unknown;
+  clientProgramQueryRequirementSourceEvidenceFacts(requirement: unknown): unknown;
+  clientProgramPrepareDuckDBSourceEvidenceContext(requirement: unknown): unknown;
+  clientProgramPrepareDuckDBAcquisition(requirement: unknown, schema: string, table: string,
+    acquisition: string, evidence: string, receipts: string): unknown;
+  clientProgramCapturedSourceMatches(prepared: unknown, source: unknown): boolean;
+  clientProgramIdentifyCapturedSourceRelation(source: unknown): unknown;
+  clientProgramCapturedSourceLogicalCid(identity: unknown): string;
+  clientProgramIssueCapturedSourceLogical(prepared: unknown, source: unknown, identity: unknown, requirement: unknown): unknown;
+  clientProgramOpenCapturedLocalRetainedHost(prepared: unknown, source: unknown,
+    installed: unknown, values: string, native: bigint, local: bigint, scratch: bigint,
+    retained: bigint, fragment: string, ordered: string): object | undefined;
+  clientProgramOpenSourceFreeLocalRetainedHost(prepared: unknown, installed: unknown,
+    values: string, native: bigint, local: bigint, scratch: bigint,
+    retained: bigint, fragment: string, ordered: string | undefined): object | undefined;
+  clientProgramInstalledManagedRunRetire(run: unknown): unknown;
+  clientProgramPublicationDataPolicyCid(prepared: unknown): string;
+  strategyEffectFreeChainCheckFixturePhase(preparation: unknown): string;
+  strategyEffectFreeChainCheckAdvance(preparation: Cursor, quantum: number): unknown;
+  strategyEffectFreeChainCheckCancel(preparation: Cursor): void;
+  strategyEffectFreeCommitCheckFixturePhase(checker: unknown): string;
+  clientStoreAdvanceOriginalValidation(validation: StoreValidation, quantum: number): unknown;
+  clientStoreCancelOriginalValidation(validation: StoreValidation): void;
+  strategyCapturedRunFixturePhase(preparation: unknown): string;
+  strategyCapturedRunAdvance(preparation: Cursor, quantum: number): unknown;
+  strategyCapturedRunCancel(preparation: Cursor): void;
+  strategyHostOutputSnapshotAdvance(value: Snapshot, quantum: number): unknown;
+  strategyHostOutputSnapshotCancel(value: Snapshot): void;
+  strategyHostResultTransformationAdvance(value: Transformation, quantum: number): unknown;
+  strategyHostResultTransformationCancel(value: Transformation): void;
+  strategyModule_local_Dispatch(...args: unknown[]): unknown;
+  strategyModule_local_ManagedStart(...args: unknown[]): unknown;
+  strategyModule_local_ManagedStartRetained(...args: unknown[]): unknown;
+};
+const moon = moonArtifact as FixtureMoon;
+
+type Host = ReturnType<typeof createNodeHostEntry>;
+type Run = Awaited<ReturnType<Host['runPublishedCapturedStrategy']>>;
+type Execution = Run['execution'] & {
+  failure: FixtureError;
+  usage(): {attempts: bigint; heldBytes: bigint; reservedExecutionBytes: bigint};
+};
+type Plan = ReturnType<typeof sourceFreeTaskPlan>;
+type Publication = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Retained = Awaited<ReturnType<typeof createLocalRetainedStore>>;
+type Preparation = Awaited<ReturnType<typeof openFundedClientPreparation>>;
+type CaptureRun = ReturnType<Preparation['manager']['adoptCapturePreparation']>;
+type CapturePreparation = Pick<Parameters<typeof sourceFreeTaskPlan>[0],
+  'publicationOriginal'> & {
+    publicationPreparation: unknown;
+    compilationOriginal: ReturnType<Preparation['manager']['compilationOriginal']>;
+  };
+type Budgets = {work: number; workspace: number};
+type IdRow = {id: number};
+type EvidenceBodies = [string, string, string];
+type Captured = Awaited<ReturnType<typeof openCapturedRetained>>;
+type FixtureError = Error & {
+  code?: string; execution: Execution; cleanupPending?: boolean;
+  cause?: FixtureError; primaryFailure?: Error; cleanupErrors?: readonly unknown[];
+  cleanupHandle?: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>}};
+type Observation = {
+  dispatches: number; producerWork: bigint; sawStop: boolean; scheduled: boolean;
+  receiptProgress: bigint | undefined; receiptTrace: {progress: bigint; complete: boolean; material: boolean}[];
+  exportTrace: {complete: boolean; batchReady: boolean; steps: number}[];
+  exportSteps: number; exportPreparationTrace: {complete: boolean; steps: number}[];
+  exportPreparationSteps: number; completedDispatches: number; resultPreparationSteps: number;
+  resultOrderReached: boolean; resultPreparationCancels: number; resultSchemaReached: boolean;
+  abortReason: unknown; appendsFailed: number; finalizationsFailed: number;
+};
+type Route = {
+  family?: string; taskSteps?: number[]; publicationNamespace?: string;
+  cancelDispatch?: number; cancelWork?: bigint; cancelValidationPhase?: string; cancelCapturePhase?: string;
+  publicationFault?: string; failLease?: number; withoutClientSelection?: boolean;
+  observePublicationValidation?: boolean; observeCapturePreparation?: boolean;
+  observeSnapshotPreparation?: boolean; observeResultPreparation?: boolean;
+  observeSchemaPreparation?: boolean; observeExport?: boolean; observePreparation?: boolean;
+  contractWrites?: number; attemptCreates?: number; atomicAttemptCreates?: number;
+  retainedChainStarts?: number; validationPolls?: number; validationCancels?: number;
+  storeValidationRetirements?: number; commitPolls?: number; commitPhases?: Set<string>;
+  resultEvidencePolls?: number; bindingPolls?: number; namespacePolls?: number;
+  capturePolls?: number; capturePhases?: Set<string>; captureRootPolls?: number;
+  captureSnapshotPolls?: number; captureRetirements?: number; captureCancels?: number;
+  snapshotTextReached?: boolean; snapshotCancels?: number;
+};
+type FixtureUse = (context: {
+  setup: object; plan: Plan; retained: Retained; publication: Publication;
+  leases: string[]; captured: Captured | undefined;
+  observations(): Observation; permitCleanup(): void; run(): Promise<Run>;
+}) => Promise<void>;
+
 const root = fileURLToPath(new URL('../../../../../', import.meta.url));
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const resultNames = ['published', 'consumed_a', 'consumed_b'];
 
-async function assertPublishedRows(publication, plan, execution, expected) {
-  const inventory = execution.publicationInventory.occurrences;
+async function assertPublishedRows(publication: Publication, plan: Plan, execution: Run['execution'], expected: readonly unknown[]) {
+  const inventory = execution.publicationInventory!.occurrences;
   assert.deepEqual(inventory.map(value => value.name).sort(), [...resultNames].sort());
   for (const name of resultNames) {
     const occurrence = inventory.find(value => value.name === name);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     const result = await publication.consumeCommittedResult({
       namespaceId: plan.request.namespaceId,
       authorityScopeCid: plan.request.authorityScopeCid,
       runDefinitionCid: plan.runDefinition.identity,
-    }, occurrence.definitionContract.identity, () => true,
+    }, (occurrence!.definitionContract as {identity: string}).identity, () => true,
     chunk => chunks.push(Buffer.from(chunk)));
     assert.equal(result.rowCount, expected.length);
     assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), expected);
   }
 }
 
-function program(rows, filter = 'id >= 2') {
+function program(rows: readonly object[], filter = 'id >= 2') {
   const consumers = ['a', 'b'].map(name => ({
     id: `consumer_${name}`,
     inputs: {r: {result: {stage: 'source', result: 'out'}}},
@@ -92,11 +210,11 @@ function capturedProgram(filter = 'id >= 2', sort = true) {
 // This is the post-capture projection from the independent INFER KEEP
 // fixture. Values supplies already captured outcomes; it is not evidence of
 // model dispatch, acquisition capture, or replay.
-function objectPropertyProgram(filtered) {
+function objectPropertyProgram(filtered: boolean) {
   const document = JSON.parse(program([]));
   document.id = 'retained-object-property';
-  const field = name => ({field: name});
-  const property = (value, name) => ({property: {value, name}});
+  const field = (name: string) => ({field: name});
+  const property = (value: object, name: string) => ({property: {value, name}});
   const assessment = field('assessment');
   const fields = filtered ? ['id', 'risk'] : ['id', 'note', 'assessment'];
   document.stages[0].steps = [
@@ -134,7 +252,7 @@ function objectPropertyProgram(filtered) {
   return JSON.stringify(document);
 }
 
-function familyProgram(family, filter = 'id >= 1') {
+function familyProgram(family: string, filter = 'id >= 1') {
   const document = JSON.parse(program([]));
   document.id = `retained-installed-${family}`;
   const rows = [{id: 3}, {id: 1}, {id: 2}];
@@ -184,14 +302,16 @@ function familyProgram(family, filter = 'id >= 1') {
 // Use the checked acquisition planner and real native capture. The
 // test installs Compute configuration directly; public Client dispatch mode
 // selection remains with its Host owner.
-async function openCapturedRetained(prepared, contracts, installedContracts, directory, rows, budgets,
-  fileInput, evidenceBodies, retainPublication) {
+async function openCapturedRetained(prepared: object, contracts: string[], installedContracts: unknown,
+  directory: string, rows: readonly IdRow[], budgets: Budgets | undefined,
+  fileInput: boolean, evidenceBodies: EvidenceBodies,
+  retainPublication: (acquisition: unknown, limits: Parameters<typeof runNativeHostQuery>[2]) => void) {
   const [registry, values, fragment, ordered] = contracts;
   const planned = moon.clientProgramPrepareLocalQueryRequirement(
     prepared, 0, 0, installedContracts, values, fragment, ordered);
-  assert.equal(planned?.$tag, 1, `captured requirement: ${inspect(planned, {depth: 8})}`);
+  assert.equal((planned as {$tag: number} | undefined)?.$tag, 1, `captured requirement: ${inspect(planned, {depth: 8})}`);
   const requirement = checked(planned);
-  const facts = checked(moon.clientProgramQueryRequirementSourceEvidenceFacts(requirement));
+  const facts = checked(moon.clientProgramQueryRequirementSourceEvidenceFacts(requirement)) as string[];
   const [sourceRef, sourceContractCid, carrierSchemaContractCid,
     sourceDataPolicyCid, dataClassification, sourceViewContractCid] = facts;
   const context = checked(moon.clientProgramPrepareDuckDBSourceEvidenceContext(requirement));
@@ -210,7 +330,8 @@ async function openCapturedRetained(prepared, contracts, installedContracts, dir
   try {
     await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');
     for (const row of rows) {
-      await connection.run('INSERT INTO records VALUES ($1, NULL)', [row.id]);
+      await (connection.run as (sql: string, values: readonly number[]) => Promise<unknown>)(
+        'INSERT INTO records VALUES ($1, NULL)', [row.id]);
     }
   } finally {
     connection.closeSync();
@@ -251,7 +372,8 @@ async function openCapturedRetained(prepared, contracts, installedContracts, dir
       checkedSource: {sourceRef, sourceContractCid, carrierSchemaContractCid,
         sourceDataPolicyCid, dataClassification, sourceViewContractCid},
       captureStartedAt, captureCompletedAt,
-      issueSourceEvidence: options => issueNativeSourceEvidence(capture,
+      issueSourceEvidence: (options: Omit<Parameters<typeof issueNativeSourceEvidence>[1],
+        'context' | 'identity' | 'logicalInput'>) => issueNativeSourceEvidence(capture,
         {...options, context, identity, logicalInput})};
   } catch (error) {
     capture.close();
@@ -260,21 +382,24 @@ async function openCapturedRetained(prepared, contracts, installedContracts, dir
   }
 }
 
-async function retainedRun(document, use, mode = 'success', budgets, captureRows,
-  fileInput = false, route = {}) {
+async function retainedRun(document: string, use: FixtureUse, mode = 'success',
+  budgets?: Budgets, captureRows?: readonly IdRow[], fileInput = false, route: Route = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-retained-values-chain-'));
-  let retained, publication, owner, execution, captured, publicationFailure, preparation;
-  let prepared, captureRun, capturePreparation, captureRequestIdentity;
+  let retained: Retained | undefined, publication: Publication | undefined, owner: Run | undefined,
+    execution: Execution | undefined, captured: Captured | undefined,
+    publicationFailure: FixtureError | undefined, preparation!: Preparation;
+  let prepared!: object, captureRun: CaptureRun | undefined,
+    capturePreparation: CapturePreparation | undefined, captureRequestIdentity: unknown;
   let hasPrimaryFailure = false, primaryFailure;
   let permitCleanup = mode !== 'finalize-failure' && !route.publicationFault;
   let dispatches = 0, appendsFailed = 0, finalizationsFailed = 0;
   let producerWork = 0n, sawStop = false, scheduled = false;
-  let receiptProgress;
-  const receiptTrace = [];
-  const exportTrace = [];
+  let receiptProgress: bigint | undefined;
+  const receiptTrace: Observation['receiptTrace'] = [];
+  const exportTrace: Observation['exportTrace'] = [];
   let exportSteps = 0;
   let exportPreparationSteps = 0;
-  const exportPreparationTrace = [];
+  const exportPreparationTrace: Observation['exportPreparationTrace'] = [];
   let completedDispatches = 0, resultPreparationSteps = 0;
   let resultOrderReached = false, resultPreparationCancels = 0;
   let resultSchemaReached = false;
@@ -286,7 +411,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
       : 'packages/sdk/fixtures/values.environment.json'), 'utf8'));
     const evidenceBodies = captureRows ? await Promise.all(['actql-query-acquisition.json',
       'actql-query-process-evidence.json', 'actql-query-two-receipt.json']
-      .map(name => readFile(join(root, 'spec/contracts', name), 'utf8'))) : undefined;
+      .map(name => readFile(join(root, 'spec/contracts', name), 'utf8'))) as EvidenceBodies : undefined;
     if (evidenceBodies !== undefined) {
       // The archived environment supplied one Native receipt capability for
       // this selector. Bind that same slot to the current body used below.
@@ -312,7 +437,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
     }
     const checkArguments = [canonicalText(body), body.evidence_bundle_cid,
       false, route.family === 'vectors', true, route.family === 'graph',
-      route.family === 'events', false, false];
+      route.family === 'events', false, false] as const;
     const environment = route.family === 'graph'
       ? moon.clientProgramCheckEnvironmentWithGraphProfile(
         ...checkArguments,
@@ -332,7 +457,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
     try {
       prepared = await preparation.prepare(preparationRequest);
     } catch (error) {
-      throw new Error(`${error.message}: ${inspect(error.cause, {depth: 4})}`,
+      throw new Error(`${(error as FixtureError).message}: ${inspect((error as FixtureError).cause, {depth: 4})}`,
         {cause: error});
     }
     const contracts = await pinnedEngineContracts(root, ['registered_body',
@@ -345,19 +470,19 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         cid('a'), 'retained-captured-chain', cid('b'));
       assert.ok(captureRequestIdentity);
       captured = await openCapturedRetained(prepared,
-        contracts, installedContracts, directory, captureRows, budgets, fileInput, evidenceBodies,
+        contracts, installedContracts, directory, captureRows, budgets, fileInput, evidenceBodies!,
         (acquisition, limits) => {
           captureRun = adoptCapturedPublicationFixture({moon, preparation,
             prepared, request: preparationRequest, identity: captureRequestIdentity,
             acquisition, limits, installedContracts, contracts});
           assert.ok(captureRun);
           // Retain the actual returned Run before any later projection can fail.
-          const publicationPreparation = preparation.manager.publicationPreparation(prepared);
+          const publicationPreparation = preparation!.manager.publicationPreparation(prepared!);
           assert.strictEqual(publicationPreparation, captureRun.value);
           capturePreparation = Object.freeze({publicationPreparation,
             publicationOriginal: Object.freeze({kind: 'installed_run', value: publicationPreparation,
-              authoringContext: preparation.manager.authoringContextOriginal(prepared, preparationRequest)}),
-            compilationOriginal: preparation.manager.compilationOriginal(prepared)});
+              authoringContext: preparation!.manager.authoringContextOriginal(prepared!, preparationRequest)}),
+            compilationOriginal: preparation!.manager.compilationOriginal(prepared!)});
         });
     }
     // Boundary injection uses the same checked owner, installed provider and
@@ -384,13 +509,13 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
       get(target, property, receiver) {
         if (route.observePublicationValidation &&
             ['strategyEffectFreeRunEvidenceChainValid',
-              'strategyEffectFreePublicationCommitValid'].includes(property)) {
+              'strategyEffectFreePublicationCommitValid'].includes(property as string)) {
           return () => assert.fail('blocking publication validation');
         }
         if (route.observePublicationValidation &&
             property === 'strategyBeginEffectFreeChainCheckRetained') {
           const original = Reflect.get(target, property, receiver);
-          return (...args) => {
+          return (...args: unknown[]) => {
             const preparation = Reflect.apply(original, target, args);
             route.retainedChainStarts = (route.retainedChainStarts ?? 0) + 1;
             assert.equal(target.strategyEffectFreeChainCheckFixturePhase(preparation), 'done',
@@ -404,7 +529,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observePublicationValidation &&
             property === 'strategyEffectFreeChainCheckAdvance') {
-          return preparation => {
+          return (preparation: Cursor) => {
             const result = target[property](preparation, 1);
             route.validationPolls = (route.validationPolls ?? 0) + 1;
             assert.equal(result, 1, 'the original computation proof is already complete');
@@ -418,7 +543,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observePublicationValidation &&
             property === 'strategyEffectFreeChainCheckCancel') {
-          return preparation => {
+          return (preparation: Cursor) => {
             target[property](preparation);
             route.validationCancels = (route.validationCancels ?? 0) + 1;
             assert.equal(preparation.live, 0);
@@ -427,7 +552,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observePublicationValidation &&
             property === 'clientStoreAdvanceOriginalValidation') {
-          return validation => {
+          return (validation: StoreValidation) => {
             const state = validation.state;
             assert.ok(state);
             const checker = runtimeField(state, 0);
@@ -438,7 +563,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
             const phase = target.strategyEffectFreeCommitCheckFixturePhase(checker);
             (route.commitPhases ??= new Set()).add(phase);
             for (const [name, label] of [['resultEvidencePolls', 'result-evidence'],
-              ['bindingPolls', 'bindings'], ['namespacePolls', 'namespace-check']]) {
+              ['bindingPolls', 'bindings'], ['namespacePolls', 'namespace-check']] as const) {
               if (phase === label) route[name] = (route[name] ?? 0) + 1;
             }
             if (!complete) {
@@ -450,7 +575,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observePublicationValidation &&
             property === 'clientStoreCancelOriginalValidation') {
-          return validation => {
+          return (validation: StoreValidation) => {
             target[property](validation);
             route.storeValidationRetirements = (route.storeValidationRetirements ?? 0) + 1;
             assert.equal(validation.state, undefined);
@@ -458,15 +583,15 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observeCapturePreparation &&
             ['strategyIssueEffectFreeCapturedRun',
-              'strategyIssueEffectfulCapturedRun'].includes(property)) {
+              'strategyIssueEffectfulCapturedRun'].includes(property as string)) {
           return () => assert.fail('blocking Captured Run issuance');
         }
         if (route.observeCapturePreparation &&
             property === 'strategyCapturedRunAdvance') {
-          return preparation => {
+          return (preparation: Cursor) => {
             const before = target.strategyCapturedRunFixturePhase(preparation);
             const result = target[property](preparation,
-              ['snapshot-inventory', 'root-check', 'rows-check'].includes(route.cancelCapturePhase) &&
+              ['snapshot-inventory', 'root-check', 'rows-check'].includes(route.cancelCapturePhase!) &&
                 before === route.cancelCapturePhase ? 1 : 32);
             const complete = checked(result);
             const phase = target.strategyCapturedRunFixturePhase(preparation);
@@ -484,13 +609,13 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
             assert.equal(completedDispatches, 3);
             if (mode === 'cancel-during-captured-run' && !scheduled &&
                 (phase === route.cancelCapturePhase || before === route.cancelCapturePhase) &&
-                route.capturePolls > 1 &&
-                (phase !== 'snapshot-inventory' || route.captureSnapshotPolls >= 3)) {
+                route.capturePolls! > 1 &&
+                (phase !== 'snapshot-inventory' || route.captureSnapshotPolls! >= 3)) {
               assert.equal(complete, false);
-              assert.ok(route.capturePolls > 1);
+              assert.ok(route.capturePolls! > 1);
               scheduled = true;
               if (route.cancelCapturePhase === 'root-check') cancellation.abort();
-              else if (['context-check', 'rows-check'].includes(route.cancelCapturePhase)) {
+              else if (['context-check', 'rows-check'].includes(route.cancelCapturePhase!)) {
                 // Cancel while the selected original checker is still pending;
                 // a timer can otherwise arrive after retained completion.
                 assert.equal(phase, route.cancelCapturePhase);
@@ -503,7 +628,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observeCapturePreparation &&
             property === 'strategyCapturedRunCancel') {
-          return preparation => {
+          return (preparation: Cursor) => {
             const completed = target.strategyCapturedRunFixturePhase(preparation) === 'retained';
             target[property](preparation);
             // Completed managed-view retirement is separate from cancellation;
@@ -517,13 +642,13 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observeSnapshotPreparation &&
             property === 'strategyHostOutputSnapshotAdvance') {
-          return value => {
+          return (value: Snapshot) => {
             const result = target[property](value, 1);
             const complete = checked(result);
             const admission = value.phase.$tag === 1 ? value.phase._0 : undefined;
             const canonical = admission?.phase.$tag === 2
               ? admission.phase._0 : undefined;
-            if (canonical?.text?.offset >= 64) {
+            if (canonical?.text?.offset! >= 64) {
               route.snapshotTextReached = true;
               if (mode === 'cancel-during-result-snapshot' && !scheduled) {
                 assert.equal(complete, false);
@@ -539,14 +664,14 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observeSnapshotPreparation &&
             property === 'strategyHostOutputSnapshotCancel') {
-          return value => {
+          return (value: Snapshot) => {
             const parent = value.parent;
             const admission = value.phase.$tag === 1 ? value.phase._0 : undefined;
             target[property](value);
             route.snapshotCancels = (route.snapshotCancels ?? 0) + 1;
             assert.equal(value.parent, undefined);
-            assert.equal(admission.live, 0);
-            assert.equal(admission.fields.length, 0);
+            assert.equal(admission!.live, 0);
+            assert.equal(admission!.fields.length, 0);
             // The child has no release authority over the parent Result pin.
             assert.notEqual(parent.receipt, undefined);
             assert.notEqual(parent.retained, undefined);
@@ -554,7 +679,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observeResultPreparation &&
             property === 'strategyHostResultTransformationAdvance') {
-          return value => {
+          return (value: Transformation) => {
             const result = target[property](value, 1);
             const complete = checked(result);
             assert.equal(typeof complete, 'boolean');
@@ -592,7 +717,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         }
         if (route.observeResultPreparation &&
             property === 'strategyHostResultTransformationCancel') {
-          return value => {
+          return (value: Transformation) => {
             target[property](value);
             resultPreparationCancels++;
             assert.equal(value.core.borrow, undefined);
@@ -604,16 +729,16 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
             property !== 'strategyModule_local_ManagedStartRetained') {
           return Reflect.get(target, property, receiver);
         }
-        return (...args) => {
+        return (...args: unknown[]) => {
           const dispatch = ++dispatches;
-          const operations = checked(target[property](...args));
+          const operations = checked(target[property](...args)) as LocalOperations;
           return {$tag: 1, _0: new Proxy(operations, {
             get(operation, name, receiver) {
               if (name === 'execute') return () => assert.fail('synchronous Compute');
               if ((route.observeResultPreparation || route.observeCapturePreparation ||
                   route.observePublicationValidation) &&
                   name === 'complete') {
-                return (...args) => {
+                return (...args: unknown[]) => {
                   const result = operation.complete(...args);
                   if (result.$tag === 1) completedDispatches++;
                   return result;
@@ -669,7 +794,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
                 return stopped;
               };
               if (name === 'advance_finalization' && mode === 'cancel-during-receipt') {
-                return quantum => {
+                return (quantum: number) => {
                   const result = operation.advance_finalization(Math.min(quantum, 1));
                   if (dispatch === observedDispatch && result.$tag === 1 &&
                       receiptTrace.length < 32) {
@@ -691,7 +816,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
                 };
               }
               if (name !== 'advance') return Reflect.get(operation, name, receiver);
-              return quantum => {
+              return (quantum: number) => {
                 const result = operation.advance(Math.min(quantum, 1));
                 if (dispatch === observedDispatch && result.$tag === 1) {
                   producerWork += result._0.work;
@@ -714,29 +839,31 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         };
       },
     });
-    const host = createNodeHostEntry(() => observedMoon, installStrategyContributions);
+    const host = createNodeHostEntry<FixtureMoon>(() => observedMoon, installStrategyContributions);
     const runtime = runtimeCore(observedMoon);
     const options = {moon, control: runtime.publicationControl,
       ...(captured ? {
-        publicationOriginal: capturePreparation.publicationOriginal,
-        publicationPreparation: capturePreparation.publicationPreparation,
-        compilationOriginal: capturePreparation.compilationOriginal,
+        publicationOriginal: capturePreparation!.publicationOriginal,
+        publicationPreparation: capturePreparation!.publicationPreparation,
+        compilationOriginal: capturePreparation!.compilationOriginal,
         requestIdentity: captureRequestIdentity,
       } : {publicationOriginal: Object.freeze({...publicationOriginalFixture(moon, prepared, true),
-        authoringContext: preparation.manager.authoringContextOriginal(prepared, preparationRequest)})}),
+        authoringContext: preparation!.manager.authoringContextOriginal(prepared!, preparationRequest)})}),
       preparedProgram: prepared, authorityScopeCid: cid('a'),
       namespaceId: route.publicationNamespace ?? 'local',
       storeAuthorityCid: cid('c'), now: () => captured
         ? new Date().toISOString() : '2026-09-30T00:00:00.000Z'};
-    let plan = captured ? acquiredTaskPublicationPlan({...options,
+    let plan: Plan = captured ? acquiredTaskPublicationPlan({...options,
       acquired: acquiredTaskRunAdmission(options), captured,
       sourceEvidence: options.control.admitRunEvidence('source_evidence',
         await captured.issueSourceEvidence({authorityScopeCid: options.authorityScopeCid,
-          effectiveDataPolicyCid: captured.checkedSource.sourceDataPolicyCid}),
+          effectiveDataPolicyCid: captured!.checkedSource.sourceDataPolicyCid}),
         {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 100}),
-      effectiveDataPolicyCid: moon.clientProgramPublicationDataPolicyCid(prepared),
-      captureStartedAt: captured.captureStartedAt,
-      captureCompletedAt: captured.captureCompletedAt}) : sourceFreeTaskPlan(options);
+      effectiveDataPolicyCid: moon.clientProgramPublicationDataPolicyCid(prepared)!,
+      captureStartedAt: captured!.captureStartedAt,
+      captureCompletedAt: captured!.captureCompletedAt} as typeof options &
+      Parameters<typeof acquiredTaskPublicationPlan<ReturnType<typeof options.control.issueProgramInitialRetention>>>[0])
+      : sourceFreeTaskPlan(options);
     if (route.withoutClientSelection) {
       // This optional selection is not the captured graph's ResultPort. The
       // ordinary publication API must still use that exact checked occurrence.
@@ -749,8 +876,8 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
       directory: join(directory, 'publication'), storeAuthorityCid: cid('c'),
       capacityBytes: 512 * 1024 * 1024,
       // The same Store holds Result data, schemas and publication contracts.
-      maxObjectBytes: Math.max(plan.outputLimits.maxWireBytes,
-        plan.outputLimits.maxSchemaBytes, plan.contractLimits.maxWireBytes), maxObjects: 100,
+      maxObjectBytes: Math.max(plan.outputLimits.maxWireBytes!,
+        plan.outputLimits.maxSchemaBytes!, plan.contractLimits.maxWireBytes!), maxObjects: 100,
       maxContractNodes: 10000, maxContractDepth: 64,
     }, runtime.publicationControl);
     // Carrier and Bridge outputs retain managed generations; this injects a
@@ -758,31 +885,31 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
     let publicationWriters = 0;
     const publicationStore = route.observePublicationValidation
       ? Object.freeze({...publication,
-        async putPublicationContract(...args) {
+        async putPublicationContract(...args: Parameters<Publication['putPublicationContract']>) {
           route.contractWrites = (route.contractWrites ?? 0) + 1;
-          return publication.putPublicationContract(...args);
+          return publication!.putPublicationContract(...args);
         },
-        async createAttempt(...args) {
+        async createAttempt(...args: Parameters<Publication['createAttempt']>) {
           route.attemptCreates = (route.attemptCreates ?? 0) + 1;
-          return publication.createAttempt(...args);
+          return publication!.createAttempt(...args);
         },
-        async beginPublicationAttemptWithRecords(...args) {
+        async beginPublicationAttemptWithRecords(...args: Parameters<Publication['beginPublicationAttemptWithRecords']>) {
           route.atomicAttemptCreates = (route.atomicAttemptCreates ?? 0) + 1;
-          return publication.beginPublicationAttemptWithRecords(...args);
+          return publication!.beginPublicationAttemptWithRecords(...args);
         },
       }) : !route.publicationFault ? publication
       : Object.freeze({...publication,
-        createPreparedObjectWriter(...args) {
+        createPreparedObjectWriter(...args: Parameters<Publication['createPreparedObjectWriter']>) {
           assert.equal(dispatches, 9, 'publication follows all Compute tasks');
-          const writer = publication.createPreparedObjectWriter(...args);
+          const writer = publication!.createPreparedObjectWriter(...args);
           if (++publicationWriters !== 1) return writer;
           return Object.freeze({...writer,
-            async append(...parts) {
+            async append(...parts: Parameters<typeof writer.append>) {
               if (route.publicationFault !== 'append') return writer.append(...parts);
               appendsFailed++;
               throw new Error('InjectedPublicationAppendFailure');
             },
-            async seal(...identity) {
+            async seal(...identity: Parameters<typeof writer.seal>) {
               if (route.publicationFault !== 'finalize') return writer.seal(...identity);
               finalizationsFailed++;
               throw new Error('InjectedPublicationFinalizeFailure');
@@ -794,30 +921,30 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
           });
         },
       });
-    const leases = [];
+    const leases: string[] = [];
     const configuration = installLocalRetainedStore((key, bytes) => {
       leases.push(key);
       const failWrite = leases.length === (route.failLease ?? 1) &&
         (mode === 'append-failure' || mode === 'finalize-failure');
-      let writer, closed = false;
+      let writer: ReturnType<Retained['reserve']> | undefined, closed = false;
       return Object.freeze({
         status: () => ({reservedBytes: writer && (!closed ||
           (failWrite && !permitCleanup)) ? bytes : 0,
           cleanupPending: (failWrite && !permitCleanup) ||
             (writer?.cleanupHandle?.status().pending ?? false)}),
         reserve(value) {
-          writer = retained.reserve(value);
+          writer = retained!.reserve(value);
           if (!failWrite) return writer;
           return Object.freeze({
-            start: () => writer.start(),
+            start: () => writer!.start(),
             async append(part) {
-              if (mode !== 'append-failure') return writer.append(part);
+              if (mode !== 'append-failure') return writer!.append(part);
               appendsFailed++;
               throw new Error('InjectedRetainedAppendFailure');
             },
             async seal(identity) {
               finalizationsFailed++;
-              await writer.seal(identity);
+              await writer!.seal(identity);
               throw new Error('InjectedRetainedFinalizeFailure');
             },
           });
@@ -852,13 +979,13 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
           owner = await host.runPublishedCapturedStrategy(setup,
             {store: publicationStore, plan}, {local: configuration},
             cancellation.signal);
-          execution = owner.execution;
+          execution = owner.execution as Execution;
           return owner;
         } catch (error) {
-          execution = error.execution;
-          publicationFailure = error;
+          execution = (error as FixtureError).execution;
+          publicationFailure = error as FixtureError;
           if (mode !== 'success') throw error;
-          throw new Error(`${error.message}: ${inspect(error.cause)}; ` +
+          throw new Error(`${(error as FixtureError).message}: ${inspect((error as FixtureError).cause)}; ` +
             `failure=${inspect(execution?.failure, {depth: 8})}`, {cause: error});
         }
       },
@@ -866,9 +993,9 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
   } catch (cause) {
     hasPrimaryFailure = true;
     primaryFailure = cause;
-    if (cause?.code !== 'RunHostTaskInvocationRejected') throw cause;
-    throw Object.assign(new Error(`${cause.message}: ${inspect(cause.cause, {depth: 6})}`,
-      {cause}), {code: cause.code});
+    if ((cause as FixtureError | undefined)?.code !== 'RunHostTaskInvocationRejected') throw cause;
+    throw Object.assign(new Error(`${(cause as FixtureError).message}: ${inspect((cause as FixtureError).cause, {depth: 6})}`,
+      {cause}), {code: (cause as FixtureError).code});
   } finally {
     const beforeCleanup = dispatches;
     permitCleanup = true;
@@ -900,8 +1027,8 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
     }, async () => {
       if (execution) {
         assert.equal(dispatches, beforeCleanup, 'cleanup must not redispatch Compute');
-        assert.equal(execution.usage().heldBytes, 0n);
-        assert.equal(execution.usage().reservedExecutionBytes, 0n);
+        assert.equal((execution.usage() as {heldBytes: bigint}).heldBytes, 0n);
+        assert.equal((execution.usage() as {reservedExecutionBytes: bigint}).reservedExecutionBytes, 0n);
       }
       if (retained) {
         assert.equal(retained.status().reservedBytes, 0);
@@ -914,8 +1041,8 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
         assert.equal(publication.status().reservedObjects, 0);
       }
       if (captured) {
-        assert.equal(nativeSourceIdentityMatches(captured.capture,
-          captured.identity), true, 'Compute cleanup must not retire the acquisition');
+        assert.equal(nativeSourceIdentityMatches(captured!.capture,
+          captured!.identity), true, 'Compute cleanup must not retire the acquisition');
       }
     }, async () => {
       if (!retainedCloseStarted) {
@@ -932,7 +1059,7 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
       }
       await captured?.capture.cleanupHandle?.retry();
       if (captured?.capture.cleanupHandle) {
-        assert.equal(captured.capture.cleanupHandle.status().pending, false);
+        assert.equal(captured!.capture.cleanupHandle.status().pending, false);
       }
     }, async () => {
       if (run === undefined) return;
@@ -942,20 +1069,21 @@ async function retainedRun(document, use, mode = 'success', budgets, captureRows
           run.value, captureRequestIdentity) !== true) throw cause;
       }
     }, async () => {
-      if (run !== undefined) preparation.retireOriginal(prepared);
+      if (run !== undefined) preparation!.retireOriginal(prepared!);
     }, async () => {
-      if (run !== undefined) preparation.manager.severPreparation(prepared, run.original);
+      if (run !== undefined) preparation!.manager.severPreparation(prepared!, run.original);
     }, async () => {
       if (run !== undefined) checked(moon.clientProgramInstalledManagedRunRetire(run.value));
     }, async () => {
-      if (run !== undefined) preparation.manager.retireSeveredPreparation(run.original);
+      if (run !== undefined) preparation!.manager.retireSeveredPreparation(run.original!);
     }, async () => {
       await preparation?.close();
     }, async () => {
       await rm(directory, {recursive: true, force: true});
     }];
-    let nextCleanup = 0, cleanupInFlight, reportedCleanupFailure;
-    const cleanupErrors = [];
+    let nextCleanup = 0, cleanupInFlight: Promise<{pending: boolean}> | undefined,
+      reportedCleanupFailure: (Error & {cleanupPending: boolean}) | undefined;
+    const cleanupErrors: unknown[] = [];
     const cleanupHandle = Object.freeze({
       status: () => Object.freeze({pending: nextCleanup < cleanupSteps.length}),
       retry() {
@@ -1033,18 +1161,18 @@ for (const mode of ['success', 'cancel-during-export', 'cancel-during-export-pre
         await assertPublishedRows(publication, plan, owner.execution,
           [{id: 1, s: text}, {id: 2, s: null}]);
       } else {
-        let execution;
+        let execution!: Execution;
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunExecutionFailed');
-          execution = error.execution;
+          assert.equal((error as FixtureError).code, 'CapturedRunExecutionFailed');
+          execution = (error as FixtureError).execution;
           return true;
         });
         assert.equal(execution.status, 'host-tasks-failed');
         assert.deepEqual(execution.completed, []);
         if (mode === 'cancel-during-export') {
           assert.equal(execution.failure.code, 'ManagedExecutionFailed');
-          assert.equal(execution.failure.cause.primaryFailure, observations().abortReason);
-          assert.equal(execution.failure.cause.primaryFailure.name, 'AbortError');
+          assert.equal(execution.failure.cause!.primaryFailure, observations().abortReason);
+          assert.equal(execution.failure.cause!.primaryFailure!.name, 'AbortError');
           assert.equal(execution.failure.cleanupPending, true);
           assert.equal(observations().exportSteps, 10);
         } else {
@@ -1095,13 +1223,13 @@ for (const mode of ['success', 'cancel-during-result-order']) {
         await assertPublishedRows(publication, plan, owner.execution,
           [{id: 2, s: `${prefix}a`}, {id: 1, s: `${prefix}b`}]);
       } else {
-        let execution;
+        let execution!: Execution;
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunPublicationFailed');
-          assert.equal(error.cause.code, 'DurableResultPayloadFailed');
-          assert.equal(error.cause.primaryFailure, observations().abortReason);
-          assert.equal(error.cause.cause, observations().abortReason);
-          execution = error.execution;
+          assert.equal((error as FixtureError).code, 'CapturedRunPublicationFailed');
+          assert.equal((error as FixtureError).cause!.code, 'DurableResultPayloadFailed');
+          assert.equal((error as FixtureError).cause!.primaryFailure, observations().abortReason);
+          assert.equal((error as FixtureError).cause!.cause, observations().abortReason);
+          execution = (error as FixtureError).execution;
           return true;
         });
         assert.equal(observations().scheduled, true);
@@ -1135,7 +1263,7 @@ for (const mode of ['success', 'cancel-during-result-snapshot']) {
       stage.results.out.order_by = [{id: 'desc'}];
       if (stage.inputs.r) stage.steps[0].select = ['id', 'note'];
     }
-    const route = {observeResultPreparation: true, observeSnapshotPreparation: true};
+    const route: Route = {observeResultPreparation: true, observeSnapshotPreparation: true};
     await retainedRun(JSON.stringify(document), async ({run, plan, publication, observations}) => {
       if (mode === 'success') {
         const owner = await run();
@@ -1144,11 +1272,11 @@ for (const mode of ['success', 'cancel-during-result-snapshot']) {
         await assertPublishedRows(publication, plan, owner.execution, [second, first]);
       } else {
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunPublicationFailed');
-          assert.equal(error.cause.code, 'DurableResultPayloadFailed');
-          assert.equal(error.cause.primaryFailure, observations().abortReason);
-          assert.equal(error.cause.cause, observations().abortReason);
-          assert.deepEqual(error.execution.completed.map(task => task.task), [0, 1, 2]);
+          assert.equal((error as FixtureError).code, 'CapturedRunPublicationFailed');
+          assert.equal((error as FixtureError).cause!.code, 'DurableResultPayloadFailed');
+          assert.equal((error as FixtureError).cause!.primaryFailure, observations().abortReason);
+          assert.equal((error as FixtureError).cause!.cause, observations().abortReason);
+          assert.deepEqual((error as FixtureError).execution.completed.map(task => task.task), [0, 1, 2]);
           return true;
         });
         assert.equal(route.snapshotTextReached, true);
@@ -1179,28 +1307,28 @@ for (const phase of ['success', 'root-check', 'snapshot-inventory', 'context-che
       stage.results.out.order_by = [{id: 'desc'}];
       if (stage.inputs.r) stage.steps[0].select = ['id', 'note'];
     }
-    const route = {observeCapturePreparation: true, cancelCapturePhase: phase};
+    const route: Route = {observeCapturePreparation: true, cancelCapturePhase: phase};
     const mode = phase === 'success' ? 'success' : 'cancel-during-captured-run';
     await retainedRun(JSON.stringify(document), async ({run, plan, publication, observations}) => {
       if (mode === 'success') {
         const owner = await run();
         assert.equal(owner.status, 'published');
-        assert.ok(route.capturePhases.has('root-check'));
-        assert.ok(route.capturePhases.has('context-check'));
-        assert.ok(route.capturePhases.has('rows-check'));
+        assert.ok(route.capturePhases!.has('root-check'));
+        assert.ok(route.capturePhases!.has('context-check'));
+        assert.ok(route.capturePhases!.has('rows-check'));
         await assertPublishedRows(publication, plan, owner.execution, [second, first]);
         assert.equal(route.captureCancels ?? 0, 0);
         assert.equal(route.captureRetirements, 1);
       } else {
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunPublicationFailed');
-          assert.equal(error.cause, observations().abortReason);
-          assert.deepEqual(error.execution.completed.map(task => task.task), [0, 1, 2]);
+          assert.equal((error as FixtureError).code, 'CapturedRunPublicationFailed');
+          assert.equal((error as FixtureError).cause, observations().abortReason);
+          assert.deepEqual((error as FixtureError).execution.completed.map(task => task.task), [0, 1, 2]);
           return true;
         });
-        assert.ok(route.capturePhases.has(phase));
-        if (phase === 'root-check') assert.ok(route.captureRootPolls > 1);
-        if (phase === 'snapshot-inventory') assert.ok(route.captureSnapshotPolls >= 3);
+        assert.ok(route.capturePhases!.has(phase));
+        if (phase === 'root-check') assert.ok(route.captureRootPolls! > 1);
+        if (phase === 'snapshot-inventory') assert.ok(route.captureSnapshotPolls! >= 3);
         assert.equal(route.captureCancels, 1);
         assert.equal(observations().scheduled, true);
         await assert.rejects(publication.lookupCommittedIndex({
@@ -1209,7 +1337,7 @@ for (const phase of ['success', 'root-check', 'snapshot-inventory', 'context-che
           runDefinitionCid: plan.runDefinition.identity,
         }, () => true), /PublicationLookupDenied/);
       }
-      assert.ok(route.capturePolls > 1);
+      assert.ok(route.capturePolls! > 1);
       assert.equal(observations().dispatches, 3);
       assert.equal(observations().completedDispatches, 3);
     }, mode, undefined, undefined, false, route);
@@ -1232,7 +1360,7 @@ for (const phase of ['success', 'before-retained-check', 'after-retained-check']
       stage.results.out.order_by = [{id: 'desc'}];
       if (stage.inputs.r) stage.steps[0].select = ['id', 'note'];
     }
-    const route = {observePublicationValidation: true, cancelValidationPhase: phase,
+    const route: Route = {observePublicationValidation: true, cancelValidationPhase: phase,
       publicationNamespace: `scope-${'é'.repeat(4097)}😀`};
     const mode = phase === 'success' ? 'success' : 'cancel-during-publication-validation';
     await retainedRun(JSON.stringify(document), async ({run, plan, publication, observations}) => {
@@ -1242,19 +1370,19 @@ for (const phase of ['success', 'before-retained-check', 'after-retained-check']
         assert.equal(route.retainedChainStarts, 1);
         assert.equal(route.validationPolls, 1);
         assert.equal(route.validationCancels, 1);
-        assert.ok(route.commitPolls > 1, 'the original Store checker must actually yield');
-        assert.ok(route.resultEvidencePolls > 1);
-        assert.ok(route.bindingPolls > 1);
-        assert.ok(route.namespacePolls > 1);
+        assert.ok(route.commitPolls! > 1, 'the original Store checker must actually yield');
+        assert.ok(route.resultEvidencePolls! > 1);
+        assert.ok(route.bindingPolls! > 1);
+        assert.ok(route.namespacePolls! > 1);
         assert.equal(route.storeValidationRetirements, 1);
         await assertPublishedRows(publication, plan, owner.execution, [second, first]);
         assert.equal(route.atomicAttemptCreates, 1);
         assert.equal(route.attemptCreates ?? 0, 0);
       } else {
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunPublicationFailed');
-          assert.equal(error.cause, observations().abortReason);
-          assert.deepEqual(error.execution.completed.map(task => task.task), [0, 1, 2]);
+          assert.equal((error as FixtureError).code, 'CapturedRunPublicationFailed');
+          assert.equal((error as FixtureError).cause, observations().abortReason);
+          assert.deepEqual((error as FixtureError).execution.completed.map(task => task.task), [0, 1, 2]);
           return true;
         });
         assert.equal(route.retainedChainStarts, 1);
@@ -1283,7 +1411,7 @@ for (const withoutClientSelection of [false, true]) {
     withoutClientSelection ? ' without Client selection' : ''}`, async () => {
     const fields = Object.fromEntries(Array.from({length: 65}, (_, index) =>
       [`k${1000 + index}`, {type: 'number', nullable: false}]));
-    const payload = first => Object.fromEntries(Object.keys(fields).map((name, index) =>
+    const payload = (first: number) => Object.fromEntries(Object.keys(fields).map((name, index) =>
       [name, first + index]));
     const first = {id: 1, payload: payload(100)};
     const second = {id: 2, payload: payload(200)};
@@ -1305,13 +1433,13 @@ for (const withoutClientSelection of [false, true]) {
         assert.equal(observations().resultSchemaReached, true);
         await assertPublishedRows(publication, plan, owner.execution, [second, first]);
       } else {
-        let execution;
+        let execution!: Execution;
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunPublicationFailed');
-          assert.equal(error.cause.code, 'DurableResultPayloadFailed');
-          assert.equal(error.cause.primaryFailure, observations().abortReason);
-          assert.equal(error.cause.cause, observations().abortReason);
-          execution = error.execution;
+          assert.equal((error as FixtureError).code, 'CapturedRunPublicationFailed');
+          assert.equal((error as FixtureError).cause!.code, 'DurableResultPayloadFailed');
+          assert.equal((error as FixtureError).cause!.primaryFailure, observations().abortReason);
+          assert.equal((error as FixtureError).cause!.cause, observations().abortReason);
+          execution = (error as FixtureError).execution;
           return true;
         });
         assert.equal(observations().scheduled, true);
@@ -1368,13 +1496,13 @@ for (const {name, family, mode, cancelDispatch} of [
     mode === 'arithmetic' ? '1 / (id - id) > 0'
       : mode === 'cancel-during-receipt' ? 'id >= 2' : 'id >= 1'),
   async ({run, plan, publication, observations, permitCleanup}) => {
-    let execution;
+    let execution!: Execution;
     await assert.rejects(async () => {
       await run();
       assert.fail(`Unexpected publication: ${inspect(observations().receiptTrace)}`);
     }, error => {
-      assert.equal(error.code, 'CapturedRunExecutionFailed', error.message);
-      execution = error.execution;
+      assert.equal((error as FixtureError).code, 'CapturedRunExecutionFailed', (error as FixtureError).message);
+      execution = (error as FixtureError).execution;
       return true;
     });
     assert.equal(execution.status, 'host-tasks-failed');
@@ -1411,10 +1539,10 @@ for (const {name, family, publicationFault} of [
 ]) {
   test(name, async () => retainedRun(familyProgram(family),
     async ({run, plan, publication, observations, permitCleanup}) => {
-      let failure;
+      let failure!: FixtureError;
       await assert.rejects(run(), error => {
-        failure = error;
-        return error.code === 'CapturedRunPublicationFailed';
+        failure = error as FixtureError;
+        return (error as FixtureError).code === 'CapturedRunPublicationFailed';
       });
       assert.equal(failure.execution.status, 'host-tasks-completed');
       assert.equal(failure.execution.completed.length, 9);
@@ -1422,18 +1550,18 @@ for (const {name, family, publicationFault} of [
       assert.equal(publicationFault === 'append' ? observations().appendsFailed
         : observations().finalizationsFailed, 1);
       assert.equal(failure.cleanupPending, true);
-      assert.equal(failure.cleanupHandle.status().pending, true);
+      assert.equal(failure.cleanupHandle!.status().pending, true);
       assert.ok(publication.status().reservedBytes > 0);
       await assert.rejects(publication.lookupCommittedIndex({
         namespaceId: plan.request.namespaceId,
         authorityScopeCid: plan.request.authorityScopeCid,
         runDefinitionCid: plan.runDefinition.identity,
       }, () => true), /PublicationLookupDenied/);
-      assert.equal((await failure.cleanupHandle.retry()).pending, true);
-      assert.equal(failure.cleanupHandle.status().pending, true);
+      assert.equal((await failure.cleanupHandle!.retry()).pending, true);
+      assert.equal(failure.cleanupHandle!.status().pending, true);
       assert.equal(observations().dispatches, 9);
       permitCleanup();
-      assert.equal((await failure.cleanupHandle.retry()).pending, false);
+      assert.equal((await failure.cleanupHandle!.retry()).pending, false);
       assert.equal(publication.status().reservedBytes, 0);
       assert.equal(publication.status().reservedObjects, 0);
       assert.equal(observations().dispatches, 9, 'cleanup never repeats Compute');
@@ -1466,26 +1594,26 @@ for (const {name, work, workspace, failure} of [
         const owner = await run();
         assert.equal(owner.status, 'published');
         assert.equal(observations().producerWork, 103n);
-        const inventory = owner.execution.publicationInventory.occurrences;
+        const inventory = owner.execution.publicationInventory!.occurrences;
         assert.deepEqual(inventory.map(value => value.name).sort(),
           [...resultNames].sort());
         for (const name of resultNames) {
           const occurrence = inventory.find(value => value.name === name);
-          const chunks = [];
+          const chunks: Buffer[] = [];
           await publication.consumeCommittedResult({
             namespaceId: plan.request.namespaceId,
             authorityScopeCid: plan.request.authorityScopeCid,
             runDefinitionCid: plan.runDefinition.identity,
-          }, occurrence.definitionContract.identity, () => true,
+          }, (occurrence!.definitionContract as {identity: string}).identity, () => true,
           chunk => chunks.push(Buffer.from(chunk)));
           assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')),
             [{id: 3}, {id: 1}, {id: 2}]);
         }
       } else {
-        let execution;
+        let execution!: Execution;
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunExecutionFailed');
-          execution = error.execution;
+          assert.equal((error as FixtureError).code, 'CapturedRunExecutionFailed');
+          execution = (error as FixtureError).execution;
           return true;
         });
         assert.deepEqual(execution.completed, []);
@@ -1511,10 +1639,10 @@ for (const {name: mode} of [
     async () => retainedRun(program([{id: 3}, {id: 1}, {id: 2}],
       mode === 'arithmetic' ? '1 / (id - id) > 0' : 'id >= 2'),
     async ({run, plan, publication, observations, permitCleanup}) => {
-      let execution;
+      let execution!: Execution;
       await assert.rejects(run(), error => {
-        assert.equal(error.code, 'CapturedRunExecutionFailed');
-        execution = error.execution;
+        assert.equal((error as FixtureError).code, 'CapturedRunExecutionFailed');
+        execution = (error as FixtureError).execution;
         return true;
       });
       assert.equal(execution.status, 'host-tasks-failed');
@@ -1540,8 +1668,8 @@ for (const {name: mode} of [
         assert.equal(observations().finalizationsFailed, 1);
         assert.equal(execution.cleanupPending(), true);
         assert.equal(await execution.cleanup(), false);
-        assert.ok(execution.usage().reservedExecutionBytes > 0n ||
-          execution.usage().heldBytes > 0n);
+        assert.ok((execution.usage() as {reservedExecutionBytes: bigint}).reservedExecutionBytes > 0n ||
+          (execution.usage() as {heldBytes: bigint}).heldBytes > 0n);
         assert.equal(observations().dispatches, 1);
         permitCleanup();
       }
@@ -1564,18 +1692,18 @@ for (const {name, rows, expected} of [
       assert.ok(owner.execution.completed.every(value =>
         value.outputRepresentation === 'retained-file'));
       assert.equal(leases.length, 3);
-      const inventory = owner.execution.publicationInventory.occurrences;
+      const inventory = owner.execution.publicationInventory!.occurrences;
       assert.deepEqual(inventory.map(value => value.name).sort(), [...resultNames].sort());
       // Resolve each independently named committed Result. A missing consumer
       // cannot remove its own assertion by disappearing from the inventory.
       for (const name of resultNames) {
         const occurrence = inventory.find(value => value.name === name);
-        const chunks = [];
+        const chunks: Buffer[] = [];
         const result = await publication.consumeCommittedResult({
           namespaceId: plan.request.namespaceId,
           authorityScopeCid: plan.request.authorityScopeCid,
           runDefinitionCid: plan.runDefinition.identity,
-        }, occurrence.definitionContract.identity, () => true,
+        }, (occurrence!.definitionContract as {identity: string}).identity, () => true,
         chunk => chunks.push(Buffer.from(chunk)));
         assert.equal(result.rowCount, expected.length);
         assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), expected);
@@ -1599,17 +1727,17 @@ for (const {name, rows, expected} of [
         assert.ok(owner.execution.completed.every(value =>
           value.realization === 'local' && value.outputRepresentation === 'retained-file'));
         assert.equal(leases.length, 3);
-        assert.equal(nativeSourceIdentityMatches(captured.capture, captured.identity), true);
-        const inventory = owner.execution.publicationInventory.occurrences;
+        assert.equal(nativeSourceIdentityMatches(captured!.capture, captured!.identity), true);
+        const inventory = owner.execution.publicationInventory!.occurrences;
         assert.deepEqual(inventory.map(value => value.name).sort(), [...resultNames].sort());
         for (const name of resultNames) {
           const occurrence = inventory.find(value => value.name === name);
-          const chunks = [];
+          const chunks: Buffer[] = [];
           const result = await publication.consumeCommittedResult({
             namespaceId: plan.request.namespaceId,
             authorityScopeCid: plan.request.authorityScopeCid,
             runDefinitionCid: plan.runDefinition.identity,
-          }, occurrence.definitionContract.identity, () => true,
+          }, (occurrence!.definitionContract as {identity: string}).identity, () => true,
           chunk => chunks.push(Buffer.from(chunk)));
           assert.equal(result.rowCount, expected.length);
           assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), expected);
@@ -1625,8 +1753,8 @@ test('file-captured identity observes delivered cancellation and preserves acqui
       let rows = 0, finishes = 0;
       const observed = new Proxy(moon, {get(target, name, receiver) {
         if (name === 'clientProgramAppendCapturedSourceIdentityScan') {
-          return (...args) => {
-            const result = target[name](...args);
+          return (...args: Parameters<FixtureMoon['clientProgramAppendCapturedSourceIdentityScan']>) => {
+            const result = target[name](...args) as {$tag: number};
             if (result.$tag === 1 && ++rows === 1) {
               setImmediate(() => cancellation.abort());
             }
@@ -1634,19 +1762,21 @@ test('file-captured identity observes delivered cancellation and preserves acqui
           };
         }
         if (name === 'clientProgramFinishCapturedSourceIdentityScan') {
-          return (...args) => { finishes++; return target[name](...args); };
+          return (...args: Parameters<FixtureMoon['clientProgramFinishCapturedSourceIdentityScan']>) => {
+            finishes++; return target[name](...args);
+          };
         }
         return Reflect.get(target, name, receiver);
       }});
       await assert.rejects(identifyRetainedCapturedSource(observed,
-        captured.capture.source(), cancellation.signal), {name: 'AbortError'});
+        captured!.capture.source(), cancellation.signal), {name: 'AbortError'});
       assert.equal(rows, 1);
       assert.equal(finishes, 0);
-      assert.equal(captured.capture.storageUsage().reservedReadBufferBytes, 0);
-      assert.equal(nativeSourceIdentityMatches(captured.capture, captured.identity), true);
-      const identity = await identifyRetainedCapturedSource(moon, captured.capture.source());
+      assert.equal((captured!.capture.storageUsage() as {reservedReadBufferBytes: number}).reservedReadBufferBytes, 0);
+      assert.equal(nativeSourceIdentityMatches(captured!.capture, captured!.identity), true);
+      const identity = await identifyRetainedCapturedSource(moon, captured!.capture.source());
       assert.equal(moon.clientProgramCapturedSourceLogicalCid(identity),
-        moon.clientProgramCapturedSourceLogicalCid(captured.identity));
+        moon.clientProgramCapturedSourceLogicalCid(captured!.identity));
       const owner = await run();
       assert.equal(owner.status, 'published');
       await assertPublishedRows(publication, plan, owner.execution, [{id: 2}, {id: 3}]);
@@ -1656,13 +1786,13 @@ test('file-captured retained Host preserves source custody after positive Comput
   async () => retainedRun(capturedProgram(),
     async ({run, plan, publication, captured, observations}) => {
       await assert.rejects(run, error => {
-        const execution = error.execution;
+        const execution = (error as FixtureError).execution;
         assert.equal(observations().scheduled, true);
         assert.equal(observations().sawStop, true);
         assert.ok(observations().producerWork > 0n);
         assert.equal(execution.completed.length, 0);
         assert.equal(observations().dispatches, 1);
-        assert.equal(nativeSourceIdentityMatches(captured.capture, captured.identity), true);
+        assert.equal(nativeSourceIdentityMatches(captured!.capture, captured!.identity), true);
         return true;
       });
       await assert.rejects(publication.lookupCommittedIndex({
@@ -1688,25 +1818,25 @@ for (const {name, work, workspace, failure} of [
         const owner = await run();
         assert.equal(owner.status, 'published');
         assert.equal(observations().producerWork, 51n);
-        const inventory = owner.execution.publicationInventory.occurrences;
+        const inventory = owner.execution.publicationInventory!.occurrences;
         assert.deepEqual(inventory.map(value => value.name).sort(), [...resultNames].sort());
         for (const name of resultNames) {
           const occurrence = inventory.find(value => value.name === name);
-          const chunks = [];
+          const chunks: Buffer[] = [];
           await publication.consumeCommittedResult({
             namespaceId: plan.request.namespaceId,
             authorityScopeCid: plan.request.authorityScopeCid,
             runDefinitionCid: plan.runDefinition.identity,
-          }, occurrence.definitionContract.identity, () => true,
+          }, (occurrence!.definitionContract as {identity: string}).identity, () => true,
           chunk => chunks.push(Buffer.from(chunk)));
           assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')),
             [{id: 1}, {id: 2}, {id: 3}]);
         }
       } else {
-        let execution;
+        let execution!: Execution;
         await assert.rejects(run(), error => {
-          assert.equal(error.code, 'CapturedRunExecutionFailed');
-          execution = error.execution;
+          assert.equal((error as FixtureError).code, 'CapturedRunExecutionFailed');
+          execution = (error as FixtureError).execution;
           return true;
         });
         assert.deepEqual(execution.completed, []);
@@ -1721,7 +1851,7 @@ for (const {name, work, workspace, failure} of [
           runDefinitionCid: plan.runDefinition.identity,
         }, () => true), /PublicationLookupDenied/);
       }
-      assert.equal(nativeSourceIdentityMatches(captured.capture, captured.identity), true);
+      assert.equal(nativeSourceIdentityMatches(captured!.capture, captured!.identity), true);
     }, failure ?? 'success', {work, workspace}, [{id: 1}, {id: 2}, {id: 3}], fileInput));
 }
 }
@@ -1738,15 +1868,15 @@ for (const {name, mode} of [
     async () => retainedRun(capturedProgram(mode === 'arithmetic'
       ? '1 / (id - id) > 0' : 'id >= 2'),
     async ({run, plan, publication, captured, observations, permitCleanup}) => {
-      let execution;
+      let execution!: Execution;
       await assert.rejects(run(), error => {
-        assert.equal(error.code, 'CapturedRunExecutionFailed');
-        execution = error.execution;
+        assert.equal((error as FixtureError).code, 'CapturedRunExecutionFailed');
+        execution = (error as FixtureError).execution;
         return true;
       });
       assert.deepEqual(execution.completed, []);
       assert.equal(observations().dispatches, 1);
-      assert.equal(nativeSourceIdentityMatches(captured.capture, captured.identity), true);
+      assert.equal(nativeSourceIdentityMatches(captured!.capture, captured!.identity), true);
       await assert.rejects(publication.lookupCommittedIndex({
         namespaceId: plan.request.namespaceId,
         authorityScopeCid: plan.request.authorityScopeCid,
@@ -1766,8 +1896,8 @@ for (const {name, mode} of [
         assert.equal(observations().finalizationsFailed, 1);
         assert.equal(execution.cleanupPending(), true);
         assert.equal(await execution.cleanup(), false);
-        assert.ok(execution.usage().heldBytes > 0n ||
-          execution.usage().reservedExecutionBytes > 0n);
+        assert.ok((execution.usage() as {heldBytes: bigint}).heldBytes > 0n ||
+          (execution.usage() as {reservedExecutionBytes: bigint}).reservedExecutionBytes > 0n);
         assert.equal(observations().dispatches, 1);
         permitCleanup();
       }

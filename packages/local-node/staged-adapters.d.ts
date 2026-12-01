@@ -550,3 +550,16 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
     number, max_value_text_bytes: number, max_comparison_work: number, max_output_bytes: number,
     max_output_nodes: number, max_output_depth: number): unknown;
 }
+
+declare module '*_build/js/release/build/connectors/duckdb/conformance/conformance.js' {
+  export function strategyFixtureCapturedRetainedSubset(prepared: unknown, source: unknown, registry: string,
+    values: string, fragment: string, work: number, workspace: number): object | undefined;
+  export function strategyFixtureSourceFreeRetainedSubset(prepared: unknown, registry: string, values: string,
+    fragment: string, work: number, workspace: number): object | undefined;
+  export function strategyFixtureConfiguredTaskStepCount(setup: object, task: number): number | undefined;
+  export function strategyFixtureManagedFilterArithmetic(issue: unknown, step: number): boolean;
+  export function strategyFixtureRetainedCapturedFilterArithmetic(issue: unknown): boolean;
+  export function strategyFixtureRetainedChainFilterArithmetic(issue: unknown): boolean;
+  export function strategyFixtureRetainedInputLimit(issue: unknown): boolean;
+  export function strategyFixtureRetainedRowLimit(issue: unknown): boolean;
+}

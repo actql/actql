@@ -8892,3 +8892,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/provider-construction-current.test.d.mts
 /proofs/relation-pipeline/provider-construction.test.mjs
 /proofs/relation-pipeline/provider-construction.test.d.mts
+
+/adapters/connectors/duckdb/node/test/retained-values-chain.test.mjs
+/adapters/connectors/duckdb/node/test/retained-values-chain.test.d.mts
