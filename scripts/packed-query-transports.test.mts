@@ -174,7 +174,7 @@ test('public query HTTPS observation selects only its original operator and auth
     ]});
   assert.match(source, /authorization: hostFailures\.authorization\(httpAuthorization\)/u);
   assert.match(source, /recordCohort\('remote', directory, cohort, authorization \?\? httpAuthorization\)/u);
-  assert.match(source, /if \(authorization !== undefined\) saved\.authorization = authorization/u);
+  assert.match(source, /if \(authorization !== undefined\)\s+saved\.authorization = authorization/u);
 });
 
 test('exact physical HTTPS targets forward only their authored Run and Result observation policy', async () => {

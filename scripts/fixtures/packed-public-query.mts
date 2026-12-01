@@ -152,7 +152,7 @@ import {exerciseGraphArgumentChecks, graphArgumentCheckInventory, graphArgumentN
 import {openInstalledRemoteHttpHost} from
   '@actql/local-node/http-host';
 const {createLocalRetainedStore} = await import(new URL(
-  './adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')));
+  './adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')) as unknown as string) as typeof import('../../adapters/store-local/files.mjs');
 import {exercisePublicQueryInput, publicQueryResultOracles, querySuccesses, queryRefusals, inferRefusals, sourceRows, sourceFreeSuccesses, sourceFreeRefusals, queryCompositionSuccesses, queryCompositionRefusals, pipeResultSuccesses, pipeResultRefusals, pipeResultExecutionFailures, relationDataSuccesses, relationDataRefusals}
   from './public-query-input.mjs';
 
@@ -229,10 +229,48 @@ import {graphDiagnosticSourceSuccesses, graphDiagnosticSourceRefusals, graphDiag
 
 import {transportWorker, requireCompleteInventory, sourceFixturePaths,
   observePackedSubmissionCause, createPackedHostFailureDiagnostics} from './packed-query-transport-owner.mjs';
+import type {AddressInfo} from 'node:net';
+import type {EmbeddedLocalOptions, NodeConnectionOptions, Client} from '@actql/node';
+import type {PublicQuerySuccess, FixtureRefusal} from './public-query-input.mjs';
+import type {DuckDBInstance as NeoInstance} from '../../adapters/connectors/duckdb/node/neo-session-api.d.mts';
+import type {LocalRetainedStore} from '../../adapters/store-local/files.mjs';
+
+type Mode = 'local' | 'remote';
+type Transport = Mode | 'tail';
+type QueryRows = typeof sourceRows;
+type QueryCases = {successes: PublicQuerySuccess<QueryRows>; refusals: FixtureRefusal;
+  executionFailures: PublicQuerySuccess<QueryRows> & {resultNames: readonly string[]}};
+type Cohort = ReturnType<typeof publicQueryCohorts<QueryCases>>[number];
+type QueryCaseResult = Parameters<NonNullable<Parameters<typeof exercisePublicQueryInput>[2]['completedCase']>>[0];
+type Authorization = NonNullable<Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']>;
+type RetainedLease = {key: string; store: LocalRetainedStore};
+type RetainedCohort = {mode: Mode; profileName: string; directory: string; sourceProfilePath: string;
+  hostCapacityPolicy: unknown; samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
+    submissionRef: QueryCaseResult['submissionRef']}[];
+  retainedRelationOutput?: boolean; expectedSampleNames?: (string | undefined)[]; authorization?: Authorization};
+type CaseReport = Omit<Parameters<typeof requireGraphArgumentCheckReport>[0], 'cases' | 'completedInventory'> & {
+  cases: {id: string; noExecution: unknown}[]; completedInventory: string[]; cleanupErrors?: string[]};
+type SourceRead = {session?: number; sql?: string; columns: string[]};
+type FixtureCheckReport = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
+type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
+type DuckExtracted = {prepare(index: number): Promise<DuckPrepared>};
+type DuckConnection = {extractStatements(sql: string): Promise<DuckExtracted>;
+  run(sql: string, parameters?: readonly (number | null)[]): Promise<unknown>;
+  runAndReadAll(sql: string): Promise<{getRowObjectsJS(): unknown[]}>; closeSync(): void};
+type DuckInstance = {connect(): Promise<DuckConnection>; closeSync(): void};
+type DuckDb = {
+  DuckDBInstance: {create(...args: Parameters<typeof NeoInstance.create>): Promise<DuckInstance>};
+  DuckDBPreparedStatement: {prototype: DuckPrepared};
+  DuckDBExtractedStatements: {prototype: DuckExtracted};
+  DuckDBConnection: {prototype: DuckConnection};
+};
+type SnapshotRequest = {key: string; bytes: number; frame: number; parentDirectory: string};
+type FixtureIssue = Error & {evidenceError?: unknown};
+
 async function executePackedQueryFixture() {
 const prepareNativeGraph = process.argv.includes('--prepare-native-graph-fixture');
 if (prepareNativeGraph) assert.equal(process.argv.length, 3, 'Native fixture preparation cannot select cases');
-const transport = process.env.ACTQL_TEST_QUERY_TRANSPORT;
+const transport = process.env.ACTQL_TEST_QUERY_TRANSPORT as Transport | undefined;
 const ciPart = process.env.ACTQL_TEST_QUERY_CI_PART;
 assert.ok(ciPart === undefined || /^portable-[123]$/u.test(ciPart), 'UnknownPackedPortablePart');
 const portablePart = ciPart === undefined || transport === 'tail' ? undefined : Number(ciPart.at(-1));
@@ -275,7 +313,7 @@ const analyticOffsetOnly = process.env.ACTQL_TEST_ANALYTIC_OFFSET_ONLY === '1';
 const graphDiagnosticsOnly = process.env.ACTQL_TEST_GRAPH_DIAGNOSTICS_ONLY === '1';
 const graphArgumentChecksSelected = (portablePart === undefined || portablePart === 1) &&
   (graphDiagnosticsOnly || process.env.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS === '1');
-const graphArgumentCheckModes = new Set();
+const graphArgumentCheckModes = new Set<Mode>();
 const matchWithProducerOnly = process.env.ACTQL_TEST_MATCH_WITH_PRODUCER_ONLY === '1';
 const graphMatchOnly = process.env.ACTQL_TEST_GRAPH_MATCH_ONLY === '1';
 const graphRelationJoinOnly = process.env.ACTQL_TEST_GRAPH_RELATION_JOIN_ONLY === '1';
@@ -392,7 +430,7 @@ const scopeOnly = optionalOutputAsOnly || booleanCastOnly || analyticOutputScope
 const joinOrder = JSON.parse(await readFile('join-order-cases.json', 'utf8'));
 const joinChain = JSON.parse(await readFile('join-chain-cases.json', 'utf8'));
 const groupScope = JSON.parse(await readFile('group-scope-cases.json', 'utf8'));
-const scope = JSON.parse(await readFile('pipe-scope-cases.json', 'utf8'));
+const scope = JSON.parse(await readFile('pipe-scope-cases.json', 'utf8')) as Pick<Cohort, 'successes' | 'refusals'> & {source_rows: QueryRows};
 assert.deepEqual(scope.source_rows, sourceRows);
 const dataSetStrategyInputs = {
   // Retain main's independent JSON control once. The WITH binding source group shares
@@ -873,7 +911,7 @@ if (scopedOrderOnly) {
 // Bound independent fixture cohorts; a whole case, including attach/resend,
 // always stays in one installation. This does not change a Host capacity.
 
-const retainedCohorts = [];
+const retainedCohorts: RetainedCohort[] = [];
 const timeSeriesPrimaryReceipts = createVerifiedCaseReceipts(transport ?? 'both', writeFile, {
   prefix: 'time-series-primary', version: 'actql-time-series-primary-acceptance/0.1',
 });
@@ -912,13 +950,13 @@ let expectedRetainedCohorts = 0;
 const expectedInventory = [], completedInventory = [];
 // Host profiles are immutable within an installation. Keep each fixture's
 // declared analytic envelope, including when the full corpus combines profiles.
-const profileCohorts = publicQueryProfiles(scopeInputs).map(profile => ({...profile,
+const profileCohorts = publicQueryProfiles<QueryCases>(scopeInputs as Cohort).map(profile => ({...profile,
   cohorts: graphRemainingOperationsOnly
-    ? graphRemainingOperationCohortInputs(profile.inputs).flatMap(publicQueryCohorts)
-    : publicQueryCohorts(profile.inputs)}));
+    ? graphRemainingOperationCohortInputs(profile.inputs).flatMap(publicQueryCohorts<QueryCases>)
+    : publicQueryCohorts<QueryCases>(profile.inputs)}));
 for (const {name: profileName, capacity: analyticCapacity, inputs: profileInputs,
   cohorts, cohortIndexes, cohortInventories}
-  of partitionPublicQueryProfiles(profileCohorts, portablePart, inventoryKeys)) {
+  of partitionPublicQueryProfiles<QueryCases, typeof profileCohorts[number]>(profileCohorts, portablePart, inventoryKeys)) {
 if (transport === 'tail' && profileName !== 'standard') continue;
 if (prepareNativeGraph && profileName !== 'standard') continue;
 const completedOffsets = {};
@@ -943,12 +981,12 @@ const expectedQueryRuns = scopeInputs.successes.length + (scopeInputs.executionF
 const expectedSourceReads = [...scopeInputs.successes, ...(scopeInputs.executionFailures ?? [])]
   .reduce((count, item) => count + (item.sourceReadCount ?? item.sourceReadSessionCount ?? 1), 0);
 
-assert.equal(spawnSync('moon', ['version']).error?.code, 'ENOENT');
-const canonical = value => Array.isArray(value)
+assert.equal((spawnSync('moon', ['version']).error as NodeJS.ErrnoException | undefined)?.code, 'ENOENT');
+const canonical = (value: unknown): string => Array.isArray(value)
   ? '[' + value.map(canonical).join(',') + ']'
   : value !== null && typeof value === 'object'
     ? '{' + Object.keys(value).sort().map(key =>
-      JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}'
+      JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}'
     : JSON.stringify(value);
 const environment = JSON.parse(await readFile('source-environment.json', 'utf8'));
 const base = JSON.parse(await readFile('base-environment.json', 'utf8'));
@@ -962,7 +1000,7 @@ const {database, sourceProfilePath} = sourceFixturePaths(transport, profileName)
 const {DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection,
   DuckDBExtractedStatements} = createRequire(
   new URL('./node_modules/@actql/local-node/package.json', import.meta.url))(
-  '@duckdb/node-api');
+  '@duckdb/node-api') as DuckDb;
 // Provider-confirmed independent rows for canonically equivalent physical names.
 const exactTargetPairs = [
   {field: 'table', targets: [
@@ -974,7 +1012,7 @@ const exactTargetPairs = [
     {schema: 'cafe\u0301', table: 'records', rows: [{id: 404, amount: 44}]},
   ]},
 ];
-const physicalSqlName = target => `"${target.schema}"."${target.table}"`;
+const physicalSqlName = (target: {schema: string; table: string}) => `"${target.schema}"."${target.table}"`;
 const instance = await DuckDBInstance.create(database);
 const connection = await instance.connect();
 try {
@@ -1002,7 +1040,7 @@ try {
 // Source identity/schema stay fixed; the ordinary acquisition captures the
 // current contents. No rows are injected into the Client or frontend.
 let installedRows = sourceRows;
-async function prepareCase(rows = sourceRows) {
+async function prepareCase(rows: QueryRows = sourceRows) {
   worker?.check();
   if (JSON.stringify(rows) === JSON.stringify(installedRows)) return;
   const instance = await DuckDBInstance.create(database);
@@ -1041,26 +1079,26 @@ if (prepareNativeGraph) {
 }
 // Observe actual native execution, never a diagnostic notification.
 let sourceIo = 0, sourceReads = 0, sourceReadSessions = 0;
-const sourceReadCommands = [];
-const extractedSql = new WeakMap(), preparedSql = new WeakMap();
-const extractedConnection = new WeakMap(), preparedConnection = new WeakMap();
-const readSessions = new WeakMap();
+const sourceReadCommands: SourceRead[] = [];
+const extractedSql = new WeakMap<DuckExtracted, string>(), preparedSql = new WeakMap<DuckPrepared, string | undefined>();
+const extractedConnection = new WeakMap<DuckExtracted, DuckConnection>(), preparedConnection = new WeakMap<DuckPrepared, DuckConnection | undefined>();
+const readSessions = new WeakMap<DuckConnection, number>();
 const extract = DuckDBConnection.prototype.extractStatements;
 const prepare = DuckDBExtractedStatements.prototype.prepare;
-DuckDBConnection.prototype.extractStatements = async function(sql) {
-  const statements = await Reflect.apply(extract, this, [sql]);
+DuckDBConnection.prototype.extractStatements = async function(sql: string) {
+  const statements = await Reflect.apply(extract, this, [sql]) as DuckExtracted;
   extractedSql.set(statements, sql);
   extractedConnection.set(statements, this);
   return statements;
 };
-DuckDBExtractedStatements.prototype.prepare = async function(index) {
-  const statement = await Reflect.apply(prepare, this, [index]);
+DuckDBExtractedStatements.prototype.prepare = async function(index: number) {
+  const statement = await Reflect.apply(prepare, this, [index]) as DuckPrepared;
   preparedSql.set(statement, extractedSql.get(this));
   preparedConnection.set(statement, extractedConnection.get(this));
   return statement;
 };
 const stream = DuckDBPreparedStatement.prototype.stream;
-DuckDBPreparedStatement.prototype.stream = function(...args) {
+DuckDBPreparedStatement.prototype.stream = function(...args: unknown[]) {
   sourceIo++;
   // Distinguish the real source-table acquisition from identity/metadata I/O
   // and Local resident computation. This observes emitted physical SQL only.
@@ -1078,12 +1116,12 @@ DuckDBPreparedStatement.prototype.stream = function(...args) {
   }
   return Reflect.apply(stream, this, args);
 };
-const observe = directory => () => {
+const observe = (directory: string) => () => {
   const journal = new DatabaseSync(resolve(directory, 'requests',
     'client-requests.sqlite3'), {readOnly: true});
   try {
     return {sourceIo, sourceReads, sourceReadSessions, sourceReadCommands, acceptedRuns: journal.prepare(
-      'SELECT COUNT(*) AS count FROM client_requests').get().count};
+      'SELECT COUNT(*) AS count FROM client_requests').get()!.count as number};
   } finally { journal.close(); }
 };
 // Current Graph acceptance runs in the driver's shared public Host regression:
@@ -1091,23 +1129,23 @@ const observe = directory => () => {
 // pre-admission refusals. Retired SGA fixtures are not execution coverage.
 // Graph CHECK uses these same installed packages, transport ownership and Source
 // profile. Its absent/denied publications get independent immutable installations.
-async function exercisePackedGraphArgumentChecks(mode) {
+async function exercisePackedGraphArgumentChecks(mode: Mode) {
   assert.equal(profileName, 'standard');
   assert.equal(graphArgumentCheckModes.has(mode), false, 'one Graph CHECK matrix per transport');
   graphArgumentCheckModes.add(mode);
   const reportPath = `graph-argument-check.${mode}.json`;
-  const report = {version: 'actql-graph-argument-check/0.1', mode,
+  const report: CaseReport = {version: 'actql-graph-argument-check/0.1', mode,
     expectedInventory: [...graphArgumentCheckInventory], completedInventory: [], cases: [],
     noExecution: null, beforeDispatchCalls: mode === 'remote' ? 0 : null,
     complete: false, primaryError: null};
   const sourceProfile = JSON.parse(await readFile(sourceProfilePath, 'utf8'));
-  const directories = [], clients = {}, cleanup = [];
+  const directories: string[] = [], clients = {} as Record<'denied' | 'absent', Client>, cleanup: (() => Promise<unknown>)[] = [];
   const before = {sourceIo, sourceReads, sourceReadSessions};
-  let sourceOpens = 0, primary;
+  let sourceOpens = 0, primary: FixtureIssue | undefined;
   const create = DuckDBInstance.create;
-  DuckDBInstance.create = async function(path, ...args) {
+  DuckDBInstance.create = async function(path: Parameters<typeof create>[0], ...args: [Parameters<typeof create>[1]?]) {
     if (path === database) sourceOpens++;
-    return Reflect.apply(create, this, [path, ...args]);
+    return Reflect.apply(create, this, [path, ...args]) as Promise<DuckInstance>;
   };
   const counts = () => {
     const value = {runs: 0, dispatchReservations: 0, physicalReservations: 0,
@@ -1121,7 +1159,7 @@ async function exercisePackedGraphArgumentChecks(mode) {
           COALESCE(SUM(dispatch_reserved), 0) AS dispatchReservations,
           COALESCE(SUM(physical_start_reserved), 0) AS physicalReservations
           FROM client_requests`).get();
-        for (const key of ['runs', 'dispatchReservations', 'physicalReservations']) value[key] += row[key];
+        for (const key of ['runs', 'dispatchReservations', 'physicalReservations'] as const) value[key] += row![key] as number;
       } finally { journal.close(); }
     }
     return value;
@@ -1129,7 +1167,7 @@ async function exercisePackedGraphArgumentChecks(mode) {
   const save = () => writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   try {
     await save();
-    for (const name of ['denied', 'absent']) {
+    for (const name of ['denied', 'absent'] as const) {
       const directory = resolve(`graph-check-${mode}-${name}-state`);
       const profile = resolve(`graph-check-${mode}-${name}-profile.json`);
       const account = JSON.parse(sourceProfile.accountConfigurationWire);
@@ -1143,18 +1181,18 @@ async function exercisePackedGraphArgumentChecks(mode) {
         cleanup.push(() => clients[name].close());
       } else {
         const host = await openInstalledRemoteHttpHost({...installation,
-          beforeDispatch() { report.beforeDispatchCalls++; throw new Error('UnexpectedGraphCheckDispatch'); },
+          beforeDispatch() { (report.beforeDispatchCalls!)++; throw new Error('UnexpectedGraphCheckDispatch'); },
           authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
         cleanup.push(() => host.close());
         const server = createServer({key: await readFile('remote.key'),
           cert: await readFile('remote.crt')}, host.handler);
-        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         cleanup.push(async () => {
           server.closeAllConnections();
           await new Promise(resolve => server.close(resolve));
         });
         clients[name] = await connect({mode: 'remote', durability: 'durable',
-          endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'fixture-token'});
+          endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'fixture-token'});
         cleanup.push(() => clients[name].close());
       }
       directories.push(directory);
@@ -1173,18 +1211,18 @@ async function exercisePackedGraphArgumentChecks(mode) {
     report.complete = true;
     requireGraphArgumentCheckReport(report, mode);
   } catch (error) {
-    primary = error;
+    primary = error as FixtureIssue;
   } finally {
     try { report.noExecution = counts(); }
     catch (error) {
-      if (primary === undefined) primary = error;
+      if (primary === undefined) primary = error as FixtureIssue;
       else primary.evidenceError = error;
     }
     for (const close of cleanup.reverse()) {
       try { await close(); }
       catch (error) {
-        (report.cleanupErrors ??= []).push(error.message);
-        primary ??= error;
+        (report.cleanupErrors ??= []).push((error as Error).message);
+        primary ??= error as FixtureIssue;
       }
     }
     DuckDBInstance.create = create;
@@ -1192,22 +1230,22 @@ async function exercisePackedGraphArgumentChecks(mode) {
     report.primaryError = primary?.message ?? null;
     try { await save(); }
     catch (error) {
-      if (primary === undefined) primary = error;
+      if (primary === undefined) primary = error as FixtureIssue;
       else primary.evidenceError = error;
     }
   }
   if (primary !== undefined) throw primary;
 }
 // Public check must also work from installed tarballs, without repository imports.
-async function exercisePublicCheck(options, directory) {
+async function exercisePublicCheck(options: Extract<NodeConnectionOptions, {mode: Mode}>, directory: string) {
   const client = await connect(options);
   try {
   const first = await client.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'});
-  assert.equal(first.report.verdict, 'verified');
+  assert.equal((first as FixtureCheckReport).report.verdict, 'verified');
   assert.deepEqual(await client.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'}), first);
   const invalid = await client.check('SELECT missing AS n', {kind: 'text', scope: 'bound_input', format: 'sql'});
-  assert.equal(invalid.report.verdict, 'invalid');
-  assert.notEqual(invalid.report.context_ref, first.report.context_ref);
+  assert.equal((invalid as FixtureCheckReport).report.verdict, 'invalid');
+  assert.notEqual((invalid as FixtureCheckReport).report.context_ref, (first as FixtureCheckReport).report.context_ref);
   const beforeColumnChecks = observe(directory)();
   await exerciseUnaliasedColumnOrigins(client, publicCheckSdk);
   assert.deepEqual(observe(directory)(), beforeColumnChecks,
@@ -1217,17 +1255,17 @@ async function exercisePublicCheck(options, directory) {
     for (const x of pair) {
       const result = await client.check('SELECT @x AS n', {kind: 'text', scope: 'bound_input', format: 'sql',
         parameterDeclarations: {x: {type: 'string'}}, parameters: {x}});
-      assert.equal(result.report.verdict, 'verified');
-      refs.push(result.report.context_ref);
+      assert.equal((result as FixtureCheckReport).report.verdict, 'verified');
+      refs.push((result as FixtureCheckReport).report.context_ref);
     }
     assert.notEqual(refs[0], refs[1]);
   }
   const budget = await client.check('SELECT id FROM never_configured', {kind: 'text', scope: 'bound_input',
     format: 'sql', parameterDeclarations: {x: {type: 'array', items: {type: 'number'}}},
     parameters: {x: Array(9000).fill(1)}});
-  assert.equal(budget.report.verdict, 'undetermined');
-  assert.deepEqual(budget.report.reasons, []);
-  assert.deepEqual(budget.report.coverage, {
+  assert.equal((budget as FixtureCheckReport).report.verdict, 'undetermined');
+  assert.deepEqual((budget as FixtureCheckReport).report.reasons, []);
+  assert.deepEqual((budget as FixtureCheckReport).report.coverage, {
     limits: [{code: 'analysis_budget_exhausted'}],
     unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
   if (graphArgumentChecksSelected && profileName === 'standard') {
@@ -1245,7 +1283,7 @@ async function exerciseExactPhysicalTargets() {
   for (const {field, targets} of exactTargetPairs) {
     const path = resolve(`exact-${field}-source.json`);
     const firstDirectory = resolve(`exact-${field}-local-0`);
-    const firstOptions = {mode: 'local', owner: 'local', durability: 'durable',
+    const firstOptions: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: firstDirectory, sourceProfilePath: path, hostCapacityPolicy}};
     // Configuration comparison belongs to the same live Host, before final close.
     let original;
@@ -1262,7 +1300,7 @@ async function exerciseExactPhysicalTargets() {
         }
         const directory = resolve(`exact-${field}-local-${index}`);
         const options = {...firstOptions, installation: {directory, sourceProfilePath: path, hostCapacityPolicy}};
-        const fixture = {name: `exact-${field}-${index}`, format: 'sql',
+        const fixture: PublicQuerySuccess<QueryRows> = {name: `exact-${field}-${index}`, format: 'sql',
           text: 'SELECT id, amount FROM records ORDER BY id',
           expected: target.rows, columns: [
             {name: 'id', contract: {type: 'number', nullable: false}},
@@ -1288,9 +1326,9 @@ async function exerciseExactPhysicalTargets() {
         const remoteServer = createServer({key: await readFile('remote.key'),
           cert: await readFile('remote.crt')}, remoteHost.handler);
         try {
-          await new Promise(resolve => remoteServer.listen(0, '127.0.0.1', resolve));
+          await new Promise<void>(resolve => remoteServer.listen(0, '127.0.0.1', resolve));
           await exercisePublicQueryInput(connect, {mode: 'remote',
-            endpoint: `https://127.0.0.1:${remoteServer.address().port}/`,
+            endpoint: `https://127.0.0.1:${(remoteServer.address() as AddressInfo).port}/`,
             token: 'fixture-token', durability: 'durable'}, {
             requestPrefix: 'exact-http', observe: observe(remoteDirectory),
             successes: [fixture], refusals: []});
@@ -1305,17 +1343,17 @@ async function exerciseExactPhysicalTargets() {
     }
   }
 }
-const retainedStrings = {};
-const recordString = (mode, authorization) => item => {
+const retainedStrings: Partial<Record<Transport, QueryCaseResult & {authorization?: Authorization}>> = {};
+const recordString = (mode: Mode, authorization?: Authorization) => (item: QueryCaseResult) => {
   if (item.name === 'exact-string-values') retainedStrings[mode] = {
     ...item, ...(authorization === undefined ? {} : {authorization}),
   };
 };
-const cohortDirectory = (root, index) => index === 0 ? root : `${root}-cohort-${index + 1}`;
-const cohortRunCount = cohort => cohort.successes.length + cohort.executionFailures.length;
-function observeInputStageStore(authorization, leases) {
+const cohortDirectory = (root: string, index: number) => index === 0 ? root : `${root}-cohort-${index + 1}`;
+const cohortRunCount = (cohort: Cohort) => cohort.successes.length + cohort.executionFailures.length;
+function observeInputStageStore(authorization: ReturnType<typeof observeRetainedGraphDispatch>, leases: RetainedLease[]) {
   if (!inputStageResultOnly) return authorization;
-  Object.assign(authorization.faultInjection, {async localSnapshotStoreFactory({key,bytes,frame,parentDirectory}) {
+  Object.assign(authorization.faultInjection, {async localSnapshotStoreFactory({key,bytes,frame,parentDirectory}: SnapshotRequest) {
     const store = await createLocalRetainedStore({parentDirectory,
       capacityBytes:bytes,maxFrameBytes:frame,maxEntries:1});
     leases.push({key,store});
@@ -1323,7 +1361,7 @@ function observeInputStageStore(authorization, leases) {
   }});
   return authorization;
 }
-function verifyInputStageStore(leases) {
+function verifyInputStageStore(leases: RetainedLease[]) {
   if (!inputStageResultOnly) return;
   assert.ok(leases.some(lease => lease.key === 'task-1'),
     'Input-only task must transfer its output through the real retained Store');
@@ -1334,7 +1372,7 @@ function verifyInputStageStore(leases) {
 }
 // The Source profile's account admits its physical read, not public Run/Result
 // observation. Install only this operator's declared fixture targets at HTTPS.
-function createPublicQueryHttpAuthorization(cohort) {
+function createPublicQueryHttpAuthorization(cohort: Pick<Cohort, 'successes'> & {primaryResultName?: string}) {
   const results = [...new Set(cohort.successes.flatMap(item =>
     Object.keys(publicQueryResultOracles(item, cohort.primaryResultName))))].sort();
   return {accountConfiguration: canonical({
@@ -1351,19 +1389,19 @@ function createPublicQueryHttpAuthorization(cohort) {
       operation: {any_of: ['write']}, exclusions: []}],
   })};
 }
-const recordCohort = (mode, directory, cohort, authorization) => {
+const recordCohort = (mode: Mode, directory: string, cohort: Cohort, authorization?: Authorization) => {
   // Save independently authored boundary oracles for the existing fresh-process
   // public Client regression; it never imports or reruns the partition helper.
   const boundaryNames = new Set([cohort.successes[0]?.name,
     cohort.successes.at(-1)?.name]);
-  const saved = {mode, profileName, directory, sourceProfilePath, hostCapacityPolicy, samples: []};
+  const saved: RetainedCohort = {mode, profileName, directory, sourceProfilePath, hostCapacityPolicy, samples: []};
   if (inputStageResultOnly) saved.retainedRelationOutput = true;
   if (graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly) {
     saved.expectedSampleNames = [...boundaryNames];
   }
   if (authorization !== undefined) saved.authorization = authorization;
   if (cohort.successes.length > 0) retainedCohorts.push(saved);
-  return async item => {
+  return async (item: QueryCaseResult) => {
     recordString(mode, authorization)(item);
     if (item.name.startsWith('time-series-primary-')) await timeSeriesPrimaryReceipts.record(item, mode);
     if (item.name.startsWith('carrier-continuation-')) await carrierContinuationReceipts.record(item, mode);
@@ -1384,7 +1422,7 @@ const recordCohort = (mode, directory, cohort, authorization) => {
       await cteValueTableReceipts.record(item, mode);
     }
     if (boundaryNames.has(item.name)) {
-      saved.samples.push({source: cohort.successes.find(source => source.name === item.name),
+      saved.samples.push({source: cohort.successes.find(source => source.name === item.name)!,
         ref: item.ref, submissionRef: item.submissionRef});
     }
   };
@@ -1402,8 +1440,8 @@ for (const [index, cohort] of cohorts.entries()) {
   const directory = cohortDirectory(localDirectory, cohortIndexes[index]);
   const authorization = graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly
     ? createRetainedGraphAuthorization() : undefined;
-  const physicalDispatches = [];
-  const retainedLeases = [];
+  const physicalDispatches: string[] = [];
+  const retainedLeases: RetainedLease[] = [];
   const observedAuthorization = hostFailures.authorization(authorization === undefined ? undefined :
     observeInputStageStore(observeRetainedGraphDispatch(authorization, physicalDispatches), retainedLeases));
   await exercisePublicQueryInput(connect, {mode: 'local', owner: 'local',
@@ -1439,8 +1477,8 @@ try {
     const directory = cohortDirectory(remoteDirectory, cohortIndexes[index]);
     const authorization = graphRemainingOperationsOnly || inputStageResultOnly || typedSubscriptOnly
       ? createRetainedGraphAuthorization() : undefined;
-    const physicalDispatches = [];
-    const retainedLeases = [];
+    const physicalDispatches: string[] = [];
+    const retainedLeases: RetainedLease[] = [];
     const httpAuthorization = authorization === undefined
       ? createPublicQueryHttpAuthorization(cohort)
       : observeInputStageStore(observeRetainedGraphDispatch(authorization, physicalDispatches), retainedLeases);
@@ -1453,10 +1491,10 @@ try {
     });
     const server = createServer({key: await readFile('remote.key'),
       cert: await readFile('remote.crt')}, host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
-      const options = {mode: 'remote',
-        endpoint: `https://127.0.0.1:${server.address().port}/`,
+      const options: NodeConnectionOptions = {mode: 'remote',
+        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
         token: 'fixture-token', durability: 'durable'};
       if (index === 0) await exercisePublicCheck(options, directory);
       await exercisePublicQueryInput(connect, options,
