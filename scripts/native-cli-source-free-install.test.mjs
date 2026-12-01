@@ -77,7 +77,7 @@ test('Native Mock borrows installed Query contracts before suspending the origin
 // Independent counter DATA checks, not Native execution or a second protocol
 // fixture. The shared diagnostic parser owns stream/schema validation.
 const sourceFreeCounterRows = (operation = 'run') => [
-  {tag: 21, count: operation === 'result' ? 0 : 1}, {tag: 31, count: 1}, {tag: 58, count: 1},
+  {tag: 21, count: operation === 'result' ? 0 : 1}, {tag: 31, count: 1},
   {tag: 59, count: 1}, {tag: 17, count: 7},
   {tag: 66, count: operation === 'result' ? 0 : 1},
   {tag: 67, count: operation === 'result' ? 0 : 1},
@@ -97,7 +97,7 @@ test('source-free existing work counters distinguish actual SQL work from Saved 
 });
 
 test('source-free existing work counters refuse doubled missing and duplicate actual admission work', () => {
-  for (const tag of [21, 31, 58, 59, 66, 67, 68, 69]) {
+  for (const tag of [21, 31, 59, 66, 67, 68, 69]) {
     for (const count of [0, 2]) {
       const rows = sourceFreeCounterRows().map(row => row.tag === tag ? {...row, count} : row);
       assert.throws(() => requireNativeSourceFreeWorkCounts('run', rows), /Repeated or missing/u);

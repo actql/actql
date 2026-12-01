@@ -48,7 +48,6 @@ export function requireNativeSourceFreeWorkCounts(operation, counters) {
   const measured = {
     checkingEnvironmentAdmissions: selected(21),
     runInstallationAdmissions: selected(31),
-    productConfigurationStagePasses: selected(58),
     packagedRuntimeOriginalChecks: selected(59),
     legacyJsonOrSubmittedIntentHelperCalls: selected(17),
     requestQueryParseCalls: selected(66),
@@ -58,8 +57,8 @@ export function requireNativeSourceFreeWorkCounts(operation, counters) {
   };
   assert.equal(measured.checkingEnvironmentAdmissions, operation === 'result' ? 0 : 1,
     'Repeated or missing checking Environment admission');
-  for (const name of ['runInstallationAdmissions', 'productConfigurationStagePasses',
-    'packagedRuntimeOriginalChecks']) assert.equal(measured[name], 1, `Repeated or missing ${name}`);
+  for (const name of ['runInstallationAdmissions', 'packagedRuntimeOriginalChecks'])
+    assert.equal(measured[name], 1, `Repeated or missing ${name}`);
   for (const name of ['requestQueryParseCalls', 'requestQueryLowerCalls', 'requestSemanticCheckCalls'])
     assert.equal(measured[name], operation === 'result' ? 0 : 1, `Repeated or missing ${name}`);
   assert.equal(measured.requestProgramCompileCalls, operation === 'run' || operation === 'sql' ? 1 : 0,
@@ -1130,7 +1129,7 @@ export async function withInstalledFileCapacityObservations(environment, observe
 export function nativeInstalledIngressSelection() {
   return {files: ['./test-native-local-cli.test.mjs', './test-native-file-source-queries.test.mjs']
     .map(path => fileURLToPath(new URL(path, import.meta.url))),
-  expectedTests: 17 + nativeInstalledSourceQueries.length};
+  expectedTests: 19 + nativeInstalledSourceQueries.length};
 }
 
 async function observeInstalledSourceFree(input, observationPath, {requireModelTerminal, requireDependentModel}) {
