@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import https from 'node:https';
+import type {IncomingMessage} from 'node:http';
 import process from 'node:process';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -14,26 +15,31 @@ import {
   './remote-dispatch-runtime.mjs';
 import {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
 import {openRuntimeBundleStore} from './runtime-bundle-store.mjs';
+import type {FixtureConfiguration, SiteStats} from './https-agent-harness.mjs';
+
+type AgentCommand = Readonly<{type?: string}>;
+type AgentFailure = Error & {code?: string};
 
 const configurationPath = process.argv[2];
 if (typeof configurationPath !== 'string') {
   throw new Error('Missing Remote Site fixture configuration');
 }
-const configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
+const configuration = JSON.parse(await readFile(configurationPath, 'utf8')) as FixtureConfiguration;
 
 // Site-side observation for tests: every HTTP request that reaches this
 // process's HTTPS server (after the TLS handshake, before any routing or
 // admission), keyed by path suffix, and every dispatch runtime start.
-const stats = {requests: {}, runtimeStarts: 0};
-let releaseExecutionStop;
+const stats: SiteStats = {requests: {}, runtimeStarts: 0};
+let releaseExecutionStop: (() => void) | undefined;
 const emit = https.Server.prototype.emit;
-https.Server.prototype.emit = function countRequest(event, request, ...rest) {
+https.Server.prototype.emit = function countRequest(this: https.Server, event: string | symbol, request?: unknown, ...rest: unknown[]) {
   if (event === 'request') {
-    const operation = /\/dispatches(?:\/([a-z]+))?$/.exec(request.url ?? '')
-      ?.[1] ?? (request.url?.endsWith('/dispatches') ? 'dispatch' : 'other');
+    const original = request as IncomingMessage;
+    const operation = /\/dispatches(?:\/([a-z]+))?$/.exec(original.url ?? '')
+      ?.[1] ?? (original.url?.endsWith('/dispatches') ? 'dispatch' : 'other');
     stats.requests[operation] = (stats.requests[operation] ?? 0) + 1;
   }
-  return emit.call(this, event, request, ...rest);
+  return Reflect.apply(emit, this, [event, request, ...rest]);
 };
 const [key, cert, ca] = await Promise.all([
   readFile(configuration.keyPath),
@@ -66,7 +72,7 @@ const siteConfiguration = Object.freeze({
   maxRetainedBytes: BigInt(configuration.site.maxRetainedBytes),
   maxExecutionBytes: BigInt(configuration.site.maxExecutionBytes),
 });
-const site = runtime.siteControl.create(siteConfiguration);
+const site = runtime.siteControl.create(siteConfiguration)!;
 const journal = runtime.remoteSiteControl.createJournal(site);
 const store = openSqliteDispatchJournal(configuration.storeRoot, {
   siteKey: configuration.site.key,
@@ -93,7 +99,7 @@ const registration = await prepareInstalledRemoteRuntimeRegistration({
     return async ({signal}) => {
       process.send?.({type: 'execution-started'});
       if (configuration.runtime.delayMs > 0) {
-        await new Promise((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           const abort = () => {
             clearTimeout(timer);
             const stopped = () => reject(Object.assign(
@@ -147,7 +153,7 @@ const createdRuntime = createRemoteDispatchRuntime({
 });
 const dispatchRuntime = Object.freeze({
   ...createdRuntime,
-  start(...arguments_) {
+  start(...arguments_: Parameters<typeof createdRuntime.start>) {
     stats.runtimeStarts++;
     return createdRuntime.start(...arguments_);
   },
@@ -181,13 +187,15 @@ async function close() {
     process.exitCode = 0;
     process.disconnect?.();
   } catch (error) {
-    process.send?.({type: 'failed', error: error?.code ?? error?.message});
+    const failure = error as AgentFailure | undefined;
+    process.send?.({type: 'failed', error: failure?.code ?? failure?.message});
     process.exitCode = 1;
     process.disconnect?.();
   }
 }
 
-process.on('message', message => {
+process.on('message', original => {
+  const message = original as AgentCommand | undefined;
   if (message?.type === 'site-stats') {
     process.send?.({type: 'site-stats', stats: structuredClone(stats)});
     return;
