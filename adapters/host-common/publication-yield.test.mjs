@@ -1,156 +1,198 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {setImmediate as scheduleImmediate, setTimeout as scheduleTimeout} from 'node:timers';
 import {parse} from 'acorn';
-import {runtimeField, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
+import {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
+import {createPublicationValidationControls} from './runtime-publication-validation-control.mjs';
 import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
-import {tuplePair} from './runtime-tuple.mjs';
 import {publishEffectFreeRun} from './run-publication.mjs';
 import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 import {checkedLocalManagedAdvance} from '../local-node/managed-advance-diagnostic.mjs';
 
-// Execute the actual private loops with explicit Common ports. These
-// counters establish scheduling and cleanup, not installed Host acceptance.
-const sources=['./runtime-captured-publication-control.mjs','./runtime-publication-validation-control.mjs'];
-const wanted=new Set(['capturedPreparationLimits','finishCapturedPreparation','finishPublicationValidation',
-  'finishProgramSnapshot']);
-const declarations=new Map();
-function visit(node,source){
-  if(node===null||typeof node!=='object')return;
-  if(node.type==='VariableDeclaration')for(const d of node.declarations){
-    if(d.id.type==='Identifier'&&wanted.has(d.id.name)){
-      assert(!declarations.has(d.id.name));declarations.set(d.id.name,source.slice(node.start,node.end));
+// Keep the same scheduling and cancellation observations at the exported
+// controls. Only the Common calls selected by these cases are supplied here.
+const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
+const ok = value => ({$tag: 1, _0: value});
+const identity = value => value;
+
+async function observeYields(t, counts, {onYield, immediate}, run) {
+  const timeout = t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
+    counts.timers++;
+    assert.equal(delay, 0);
+    assert(!immediate, 'A bounded serialization yield must not start a delay timer');
+    return scheduleTimeout(callback, delay);
+  });
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'setImmediate');
+  let turn;
+  try {
+    if (immediate) {
+      turn = t.mock.method(globalThis, 'setImmediate', callback => {
+        counts.yields++;
+        return scheduleImmediate(() => {
+          onYield?.(counts.yields);
+          callback();
+        });
+      });
+    } else {
+      Object.defineProperty(globalThis, 'setImmediate', {...descriptor, value: undefined});
     }
+    return await run();
+  } finally {
+    if (immediate) turn?.mock.restore();
+    else Object.defineProperty(globalThis, 'setImmediate', descriptor);
+    timeout.mock.restore();
   }
-  for(const value of Object.values(node)){
-    if(Array.isArray(value))value.forEach(child=>visit(child,source));
-    else if(value&&typeof value==='object')visit(value,source);
-  }
-}
-for(const path of sources){
-  const source=readFileSync(new URL(path,import.meta.url),'utf8');
-  visit(parse(source,{ecmaVersion:'latest',sourceType:'module'}),source);
-}
-assert.equal(declarations.size,4);
-const compile=new Function('moon','checked','inspect','setTimeout','setImmediate','runtimeField','runtimeIsBoxedSome',
-  [...declarations.values()].join('\n')+';return {finishCapturedPreparation,finishPublicationValidation};');
-function fixture({pending=3,advance,finish,inspect=x=>x,onYield,immediate=true}={}){
-  const preparation=Object.freeze({original:'preparation'}),result=Object.freeze({original:'captured'});
-  const counts={advance:0,finish:0,cancel:0,yields:0,timers:0};
-  const moon={
-    strategyCapturedRunPreparationLimits(value){assert.strictEqual(value,preparation);return {$tag:1,_0:[65536,4096,64]};},
-    strategyCapturedRunAdvance(value,quantum){assert.strictEqual(this,moon);assert.strictEqual(value,preparation);assert.equal(quantum,256);counts.advance++;return advance?advance(counts.advance):counts.advance>pending;},
-    strategyCapturedRunFinish(value){assert.strictEqual(this,moon);assert.strictEqual(value,preparation);counts.finish++;return finish?finish():result;},
-    strategyCapturedRunCancel(value){assert.strictEqual(this,moon);assert.strictEqual(value,preparation);counts.cancel++;},
-  };
-  const timer=(callback,delay)=>{counts.timers++;assert.equal(delay,0);
-    assert(!immediate,'A bounded serialization yield must not start a delay timer');return setTimeout(callback,delay);};
-  const loops=compile(moon,x=>x,inspect,timer,immediate?callback=>{
-    counts.yields++;return setImmediate(()=>{onYield?.(counts.yields);callback();});
-  }:undefined,runtimeField,runtimeIsBoxedSome);
-  return{preparation,result,counts,moon,...loops};
 }
 
-test('captured issuance yields by event-loop turns without delay timers',async()=>{
+function fixture(t, {pending = 3, advance, finish, inspect = identity,
+  onYield, immediate = true} = {}) {
+  const preparation = Object.freeze({original: 'preparation'});
+  const result = Object.freeze({original: 'captured'});
+  const counts = {advance: 0, finish: 0, cancel: 0, yields: 0, timers: 0};
+  const moon = {
+    strategyPublicationEvidenceWorkspace: identity,
+    strategyBeginOriginalEffectFreeCapturedRun: () => preparation,
+    strategyCapturedRunPreparationLimits(value) {
+      assert.strictEqual(value, preparation);
+      return ok([limits.maxWireBytes, limits.maxNodes, limits.maxDepth]);
+    },
+    strategyCapturedRunAdvance(value, quantum) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(value, preparation);
+      assert.equal(quantum, 256);
+      counts.advance++;
+      return ok(advance ? advance(counts.advance) : counts.advance > pending);
+    },
+    strategyCapturedRunFinishRetained(value) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(value, preparation);
+      counts.finish++;
+      return ok(finish ? finish() : result);
+    },
+    strategyCapturedRunCancel(value) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(value, preparation);
+      counts.cancel++;
+    },
+  };
+  const {effectFreeCaptureControls} = createCapturedPublicationControls(moon, {
+    capturedComputationPreparations: new WeakMap(), token: identity,
+    evidenceToken: identity, snapshotToken: identity, sourceAdvanceToken: identity,
+    contentCaptures: () => [], captureContractLimits: identity, inspect,
+  });
+  const capture = signal => observeYields(t, counts, {onYield, immediate}, () =>
+    effectFreeCaptureControls.issueEffectFreeCapturedRun({definitions: [], artifacts: []},
+      {snapshots: [], pendingSourceStateAdvances: [], modelEvidence: []}, limits, signal));
+  const validate = (advance, finish, cancel, signal) => {
+    const {effectFreeChainValid} = createPublicationValidationControls({
+      strategyPublicationEvidenceWorkspace: identity,
+      strategyBeginEffectFreeChainCheck: () => preparation,
+      strategyEffectFreeChainCheckAdvance: advance,
+      strategyEffectFreeChainCheckFinish: finish,
+      strategyEffectFreeChainCheckCancel: cancel,
+    }, {capturedComputationPreparations: new WeakMap(), token: identity, issuanceLimits: identity});
+    return observeYields(t, counts, {onYield, immediate}, () =>
+      effectFreeChainValid({}, {}, [], [], {}, {}, {}, limits, signal));
+  };
+  return {preparation, result, counts, capture, validate};
+}
+
+test('captured issuance yields by event-loop turns without delay timers',async t=>{
   let anotherTurn=false;setImmediate(()=>{anotherTurn=true;});
-  const f=fixture({advance:n=>{if(n>1)assert(anotherTurn,'Other queued turns must run between bounded quanta');return n===4;}});
-  assert.strictEqual(await f.finishCapturedPreparation(f.preparation),f.result);
+  const f=fixture(t, {advance:n=>{if(n>1)assert(anotherTurn,'Other queued turns must run between bounded quanta');return n===4;}});
+  assert.strictEqual(await f.capture(),f.result);
   assert.deepEqual(f.counts,{advance:4,finish:1,cancel:0,yields:3,timers:0});
 });
 
-test('publication validation yields by event-loop turns without delay timers',async()=>{
-  const f=fixture();let steps=0,finished=0,cancelled=0;
-  const result=Object.freeze({original:'validation'});
-  assert.strictEqual(await f.finishPublicationValidation(f.preparation,(value,quantum)=>{
+test('publication validation yields by event-loop turns without delay timers',async t=>{
+  const f=fixture(t);let steps=0,finished=0,cancelled=0;
+  assert.strictEqual(await f.validate((value,quantum)=>{
     assert.strictEqual(value,f.preparation);assert.equal(quantum,256);return ++steps===4?1:0;
-  },value=>{assert.strictEqual(value,f.preparation);finished++;return result;},value=>{assert.strictEqual(value,f.preparation);cancelled++;}),result);
+  },value=>{assert.strictEqual(value,f.preparation);finished++;return true;},value=>{assert.strictEqual(value,f.preparation);cancelled++;}),true);
   assert.equal(steps,4);assert.equal(finished,1);assert.equal(cancelled,1);assert.equal(f.counts.yields,3);assert.equal(f.counts.timers,0);
 });
 
-test('already complete captured issuance does not yield or cancel',async()=>{
-  const f=fixture({pending:0});assert.strictEqual(await f.finishCapturedPreparation(f.preparation),f.result);
+test('already complete captured issuance does not yield or cancel',async t=>{
+  const f=fixture(t, {pending:0});assert.strictEqual(await f.capture(),f.result);
   assert.deepEqual(f.counts,{advance:1,finish:1,cancel:0,yields:0,timers:0});
 });
 
-test('captured issuance abort after a yielded turn retains original reason and cancels once',async()=>{
+test('captured issuance abort after a yielded turn retains original reason and cancels once',async t=>{
   const abort=new AbortController(),reason=new Error('original stop');
-  const f=fixture({onYield:()=>abort.abort(reason)});
-  await assert.rejects(f.finishCapturedPreparation(f.preparation,abort.signal),error=>error===reason);
+  const f=fixture(t, {onYield:()=>abort.abort(reason)});
+  await assert.rejects(f.capture(abort.signal),error=>error===reason);
   assert.deepEqual(f.counts,{advance:1,finish:0,cancel:1,yields:1,timers:0});
 });
 
-test('captured issuance advance and inspection failures cancel the same preparation',async()=>{
+test('captured issuance advance and inspection failures cancel the same preparation',async t=>{
   const reason=new Error('original failure');
   for(const options of[{advance:()=>{throw reason;}},{pending:0,inspect:()=>{throw reason;}}]){
-    const f=fixture(options);await assert.rejects(f.finishCapturedPreparation(f.preparation),error=>error===reason);assert.equal(f.counts.cancel,1);
+    const f=fixture(t, options);await assert.rejects(f.capture(),error=>error===reason);assert.equal(f.counts.cancel,1);
   }
 });
 
-test('publication refusal and invalid progress cancel without a yield or finish',async()=>{
-  for(const progress of[-1,2]){const f=fixture();let cancellations=0;
-    const run=f.finishPublicationValidation(f.preparation,()=>progress,()=>assert.fail('No finish for non-success'),value=>{assert.strictEqual(value,f.preparation);cancellations++;});
+test('publication refusal and invalid progress cancel without a yield or finish',async t=>{
+  for(const progress of[-1,2]){const f=fixture(t);let cancellations=0;
+    const run=f.validate(()=>progress,()=>assert.fail('No finish for non-success'),value=>{assert.strictEqual(value,f.preparation);cancellations++;});
     if(progress===-1)assert.strictEqual(await run,false);else await assert.rejects(run,/Invalid publication validation progress/);
     assert.equal(cancellations,1);assert.equal(f.counts.yields,0);assert.equal(f.counts.timers,0);
   }
 });
 
-test('publication abort after a yielded turn cancels once without another quantum',async()=>{
+test('publication abort after a yielded turn cancels once without another quantum',async t=>{
   const abort=new AbortController(),reason=new Error('original validation stop');
-  const f=fixture({onYield:()=>abort.abort(reason)});let steps=0,cancellations=0;
-  await assert.rejects(f.finishPublicationValidation(f.preparation,()=>{steps++;return 0;},()=>assert.fail('No finish after abort'),()=>{cancellations++;},abort.signal),error=>error===reason);
+  const f=fixture(t, {onYield:()=>abort.abort(reason)});let steps=0,cancellations=0;
+  await assert.rejects(f.validate(()=>{steps++;return 0;},()=>assert.fail('No finish after abort'),()=>{cancellations++;},abort.signal),error=>error===reason);
   assert.equal(steps,1);assert.equal(cancellations,1);assert.equal(f.counts.yields,1);assert.equal(f.counts.timers,0);
 });
 
-test('publication finish failure preserves its original error and cancellation',async()=>{
-  const f=fixture(),reason=new Error('original finish failure');let cancelled=0;
-  await assert.rejects(f.finishPublicationValidation(f.preparation,()=>1,()=>{throw reason;},()=>{cancelled++;}),error=>error===reason);
+test('publication finish failure preserves its original error and cancellation',async t=>{
+  const f=fixture(t),reason=new Error('original finish failure');let cancelled=0;
+  await assert.rejects(f.validate(()=>1,()=>{throw reason;},()=>{cancelled++;}),error=>error===reason);
   assert.equal(cancelled,1);assert.equal(f.counts.yields,0);
 });
 
-test('embeddings without setImmediate retain the existing asynchronous timer fallback',async()=>{
-  const f=fixture({pending:1,immediate:false});
-  assert.strictEqual(await f.finishCapturedPreparation(f.preparation),f.result);
+test('embeddings without setImmediate retain the existing asynchronous timer fallback',async t=>{
+  const f=fixture(t, {pending:1,immediate:false});
+  assert.strictEqual(await f.capture(),f.result);
   let steps=0,cancelled=0;
-  assert.strictEqual(await f.finishPublicationValidation(f.preparation,()=>++steps===2?1:0,()=>f.result,()=>{cancelled++;}),f.result);
+  assert.strictEqual(await f.validate(()=>++steps===2?1:0,()=>true,()=>{cancelled++;}),true);
   assert.equal(f.counts.yields,0);assert.equal(f.counts.timers,2);assert.equal(cancelled,1);
 });
 
-function snapshotFixture({pending=3,advance,finish,inspect=value=>value,onYield,immediate=true}={}) {
+function snapshotFixture(t, {pending=3,advance,finish,inspect=identity,onYield,immediate=true}={}) {
   const publication=Object.freeze({original:'publication'}),output=Object.freeze({original:'output'});
   const snapshot=Object.freeze({original:'snapshot'}),result=Object.freeze({original:'snapshot result'});
   const counts={begin:0,advance:0,finish:0,cancel:0,yields:0,timers:0};
   const moon={
     clientProgramBeginSnapshot(actualPublication,actualOutput) {
       assert.strictEqual(this,moon);assert.strictEqual(actualPublication,publication);
-      assert.strictEqual(actualOutput,output);counts.begin++;return snapshot;
+      assert.strictEqual(actualOutput,output);counts.begin++;return ok(snapshot);
     },
     clientProgramAdvanceSnapshot(value,quantum) {
       assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);assert.equal(quantum,256);
-      counts.advance++;return advance?advance(counts.advance):[counts.advance>pending,256];
+      counts.advance++;return ok(advance ? advance(counts.advance) : [counts.advance > pending, 256]);
     },
     clientProgramFinishSnapshot(value) {
       assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);counts.finish++;
-      return finish?finish():result;
+      return ok(finish ? finish() : result);
     },
     clientProgramCancelSnapshot(value) {
       assert.strictEqual(this,moon);assert.strictEqual(value,snapshot);counts.cancel++;
     },
   };
-  const timer=(callback,delay)=>{counts.timers++;assert.equal(delay,0);
-    assert(!immediate,'A runnable snapshot quantum must not start a delay timer');
-    return setTimeout(callback,delay);
-  };
-  const loop=new Function('moon','checked','tuplePair','inspectSnapshot','setTimeout','setImmediate',
-    declarations.get('finishProgramSnapshot')+'\nreturn finishProgramSnapshot;')(
-    moon,value=>value,tuplePair,inspect,timer,immediate?callback=>{
-      counts.yields++;return setImmediate(()=>{onYield?.();callback();});
-    }:undefined);
-  return {counts,result,run:signal=>loop(publication,output,signal)};
+  const {snapshotControls} = createCapturedPublicationControls(moon, {
+    inspectSnapshot: inspect,
+  });
+  return {counts, result,
+    run: signal => observeYields(t, counts, {onYield, immediate}, () =>
+      snapshotControls.admitCompletedResultSnapshot(output, undefined, signal, publication))};
 }
 
-test('Program snapshot yields bounded quanta by event-loop turns without delay timers',async()=>{
+test('Program snapshot yields bounded quanta by event-loop turns without delay timers',async t=>{
   let anotherTurn=false;setImmediate(()=>{anotherTurn=true;});
-  const f=snapshotFixture({advance:n=>{
+  const f=snapshotFixture(t, {advance:n=>{
     if(n>1)assert(anotherTurn,'A queued Host turn must run before the next snapshot quantum');
     return [n===4,256];
   }});
@@ -158,42 +200,42 @@ test('Program snapshot yields bounded quanta by event-loop turns without delay t
   assert.deepEqual(f.counts,{begin:1,advance:4,finish:1,cancel:0,yields:3,timers:0});
 });
 
-test('Program snapshot preserves long finite polling without accumulating delay timers',async()=>{
-  const f=snapshotFixture({pending:2036});assert.strictEqual(await f.run(),f.result);
+test('Program snapshot preserves long finite polling without accumulating delay timers',async t=>{
+  const f=snapshotFixture(t, {pending:2036});assert.strictEqual(await f.run(),f.result);
   assert.deepEqual(f.counts,{begin:1,advance:2037,finish:1,cancel:0,yields:2036,timers:0});
 });
 
-test('Program snapshot abort after a yielded turn cancels the same original once',async()=>{
+test('Program snapshot abort after a yielded turn cancels the same original once',async t=>{
   const abort=new AbortController(),reason=new Error('original snapshot stop');
-  const f=snapshotFixture({onYield:()=>abort.abort(reason)});
+  const f=snapshotFixture(t, {onYield:()=>abort.abort(reason)});
   await assert.rejects(f.run(abort.signal),error=>error===reason);
   assert.deepEqual(f.counts,{begin:1,advance:1,finish:0,cancel:1,yields:1,timers:0});
 });
 
-test('Program snapshot keeps original advance finish and inspection failures',async()=>{
+test('Program snapshot keeps original advance finish and inspection failures',async t=>{
   const reason=new Error('original snapshot failure');
   for(const options of [{advance:()=>{throw reason;}},
     {pending:0,finish:()=>{throw reason;}},{pending:0,inspect:()=>{throw reason;}}]) {
-    const f=snapshotFixture(options);await assert.rejects(f.run(),error=>error===reason);
+    const f=snapshotFixture(t, options);await assert.rejects(f.run(),error=>error===reason);
     assert.equal(f.counts.cancel,1);assert.equal(f.counts.yields,0);assert.equal(f.counts.timers,0);
   }
 });
 
-test('Program snapshot refuses malformed progress before another quantum or finish',async()=>{
+test('Program snapshot refuses malformed progress before another quantum or finish',async t=>{
   for(const progress of [[],[1,256],[false,-1],[false,0.5],[true,NaN]]) {
-    const f=snapshotFixture({advance:()=>progress});
+    const f=snapshotFixture(t, {advance:()=>progress});
     await assert.rejects(f.run(),/Invalid original snapshot progress/);
     assert.deepEqual(f.counts,{begin:1,advance:1,finish:0,cancel:1,yields:0,timers:0});
   }
 });
 
-test('Program snapshot already complete does not yield or cancel',async()=>{
-  const f=snapshotFixture({pending:0});assert.strictEqual(await f.run(),f.result);
+test('Program snapshot already complete does not yield or cancel',async t=>{
+  const f=snapshotFixture(t, {pending:0});assert.strictEqual(await f.run(),f.result);
   assert.deepEqual(f.counts,{begin:1,advance:1,finish:1,cancel:0,yields:0,timers:0});
 });
 
-test('Program snapshot keeps the asynchronous timer fallback without setImmediate',async()=>{
-  const f=snapshotFixture({pending:2,immediate:false});assert.strictEqual(await f.run(),f.result);
+test('Program snapshot keeps the asynchronous timer fallback without setImmediate',async t=>{
+  const f=snapshotFixture(t, {pending:2,immediate:false});assert.strictEqual(await f.run(),f.result);
   assert.deepEqual(f.counts,{begin:1,advance:3,finish:1,cancel:0,yields:0,timers:2});
 });
 
