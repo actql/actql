@@ -3,7 +3,7 @@
 // Source/initialization backing. Source validation does not run this case.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir, readFile, writeFile, lstat} from 'node:fs/promises';
@@ -23,12 +23,16 @@ import {prepareExternalRestCohort} from './installed-modules.mjs';
 import {isInstalledAuthoringToolkit, observeInstalledAuthoringToolkit} from '../../connector-authoring-toolkit.mjs';
 import {notionUsersProvider,notionUsersConfiguration} from './notion-users.fixture.mjs';
 
+type ChildCommand = {name: string; command: string; args: string[]; cwd?: string;
+  startedAt?: string; endedAt?: string; code?: number; failure?: ReturnType<typeof nodeBenchmarkFailure>};
+type Outcome = {passed: unknown; publicCloseAcknowledged: unknown; scopedStateFd0: unknown};
+
 const selectedInput = process.env.ACTQL_REST_CONFORMANCE_INPUT;
 assert(typeof selectedInput === 'string' && isAbsolute(selectedInput),
   'Select an explicit matching normal cohort; no old installation or state default');
-const read = async path => JSON.parse(await readFile(path, 'utf8'));
-const save = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const read = async <Value,>(path: string): Promise<Value> => JSON.parse(await readFile(path, 'utf8'));
+const save = (path: string, value: unknown) => writeFile(path, JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
+const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 const tool = promisify(execFile);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -36,7 +40,8 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
   const selected = readRestConformanceInput(selectedInput);
   const builtin = selected.mode === 'notion-users';
   const authorCase = selected.mode === 'author' ? readAuthorRestCase(selected.casePath, selected.caseSha256) : undefined;
-  const selectedAuthor = authorCase && selectAuthorPackage(selected.casePath, authorCase);
+  const selectedAuthor = selected.mode === 'author' && authorCase
+    ? selectAuthorPackage(selected.casePath, authorCase) : undefined;
   // Verify the selected bytes before npm lifecycle or fixture/key creation.
   // Installed payload correspondence remains the original separate check.
   const cohort = await prepareExternalRestCohort(selected);
@@ -44,21 +49,30 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
   const installedToolkit = isInstalledAuthoringToolkit(root);
   await assert.rejects(lstat(selected.outputRoot), {code: 'ENOENT'});
   await mkdir(selected.outputRoot, {mode: 0o700});
-  const output = selected.outputRoot, consumer = join(output, 'consumer'), commands = [];
+  const output = selected.outputRoot, consumer = join(output, 'consumer');
+  const commands: ChildCommand[] = [];
   const provider = authorCase ? createAuthorRestProvider(authorCase)
     : builtin ? notionUsersProvider() : externalRestProvider({mode: selected.mode});
   const accountConfigurationWire = await readFile(selected.accountConfigurationPath, 'utf8');
-  const report = {sourceSha: selected.sourceSha, sourceTree: selected.sourceTree,
+  const initialReport = {sourceSha: selected.sourceSha, sourceTree: selected.sourceTree,
     manifestSha256: selected.manifestSha256, mode: selected.mode, casePassed: false,
-    ...(authorCase ? {authorCase: {id: authorCase.id, sha256: selected.caseSha256,
+    ...(authorCase ? {authorCase: {id: authorCase.id, sha256: selected.mode === 'author' ? selected.caseSha256 : undefined,
       connector: authorCase.connector, schema: authorCase.schema}} : {}),
     normalReadPassed: false, originalSavedPassed: false, fixtureTLSClosed: false,
     installedPayloadCheckAttempted: false, installedPayloadsUnchanged: false, commands};
+  const report: typeof initialReport & {
+    providerRequests?: ReturnType<typeof provider.requests>;
+    failure?: ReturnType<typeof nodeBenchmarkFailure>;
+    payloadVerificationFailure?: ReturnType<typeof nodeBenchmarkFailure>;
+    fixtureCloseFailure?: ReturnType<typeof nodeBenchmarkFailure>;
+  } = initialReport;
   await save(join(output, 'offered-source-bindings.json'), originalBindings);
   await save(join(output, 'offered-tarballs-before.json'), offeredTarballs);
-  let family, primary, before, expectedPlugin, pluginRoot;
+  let family: Awaited<ReturnType<typeof createInstalledFamilyScenario>> | undefined;
+  let primary: unknown, before: Awaited<ReturnType<typeof verifyNodeBenchmarkPackages>> | undefined;
+  let expectedPlugin: Awaited<ReturnType<typeof inventory>> | undefined, pluginRoot: string | undefined;
   const env = {...process.env, npm_config_cache: join(output, 'npm-cache')};
-  const runTool = async (name, command, args, cwd) => {
+  const runTool = async (name: string, command: string, args: string[], cwd: string) => {
     const startedAt = new Date().toISOString();
     try {
       const result = await tool(command, args, {cwd, env, maxBuffer: 8 * 1024 * 1024});
@@ -68,8 +82,9 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
     } catch (cause) {
       commands.push({name, command, args, cwd, startedAt, endedAt: new Date().toISOString(),
         failure: nodeBenchmarkFailure(cause)});
+      const outputData = cause as {stdout?: unknown; stderr?: unknown};
       await save(join(output, name + '.json'), {failure: nodeBenchmarkFailure(cause),
-        stdout: String(cause.stdout ?? ''), stderr: String(cause.stderr ?? '')});
+        stdout: String(outputData.stdout ?? ''), stderr: String(outputData.stderr ?? '')});
       throw cause;
     }
   };
@@ -79,9 +94,11 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
     if (!installedToolkit) assert.equal((await tool('git', ['status', '--porcelain'], {cwd: root})).stdout, '',
       'Authoring tools must stay frozen while the ordinary case runs');
     await save(join(output, 'author-framework-source-before.json'), originalSource);
-    let plugin = selectedAuthor?.bytes === undefined ? undefined
-      : await stagePackedAuthorPackage(output, authorCase, selectedAuthor.bytes, hostPackageVersion);
-    if (authorCase) await save(join(output, 'fixture-before.json'), provider.assertState('before'));
+    let plugin: Awaited<ReturnType<typeof stagePackedAuthorPackage>> | undefined;
+    if (selectedAuthor && 'bytes' in selectedAuthor) {
+      plugin = await stagePackedAuthorPackage(output, authorCase!, selectedAuthor.bytes, hostPackageVersion!);
+    }
+    if (authorCase) await save(join(output, 'fixture-before.json'), (provider as ReturnType<typeof createAuthorRestProvider>).assertState('before'));
     family = await createInstalledFamilyScenario(t, {scratchParent: output,
       scenario: {id: 'standard-rest-' + (authorCase?.id ?? selected.mode)}, accountConfigurationWire,
       provider, maxRequestBytes: 4096, port: authorCase?.protocol.port});
@@ -103,7 +120,8 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
         output: join(output, 'author-init-process.json')});
       commands.push({name: 'author-init', command: process.execPath, args: [cli, 'init', author, registration]});
       const definitionPath = await stageAuthorDefinition(author,
-        selectedAuthor ?? {definition: externalRestDefinition(family.resourceHttps.origin)},
+        (selectedAuthor as Parameters<typeof stageAuthorDefinition>[1] | undefined) ?? {definition: externalRestDefinition(family.resourceHttps.origin) as
+          Parameters<typeof stageAuthorDefinition>[1]['definition']},
         family.resourceHttps.origin);
       await runInstalledFamilyProcess({script: cli, args: ['build', definitionPath, packageRoot], cwd: authorCommandCwd, env,
         output: join(output, 'author-build-process.json')});
@@ -116,10 +134,10 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
       await mkdir(artifacts);
       const packedOutput = parseNpmPackJson(await runTool('pack-connector', 'npm',
         normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]), packageRoot));
-      const packages = Array.isArray(packedOutput) ? packedOutput : Object.values(packedOutput);
+      const packages = Array.isArray(packedOutput) ? packedOutput : Object.values(packedOutput as Record<string, {name: unknown; filename: string; integrity: string}>);
       assert.equal(packages.length, 1);
-      const [packed] = packages;
-      const manifest = authorCase ? await readAuthorPackage(packageRoot, authorCase.schema, family.resourceHttps.origin, hostPackageVersion)
+      const [packed]: {name: unknown; filename: string; integrity: string}[] = packages;
+      const manifest = authorCase ? await readAuthorPackage(packageRoot, authorCase.schema, family.resourceHttps.origin, hostPackageVersion!)
         : {name: '@actql-connectors/acme', profileVersion: 'actql-installed-acme-rest-source/0.1',
           files: await inventory(packageRoot)};
       assert.equal(packed.name, manifest.name);
@@ -140,13 +158,13 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
     }
     await save(join(output, 'installed-before.json'), {framework: before,
       ...(builtin ? {builtin: 'notion'} : {connector: expectedPlugin,
-        connectorTarSha256: sha(plugin.bytes), connectorTarIntegrity: plugin.integrity})});
+        connectorTarSha256: sha(plugin!.bytes), connectorTarIntegrity: plugin!.integrity})});
     const connectorId = authorCase?.connection ?? (builtin ? 'notion-users' : 'rest-acme');
     const prepared = builtin ? notionUsersConfiguration(family, {connectorId})
-      : externalRestConfiguration(family, {connectorId, profileVersion: plugin.profileVersion});
+      : externalRestConfiguration(family, {connectorId, profileVersion: plugin!.profileVersion!});
     for (const [name, value] of Object.entries(prepared.files)) await family.writeProjectInput(name, JSON.stringify(value));
     const descriptor = join(output, 'consumer.json'), resultRoot = join(output, 'public');
-    await save(descriptor, {consumerRoot: consumer, ...(builtin ? {family: 'notion-users'} : {connectorPackage: plugin.name}),
+    await save(descriptor, {consumerRoot: consumer, ...(builtin ? {family: 'notion-users'} : {connectorPackage: plugin!.name}),
       ...(authorCase ? {author: {program: authorCase.program, parameters: authorCase.parameters,
         expected: {rows: authorCase.expected.rows}}} : {}),
       connectorId, outputRoot: resultRoot, mode: selected.mode,
@@ -156,11 +174,13 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
     const childEnv = {...env, HOME: family.paths.home};
     await runInstalledFamilyProcess({script: child, args: [descriptor, 'read'], cwd: family.paths.project,
       env: childEnv, output: join(output, 'read-process.json')});
-    const first = await read(join(resultRoot, 'read/outcome.json'));
+    const first = await read<Outcome>(join(resultRoot, 'read/outcome.json'));
     assert.equal(first.passed, true);assert.equal(first.publicCloseAcknowledged, true);assert.equal(first.scopedStateFd0, true);
     const firstTransport = family.https.seen();
-    provider.assertRequests(firstTransport);
-    if (authorCase) await save(join(output, 'fixture-after-read.json'), provider.assertState('after'));
+    provider.assertRequests(firstTransport as
+      Parameters<ReturnType<typeof createAuthorRestProvider>['assertRequests']>[0] &
+      Parameters<ReturnType<typeof notionUsersProvider>['assertRequests']>[0]);
+    if (authorCase) await save(join(output, 'fixture-after-read.json'), (provider as ReturnType<typeof createAuthorRestProvider>).assertState('after'));
     report.normalReadPassed = true;
     const firstRequests = provider.requests();
     let coreOrHostDiff;
@@ -179,16 +199,16 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
     // read and close pass. This is not human typing time or latency acceptance.
     if (generated) {
       const definitionPath=join(author,'connector.json');
-      const authorBytes = await readFile(definitionPath), definition = JSON.parse(authorBytes);
+      const authorBytes = await readFile(definitionPath), definition = JSON.parse(authorBytes.toString('utf8')) as {transform?: unknown};
       await save(join(output, 'authoring-metrics.json'), {handwrittenConnectorFiles: ['connector.json'],
         handwrittenConnectorLines: authorBytes.toString('utf8').trimEnd().split('\n').length,
         handwrittenOptionalJsFiles: definition.transform === undefined ? 0 : 1,
         authorCallbacks: definition.transform === undefined ? 0 : 1,
-        generatedFiles: expectedPlugin.map(file => file.path),
+        generatedFiles: expectedPlugin!.map(file => file.path),
         commandsThroughFirstRead: commands.length + 1,
         automatedIntroductionSeconds: (performance.now() - introductionStart) / 1000,
         timeScope: 'CLI scaffold/build, generated package pack, fresh ordinary install, public read/first close',
-        handwrittenConnectorMoonBitFiles: expectedPlugin.filter(file => /\.(?:mbt|mbti)$|(?:^|\/)moon\.(?:pkg|mod)$/u.test(file.path)).length,
+        handwrittenConnectorMoonBitFiles: expectedPlugin!.filter(file => /\.(?:mbt|mbti)$|(?:^|\/)moon\.(?:pkg|mod)$/u.test(file.path)).length,
         ...(coreOrHostDiff === undefined ? {authoringToolkit: 'installed'}
           : {perConnectorCoreOrHostEdits: coreOrHostDiff.length, changedCoreOrHostFiles: coreOrHostDiff}),
         mechanism: 'existing public installation.connectorTable; no source/Host patch or compiler command',
@@ -197,12 +217,12 @@ test('one generated npm REST connector uses ordinary Node Host and original cold
     }
     await runInstalledFamilyProcess({script: child, args: [descriptor, 'saved'], cwd: family.paths.project,
       env: childEnv, output: join(output, 'saved-process.json')});
-    const saved = await read(join(resultRoot, 'saved/outcome.json'));
+    const saved = await read<Outcome>(join(resultRoot, 'saved/outcome.json'));
     assert.equal(saved.passed, true);assert.equal(saved.publicCloseAcknowledged, true);assert.equal(saved.scopedStateFd0, true);
-    assert.equal((await read(join(resultRoot, 'saved/consumer-binding.json'))).secretResolutions, 0);
+    assert.equal((await read<{secretResolutions: unknown}>(join(resultRoot, 'saved/consumer-binding.json'))).secretResolutions, 0);
     assert.deepEqual(provider.requests(), firstRequests);
     assert.deepEqual(family.https.seen(), firstTransport);
-    if (authorCase) await save(join(output, 'fixture-after-saved.json'), provider.assertState('after'));
+    if (authorCase) await save(join(output, 'fixture-after-saved.json'), (provider as ReturnType<typeof createAuthorRestProvider>).assertState('after'));
     if (installedToolkit) {
       const observedSource = await observeInstalledAuthoringToolkit(root, cohort);
       assert.deepEqual(observedSource, originalSource);

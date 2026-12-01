@@ -1908,7 +1908,7 @@
             ],
             "synchronization": [
               {
-                "path": "scripts/fixtures/external-rest/normal-case.test.mjs",
+                "path": "scripts/fixtures/external-rest/normal-case.test.mts",
                 "anchor": "assert.deepEqual(observedSource, originalSource)"
               }
             ],

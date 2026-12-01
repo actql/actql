@@ -1,5 +1,5 @@
 import type {TestContext} from 'node:test';
-import type {Route} from '../../site-node/https-exchange-fixture.mjs';
+import type {Route, openHttpsExchangeFixture} from '../../site-node/https-exchange-fixture.mjs';
 
 // The corresponding JS is a frozen support fixture from shared-fixture-source.json.
 type ProviderRequest = Readonly<{method: string; target: string}>;
@@ -14,12 +14,12 @@ type Family<Scenario> = Readonly<{
   resourceHttps: Readonly<{origin: string; caPath: string; caPem: string}>;
   accountConfigurationWire: string;
   providerTokenPath: string;
-  https: Readonly<{close(): Promise<void>}>;
+  https: Pick<Awaited<ReturnType<typeof openHttpsExchangeFixture>>, 'close' | 'seen'>;
   writeProjectInput(name: string, bytes: string): Promise<string>;
 }>;
 export declare function createInstalledFamilyScenario<Scenario extends AccountScenario>(
   test: Pick<TestContext, 'after'> | undefined,
-  options: Readonly<{scratchParent: string; scenario: Scenario; accountConfigurationWire: string;
+  options: Readonly<{scratchParent: string; scenario: Scenario; accountConfigurationWire: string; port?: number;
     } & ({maxRequestBytes: number;
       provider: Readonly<{handle(request: ProviderRequest): ProviderResponse | Promise<ProviderResponse>}>}
     | {provider?: never; routes?: readonly Route[]})>,
