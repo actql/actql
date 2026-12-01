@@ -7440,3 +7440,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/slack/test/slack-source-reader-join.test.d.mts
 /adapters/connectors/slack/test/users-catalog.test.mjs
 /adapters/connectors/slack/test/users-catalog.test.d.mts
+
+/proofs/ci-evidence/current-package-configurations.test.mjs
+/proofs/ci-evidence/current-package-configurations.test.d.mts
+/proofs/ci-evidence/package-configurations.test.mjs
+/proofs/ci-evidence/package-configurations.test.d.mts

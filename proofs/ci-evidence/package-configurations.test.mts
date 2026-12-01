@@ -15,7 +15,7 @@ const request = {path, digest, target: 'js', toolchainDigest};
 const treeAtHead = () => gitTree(repository,
   execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repository, encoding: 'utf8'}).trim());
 
-function assertCurrentSuccessor(path, bytes) {
+function assertCurrentSuccessor(path: string, bytes: Buffer) {
   assert(currentPackageConfigurationReviewFor({path, digest: hash(bytes), target: 'js', toolchainDigest}),
     'Current bytes require their independent successor review, not a historical introduction pin');
 }
@@ -59,8 +59,8 @@ test('bounded Root review preserves prior bytes and binds the scoped cleanup pre
   assert.deepEqual(selected.directories.find(entry => entry.path === `${boundedDirectory}/*`)?.members, members);
   for (const member of members) {
     assert(selected.paths.includes(member));
-    assert.equal(tree.entries.get(member).mode, '100644');
-    assert.equal(tree.entries.get(member).kind, 'blob');
+    assert.equal(tree.entries.get(member)?.mode, '100644');
+    assert.equal(tree.entries.get(member)?.kind, 'blob');
   }
 });
 
@@ -74,7 +74,7 @@ test('bounded Root review refuses changed selectors, options, path, target and t
   const tree = treeAtHead(), original = tree.read(boundedPath).toString();
   for (const value of [original.replace('[ "native" ]', '[ "js" ]'),
     original+'\noptions(extra_unknown: true)\n']) {
-    const changed = {...tree, read: member => member === boundedPath ? Buffer.from(value) : tree.read(member)};
+    const changed = {...tree, read: (member: string) => member === boundedPath ? Buffer.from(value) : tree.read(member)};
     const selected = packageSourceInputs({tree: changed, packages: [boundedDirectory], target: 'js'});
     assert(selected.unresolved.includes(`Unreviewed package configuration: ${boundedPath}`));
     assert(!selected.packageConfigurations.some(entry => entry.path === boundedPath));
@@ -108,8 +108,8 @@ test('Journal review binds the actual selector-only introduction and every sourc
   assert.deepEqual(selected.directories.find(entry => entry.path === `${directory}/*`)?.members, members);
   for (const member of members) {
     assert(selected.paths.includes(member));
-    assert.equal(tree.entries.get(member).kind, 'blob');
-    assert.equal(tree.entries.get(member).mode, '100644');
+    assert.equal(tree.entries.get(member)?.kind, 'blob');
+    assert.equal(tree.entries.get(member)?.mode, '100644');
     assert(tree.read(member).length > 0);
   }
   for (const dependency of packageImports(current.toString()).imports)
@@ -148,7 +148,7 @@ for (const [reviewDirectory, fixture, revision, parent] of [
     const selected = packageSourceInputs({tree: current, packages: [reviewDirectory], target: 'js'});
     assert.deepEqual(selected.unresolved, []);
     assert(selected.paths.includes(member));
-    assert(selected.directories.find(entry => entry.path === `${reviewDirectory}/*`).members.includes(member));
+    assert(selected.directories.find(entry => entry.path === `${reviewDirectory}/*`)?.members.includes(member));
   });
 }
 
@@ -170,7 +170,7 @@ test('Journal import, selector and unknown-option changes remain unresolved', ()
     `${original}\noptions(unreviewed: true)\n`,
   ]) {
     assert.notEqual(changed, original);
-    const changedTree = {...tree, read(member) {
+    const changedTree = {...tree, read(member: string) {
       return member === path ? Buffer.from(changed) : tree.read(member);
     }};
     const selected = packageSourceInputs({tree: changedTree, packages: [directory], target: 'js'});
@@ -311,8 +311,8 @@ test('package observation review preserves historical predicates and binds scope
   assert.deepEqual(selected.directories.find(entry => entry.path === `${observationDirectory}/*`)?.members, members);
   for (const member of members) {
     assert(selected.paths.includes(member));
-    assert.equal(tree.entries.get(member).kind, 'blob');
-    assert.equal(tree.entries.get(member).mode, '100644');
+    assert.equal(tree.entries.get(member)?.kind, 'blob');
+    assert.equal(tree.entries.get(member)?.mode, '100644');
     assert(tree.read(member).length > 0);
   }
 });
@@ -340,7 +340,7 @@ test('package observation import, predicate and unknown-option changes remain un
     `${original}\noptions(unreviewed: true)\n`,
   ]) {
     assert.notEqual(changed, original);
-    const changedTree = {...tree, read(member) {
+    const changedTree = {...tree, read(member: string) {
       return member === observationPath ? Buffer.from(changed) : tree.read(member);
     }};
     const selected = packageSourceInputs({tree: changedTree, packages: [observationDirectory], target: 'js'});
@@ -383,8 +383,8 @@ test('SQLite body-limit review binds the sole Native selector addition and every
   assert.deepEqual(selected.directories.find(entry => entry.path === `${sqliteDirectory}/*`)?.members, members);
   for (const member of members) {
     assert(selected.paths.includes(member));
-    assert.equal(tree.entries.get(member).mode, '100644');
-    assert.equal(tree.entries.get(member).kind, 'blob');
+    assert.equal(tree.entries.get(member)?.mode, '100644');
+    assert.equal(tree.entries.get(member)?.kind, 'blob');
   }
 });
 
@@ -404,7 +404,7 @@ test('SQLite body-limit review rejects changed bytes imports selectors targets a
     original + '\noptions(unreviewed: true)\n',
   ]) {
     assert.notEqual(value, original);
-    const changed = {...tree, read: member => member === sqlitePath ? Buffer.from(value) : tree.read(member)};
+    const changed = {...tree, read: (member: string) => member === sqlitePath ? Buffer.from(value) : tree.read(member)};
     const selected = packageSourceInputs({tree: changed, packages: [sqliteDirectory], target: 'js'});
     assert(selected.unresolved.includes(`Unreviewed package configuration: ${sqlitePath}`));
     assert(!selected.packageConfigurations.some(entry => entry.path === sqlitePath));
@@ -443,8 +443,8 @@ test('bounded catalog review binds the actual sole selector introduction and eve
   assert.deepEqual(selected.directories.find(entry => entry.path === `${catalogDirectory}/*`)?.members, members);
   for (const member of members) {
     assert(selected.paths.includes(member));
-    assert.equal(tree.entries.get(member).mode, '100644');
-    assert.equal(tree.entries.get(member).kind, 'blob');
+    assert.equal(tree.entries.get(member)?.mode, '100644');
+    assert.equal(tree.entries.get(member)?.kind, 'blob');
   }
 });
 
@@ -464,7 +464,7 @@ test('bounded catalog review refuses old bytes, changed imports, selectors, opti
     original + '\noptions(unreviewed: true)\n',
   ]) {
     assert.notEqual(value, original);
-    const changed = {...tree, read: member => member === catalogPath ? Buffer.from(value) : tree.read(member)};
+    const changed = {...tree, read: (member: string) => member === catalogPath ? Buffer.from(value) : tree.read(member)};
     const selected = packageSourceInputs({tree: changed, packages: [catalogDirectory], target: 'js'});
     assert(selected.unresolved.includes(`Unreviewed package configuration: ${catalogPath}`));
     assert(!selected.packageConfigurations.some(entry => entry.path === catalogPath));

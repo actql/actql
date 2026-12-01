@@ -3,29 +3,33 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {gitTree, hash, packageSourceInputs, packageImports, mutationSourceInputs} from './inputs.mjs';
+import {gitTree, hash, packageSourceInputs, packageImports, mutationSourceInputs, type SourceTree} from './inputs.mjs';
 import {currentConfigurationReviewRevision, currentPackageConfigurations,
   currentPackageConfigurationReviewFor, currentNestedFixtureConfigurations, reviewedNestedFixture,
   packageConfigurationReview, packageConfigurationReviewFor, reviewedPackageConfigurations} from './package-configurations.mjs';
+
+function readReview(url: URL) {
+  return JSON.parse(readFileSync(url, 'utf8'));
+}
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const tree = gitTree(root, currentConfigurationReviewRevision);
 const currentTree = gitTree(root, execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim());
 const toolchainDigest = packageConfigurationReview.toolchainDigest;
-const report = JSON.parse(readFileSync(new URL('../../docs/reviews/2026-10-25-session-current-configuration-review.json', import.meta.url)));
-const nativePublicationReview = JSON.parse(readFileSync(new URL(
-  '../../docs/reviews/2026-11-17-session-native-publication-constructor-selector-review.json', import.meta.url)));
-const nativeEffectfulPublicationReview = JSON.parse(readFileSync(new URL(
-  '../../docs/reviews/2026-11-24-session-native-effectful-publication-selector-review.json', import.meta.url)));
-const generatedContentReview = JSON.parse(readFileSync(new URL(
-  '../../docs/reviews/2026-11-25-session-generated-content-test-import-review.json', import.meta.url)));
-const sqliteCapacityReview = JSON.parse(readFileSync(new URL(
-  '../../docs/reviews/2026-11-19-session-sqlite-key-capacity-selector-review.json', import.meta.url)));
+const report = readReview(new URL('../../docs/reviews/2026-10-25-session-current-configuration-review.json', import.meta.url));
+const nativePublicationReview = readReview(new URL(
+  '../../docs/reviews/2026-11-17-session-native-publication-constructor-selector-review.json', import.meta.url));
+const nativeEffectfulPublicationReview = readReview(new URL(
+  '../../docs/reviews/2026-11-24-session-native-effectful-publication-selector-review.json', import.meta.url));
+const generatedContentReview = readReview(new URL(
+  '../../docs/reviews/2026-11-25-session-generated-content-test-import-review.json', import.meta.url));
+const sqliteCapacityReview = readReview(new URL(
+  '../../docs/reviews/2026-11-19-session-sqlite-key-capacity-selector-review.json', import.meta.url));
 const taskAuthorityReview = JSON.parse(currentTree.read(
-  'docs/reviews/2026-11-25-session-explorer-task-authority-review.json'));
+  'docs/reviews/2026-11-25-session-explorer-task-authority-review.json').toString('utf8'));
 const taskAuthorityPaths = ['src/client_local_host/moon.pkg', 'src/physical_strategy_host/moon.pkg'];
 const retainedRequestRevision = 'b58d8581136cf7b6783d38031e5753d80d47b2e5';
-const request = (path, digest) => ({path, digest, target: 'js', toolchainDigest});
+const request = (path: string, digest: string) => ({path, digest, target: 'js', toolchainDigest});
 
 test('archived review retains exact authored preimages without promoting them to current evidence', () => {
   assert.equal(report.source, currentConfigurationReviewRevision);
@@ -53,6 +57,7 @@ test('archived review retains exact authored preimages without promoting them to
 
 for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
   test(`current configuration refuses changed meaning, unknown options and foreign scope: ${path}`, () => {
+    assert.ok(entry);
     const selectedTree = taskAuthorityPaths.includes(path) ? currentTree
       : gitTree(root, entry.revision ?? currentConfigurationReviewRevision);
     const body = selectedTree.read(path).toString();
@@ -95,7 +100,7 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
         assert.equal(currentTree.entries.get(member)?.kind, 'blob');
         assert.equal(currentTree.entries.get(member)?.mode, '100644');
       }
-      const changed = {...currentTree, read: member => member === path
+      const changed = {...currentTree, read: (member: string) => member === path
         ? Buffer.from(body.replace('@arithmetic,', '@different,'))
         : currentTree.read(member)};
       const refused = packageSourceInputs({tree: changed, packages: ['src/platform_native/sqlite'], target: 'js'});
@@ -134,7 +139,7 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
       assert.equal(Buffer.byteLength(current), generatedContentReview.previousBytes);
       assert.equal(currentPackageConfigurationReviewFor(request(path, hash(current))), null);
       assert.deepEqual(packageImports(storeDescriptor).imports, [...new Set([...packageImports(current).imports,
-        ...generatedContentReview.testImports.map(entry => entry.package)])].sort());
+        ...generatedContentReview.testImports.map((entry: {package: string}) => entry.package)])].sort());
       const preparationSelector = '    "effectful_preparation_native.mbt": [ "native" ],\n';
       assert.equal(current.split(preparationSelector).length, 2);
       const publication = current.replace(preparationSelector, '');
@@ -257,7 +262,7 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
     for (const changed of changes) {
       assert.notEqual(changed, body);
       assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
-      const altered = {...selectedTree, read: p => p === path ? Buffer.from(changed) : selectedTree.read(p)};
+      const altered = {...selectedTree, read: (p: string) => p === path ? Buffer.from(changed) : selectedTree.read(p)};
       assert(packageSourceInputs({tree: altered, packages: [path.slice(0, -9)], target: 'js'}).unresolved.length > 0);
     }
     for (const delta of [{target:'native'}, {target:'wasm'}, {toolchainDigest:'0'.repeat(64)}, {path:'./'+path}, {path:'src/unreviewed/moon.pkg'}, {digest:'0'.repeat(64)}])
@@ -274,14 +279,17 @@ test('exact nested C fixtures stay bound inert inputs; changed or additional mem
     assert(reviewedNestedFixture(request(path, digest)));
     for (const delta of [{digest:'0'.repeat(64)}, {path:path+'.extra'}, {target:'native'}, {toolchainDigest:'0'.repeat(64)}])
       assert.equal(reviewedNestedFixture({...request(path, digest), ...delta}), false);
-    const altered = {...tree, read: p => p === path ? Buffer.concat([tree.read(p), Buffer.from('\nchanged')]) : tree.read(p)};
+    const altered = {...tree, read: (p: string) => p === path ? Buffer.concat([tree.read(p), Buffer.from('\nchanged')]) : tree.read(p)};
     const selected = packageSourceInputs({tree: altered, packages:[directory], target:'js'});
     assert(selected.paths.includes(path));
     assert(selected.unresolved.includes(`nested package input requires review: ${path}`));
   }
   const added = `${directory}/fixtures/unreviewed.c`;
-  const altered = {...tree, entries:new Map([...tree.entries, [added,{path:added,kind:'blob',mode:'100644'}]]),
-    read:p => p === added ? Buffer.from('int unknown;') : tree.read(p)};
+  const addedEntry = {path: added, kind: 'blob' as const, mode: '100644'};
+  const entries = new Map<string, NonNullable<ReturnType<SourceTree['entries']['get']>>>(tree.entries);
+  entries.set(added, addedEntry);
+  const altered = {...tree, entries,
+    read: (p: string) => p === added ? Buffer.from('int unknown;') : tree.read(p)};
   const selected = packageSourceInputs({tree:altered, packages:[directory], target:'js'});
   assert(selected.paths.includes(added));
   assert(selected.unresolved.includes(`nested package input requires review: ${added}`));
@@ -291,13 +299,13 @@ test('the current keyed README fixture is exact JSON data and cannot admit chang
   const path = 'src/connectors_builtin_node/fixtures/readme-deferred-keyed-input.json';
   const digest = currentNestedFixtureConfigurations[path];
   assert.equal(hash(currentTree.read(path)), digest);
-  const fixture = JSON.parse(currentTree.read(path));
+  const fixture = JSON.parse(currentTree.read(path).toString('utf8'));
   assert.deepEqual(Object.keys(fixture).sort(), ['environmentWire', 'publicationWire', 'source', 'task']);
   assert(Object.values(fixture).every(value => typeof value === 'string'));
   assert(reviewedNestedFixture(request(path, digest)));
   for (const delta of [{digest:'0'.repeat(64)}, {path:path+'.extra'}, {target:'native'}, {toolchainDigest:'0'.repeat(64)}])
     assert.equal(reviewedNestedFixture({...request(path,digest),...delta}), false);
-  const altered = {...currentTree, read: p => p === path ? Buffer.concat([currentTree.read(p), Buffer.from('\nchanged')]) : currentTree.read(p)};
+  const altered = {...currentTree, read: (p: string) => p === path ? Buffer.concat([currentTree.read(p), Buffer.from('\nchanged')]) : currentTree.read(p)};
   const selected = packageSourceInputs({tree:altered, packages:['src/connectors_builtin_node'], target:'js'});
   assert(selected.paths.includes(path));
   assert(selected.unresolved.includes(`nested package input requires review: ${path}`));
@@ -309,6 +317,7 @@ test('current Source JSON review binds only its checked normalization count depe
   const path='src/source_value/moon.pkg', revision='3ce2057976a7c88a13246a6349fbd7a584d11478';
   const digest='7924497475b1578e83add3ebe773c473b6eba23182ed7c8e9b54ec38ecfba44b';
   const entry=currentPackageConfigurations[path], selectedTree=gitTree(root,revision);
+  assert.ok(entry);
   const body=selectedTree.read(path).toString();
   const prior=gitTree(root,'14050e0d50b79a01dc07e52024b8ada85ab14203').read(path).toString();
   assert.equal(entry.revision,revision);assert.equal(entry.digest,digest);
@@ -338,6 +347,7 @@ test('current Source JSON review binds only its checked normalization count depe
 // entry and closure instead of reconstructing every migration as text edits.
 test('current configuration entries bind exact authored Git inputs and literal dependencies', () => {
   for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
+    assert.ok(entry);
     const body = currentTree.read(path).toString();
     assert.equal(hash(body), entry.digest, `Current configuration identity: ${path}`);
     const review = currentPackageConfigurationReviewFor(request(path, entry.digest));
@@ -368,6 +378,7 @@ test('current Node foreign library moves only the five reviewed carrier imports 
   const previousRevision = '6f27dfdf10aa232977277ec8580557463e44e81f';
   const previous = gitTree(root, previousRevision).read(path).toString();
   const entry = currentPackageConfigurations[path];
+  assert.ok(entry?.revision);
   const reviewed = gitTree(root, entry.revision).read(path).toString();
   assert.equal(hash(previous), 'd515c9868140c30ef68b5778b71863813cad0d53cc7300e4ba8fcc3e00405d9d');
   const formerImports = [
@@ -401,10 +412,11 @@ test('current Node foreign library moves only the five reviewed carrier imports 
 });
 
 test('current Local JS review binds task authorization, retained Request imports and existing fixture selectors', () => {
-  const review = JSON.parse(readFileSync(new URL(
-    '../../docs/reviews/2026-11-21-session-local-namespace-quote-selector-review.json', import.meta.url)));
+  const review = readReview(new URL(
+    '../../docs/reviews/2026-11-21-session-local-namespace-quote-selector-review.json', import.meta.url));
   const path = review.path;
   const entry = currentPackageConfigurations[path];
+  assert.ok(entry);
   const reviewedTree = gitTree(root, review.source);
   const historical = reviewedTree.read(path).toString();
   const previous = gitTree(root, review.previousRevision).read(path).toString();
@@ -422,7 +434,7 @@ test('current Local JS review binds task authorization, retained Request imports
     reconstructed = reconstructed.replace(line, '');
   }
   assert.equal(reconstructed, previous, 'Imports, aliases, hooks and every preceding option remain exact');
-  const priorReview = JSON.parse(readFileSync(new URL('../../' + review.previousReview, import.meta.url)));
+  const priorReview = readReview(new URL('../../' + review.previousReview, import.meta.url));
   assert.equal(priorReview.source, review.previousRevision);
   assert.equal(priorReview.sha256, review.previousSha256);
   assert.equal(priorReview.bytes, review.previousBytes);
@@ -448,13 +460,14 @@ test('current Local JS review binds task authorization, retained Request imports
   const retainedRequest = intakeTree.read(path).toString();
   assert.equal(retainedRequest, historical.replace(utf8 + debug, debug).replace(json, utf8 + json + string),
     'The retained Request stage changes only the two ordinary imports');
-  const local = taskAuthorityReview.configurations.find(config => config.path === path);
+  const local = taskAuthorityReview.configurations.find((config: {path: string}) => config.path === path);
   const authority = gitTree(root, taskAuthorityReview.head).read(path).toString();
   assert.equal(hash(authority), local.sha256);
   assert.equal(local.addedImport, '  "actql/actql/execution_authorization" @authorization,\n');
   assert.equal(authority.split(local.addedImport).length, 2);
   assert.equal(authority.replace(local.addedImport, ''), retainedRequest,
     'Task authority adds one import and preserves every option and target selector');
+  assert.ok(entry.revision);
   const terminalRevision = '76ac22a416ed852573c1c66e68961637260d9e89';
   for (const revision of [terminalRevision, entry.revision]) {
     execFileSync('git', ['merge-base', '--is-ancestor', revision, 'HEAD'], {cwd: root});
@@ -496,7 +509,7 @@ test('current Local JS review binds task authorization, retained Request imports
   assert.deepEqual(currentTree.read(intake), successor.read(intake));
   const terminalPath = 'src/client_local_host/' + terminalFixture;
   assert.deepEqual(currentTree.read(terminalPath), terminalReview.read(terminalPath));
-  const fixtures = [...review.addedSelectors.map(selector => selector.file), terminalFixture];
+  const fixtures = [...review.addedSelectors.map((selector: {file: string}) => selector.file), terminalFixture];
   for (const fixture of fixtures) {
     const source = 'src/client_local_host/' + fixture;
     assert(selected.paths.includes(source));
@@ -519,7 +532,7 @@ test('current Local JS review binds task authorization, retained Request imports
   ]) {
     assert.notEqual(changed, body);
     assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
-    const changedTree = {...currentTree, read(file) {
+    const changedTree = {...currentTree, read(file: string) {
       return file === path ? Buffer.from(changed) : currentTree.read(file);
     }};
     assert(packageSourceInputs({tree: changedTree, packages: ['src/client_local_host'], target: 'js'})
@@ -538,11 +551,11 @@ test('task authority preserves reviewed old manifests and admits only the exact 
   for (const identity of [review.head, review.source, review.tree]) assert.match(identity, /^[a-f0-9]{40}$/u);
   execFileSync('git', ['merge-base', '--is-ancestor', review.previousRevision, 'HEAD'], {cwd: root});
   const original = gitTree(root, review.previousRevision);
-  assert.deepEqual(review.configurations.map(config => config.path), taskAuthorityPaths);
+  assert.deepEqual(review.configurations.map((config: {path: string}) => config.path), taskAuthorityPaths);
   for (const config of review.configurations) {
     const selected = config.fixture ? currentTree : gitTree(root, review.head);
     if (config.fixture) {
-      assert.equal(currentPackageConfigurations[config.path].revision, review.head);
+      assert.equal(currentPackageConfigurations[config.path]?.revision, review.head);
     }
     for (const [snapshot, expected, path] of [[original, config.previous, config.path],
       [selected, config, config.path]]) {
@@ -555,7 +568,7 @@ test('task authority preserves reviewed old manifests and admits only the exact 
   assert.equal(currentTree.entries.get('toolchain.json')?.mode, review.toolchain.mode);
   assert.equal(currentTree.read('toolchain.json').length, review.toolchain.bytes);
   assert.equal(hash(currentTree.read('toolchain.json')), toolchainDigest);
-  const strategy = review.configurations.find(config => config.fixture);
+  const strategy = review.configurations.find((config: {fixture?: unknown}) => config.fixture);
   const path = strategy.path, prior = original.read(path).toString(), body = currentTree.read(path).toString();
   const fixture = strategy.fixture;
   assert.deepEqual(fixture.targets, ['js']);
@@ -568,7 +581,9 @@ test('task authority preserves reviewed old manifests and admits only the exact 
   assert.equal(originalFixture.entries.get(fixture.path)?.mode, fixture.mode);
   assert.equal(originalFixture.read(fixture.path).length, fixture.bytes);
   assert.equal(hash(originalFixture.read(fixture.path)), fixture.sha256);
-  const currentFixture = gitTree(root, currentPackageConfigurations[taskAuthorityPaths[0]].revision);
+  const fixtureRevision = currentPackageConfigurations['src/client_local_host/moon.pkg']?.revision;
+  assert.ok(fixtureRevision);
+  const currentFixture = gitTree(root, fixtureRevision);
   assert.equal(currentTree.entries.get(fixture.path)?.mode, fixture.mode);
   assert.deepEqual(currentTree.read(fixture.path), currentFixture.read(fixture.path));
   const selected = packageSourceInputs({tree: currentTree, packages: ['src/physical_strategy_host'], target: 'js'});
@@ -601,8 +616,8 @@ test('the prior Local descriptor stays historical without admitting it as curren
 });
 
 test('archived timestamp dependency review binds both literal imports and complete child sources', () => {
-  const review = JSON.parse(readFileSync(new URL(
-    '../../docs/reviews/2026-11-18-session-timestamp-pattern-import-review.json', import.meta.url)));
+  const review = readReview(new URL(
+    '../../docs/reviews/2026-11-18-session-timestamp-pattern-import-review.json', import.meta.url));
   const reviewed = gitTree(root, review.source), previous = gitTree(root, review.previousRevision);
   execFileSync('git', ['merge-base', '--is-ancestor', review.source, 'HEAD'], {cwd: root});
   assert.equal(currentPackageConfigurationReviewFor(request(review.path, review.sha256)), null,
@@ -643,7 +658,7 @@ test('archived timestamp dependency review binds both literal imports and comple
     body + '\noptions(pre_build: "unreviewed-hook")\n']) {
     assert.notEqual(changed, body);
     assert.equal(currentPackageConfigurationReviewFor(request(review.path, hash(changed))), null);
-    const changedTree = {...currentTree, read: path => path === review.path ? Buffer.from(changed) : currentTree.read(path)};
+    const changedTree = {...currentTree, read: (path: string) => path === review.path ? Buffer.from(changed) : currentTree.read(path)};
     assert(packageSourceInputs({tree: changedTree, packages: ['src/execution_relation'], target: 'js'})
       .unresolved.includes('Unreviewed package configuration: ' + review.path));
   }
@@ -657,6 +672,7 @@ test('current regex imports bind both literal aliases and complete pattern and r
   const lowering = 'src/lowering_relation';
   const path = relation + '/moon.pkg';
   const entry = currentPackageConfigurations[path];
+  assert.ok(entry);
   const shaRevision = '31411703b2bc9af39aba83db2eb7c0174472eb46';
   const shaReview = gitTree(root, shaRevision);
   const packages = {
@@ -716,7 +732,7 @@ test('current regex imports bind both literal aliases and complete pattern and r
   assert.deepEqual(selected.unresolved, []);
   assert(selected.directories.some(row => row.path === 'src/sha256/*'));
   assert(!packageImports(successor).imports.includes('actql/actql/physical_resources'));
-  const oldTree = {...currentTree, read(member) {
+  const oldTree: SourceTree = {...currentTree, read(member) {
     return member === path ? Buffer.from(superseded) : currentTree.read(member);
   }};
   const refused = packageSourceInputs({tree: oldTree, packages: [relation, lowering], target: 'js'});
@@ -752,15 +768,15 @@ test('current regex imports bind both literal aliases and complete pattern and r
     successor + '\noptions(pre_build: "unreviewed-hook")\n']) {
     assert.notEqual(changed, successor);
     assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
-    const changedTree = {...currentTree, read: member => member === path ? Buffer.from(changed) : currentTree.read(member)};
+    const changedTree = {...currentTree, read: (member: string) => member === path ? Buffer.from(changed) : currentTree.read(member)};
     assert(packageSourceInputs({tree: changedTree, packages: [relation], target: 'js'})
       .unresolved.includes('Unreviewed package configuration: ' + path));
   }
 });
 
 test('current capacity observation review binds Native bridges and refuses stale or changed input', () => {
-  const review = JSON.parse(readFileSync(new URL(
-    '../../docs/reviews/2026-11-20-session-native-capacity-observation-review.json', import.meta.url)));
+  const review = readReview(new URL(
+    '../../docs/reviews/2026-11-20-session-native-capacity-observation-review.json', import.meta.url));
   const reviewed = gitTree(root, review.source);
   execFileSync('git', ['merge-base', '--is-ancestor', review.source, 'HEAD'], {cwd: root});
   for (const config of review.configurations) {
@@ -782,7 +798,7 @@ test('current capacity observation review binds Native bridges and refuses stale
       {file: 'capacity_observation_native.mbt', targets: ['native']},
       {file: 'capacity_observation_unsupported.mbt', targets: ['not', 'native']},
     ]);
-    const selectors = config.addedSelectors.map(({file, targets}) =>
+    const selectors = config.addedSelectors.map(({file, targets}: {file: string; targets: string[]}) =>
       `    "${file}": [ ${targets.map(value => JSON.stringify(value)).join(', ')} ],\n`).join('');
     assert.equal(body.split(selectors).length, 2);
     let reconstructed;
@@ -802,9 +818,9 @@ test('current capacity observation review binds Native bridges and refuses stale
     assert.deepEqual(selected.unresolved, []);
     const members = [...currentTree.entries.keys()].filter(member => member.startsWith(directory + '/') &&
       !member.slice(directory.length + 1).includes('/')).sort();
-    assert.deepEqual(selected.directories.find(entry => entry.path === directory + '/*').members, members);
+    assert.deepEqual(selected.directories.find(entry => entry.path === directory + '/*')?.members, members);
     for (const member of members) assert(selected.paths.includes(member));
-    for (const original of review.bridgeSources.filter(value => value.path.startsWith(directory + '/'))) {
+    for (const original of review.bridgeSources.filter((value: {path: string}) => value.path.startsWith(directory + '/'))) {
       assert.equal(hash(reviewed.read(original.path)), original.sha256);
       assert.equal(reviewed.read(original.path).length, original.bytes);
       assert.equal(reviewed.entries.get(original.path)?.mode, original.mode);
@@ -821,7 +837,7 @@ test('current capacity observation review binds Native bridges and refuses stale
     for (const changed of unreviewed) {
       assert.notEqual(changed, body);
       assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
-      const altered = {...currentTree, read: member => member === path ? Buffer.from(changed) : currentTree.read(member)};
+      const altered = {...currentTree, read: (member: string) => member === path ? Buffer.from(changed) : currentTree.read(member)};
       assert(packageSourceInputs({tree: altered, packages: [directory], target: 'js'})
         .unresolved.includes('Unreviewed package configuration: ' + path));
     }
@@ -866,10 +882,10 @@ test('current remote Client review binds only its Native link driver on JS', () 
   // Native selectors do not remove any original package member from the key.
   const members = [...head.entries.keys()].filter(member => member.startsWith(directory + '/') &&
     !member.slice(directory.length + 1).includes('/')).sort();
-  assert.deepEqual(selected.directories.find(entry => entry.path === directory + '/*').members, members);
+  assert.deepEqual(selected.directories.find(entry => entry.path === directory + '/*')?.members, members);
   for (const member of members) {
     assert(selected.paths.includes(member));
-    assert.equal(head.entries.get(member).mode, '100644');
+    assert.equal(head.entries.get(member)?.mode, '100644');
   }
 });
 
@@ -921,7 +937,7 @@ test('current Store publication preparation selector keeps mutation inputs close
   assert.equal(path, directory + '/moon.pkg');
   assert.equal(review.addedSelector.file, 'effectful_preparation_native.mbt');
   assert.deepEqual(review.addedSelector.targets, ['native']);
-  const priorReview = JSON.parse(readFileSync(new URL('../../' + review.previousReview, import.meta.url)));
+  const priorReview = readReview(new URL('../../' + review.previousReview, import.meta.url));
   assert.deepEqual([review.previousRevision, review.previousSha256, review.previousBytes],
     [priorReview.source, priorReview.sha256, priorReview.bytes]);
   assert.equal(execFileSync('git', ['show', '-s', '--format=%P', review.source],
@@ -1002,7 +1018,7 @@ test('current Store publication preparation selector keeps mutation inputs close
     current + '\noptions(pre_build: {command: "unreviewed"})\n']) {
     assert.notEqual(changed, current);
     assert.equal(currentPackageConfigurationReviewFor(request(path, hash(changed))), null);
-    const altered = {...currentTree, read: member => member === path ? Buffer.from(changed) : currentTree.read(member)};
+    const altered = {...currentTree, read: (member: string) => member === path ? Buffer.from(changed) : currentTree.read(member)};
     assert(packageSourceInputs({tree: altered, packages: [directory], target: 'js'})
       .unresolved.includes('Unreviewed package configuration: ' + path));
   }
@@ -1012,8 +1028,8 @@ test('current Store publication preparation selector keeps mutation inputs close
 });
 
 
-const accountConstructionImports = JSON.parse(readFileSync(new URL(
-  '../../docs/reviews/2026-11-15-account-construction-import-review.json', import.meta.url)));
+const accountConstructionImports = readReview(new URL(
+  '../../docs/reviews/2026-11-15-account-construction-import-review.json', import.meta.url));
 for (const entry of accountConstructionImports.configurations) {
   test(`Account constructor import successor preserves exact previous descriptor and unknown refusal: ${entry.path}`, () => {
     const before = gitTree(root, entry.previousRevision), selected = gitTree(root, entry.source);
@@ -1026,8 +1042,8 @@ for (const entry of accountConstructionImports.configurations) {
     }
     assert.equal(restored, previous, 'Only the exact reviewed ordinary imports changed');
     assert.deepEqual(packageImports(current).imports, [...packageImports(previous).imports,
-      ...entry.addedImports.map(line => /"([^"\n]+)"/u.exec(line)[1])].sort());
-    assert.equal(currentPackageConfigurations[entry.path].revision, entry.source);
+      ...entry.addedImports.map((line: string) => /"([^"\n]+)"/u.exec(line)?.[1])].sort());
+    assert.equal(currentPackageConfigurations[entry.path]?.revision, entry.source);
     assert.equal(currentPackageConfigurationReviewFor(request(entry.path, entry.sha256))?.rule, entry.rule);
     assert.equal(currentPackageConfigurationReviewFor(request(entry.path, entry.previousSha256)), null);
     for (const changed of [current+'\noptions(pre_build: {command: "unknown"})\n',
