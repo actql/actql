@@ -7885,3 +7885,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/connectors/local/host/local-file-store-authorization.test.mjs
 /adapters/connectors/local/host/local-file-store-authorization.test.d.mts
+
+/scripts/release-promotion-review.test.mjs
+/scripts/release-promotion-review.test.d.mts

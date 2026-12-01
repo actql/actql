@@ -1,11 +1,11 @@
 // Inert cold bytes and supplied receipt DATA. No archive producer, public
 // install, trusted job/approval, registry/current channel or mutation is tested.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
 import {releaseVersion} from './release-version.mjs';
 import {promotionPlan} from './release-channels.mjs';
@@ -14,10 +14,31 @@ import {prepareReleaseReview, prepareReleasePromotionReview, verifyReleasePromot
 import {runRelease} from './release.mjs';
 import {promoteNpmReleaseChannels} from './publish-package-release.mjs';
 
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const wire = body => Buffer.from(`${JSON.stringify(body, null, 2)}\n`);
+type Review = Awaited<ReturnType<typeof prepareReleasePromotionReview>>;
+type NodeEvidence = Extract<Review['publicEvidence'][number], {declaredApprovalAcceptance: unknown}>;
+type PromotionInput = Parameters<typeof promoteNpmReleaseChannels>[0];
+type RunNpm = PromotionInput['runNpm'];
+type HarnessRunNpm = (...args: Parameters<RunNpm>) => unknown;
+type HarnessPromotionInput = Omit<Partial<PromotionInput>, 'runNpm'> & {runNpm?: HarnessRunNpm} & Record<string, unknown>;
+type SyntheticInstalled = {
+  entry: string; version: string; lockfileVersion: number; lockBytes: number; lockSha256: string;
+  payloads: {name: string; version: string; integrity: string; originalArchiveSha256: string}[];
+};
+type SyntheticProvider = {
+  entry: string; installed: SyntheticInstalled;
+  phases: {case: string; phase: string; status: string; pid: number; actual: {
+    phase: string; maxCalls: number; calls: number; projectTlsConnects: number;
+    registeredSdk?: boolean; projectCredential: boolean; firstCloseReturned: boolean; aliveScopedFD0: boolean;
+    usageMode?: string; usageCaptures?: number; tasks?: number; requests?: number;
+    egressChecks?: number; originalSavedFirst?: boolean;
+  }}[];
+};
+type PromotionFailure = Error & {code?: string; originalPromotionError: Error};
 
-async function fixture(t, {scope = true, provider = false} = {}) {
+const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+const wire = (body: unknown) => Buffer.from(`${JSON.stringify(body, null, 2)}\n`);
+
+async function fixture(t: TestContext, {scope = true, provider = false} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-promotion-review-')); t.after(() => rm(root, {recursive: true}));
   const preparation = join(root, 'preparation'), oldInput = join(root, 'original-review-input'), inputs = join(root, 'post-input');
   for (const path of [join(preparation, 'node'), oldInput, inputs]) await mkdir(path, {recursive: true});
@@ -54,7 +75,7 @@ async function fixture(t, {scope = true, provider = false} = {}) {
   const fixed = await prepareReleaseReview({directory:preparation,expectedSha256:sha(original),reviewFile:oldFile,destination:directory});
   const report = {schemaVersion:'actql-release-channels/0.1',manifestSha256:fixed.sha256,
     startedAt:'2000-01-01T00:00:00Z',endedAt:'2000-01-01T00:00:01Z',
-    observations:artifacts.flatMap(value=>target.channels.map(channel=>({targetId:'node',name:value.name,channel,state:'present',version:channel==='latest'?'0.0.6':version}))),
+    observations:artifacts.flatMap(value=>target.channels.map(channel=>({targetId:'node',name:value.name,channel,state:'present' as const,version:channel==='latest'?'0.0.6':version}))),
     issues:[],requests:[],qualification:'INERT historical DATA only'};
   const moves = artifacts.map(value=>({targetId:'node',name:value.name,channel:'latest',expectedVersion:'0.0.6'}));
   let plan = promotionPlan(fixed,moves,report,sha(wire(report)));
@@ -67,7 +88,7 @@ async function fixture(t, {scope = true, provider = false} = {}) {
     releaseSetBinding:{manifestSha256:fixed.sha256,targetId:'node',cohortManifestSha256:sha(child),sourceSha:source,version,
       requestedPlatforms:target.platforms,requestedProfiles:target.profiles,
       artifacts:artifacts.map(({name,version,file,bytes,sha256,integrity})=>({name,version,file,bytes,sha256,integrity}))},
-    publicObservationFile:'inert-before.json',publicObservationAfterFile:'inert-after.json',publicRuntimeScope:'INERT claims only; no runtime',
+    publicObservationFile:'inert-before.json',publicObservationAfterFile:'inert-after.json' as string | undefined,publicRuntimeScope:'INERT claims only; no runtime',
     approvalAcceptance:{status:'incomplete',reason:'INERT supplied scope, never accepted'},results:[]};
   const publicFile = join(inputs,'public.json'), reviewFile = join(inputs,'request.json'), destination = join(root,'promotion');
   const request = {schemaVersion:'actql-release-promotion-review-request/0.1',manifestSha256:fixed.sha256,
@@ -78,15 +99,15 @@ async function fixture(t, {scope = true, provider = false} = {}) {
   const options={directory,expectedSha256:fixed.sha256,planFile,channelReportFile,reviewFile,destination};
   return {root,inputs,directory,destination,fixed,manifest,artifacts,target,report,moves,body,request,publicFile,reviewFile,planFile,channelReportFile,options,save,
     prepare:()=>prepareReleasePromotionReview(options),
-    verify:review=>verifyReleasePromotionReview({directory,expectedSha256:fixed.sha256,reviewDirectory:destination,expectedReviewSha256:review.sha256})};
+    verify:(review: Pick<Review, 'sha256'>)=>verifyReleasePromotionReview({directory,expectedSha256:fixed.sha256,reviewDirectory:destination,expectedReviewSha256:review.sha256})};
 }
 
 test('promotion review: separate acyclic bundle binds original upper plan and receipt without changing artifact or earlier acceptance',async t=>{
   const f=await fixture(t),before=await readFile(join(f.directory,'release-set.json')),files=await readdir(f.directory);
   const checked=await f.prepare();assert.notEqual(checked.sha256,f.fixed.sha256);assert.equal(checked.acceptance,'unaccepted');
   assert.deepEqual(await readFile(join(f.directory,'release-set.json')),before);assert.deepEqual(await readdir(f.directory),files);
-  assert.equal(checked.fixed.review.acceptance.find(value=>value.phase==='public-install').status,'not-run');
-  assert.equal(checked.publicEvidence[0].declaredApprovalAcceptance.status,'incomplete');
+  assert.equal(checked.fixed.review!.acceptance.find(value=>value.phase==='public-install')!.status,'not-run');
+  assert.equal((checked.publicEvidence[0] as NodeEvidence).declaredApprovalAcceptance.status,'incomplete');
   assert.deepEqual((await readdir(f.destination)).sort(),['channel-report.json','evidence','plan.json','promotion-review.json','promotion-review.sha256','request.json']);
   assert.deepEqual(await f.verify(checked),checked);
   const summary=releasePromotionReviewSummary(checked);assert.equal(summary.manifestSha256,f.fixed.sha256);
@@ -99,10 +120,10 @@ test('promotion review: the optional Provider target requires both ordinary inst
   await assert.rejects(f.prepare(), /explicit five-package target/u);
   const entry = '@actql/provider-ai-sdk';
   const registered = {registeredSdk: true, projectCredential: true, firstCloseReturned: true, aliveScopedFD0: true};
-  const installed = (entry, artifacts) => ({entry, version: f.body.releaseSetBinding.version,
+  const installed = (entry: string, artifacts: (typeof f.artifacts)): SyntheticInstalled => ({entry, version: f.body.releaseSetBinding.version,
     lockfileVersion: 3, lockBytes: 80, lockSha256: 'd'.repeat(64),
     payloads: artifacts.map(({name, version, integrity, sha256}) => ({name, version, integrity, originalArchiveSha256: sha256}))});
-  const acceptance = {entry, installed: installed(entry, f.artifacts),
+  const acceptance: SyntheticProvider = {entry, installed: installed(entry, f.artifacts),
     phases: [
       {case: 'usage-reported', phase: 'usage-reported', status: 'passed', pid: 23,
         actual: {phase: 'usage-reported', maxCalls: 1, usageMode: 'reported', usageCaptures: 1, tasks: 1, requests: 1, calls: 1,
@@ -111,17 +132,17 @@ test('promotion review: the optional Provider target requires both ordinary inst
         actual: {phase: 'cold', maxCalls: 1, calls: 0, egressChecks: 0, originalSavedFirst: true,
           projectTlsConnects: 0, ...registered}},
     ]};
-  f.body.providerAcceptance = acceptance;
+  (f.body as typeof f.body & {providerAcceptance: SyntheticProvider}).providerAcceptance = acceptance;
   await f.save();
   await assert.rejects(f.prepare(), /both original Node and SDK installations/u);
   const ordinary = [installed('@actql/node', f.artifacts.slice(0, 4)), installed('@actql/sdk', f.artifacts.slice(0, 2))];
-  f.body.publicPayloads = [ordinary[0], installed('@actql/sdk', f.artifacts.slice(0, 4))];
+  (f.body as typeof f.body & {publicPayloads: SyntheticInstalled[]}).publicPayloads = [ordinary[0], installed('@actql/sdk', f.artifacts.slice(0, 4))];
   await f.save();
   await assert.rejects(f.prepare(), /exact installed archives/u);
-  f.body.publicPayloads = ordinary;
+  (f.body as typeof f.body & {publicPayloads: SyntheticInstalled[]}).publicPayloads = ordinary;
   for (const change of [
     value => {value.installed.payloads.pop();},
-    value => {value.installed.payloads.at(-1).originalArchiveSha256 = 'f'.repeat(64);},
+    value => {value.installed.payloads.at(-1)!.originalArchiveSha256 = 'f'.repeat(64);},
     value => {value.phases.pop();},
     value => {value.phases[1].pid = value.phases[0].pid;},
     value => {delete value.phases[0].actual.registeredSdk;},
@@ -130,31 +151,31 @@ test('promotion review: the optional Provider target requires both ordinary inst
     value => {value.phases[1].actual.egressChecks = 1;},
     value => {value.phases[1].actual.originalSavedFirst = false;},
     value => {value.phases[1].actual.firstCloseReturned = false;},
-  ]) {
-    f.body.providerAcceptance = structuredClone(acceptance);
-    change(f.body.providerAcceptance);
+  ] satisfies ((value: SyntheticProvider) => void)[]) {
+    (f.body as typeof f.body & {providerAcceptance: SyntheticProvider}).providerAcceptance = structuredClone(acceptance);
+    change((f.body as typeof f.body & {providerAcceptance: SyntheticProvider}).providerAcceptance);
     await f.save();
     await assert.rejects(f.prepare());
   }
-  f.body.providerAcceptance = acceptance;
+  (f.body as typeof f.body & {providerAcceptance: SyntheticProvider}).providerAcceptance = acceptance;
   await f.save();
   const checked = await f.prepare();
   assert.equal(checked.acceptance, 'unaccepted');
-  assert.equal(checked.publicEvidence[0].declaredProviderAcceptance.entry, entry);
-  assert.equal(checked.publicEvidence[0].declaredProviderAcceptance.lockSha256, 'd'.repeat(64));
-  assert.deepEqual(checked.publicEvidence[0].declaredNodeSdkInstallations.map(row => row.entry), ['@actql/node', '@actql/sdk']);
+  assert.equal((checked.publicEvidence[0] as NodeEvidence).declaredProviderAcceptance!.entry, entry);
+  assert.equal((checked.publicEvidence[0] as NodeEvidence).declaredProviderAcceptance!.lockSha256, 'd'.repeat(64));
+  assert.deepEqual((checked.publicEvidence[0] as NodeEvidence).declaredNodeSdkInstallations!.map(row => row.entry), ['@actql/node', '@actql/sdk']);
   assert.match(releasePromotionReviewSummary(checked).markdown, /Declared Provider scope/u);
   assert.deepEqual(await f.verify(checked), checked);
   const legacy = await fixture(t);
-  legacy.body.providerAcceptance = acceptance;
+  (legacy.body as typeof legacy.body & {providerAcceptance: SyntheticProvider}).providerAcceptance = acceptance;
   await legacy.save();
   await assert.rejects(legacy.prepare(), /explicit five-package target/u);
 });
 
 test('promotion review: existing CLI prepares and cold verifies summaries but never promotes',async t=>{
   const f=await fixture(t),o=f.options;
-  const checked=await runRelease(['promotion-review',o.directory,o.expectedSha256,o.planFile,o.channelReportFile,o.reviewFile,o.destination]);
-  const summary=await runRelease(['promotion-summary',o.directory,o.expectedSha256,o.destination,checked.sha256]);
+  const checked=await runRelease(['promotion-review',o.directory,o.expectedSha256,o.planFile,o.channelReportFile,o.reviewFile,o.destination]) as Review;
+  const summary=await runRelease(['promotion-summary',o.directory,o.expectedSha256,o.destination,checked.sha256]) as ReturnType<typeof releasePromotionReviewSummary>;
   assert.equal(summary.acceptance,'unaccepted');assert.equal(summary.plan.execution,'unavailable');
   await assert.rejects(runRelease(['promote',o.destination]),/unavailable/u);
 });
@@ -162,7 +183,7 @@ test('promotion review: existing CLI prepares and cold verifies summaries but ne
 test('promotion review: legacy foreign or changed receipt identity cannot be bound to the selected upper and target',async t=>{
   for(const kind of ['legacy','upper','target','child','source','version','sri','origin','after']) {
     const f=await fixture(t);
-    if(kind==='legacy')f.body.releaseSetBinding=null;
+    if(kind==='legacy')(f.body as Omit<typeof f.body, 'releaseSetBinding'> & {releaseSetBinding: typeof f.body.releaseSetBinding | null}).releaseSetBinding=null;
     else if(kind==='upper')f.body.releaseSetBinding.manifestSha256='f'.repeat(64);
     else if(kind==='target')f.body.releaseSetBinding.targetId='other';
     else if(kind==='child')f.body.cohortManifestSha256='f'.repeat(64);
@@ -170,7 +191,7 @@ test('promotion review: legacy foreign or changed receipt identity cannot be bou
     else if(kind==='version')f.body.releaseSetBinding.version='0.0.8';
     else if(kind==='sri')f.body.artifacts[0].integrity='sha512-other';
     else if(kind==='origin')f.body.registry='http://127.0.0.1:9/';
-    else delete f.body.publicObservationAfterFile;
+    else delete (f.body as Partial<typeof f.body>).publicObservationAfterFile;
     await f.save();await assert.rejects(f.prepare());await assert.rejects(lstat(f.destination),{code:'ENOENT'});
   }
 });
@@ -178,7 +199,7 @@ test('promotion review: legacy foreign or changed receipt identity cannot be bou
 test('promotion review: exact original plan report and bound proposed channel scope are required',async t=>{
   const outside=await fixture(t,{scope:false});await assert.rejects(outside.prepare(),/exceeds/u);
   for(const kind of ['plan','report','unknown-plan-field']) {
-    const f=await fixture(t),plan=JSON.parse(await readFile(f.planFile));
+    const f=await fixture(t),plan=JSON.parse(await readFile(f.planFile) as unknown as string);
     if(kind==='plan')plan.transitions[0].toVersion='0.0.8';
     else if(kind==='report'){f.report.observations[0].version='0.0.5';await writeFile(f.channelReportFile,wire(f.report));}
     else plan.approved=true;
@@ -193,7 +214,7 @@ test('promotion review: missing changed linked or traversing raw evidence refuse
     else if(kind==='changed')await writeFile(f.publicFile,'Changed actual bytes');
     else if(kind==='link'){const target=join(f.inputs,'keeper.json');await writeFile(target,await readFile(f.publicFile));await rm(f.publicFile);await symlink(target,f.publicFile);}
     else {if(kind==='traversal')f.request.publicInstallEvidence[0].file='../public.json';
-      else if(kind==='unknown-kind')f.request.publicInstallEvidence[0].kind='native-public-install';else f.request.approved=true;
+      else if(kind==='unknown-kind')f.request.publicInstallEvidence[0].kind='native-public-install';else (f.request as typeof f.request & {approved: boolean}).approved=true;
       await writeFile(f.reviewFile,wire(f.request));}
     await assert.rejects(f.prepare());await assert.rejects(lstat(f.destination),{code:'ENOENT'});
   }
@@ -255,18 +276,19 @@ test('promotion review: summaries retain every post-freeze digest and limitation
 
 // SAME inert cold fixture, actual public-byte/channel reader, injected terminal
 // npm port only. No real npm command, credentials, authority or public install.
-async function promotionFixture(t, {reversePlan = false} = {}) {
+async function promotionFixture(t: TestContext, {reversePlan = false} = {}) {
   const f = await fixture(t);
   if (reversePlan) await writeFile(f.planFile, wire(promotionPlan(f.fixed, [...f.moves].reverse(), f.report, sha(wire(f.report)))));
-  const review = await f.prepare(), published = new Map(), tags = new Map(), commands = [], requests = [];
+  const review = await f.prepare(), published = new Map<string, Buffer<ArrayBuffer>>(),
+    tags = new Map<string, {latest: string; 'candidate-fixture': string}>(), commands: string[] = [], requests: string[] = [];
   for (const artifact of f.artifacts) {
     published.set(artifact.name, await readFile(join(f.directory, artifact.path)));
     tags.set(artifact.name, {'candidate-fixture': artifact.version, latest: '0.0.6'});
   }
-  const control = {wrongTool: false, missing: null, corrupt: null, unknownChannels: false, channelRound: 0,
-    beforeChannelRound: null, throwAfterSend: false, badTerminal: false, nonzero: false, noChange: false, unrelatedChange: false};
-  const fetchResponse = async (url, options) => {
-    requests.push(url); assert.equal(options.method, 'GET'); assert.equal(options.credentials, 'omit'); assert.equal(options.redirect, 'error');
+  const control = {wrongTool: false, missing: null as string | null, corrupt: null as string | null, unknownChannels: false, channelRound: 0,
+    beforeChannelRound: null as ((round: number) => void | Promise<void>) | null, throwAfterSend: false, badTerminal: false, nonzero: false, noChange: false, unrelatedChange: false};
+  const fetchResponse: NonNullable<PromotionInput['fetchResponse']> = async (url, options) => {
+    requests.push(url as string); assert.equal(options!.method, 'GET'); assert.equal(options!.credentials, 'omit'); assert.equal(options!.redirect, 'error');
     const channel = f.artifacts.find(item => url === `https://registry.npmjs.org/-/package/${encodeURIComponent(item.name)}/dist-tags`);
     if (channel) {
       if (channel === f.artifacts[0]) {control.channelRound++; await control.beforeChannelRound?.(control.channelRound);}
@@ -277,11 +299,11 @@ async function promotionFixture(t, {reversePlan = false} = {}) {
       version: metadata.version, dist: {integrity: metadata.integrity, tarball: `https://registry.npmjs.org/${metadata.name}/-/${metadata.file}`}});
     const artifact = f.artifacts.find(item => url === `https://registry.npmjs.org/${item.name}/-/${item.file}`);
     assert(artifact, `Unexpected public read ${url}`);
-    const bytes = published.get(artifact.name);
+    const bytes = published.get(artifact.name)!;
     return new Response(artifact.name === control.corrupt ? Buffer.alloc(bytes.length, 88) : bytes);
   };
   const receiptsDirectory = join(f.root, 'receipts');
-  const runNpm = async (args, context) => {
+  const runNpm: HarnessRunNpm = async (args, context) => {
     assert(Object.isFrozen(args)); assert(Object.isFrozen(context));
     assert.equal(context.manifestSha256, f.fixed.sha256); assert.equal(context.promotionReviewSha256, review.sha256);
     if (args[0] === '--version') return {code: 0, signal: null, stdout: control.wrongTool ? '10.9.4\n' : `${options.npmVersion}\n`, stderr: ''};
@@ -293,24 +315,24 @@ async function promotionFixture(t, {reversePlan = false} = {}) {
     for (const attempt of attempts) {
       const path = join(originalRoot, attempt, `${index}-intent.json`);
       try {
-        const body = JSON.parse(await readFile(path));
-        try {await lstat(join(originalRoot, attempt, `${index}-unknown.json`)); continue;} catch (failure) {if (failure.code !== 'ENOENT') throw failure;}
+        const body = JSON.parse(await readFile(path) as unknown as string);
+        try {await lstat(join(originalRoot, attempt, `${index}-unknown.json`)); continue;} catch (failure) {if ((failure as NodeJS.ErrnoException).code !== 'ENOENT') throw failure;}
         assert.equal((await lstat(path)).mode & 0o777, 0o600); originalIntent = body;
-      } catch (failure) {if (failure.code !== 'ENOENT') throw failure;}
+      } catch (failure) {if ((failure as NodeJS.ErrnoException).code !== 'ENOENT') throw failure;}
     }
     assert(originalIntent, 'Original durable intent must exist before the command');
     assert.deepEqual(originalIntent.args, args); assert.equal(originalIntent.state, 'outcome-unknown');
     assert.equal(originalIntent.manifestSha256, f.fixed.sha256); assert.equal(originalIntent.promotionReviewSha256, review.sha256);
     commands.push(item.name);
-    if (!control.noChange) tags.get(item.name).latest = item.version;
-    if (control.unrelatedChange) tags.get(item.name)['candidate-fixture'] = '0.0.8';
+    if (!control.noChange) tags.get(item.name)!.latest = item.version;
+    if (control.unrelatedChange) tags.get(item.name)!['candidate-fixture'] = '0.0.8';
     if (control.throwAfterSend) {control.throwAfterSend = false; throw Error('Original command completed but response lost');}
     if (control.badTerminal) return {};
     return {code: control.nonzero ? 1 : 0, signal: null, stdout: '+latest:0.0.7\n', stderr: ''};
   };
   const options = {directory: f.directory, expectedSha256: f.fixed.sha256, reviewDirectory: f.destination,
     expectedReviewSha256: review.sha256, receiptsDirectory, npmVersion: '11.21.0', runNpm, fetchResponse};
-  return {...f, review, published, tags, commands, requests, control, options, run: extra => promoteNpmReleaseChannels({...options, ...extra})};
+  return {...f, review, published, tags, commands, requests, control, options, run: (extra?: HarnessPromotionInput) => promoteNpmReleaseChannels({...options, ...extra} as PromotionInput)};
 }
 
 test('npm promotion: exact bundle, full public bytes, synced intents, original order and current readback', async t => {
@@ -320,7 +342,7 @@ test('npm promotion: exact bundle, full public bytes, synced intents, original o
   assert.equal(result.manifestSha256, f.fixed.sha256); assert.equal(result.promotionReviewSha256, f.review.sha256);
   assert.equal(result.state, 'selected-current-channels-observed'); assert(result.results.every(item => item.outcome === 'exact-original-current-readback'));
   assert.deepEqual(await readFile(join(f.directory, 'release-set.json')), original);
-  const summary = JSON.parse(await readFile(join(result.receiptDirectory, 'summary.json'))); assert.equal(summary.operationCount, 4);
+  const summary = JSON.parse((await readFile(join(result.receiptDirectory, 'summary.json'))) as unknown as string); assert.equal(summary.operationCount, 4);
   assert.equal((await lstat(result.receiptDirectory)).mode & 0o777, 0o700);
   assert(f.requests.some(url => url.endsWith('/dist-tags'))); assert(f.requests.some(url => url.endsWith('.tgz')));
 });
@@ -342,7 +364,7 @@ test('npm promotion: missing different public bytes or unknown/stale selected va
     if (kind === 'missing') f.control.missing = f.artifacts[3].name;
     if (kind === 'corrupt') f.control.corrupt = f.artifacts[3].name;
     if (kind === 'unknown') f.control.unknownChannels = true;
-    if (kind === 'stale') f.tags.get(f.artifacts[3].name).latest = '0.0.9';
+    if (kind === 'stale') f.tags.get(f.artifacts[3].name)!.latest = '0.0.9';
     await assert.rejects(f.run()); assert.deepEqual(f.commands, []);
     await assert.rejects(lstat(f.options.receiptsDirectory), {code:'ENOENT'});
   }
@@ -350,7 +372,7 @@ test('npm promotion: missing different public bytes or unknown/stale selected va
 
 test('npm promotion: fresh execution fence detects change after historical plan and initial read', async t => {
   const f = await promotionFixture(t);
-  f.control.beforeChannelRound = round => {if (round === 2) f.tags.get(f.artifacts[2].name).latest = '0.0.8';};
+  f.control.beforeChannelRound = round => {if (round === 2) f.tags.get(f.artifacts[2].name)!.latest = '0.0.8';};
   await assert.rejects(f.run(), /execution fence/u); assert.deepEqual(f.commands, []);
 });
 
@@ -359,7 +381,7 @@ test('npm promotion: lost real mutation response stops once, explicit same-diges
   await assert.rejects(f.run(), /outcome unknown/u); assert.equal(f.commands.length, 1);
   const originalRoot = join(f.options.receiptsDirectory, f.fixed.sha256, f.review.sha256), attempts = await readdir(originalRoot);
   assert.equal(attempts.length, 1); const path = join(originalRoot, attempts[0]);
-  assert.equal(JSON.parse(await readFile(join(path,'0-unknown.json'))).state, 'unknown');
+  assert.equal(JSON.parse((await readFile(join(path,'0-unknown.json'))) as unknown as string).state, 'unknown');
   await assert.rejects(lstat(join(path,'summary.json')), {code:'ENOENT'});
   const recovered = await f.run(); assert.equal(recovered.operationCount, 3);
   assert.equal(recovered.results[0].outcome, 'already-identical-observed');
@@ -368,11 +390,11 @@ test('npm promotion: lost real mutation response stops once, explicit same-diges
 });
 
 test('npm promotion: no command success, reply shape or unrelated selected-tag drift substitutes for full readback', async t => {
-  for (const flag of ['badTerminal','nonzero','noChange','unrelatedChange']) {
+  for (const flag of ['badTerminal','nonzero','noChange','unrelatedChange'] as const) {
     const f = await promotionFixture(t); f.control[flag] = true;
     await assert.rejects(f.run(), /outcome unknown/u); assert.equal(f.commands.length, 1);
     const originalRoot = join(f.options.receiptsDirectory, f.fixed.sha256, f.review.sha256), [attempt] = await readdir(originalRoot);
-    assert.equal(JSON.parse(await readFile(join(originalRoot,attempt,'0-unknown.json'))).state, 'unknown');
+    assert.equal(JSON.parse((await readFile(join(originalRoot,attempt,'0-unknown.json'))) as unknown as string).state, 'unknown');
     await assert.rejects(lstat(join(originalRoot,attempt,'summary.json')), {code:'ENOENT'});
   }
 });
@@ -401,25 +423,25 @@ test('npm promotion: receipt output cannot alias either frozen input and support
 test('npm promotion failure custody: private original survives without exception text in Unknown or cause output',async t=>{
   const f=await promotionFixture(t),original=f.options.runNpm;
   const failure=Object.assign(Error('PRIVATE-INERT-PROMOTION-MUTATION'),{originalCleanup:{inertIdentityOnly:true}});
-  let caught;
+  let caught: PromotionFailure | undefined;
   try{await f.run({runNpm:async(args,context)=>{
     const reply=await original(args,context);if(context.phase==='dist-tag')throw failure;return reply;
-  }});}catch(error){caught=error;}
+  }});}catch(error){caught=error as PromotionFailure;}
   const target=join(f.options.receiptsDirectory,f.fixed.sha256,f.review.sha256),[name]=await readdir(target),attempt=join(target,name);
-  const unknown=await readFile(join(attempt,'0-unknown.json'),'utf8');
+  const unknown=await readFile(join(attempt!,'0-unknown.json'),'utf8');
   assert(!unknown.includes('PRIVATE-INERT'),'Unknown receipt must not disclose original runner exception');
   assert.equal(JSON.parse(unknown).reason,'original-mutation-or-readback-unconfirmed');
-  assert.equal(caught.originalPromotionError,failure);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalPromotionError').enumerable,false);
-  assert.equal(caught.cause,undefined);assert(!String(caught).includes('PRIVATE-INERT'));assert(!inspect(caught).includes('PRIVATE-INERT'));
-  assert.equal(f.commands.length,1);assert.equal(f.tags.get(f.artifacts[0].name).latest,f.artifacts[0].version);
+  assert.equal(caught!.originalPromotionError,failure);
+  assert.equal(Object.getOwnPropertyDescriptor(caught!,'originalPromotionError')!.enumerable,false);
+  assert.equal(caught!.cause,undefined);assert(!String(caught).includes('PRIVATE-INERT'));assert(!inspect(caught).includes('PRIVATE-INERT'));
+  assert.equal(f.commands.length,1);assert.equal(f.tags.get(f.artifacts[0].name)!.latest,f.artifacts[0].version);
   await assert.rejects(lstat(join(attempt,'summary.json')),{code:'ENOENT'});
 });
 
 test('npm promotion failure custody: refused Unknown write keeps its physical error and SAME private original',async t=>{
   const f=await promotionFixture(t),original=f.options.runNpm;
   const failure=Object.assign(Error('PRIVATE-INERT-PROMOTION-WRITE'),{originalCleanup:{inertIdentityOnly:true}});
-  let attempt,caught;
+  let attempt: string | undefined, caught: PromotionFailure | undefined;
   try{await f.run({runNpm:async(args,context)=>{
     const reply=await original(args,context);
     if(context.phase==='dist-tag'){
@@ -427,19 +449,20 @@ test('npm promotion failure custody: refused Unknown write keeps its physical er
       await chmod(attempt,0o500);throw failure;
     }
     return reply;
-  }});}catch(error){caught=error;}finally{if(attempt)await chmod(attempt,0o700);}
-  assert.equal(caught.code,'EACCES');assert.notEqual(caught,failure);assert.equal(caught.originalPromotionError,failure);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalPromotionError').enumerable,false);
+  }});}catch(error){caught=error as PromotionFailure;}finally{if(attempt)await chmod(attempt,0o700);}
+  assert.equal(caught!.code,'EACCES');assert.notEqual(caught,failure);assert.equal(caught!.originalPromotionError,failure);
+  assert.equal(Object.getOwnPropertyDescriptor(caught!,'originalPromotionError')!.enumerable,false);
   assert(!inspect(caught).includes('PRIVATE-INERT'));assert.equal(f.commands.length,1);
-  assert.equal(JSON.parse(await readFile(join(attempt,'0-intent.json'))).state,'outcome-unknown');
-  await assert.rejects(lstat(join(attempt,'0-unknown.json')),{code:'ENOENT'});
+  assert.equal(JSON.parse((await readFile(join(attempt!,'0-intent.json'))) as unknown as string).state,'outcome-unknown');
+  await assert.rejects(lstat(join(attempt!,'0-unknown.json')),{code:'ENOENT'});
 });
 
 // Own returned DATA only; the first output read schedules mutation at the
 // consumer's next await. The original pinned runner/current ports stay intact.
-function promotionTerminalMutation(initial,later) {
+type SyntheticTerminal = {code: number | undefined; signal: string | null | undefined; stdout: string; stderr: string};
+function promotionTerminalMutation(initial: SyntheticTerminal, later: SyntheticTerminal) {
   const current={...initial},reads={code:0,signal:0,stdout:0,stderr:0},response={};let mutated=false;
-  for(const field of Object.keys(reads))Object.defineProperty(response,field,{enumerable:true,get(){
+  for(const field of Object.keys(reads) as (keyof SyntheticTerminal)[])Object.defineProperty(response,field,{enumerable:true,get(){
     reads[field]++;
     if(field==='stdout'&&reads[field]===1)queueMicrotask(()=>{Object.assign(current,later);mutated=true;});
     return current[field];
@@ -447,7 +470,7 @@ function promotionTerminalMutation(initial,later) {
   return {response,reads,mutated:()=>mutated};
 }
 
-for(const [name,code,signal]of [['nonzero',1,null],['signalled',0,'SIGTERM'],['unreported',undefined,undefined]])
+for(const [name,code,signal]of [['nonzero',1,null],['signalled',0,'SIGTERM'],['unreported',undefined,undefined]] as const)
 test(`npm promotion terminal snapshot: original ${name} cannot become confirmed during receipt IO`,async t=>{
   const f=await promotionFixture(t),original=f.options.runNpm;
   const initial={code,signal,stdout:'ORIGINAL promotion stdout\n',stderr:'ORIGINAL promotion stderr\n'};
@@ -455,15 +478,15 @@ test(`npm promotion terminal snapshot: original ${name} cannot become confirmed 
   await assert.rejects(f.run({runNpm:async(args,context)=>{
     const reply=await original(args,context);return context.phase==='dist-tag'&&f.commands.length===1?captured.response:reply;
   }}),failure=>{
-    assert.match(failure.message,/outcome unknown/u);
-    assert.match(failure.originalPromotionError.message,/command did not confirm completion/u);
-    assert.equal(Object.getOwnPropertyDescriptor(failure,'originalPromotionError').enumerable,false);return true;
+    assert.match((failure as PromotionFailure).message,/outcome unknown/u);
+    assert.match((failure as PromotionFailure).originalPromotionError.message,/command did not confirm completion/u);
+    assert.equal(Object.getOwnPropertyDescriptor(failure,'originalPromotionError')!.enumerable,false);return true;
   });
   assert(captured.mutated());assert.deepEqual(captured.reads,{code:1,signal:1,stdout:1,stderr:1});
   const target=join(f.options.receiptsDirectory,f.fixed.sha256,f.review.sha256),[name]=await readdir(target),attempt=join(target,name);
-  assert.deepEqual(JSON.parse(await readFile(join(attempt,'0-terminal.json'))),JSON.parse(JSON.stringify(initial)));
-  assert.equal(JSON.parse(await readFile(join(attempt,'0-unknown.json'))).originalIntent,'0-intent.json');
-  assert.equal(f.commands.length,1);assert.equal(f.tags.get(f.artifacts[0].name).latest,f.artifacts[0].version);
+  assert.deepEqual(JSON.parse((await readFile(join(attempt,'0-terminal.json'))) as unknown as string),JSON.parse(JSON.stringify(initial)));
+  assert.equal(JSON.parse((await readFile(join(attempt!,'0-unknown.json'))) as unknown as string).originalIntent,'0-intent.json');
+  assert.equal(f.commands.length,1);assert.equal(f.tags.get(f.artifacts[0].name)!.latest,f.artifacts[0].version);
   await assert.rejects(lstat(join(attempt,'0-confirmed.json')),{code:'ENOENT'});
   await assert.rejects(lstat(join(attempt,'summary.json')),{code:'ENOENT'});
 });
@@ -477,6 +500,6 @@ test('npm promotion terminal snapshot: original success and output survive later
   }});
   assert(captured.mutated());assert.deepEqual(captured.reads,{code:1,signal:1,stdout:1,stderr:1});
   assert.equal(result.operationCount,4);assert.equal(result.state,'selected-current-channels-observed');
-  assert.deepEqual(JSON.parse(await readFile(join(result.receiptDirectory,'0-terminal.json'))),initial);
+  assert.deepEqual(JSON.parse((await readFile(join(result.receiptDirectory,'0-terminal.json'))) as unknown as string),initial);
   assert.deepEqual(f.commands,f.artifacts.map(item=>item.name));
 });
