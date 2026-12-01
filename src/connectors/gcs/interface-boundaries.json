@@ -1225,8 +1225,8 @@
                 "anchor": "original mutation child preserves frozen failure and same real FD"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-mutation-child-capture.test.mjs",
-                "anchor": "actual Common capture cleanup retains GCS original FD child"
+                "path": "adapters/connectors/gcs/test/gcs-delete-common-capture.test.mts",
+                "anchor": "actual Common refuses a substituted GCS request target and retires its same child without send"
               },
               {
                 "path": "src/connectors/gcs/catalog/object_effect_value_wbtest.mbt",
