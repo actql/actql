@@ -208,6 +208,8 @@
     "proofs/relation-pipeline/proof-runner-extension.mts",
     "proofs/relation-pipeline/proof-runner-extension.test.mts",
     "proofs/relation-pipeline/capacity/backing/check.mts",
+    "proofs/relation-pipeline/capacity/backing/core-probe.mts",
+    "proofs/relation-pipeline/capacity/backing/core-probe.test.mts",
     "proofs/relation-pipeline/capacity/backing/maps.mts",
     "proofs/relation-pipeline/capacity/backing/model.mts",
     "proofs/relation-pipeline/capacity/backing/native-array.mts",

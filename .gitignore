@@ -7899,3 +7899,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/benchmark-node-boundaries.d.mts
 /scripts/benchmark-node-boundaries.test.mjs
 /scripts/benchmark-node-boundaries.test.d.mts
+/proofs/relation-pipeline/capacity/backing/core-probe.mjs
+/proofs/relation-pipeline/capacity/backing/core-probe.d.mts
+/proofs/relation-pipeline/capacity/backing/core-probe.test.mjs
+/proofs/relation-pipeline/capacity/backing/core-probe.test.d.mts
