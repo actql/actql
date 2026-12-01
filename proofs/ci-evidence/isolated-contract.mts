@@ -9,6 +9,14 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {encode} from '../bounded-session/action-inputs.mjs';
+import type {SourceTree} from './inputs.mjs';
+
+type IsolatedManifest = Readonly<{
+  experimentDigest: unknown;
+  toolchainDigest: unknown;
+  hostImage: unknown;
+  platformInputs?: {kernelRelease?: unknown};
+}>;
 
 export const isolatedExperimentPaths = Object.freeze([
   'proofs/bounded-session/mutations.mjs',
@@ -23,7 +31,7 @@ export const isolatedExperimentPaths = Object.freeze([
   'src/query_integration/local_managed_group_wbtest.mbt',
 ]);
 
-export function isolatedExperimentDigest(tree) {
+export function isolatedExperimentDigest(tree: SourceTree) {
   const authoredEncoder = tree.entries.has('proofs/bounded-session/action-inputs.mts');
   if (authoredEncoder)
     assert(!tree.entries.has('proofs/bounded-session/action-inputs.mjs'), 'Ambiguous authored action input encoder');
@@ -63,7 +71,7 @@ export const isolatedContract = Object.freeze({
   excludedObservations: Object.freeze(['elapsed time', 'temporary names', 'process identifiers']),
 });
 
-export function matchesIsolatedContract(manifest) {
+export function matchesIsolatedContract(manifest: IsolatedManifest) {
   return manifest.experimentDigest === isolatedContract.experimentDigest &&
     manifest.toolchainDigest === isolatedContract.toolchainDigest &&
     manifest.hostImage === isolatedContract.hostImage &&

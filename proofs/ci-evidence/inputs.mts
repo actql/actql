@@ -132,6 +132,7 @@ export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
 export const proofEvidenceTypeScript = Object.freeze([
   'proofs/ci-evidence/inputs',
   'proofs/ci-evidence/isolation',
+  'proofs/ci-evidence/isolated-contract',
   'proofs/ci-evidence/package-configurations',
 ].map(stem => Object.freeze({path: stem + '.mjs', authoredPath: stem + '.mts'})));
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',

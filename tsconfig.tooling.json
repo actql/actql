@@ -250,6 +250,7 @@
     "reviews/2026-10-14-window-group-release-matrix/public-audit.mts",
     "scripts/graph-refusal-classification-source-input.test.mts",
     "proofs/ci-evidence/isolation.mts",
+    "proofs/ci-evidence/isolated-contract.mts",
     "proofs/ci-evidence/package-configurations.mts",
     "proofs/ci-evidence/current-package-configurations.test.mts",
     "proofs/ci-evidence/package-configurations.test.mts",
