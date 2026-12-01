@@ -2,34 +2,46 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {acquiredDataSuccesses, acquiredGraphSourceSuccesses, acquiredDataRefusals}
   from './fixtures/acquired-data-source-input.mjs';
-import {exercisePublicQueryInput} from './fixtures/public-query-input.mjs';
+import {exercisePublicQueryInput, type PublicQuerySuccess} from './fixtures/public-query-input.mjs';
+
+type Result = NonNullable<PublicQuerySuccess['results']>[string];
+type Query = Omit<PublicQuerySuccess, 'format' | 'results'> & {format?: string;
+  results?: Readonly<Record<string, Result | undefined>>};
+type Columns = Result['columns'];
+type Refusal = NonNullable<Parameters<typeof exercisePublicQueryInput>[2]['refusals']>[number];
+type Controls = {rows?: readonly unknown[]; columns?: Columns; sessions?: number; readAcquires?: boolean;
+  refusalIo?: boolean; refusalCode?: string; lookupKind?: string};
+type Submission = {epoch: string; nonce: string};
+type Lookup = {kind: 'ready'; submissionRef: Submission; admission: {ref: {fixture: string}}} |
+  {kind: 'not_accepted'; submissionRef: Submission; problem: {code: string; classification: string}};
+type FixtureClient = Awaited<ReturnType<Parameters<typeof exercisePublicQueryInput>[0]>>;
 
 // Test the acceptance app's detection of bad output, not the Frontend or Host.
 // Actual execution remains the installed Local/HTTP harness's obligation.
-async function exerciseReader(item, {rows, columns, sessions = 1,
+async function exerciseReader(item: Query, {rows, columns, sessions = 1,
   readAcquires = false, refusalIo = false, refusalCode = 'ClientProgramInvalidInput',
-  lookupKind} = {}) {
+  lookupKind}: Controls = {}) {
   const counters = {acceptedRuns: 0, sourceIo: 0, sourceReadSessions: 0};
-  const requests = new Map();
+  const requests = new Map<string, Lookup>();
   const result = Object.values(item.results ?? {})[0];
   const execution = {ref: {fixture: item.name},
     wait: async () => ({status: 'succeeded'}),
     result: () => ({
       all: async () => {
         if (readAcquires) counters.sourceIo++;
-        return rows ?? result.rows;
+        return rows ?? result!.rows;
       },
-      describe: async () => ({columns: columns ?? result.columns}),
+      describe: async () => ({columns: columns ?? result!.columns}),
     }),
   };
   const client = {
-    newSubmission: ({nonce}) => ({epoch: 'harness-epoch', nonce}),
-    startSource: async (_text, {submissionRef, requestId}) => {
+    newSubmission: ({nonce}: {nonce: string}) => ({epoch: 'harness-epoch', nonce}),
+    startSource: async (_text: string, {submissionRef, requestId}: {submissionRef: Submission; requestId?: string}) => {
       assert.equal(requestId, undefined, 'never use an epoch-less submission');
       const key = JSON.stringify(submissionRef);
       if (!item.results) {
         if (refusalIo) counters.sourceIo++;
-        const outcome = {kind: 'not_accepted', submissionRef,
+        const outcome: Lookup = {kind: 'not_accepted', submissionRef,
           problem: {code: refusalCode, classification: 'invalid_input'}};
         requests.set(key, outcome);
         throw Object.assign(new Error('typed input rejection'),
@@ -44,20 +56,20 @@ async function exerciseReader(item, {rows, columns, sessions = 1,
       return execution;
     },
     attach: async () => execution,
-    lookupSubmission: async ref => {
+    lookupSubmission: async (ref: Submission) => {
       const outcome = requests.get(JSON.stringify(ref));
       return lookupKind === undefined ? outcome : {...outcome, kind: lookupKind};
     },
     close() {},
   };
-  await exercisePublicQueryInput(async () => client, {mode: 'local'}, {
+  await exercisePublicQueryInput(async () => client as unknown as FixtureClient, {mode: 'local'}, {
     requestPrefix: 'harness-control', observe: () => ({...counters}),
-    successes: item.results ? [item] : [], refusals: item.results ? [] : [item],
+    successes: item.results ? [item as PublicQuerySuccess] : [], refusals: item.results ? [] : [item as Refusal],
   });
 }
 
 test('acquired WITH empty Result still checks nullable type and column order', async () => {
-  const empty = acquiredDataSuccesses.find(item => item.sourceRows?.length === 0);
+  const empty = acquiredDataSuccesses.find(item => item.sourceRows?.length === 0)!;
   await exerciseReader(empty);
   await assert.rejects(exerciseReader(empty, {columns: [
     {name: 'amount', contract: {type: 'number', nullable: false}},

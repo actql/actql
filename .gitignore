@@ -7664,3 +7664,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/gcs-files-content-environment.d.mts
 /scripts/gcs-files-content-environment.test.mjs
 /scripts/gcs-files-content-environment.test.d.mts
+
+/scripts/acquired-data-acceptance.test.mjs
+/scripts/acquired-data-acceptance.test.d.mts
