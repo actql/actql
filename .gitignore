@@ -7753,8 +7753,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/packed-query-inspector.actual.d.mts
 /scripts/fixtures/external-rest/cancel-conformance.mjs
 /scripts/fixtures/external-rest/cancel-conformance.d.mts
-/scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs
-/scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.d.mts
 /scripts/package-release.test.mjs
 /scripts/package-release.test.d.mts
 

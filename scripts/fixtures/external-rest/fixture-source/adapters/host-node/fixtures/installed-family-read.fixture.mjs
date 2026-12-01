@@ -6,22 +6,8 @@ import assert from 'node:assert/strict';
 import {lstat, readFile, writeFile} from 'node:fs/promises';
 import {isAbsolute, join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import type {Client, Execution, RunReference} from '@actql/sdk';
 
-type SourceOptions = NonNullable<Parameters<Client['startSource']>[1]>;
-type Result = ReturnType<Execution['result']>;
-type State = Awaited<ReturnType<Execution['status']>>;
-type Mark = Pick<State, 'status' | 'result_available' | 'run_id'>;
-type Scenario = {approval: string; id: string; program: {text: string; format: SourceOptions['format'];
-  parameters?: SourceOptions['parameters']}; result: {name: string; rows: unknown; columns: unknown}};
-type ReadPaths = Record<'reference' | 'firstState' | 'firstRows' | 'firstDescription' | 'firstClose' |
-  'recoveredRows' | 'recoveredState' | 'recoveredDescription' | 'recoveredClose', string>;
-type FamilyRead = {scenario: Scenario; paths: ReadPaths};
-type ErrorFields = {code?: unknown; cleanupPending?: unknown};
-type RowReceipt = {ref: RunReference; runId: string; resultRef: Result['ref']; rows: unknown; rowsRecordedExactly: boolean};
-type DescriptionReceipt = {ref: RunReference; resultRef: Result['ref']; columns: unknown; columnsRecordedExactly: boolean};
-
-export function installedFamilyReadPaths(root: string): Readonly<ReadPaths> {
+export function installedFamilyReadPaths(root) {
   assert.equal(typeof root, 'string');
   assert(isAbsolute(root));
   return Object.freeze(Object.fromEntries([
@@ -34,20 +20,20 @@ export function installedFamilyReadPaths(root: string): Readonly<ReadPaths> {
     ['recoveredState', 'recovered-state.json'],
     ['recoveredDescription', 'recovered-description.json'],
     ['recoveredClose', 'recovered-close.json'],
-  ].map(([name, file]) => [name, join(root, file)]))) as Readonly<ReadPaths>;
+  ].map(([name, file]) => [name, join(root, file)])));
 }
 
-function originalRef(value: RunReference) {
+function originalRef(value) {
   // The actual SDK admits the wire. These assertions require the public
   // correspondence fields rather than inventing a replacement reference.
-  for (const name of ['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const) {
+  for (const name of ['namespaceId', 'authorityScopeCid', 'runDefinitionCid']) {
     assert.equal(typeof value?.[name], 'string', `Missing original ${name}`);
     assert(value[name].length > 0, `Empty original ${name}`);
   }
   return structuredClone(value);
 }
 
-function readScenario(scenario: Scenario) {
+function readScenario(scenario) {
   assert.equal(scenario.approval, 'none');
   assert.equal(typeof scenario.id, 'string');
   assert.equal(typeof scenario.program?.text, 'string');
@@ -64,7 +50,7 @@ function readScenario(scenario: Scenario) {
 // Result references or schema metadata that a public API does not expose.
 export {originalRef as familyReadRunReference, readScenario as assertFamilyReadScenario};
 
-export function assertFamilyReadState(state: Mark, originalRunId?: string) {
+export function assertFamilyReadState(state, originalRunId) {
   assert.equal(state.status, 'succeeded');
   assert.equal(state.result_available, true);
   assert.equal(typeof state.run_id, 'string');
@@ -72,40 +58,40 @@ export function assertFamilyReadState(state: Mark, originalRunId?: string) {
   if (arguments.length === 2) assert.equal(state.run_id, originalRunId);
 }
 
-export function assertFamilyReadRows(rows: unknown, scenario: Scenario, originalRows?: unknown) {
+export function assertFamilyReadRows(rows, scenario, originalRows) {
   if (arguments.length === 3) assert.deepEqual(rows, originalRows);
   assert.deepEqual(rows, scenario.result.rows);
 }
 
-export function assertFamilyReadProgram(captured: {scenarioId: string; program: unknown}, scenario: Scenario) {
+export function assertFamilyReadProgram(captured, scenario) {
   assert.equal(captured.scenarioId, scenario.id);
   assert.deepEqual(captured.program, scenario.program);
 }
 
-async function absent(paths: readonly string[]) {
+async function absent(paths) {
   for (const path of paths) {
     await assert.rejects(lstat(path), {code: 'ENOENT'},
       `Existing scenario original cannot be overwritten: ${path}`);
   }
 }
 
-async function save(path: string, value: unknown) {
+async function save(path, value) {
   const raw = JSON.stringify(value);
   await writeFile(path, raw + '\n', {encoding: 'utf8', mode: 0o600, flag: 'wx'});
 }
 
-async function withFirstClose<Value extends object>(client: {close(): unknown}, path: string, operation: () => Promise<Value>) {
-  let value: Value | undefined, primary: unknown, cleanup: unknown, businessFailed = false, cleanupFailed = false;
+async function withFirstClose(client, path, operation) {
+  let value, primary, cleanup, businessFailed = false, cleanupFailed = false;
   try { value = await operation(); }
   catch (cause) { primary = cause; businessFailed = true; }
   try { await client.close(); }
   catch (cause) { cleanup = cause; cleanupFailed = true; }
   const close = {acknowledged: !cleanupFailed,
     businessPassed: !businessFailed,
-    primaryCode: (primary as ErrorFields | undefined)?.code ?? null,
-    cleanupCode: (cleanup as ErrorFields | undefined)?.code ?? null,
-    cleanupPending: typeof (cleanup as ErrorFields | undefined)?.cleanupPending === 'boolean'
-      ? (cleanup as {cleanupPending: boolean}).cleanupPending : null};
+    primaryCode: primary?.code ?? null,
+    cleanupCode: cleanup?.code ?? null,
+    cleanupPending: typeof cleanup?.cleanupPending === 'boolean'
+      ? cleanup.cleanupPending : null};
   try { await save(path, close); }
   catch (cause) {
     throw new AggregateError([...(businessFailed ? [primary] : []),
@@ -118,10 +104,10 @@ async function withFirstClose<Value extends object>(client: {close(): unknown}, 
   }
   if (businessFailed) throw primary;
   if (cleanupFailed) throw cleanup;
-  return {...value!, firstClose: close};
+  return {...value, firstClose: close};
 }
 
-function resultOnOriginal(execution: Execution, ref: RunReference, name: string) {
+function resultOnOriginal(execution, ref, name) {
   const result = execution.result(name);
   assert.deepEqual(result.ref, {run: ref, resultName: name});
   assert.deepEqual(result.execution.ref, ref);
@@ -135,11 +121,11 @@ export {absent as assertAbsentInstalledFamilyObservations,
   withFirstClose as withInstalledFamilyFirstClose,
   resultOnOriginal as installedFamilyResultOnOriginal};
 
-export async function captureInstalledFamilyRead(client: Pick<Client, 'startSource' | 'close'>, {scenario, paths}: FamilyRead) {
+export async function captureInstalledFamilyRead(client, {scenario, paths}) {
   return withFirstClose(client, paths.firstClose, async () => {
     readScenario(scenario);
     await absent([paths.reference, paths.firstState, paths.firstRows, paths.firstDescription, paths.firstClose]);
-    const options: {format: SourceOptions['format']; parameters?: SourceOptions['parameters']} = {format: scenario.program.format};
+    const options = {format: scenario.program.format};
     if (Object.hasOwn(scenario.program, 'parameters')) {
       options.parameters = scenario.program.parameters;
     }
@@ -170,16 +156,16 @@ export async function captureInstalledFamilyRead(client: Pick<Client, 'startSour
   });
 }
 
-export async function recoverInstalledFamilyRead(client: Pick<Client, 'attach' | 'close'>, {scenario, paths}: FamilyRead) {
+export async function recoverInstalledFamilyRead(client, {scenario, paths}) {
   return withFirstClose(client, paths.recoveredClose, async () => {
     readScenario(scenario);
     await absent([paths.recoveredState, paths.recoveredRows, paths.recoveredDescription, paths.recoveredClose]);
-    const read = async <Receipt,>(path: string): Promise<Receipt> => JSON.parse(await readFile(path, 'utf8'));
-    const captured = await read<{scenarioId: string; program: unknown; ref: RunReference}>(paths.reference);
-    const first = await read<RowReceipt>(paths.firstRows);
-    const firstDescription = await read<DescriptionReceipt>(paths.firstDescription);
-    const firstState = await read<{ref: RunReference; state: Mark}>(paths.firstState);
-    const firstClose = await read<{acknowledged: boolean; businessPassed: boolean}>(paths.firstClose);
+    const read = async path => JSON.parse(await readFile(path, 'utf8'));
+    const captured = await read(paths.reference);
+    const first = await read(paths.firstRows);
+    const firstDescription = await read(paths.firstDescription);
+    const firstState = await read(paths.firstState);
+    const firstClose = await read(paths.firstClose);
     assert.equal(firstClose.acknowledged, true);
     assert.equal(firstClose.businessPassed, true);
     assert.equal(first.rowsRecordedExactly, true);
