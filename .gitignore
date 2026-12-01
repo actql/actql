@@ -7551,3 +7551,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/checkpoint-observation.mjs
 /scripts/fixtures/checkpoint-observation.d.mts
+
+/adapters/host-node/local-checkpoint-capability.test.mjs
+/adapters/host-node/local-checkpoint-capability.test.d.mts
