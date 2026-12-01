@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import type { BinaryLike } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { program, type Case, type Registry } from './engine.mjs';
-// @ts-expect-error TS7016: The bounded Session evidence inventory is still authored in JavaScript.
 import { artifacts } from '../bounded-session/evidence.mjs';
 import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
 import type { ExecutionTarget, PipelineProgram } from './fixture.mjs';
