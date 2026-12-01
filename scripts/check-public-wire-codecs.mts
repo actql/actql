@@ -9,7 +9,7 @@ const env={PATH:process.env.MOON_HOME
   ? join(process.env.MOON_HOME,'bin')+':'+dirname(process.execPath)+':'+process.env.PATH
   : dirname(process.execPath)+':'+process.env.PATH};
 process.exitCode=await runLocalCheck({root,heavy:false,timeoutSeconds:180,graceSeconds:5,
- resources:{memoryBytes:1073741824,diskBytes:268435456,cpuThreads:1},steps:[
+ steps:[
  ...['generate-python-client-wire.mjs','generate-client-host-wire.mjs',
    'generate-client-publication-wire.mjs','generate-interactive-run-control-wire.mjs'].map(file=>({
     name:file+' freshness',command:process.execPath,args:['scripts/'+file,'--check'],env,

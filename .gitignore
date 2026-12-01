@@ -7612,3 +7612,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/ranking-fusion-identity.test.d.mts
 /scripts/temporal-join-current-preimages-oracle.mjs
 /scripts/temporal-join-current-preimages-oracle.d.mts
+
+/scripts/check-public-wire-codecs.mjs
+/scripts/check-public-wire-codecs.d.mts
