@@ -255,6 +255,7 @@ fn relation_return_adoption_label(
     CustodyLost => "Adoption.CustodyLost; original custody retained"
     SourceChanged => "Adoption.SourceChanged; original custody retained"
     AmbiguousInitialization => "Adoption.AmbiguousInitialization"
+    InterruptedInitialization => "Adoption.InterruptedInitialization"
     Closed => "Adoption.Closed; original custody retained"
     Encoding => "Adoption.Encoding; original custody retained"
     Crypto(_) => "Adoption.Crypto; original custody retained"
@@ -263,6 +264,8 @@ fn relation_return_adoption_label(
     ReadPending(_, _) => "Adoption.ReadPending; original custody retained"
     WritePending(_, _) => "Adoption.WritePending; original custody retained"
     Physical(_) => "Adoption.Physical; original custody retained"
+    PublicationBootstrap(_) =>
+      "Adoption.PublicationBootstrap; original custody retained"
     Epoch(_) => "Adoption.Epoch; original custody retained"
     Journal(_) => "Adoption.Journal; original custody retained"
     Fenced => "Adoption.Fenced; original custody retained"
