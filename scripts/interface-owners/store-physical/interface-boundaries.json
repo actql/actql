@@ -7902,7 +7902,7 @@
                 "anchor": "test('existing schema preparation retains the same failed reader close', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -8422,7 +8422,7 @@
                 "anchor": "test('known file-backed Result metadata performs no unrelated native delivery probe', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "assert.deepEqual(effectfulBindingPayloadReads,"
               },
               {
@@ -8442,15 +8442,15 @@
                 "anchor": "test('existing schema preparation never substitutes a visible link for a pending original ACK', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('native publication capacity and legacy files share the original Store limits', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('native publication metadata is not duplicated by a mixed legacy group', async t => {"
               },
               {

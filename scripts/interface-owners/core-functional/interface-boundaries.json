@@ -3341,7 +3341,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('generated publication owner crosses the JS bridge as named actions'"
               }
             ]
@@ -7733,7 +7733,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -8053,7 +8053,7 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
@@ -8061,7 +8061,7 @@
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -8141,7 +8141,7 @@
                 "anchor": "test('owned work failure cancels the same transformation and preserves the original cause'"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               }
             ]
@@ -9065,7 +9065,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -9325,7 +9325,7 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
@@ -9333,7 +9333,7 @@
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -13337,7 +13337,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -13653,7 +13653,7 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
@@ -13661,7 +13661,7 @@
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -13741,7 +13741,7 @@
                 "anchor": "test('owned work failure cancels the same transformation and preserves the original cause'"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -14177,7 +14177,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -14493,7 +14493,7 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
@@ -14501,7 +14501,7 @@
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -14581,7 +14581,7 @@
                 "anchor": "test('owned work failure cancels the same transformation and preserves the original cause'"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -24229,7 +24229,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "Checkpoint lifetime projects only the same original admitted Run without renewal"
               },
               {
@@ -73380,7 +73380,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -103900,7 +103900,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               }
             ]
@@ -104085,7 +104085,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -104294,7 +104294,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -104498,7 +104498,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {

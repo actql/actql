@@ -3,6 +3,10 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import test from 'node:test';
+import type {TestContext} from 'node:test';
+import type {AddressInfo} from 'node:net';
+import type {completedPublicationCapacity} from './publication-capacity.mjs';
+import type {ManagedFailure} from './managed-failure.mjs';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {link, mkdir, mkdtemp, open, readdir, readFile, rm} from 'node:fs/promises';
@@ -61,7 +65,22 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type Control = ReturnType<typeof runtimeCore>['publicationControl'];
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Journal = Awaited<ReturnType<typeof openClientRequestJournal>>;
+type Contract = ReturnType<Control['seal']>;
+type StoreArgs<Method extends keyof Store> = Store[Method] extends (...args: infer Args) => unknown ? Args : never;
+type CompletedPublication = Parameters<typeof publishCompletedEffectFreeRun>[0];
+type CompletedResult = Parameters<CompletedPublication['execution']['storePublicationResult']>;
+type Delivery = Parameters<typeof deliverPublishedResult>[0];
+type DeliveryRequest = Parameters<Control['issueDeliveryAttempt']>[3];
+type PublicationFailure = ManagedFailure & {outcome?: string; publicationState?: string};
+type LiveResult = Awaited<ReturnType<CompletedPublication['execution']['storePublicationResult']>>;
+type DispatchReadRequest = Parameters<typeof deliverAuthorizedResult>[1];
+type Mutable<Value> = {-readonly [Key in keyof Value]: Value[Key]};
+type ConstructionArgs = Parameters<Control['beginEffectfulPublicationConstruction']>[2];
+
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const limits = Object.freeze({
   maxWireBytes: 64 * 1024,
   maxNodes: 4096,
@@ -72,7 +91,7 @@ test('publication metadata is bounded by its original Read before token-array co
   const owner = {}, primary = new Error('original Read unavailable');
   let refused = false, entered = 0, limitsRead = 0;
   const observed = Object.freeze({...moon,
-    clientProgramInstalledEffectCapturePublicationInputLimit(actual) {
+    clientProgramInstalledEffectCapturePublicationInputLimit(actual: object) {
       assert.strictEqual(actual, owner); limitsRead++;
       if (refused) throw primary;
       return {$tag:1, _0:16};
@@ -83,14 +102,16 @@ test('publication metadata is bounded by its original Read before token-array co
   const oversized = new Array(17);
   Object.defineProperty(oversized, 0, {get() {assert.fail('Do not flatten an unfunded list');}});
   const chain = {definitions:oversized, artifacts:[], derivations:[], orderings:[], retentions:[], durableBindings:[]};
-  const args = [chain, {}, {setWire:'{}', memberWires:[]}, limits];
+  const receiptWires = {setWire:'{}', memberWires:[] as string[]};
+  // Oversized metadata must be refused before the remaining inputs are read.
+  const args = [chain, {}, receiptWires, limits] as unknown as ConstructionArgs;
   assert.throws(() => control.beginEffectfulPublicationConstruction(owner, true, args, []),
     {name:'RangeError', message:'EffectfulPublicationMetadataLimit'});
   chain.definitions = [];
-  args[2].memberWires = oversized;
+  receiptWires.memberWires = oversized;
   assert.throws(() => control.beginEffectfulPublicationConstruction(owner, true, args, []),
     {name:'RangeError', message:'EffectfulPublicationMetadataLimit'});
-  args[2].memberWires = new Array(5);
+  receiptWires.memberWires = new Array(5);
   const additional = new Array(7);
   Object.defineProperty(additional, 0, {get() {assert.fail('The aggregate metadata must be funded');}});
   assert.throws(() => control.beginEffectfulPublicationConstruction(owner, true, args, additional),
@@ -102,7 +123,7 @@ test('publication metadata is bounded by its original Read before token-array co
 
 test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {
   let admissions = 0;
-  const observed = Object.freeze({...moon, strategyPublicationAdmit(...args) {
+  const observed = Object.freeze({...moon, strategyPublicationAdmit(...args: unknown[]) {
     admissions++;
     return Reflect.apply(moon.strategyPublicationAdmit, moon, args);
   }});
@@ -116,7 +137,7 @@ test('publication persistence consumes its same-owner immutable contracts withou
     observation_set_cid: cid('4'),
   }), limits);
   const directory = await mkdtemp(join(tmpdir(), 'actql-original-publication-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => {
     if (store !== undefined) await store.close();
     await rm(directory, {recursive: true});
@@ -126,8 +147,8 @@ test('publication persistence consumes its same-owner immutable contracts withou
     maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth}, control);
   const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
   const declaration = parse(source, {sourceType: 'module', ecmaVersion: 'latest'}).body
-    .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'persistContracts');
-  const persist = Function('return ('+source.slice(declaration.start, declaration.end)+')')();
+    .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'persistContracts');
+  const persist = Function('return ('+source.slice(declaration!.start, declaration!.end)+')')();
   await persist(store, [first, second, first]);
   assert.equal(admissions, 0, 'the original Common issuance already admitted these unchanged bodies');
   assert.equal(store.status().objectCount, 2);
@@ -145,14 +166,14 @@ test('original publication metadata has one native durable commit without duplic
   const configuration = {directory, storeAuthorityCid: cid('5'),
     capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
     maxContractNodes: 4096, maxContractDepth: 64};
-  let store;
+  let store: Store | undefined;
   t.after(async () => {
     if (store !== undefined) await store.close();
     await rm(directory, {recursive: true});
   });
   const originalExec = DatabaseSync.prototype.exec, originalOpen = fs.open;
   let commits = 0, armed = false;
-  const fileSyncs = [];
+  const fileSyncs: string[] = [];
   DatabaseSync.prototype.exec = function(sql, ...args) {
     const result = Reflect.apply(originalExec, this, [sql, ...args]);
     if (armed && sql.trim() === 'COMMIT') commits++;
@@ -204,9 +225,10 @@ for (const afterCommit of [false, true]) {
       version:'actql-run-invocation/0.1',invocation_template_cid:cid('1'),observation_set_cid:cid('2'),
     }), limits);
     const directory = await mkdtemp(join(tmpdir(),'actql-publication-native-unknown-'));
-    let store, armed = false, lost = false, commits = 0, confirmations = 0, originalDatabase;
+    let store: Store | undefined, originalDatabase: DatabaseSync | undefined;
+    let armed = false, lost = false, commits = 0, confirmations = 0;
     const exec = DatabaseSync.prototype.exec;
-    t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+    t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
       if (armed && sql === 'COMMIT') {
         commits++;
         if (!lost) {
@@ -226,10 +248,10 @@ for (const afterCommit of [false, true]) {
     store = await openLocalPublicationStore({directory,storeAuthorityCid:cid('5'),
       capacityBytes:1048576,maxObjectBytes:65536,maxObjects:2,maxContractNodes:4096,maxContractDepth:64},control);
     armed = true;
-    let originalFailure;
+    let originalFailure: PublicationFailure | undefined;
     await assert.rejects(store.putOriginalPublicationContracts([contract]), error => {
-      originalFailure = error;
-      return error.code === 'PublicationMetadataCommitOutcomeUnknown' && error.outcome === 'unknown';
+      originalFailure = error as PublicationFailure;
+      return originalFailure.code === 'PublicationMetadataCommitOutcomeUnknown' && originalFailure.outcome === 'unknown';
     });
     assert.equal(store.status().objectCount,0,'an unobserved COMMIT is not reported as durable success');
     assert.equal(store.status().reservedObjects,1);
@@ -238,6 +260,7 @@ for (const afterCommit of [false, true]) {
     await assert.rejects(store.putOriginalPublicationContracts([contract]),{code:'PublicationStoreCleanupPending'});
     await assert.rejects(store.readPublicationContract(contract.identity,contract.name),
       {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
+    assert(originalFailure);
     assert.equal(originalFailure.cleanupHandle.status().pending,true);
     armed = false;
     assert.equal((await originalFailure.cleanupHandle.retry()).pending,false);
@@ -263,7 +286,7 @@ test('native publication capacity and legacy files share the original Store limi
     observation_set_cid:cid(String(digit+1)),
   }),limits));
   const directory = await mkdtemp(join(tmpdir(),'actql-publication-native-capacity-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => { if (store !== undefined) await store.close(); await rm(directory,{recursive:true}); });
   const configuration = {directory,storeAuthorityCid:cid('7'),capacityBytes:1048576,
     maxObjectBytes:65536,maxObjects:2,maxContractNodes:4096,maxContractDepth:64};
@@ -290,7 +313,7 @@ test('native publication capacity and legacy files share the original Store limi
 
 test('native publication bodies retain byte capacity and cold actual-wire admission', async t => {
   let admissions = 0;
-  const control = runtimeCore(Object.freeze({...moon,strategyPublicationAdmit(...args) {
+  const control = runtimeCore(Object.freeze({...moon,strategyPublicationAdmit(...args: unknown[]) {
     admissions++;
     return Reflect.apply(moon.strategyPublicationAdmit,moon,args);
   }})).publicationControl;
@@ -301,7 +324,7 @@ test('native publication bodies retain byte capacity and cold actual-wire admiss
   const byteCount = Buffer.byteLength(contracts[0].wire,'utf8');
   assert.equal(Buffer.byteLength(contracts[1].wire,'utf8'),byteCount);
   const directory = await mkdtemp(join(tmpdir(),'actql-publication-native-bytes-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => { if (store !== undefined) await store.close(); await rm(directory,{recursive:true}); });
   const configuration = {directory,storeAuthorityCid:cid('5'),capacityBytes:2*byteCount-1,
     maxObjectBytes:byteCount,maxObjects:100,maxContractNodes:4096,maxContractDepth:64};
@@ -336,7 +359,7 @@ test('native publication metadata is not duplicated by a mixed legacy group', as
     publication_attempt_cid:cid('3'),sequence:0,state:'preparing',cleanup_owner_cids:[],
     observed_at:'2026-09-18T00:00:00.000Z'}),limits);
   const directory = await mkdtemp(join(tmpdir(),'actql-publication-native-mixed-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => { if (store !== undefined) await store.close(); await rm(directory,{recursive:true}); });
   store = await openLocalPublicationStore({directory,storeAuthorityCid:cid('5'),capacityBytes:1048576,
     maxObjectBytes:65536,maxObjects:3,maxContractNodes:4096,maxContractDepth:64},control);
@@ -381,7 +404,7 @@ test('publication originals preserve owner identity and captured issuance bounds
 
 test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {
   let admissions = 0;
-  const observed = Object.freeze({...moon, strategyPublicationAdmit(...args) {
+  const observed = Object.freeze({...moon, strategyPublicationAdmit(...args: unknown[]) {
     admissions++;
     return Reflect.apply(moon.strategyPublicationAdmit, moon, args);
   }});
@@ -390,12 +413,12 @@ test('publication original persistence falls back for copies foreign owners and 
     invocation_template_cid: cid('1'), observation_set_cid: cid('2')});
   const owned = control.seal('run_invocation', body, limits);
   const foreign = runtimeCore(moon).publicationControl.seal('run_invocation', body, limits);
-  const stores = [], directories = [];
+  const stores: Store[] = [], directories: string[] = [];
   t.after(async () => {
     for (const store of stores) await store.close();
     for (const directory of directories) await rm(directory, {recursive: true});
   });
-  const makeStore = async extra => {
+  const makeStore = async (extra: {maxContractNodes?: number}) => {
     const directory = await mkdtemp(join(tmpdir(), 'actql-original-fallback-'));
     directories.push(directory);
     const store = await openLocalPublicationStore({directory, storeAuthorityCid: cid('5'),
@@ -410,13 +433,13 @@ test('publication original persistence falls back for copies foreign owners and 
   assert.equal(admissions, 2);
   const bounded = await makeStore({maxContractNodes: 1});
   await assert.rejects(bounded.putOriginalPublicationContracts([owned]),
-    error => error.code === 'InvalidPublicationContract');
+    error => (error as PublicationFailure).code === 'InvalidPublicationContract');
   assert.equal(admissions, 3, 'the actual Core checks a tighter unsupported node bound');
   assert.equal(bounded.status().objectCount, 0);
   assert.deepEqual(await readdir(join(directories[1], 'staging')), []);
   const changed = Object.freeze({...owned, wire: owned.wire.replace(cid('2'), cid('3'))});
   await assert.rejects(store.putOriginalPublicationContracts([changed]),
-    error => error.code === 'InvalidPublicationContract');
+    error => (error as PublicationFailure).code === 'InvalidPublicationContract');
   assert.equal(admissions, 4);
   const freshRead = await store.readPublicationContract(owned.identity, owned.name);
   assert.equal(freshRead.wire, owned.wire);
@@ -426,22 +449,22 @@ test('publication original persistence falls back for copies foreign owners and 
 test('publication persister retains legacy receivers and waits for the selected group outcome', async () => {
   const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
   const declaration = parse(source, {sourceType: 'module', ecmaVersion: 'latest'}).body
-    .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'persistContracts');
+    .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'persistContracts');
   assert.ok(declaration);
   // Execute this exact private adapter function, not a second publication
   // implementation. The real Common/Store integration is checked below.
-  const persist = Function('return ('+source.slice(declaration.start, declaration.end)+')')();
+  const persist = Function('return ('+source.slice(declaration!.start, declaration!.end)+')')();
   const first = Object.freeze({identity: cid('1'), name: 'first', wire: 'first-body'});
   const second = Object.freeze({identity: cid('2'), name: 'second', wire: 'second-body'});
-  const calls = [];
-  const legacy = {async putPublicationContract(name, wire) {
+  const calls: [string, string][] = [];
+  const legacy = {async putPublicationContract(name: string, wire: string) {
     assert.equal(this, legacy);calls.push([name, wire]);
   }};
   await persist(legacy, [first, second, first]);
   assert.deepEqual(calls, [['first', 'first-body'], ['second', 'second-body']]);
-  const gate = Promise.withResolvers();let batches = 0, settled = false;
+  const gate = Promise.withResolvers<void>();let batches = 0, settled = false;
   const grouped = {putPublicationContract() {throw new Error('NoIndividualFallback');},
-    async putPublicationContracts(contracts) {
+    async putPublicationContracts(contracts: readonly Pick<Contract, 'name' | 'wire'>[]) {
       assert.equal(this, grouped);batches++;
       assert.equal(Object.isFrozen(contracts), true);
       assert(contracts.every(Object.isFrozen));
@@ -456,7 +479,7 @@ test('publication persister retains legacy receivers and waits for the selected 
   await assert.rejects(persist(grouped, [first]), error => error === original);
   await persist({putPublicationContracts() {throw new Error('EmptyGroupDoesNoWork');}}, []);
   const owned = {putPublicationContracts() {throw new Error('NoRawFallback');},
-    async putOriginalPublicationContracts(contracts) {
+    async putOriginalPublicationContracts(contracts: readonly Pick<Contract, 'name' | 'wire' | 'identity'>[]) {
       assert.equal(this, owned);
       assert.equal(Object.isFrozen(contracts), true);
       assert.equal(contracts[0], first);
@@ -475,7 +498,7 @@ test('initial publication group consumes actual Common originals and keeps the p
     started_at:'2026-09-18T00:00:01.000Z',
   }), limits);
   const directory = await mkdtemp(join(tmpdir(), 'actql-common-initial-group-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => { if (store !== undefined) await store.close(); await rm(directory, {recursive:true}); });
   store = await openLocalPublicationStore({directory, storeAuthorityCid:cid('5'),
     capacityBytes:1024*1024, maxObjectBytes:65536, maxObjects:100,
@@ -483,13 +506,13 @@ test('initial publication group consumes actual Common originals and keeps the p
   await store.createAttempt(attempt.wire);
   const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
   const ast = parse(source, {sourceType:'module', ecmaVersion:'latest'});
-  const helper = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id.name==='appendInitialStates');
-  const initial = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id.name==='initialPublicationStates');
-  const member = ast.body.find(node=>node.type==='VariableDeclaration' && node.declarations.some(item=>item.id.name==='member'));
-  const append = Function('fail', source.slice(member.start,member.end)+'\n'+source.slice(initial.start,initial.end)+'\n'+source.slice(helper.start,helper.end)+'\nreturn appendInitialStates;')(
-    code=>{throw Object.assign(new Error(code),{code});});
+  const helper = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id?.name==='appendInitialStates');
+  const initial = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id?.name==='initialPublicationStates');
+  const member = ast.body.find(node=>node.type==='VariableDeclaration' && node.declarations.some(item=>item.id.type==='Identifier'&&item.id.name==='member'));
+  const append = Function('fail', source.slice(member!.start,member!.end)+'\n'+source.slice(initial!.start,initial!.end)+'\n'+source.slice(helper!.start,helper!.end)+'\nreturn appendInitialStates;')(
+    (code: string)=>{throw Object.assign(new Error(code),{code});});
   let issued = 0;
-  const observed = {...control, issuePublicationRecord(...args) {
+  const observed = {...control, issuePublicationRecord(...args: Parameters<Control['issuePublicationRecord']>) {
     issued++; return Reflect.apply(control.issuePublicationRecord, control, args);
   }};
   const committing = await append(store, observed, attempt, undefined, ()=>'2026-09-18T00:00:02.000Z', limits);
@@ -501,14 +524,14 @@ test('initial publication group consumes actual Common originals and keeps the p
     state:'cancelled',observedAt:'2026-09-18T00:00:03.000Z',cleanupOwnerCids:[],uncommittedConfirmed:true,
   },limits);
   await store.appendRecord(cancelled.wire,{uncommittedConfirmed:true});
-  assert.equal((await store.latestRecord(attempt.identity)).state,'cancelled');
+  assert.equal((await store.latestRecord(attempt.identity))!.state,'cancelled');
 });
 
 test('complete publication start consumes actual Common originals and preserves later cancellation', async t => {
   const control = runtimeCore(moon).publicationControl;
   const exec = DatabaseSync.prototype.exec;
   let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
     if(armed && sql==='COMMIT')commits++;
     return Reflect.apply(exec,this,[sql]);
   });
@@ -518,7 +541,7 @@ test('complete publication start consumes actual Common originals and preserves 
     started_at:'2026-09-18T00:00:01.000Z',
   }), limits);
   const directory = await mkdtemp(join(tmpdir(),'actql-common-publication-start-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => {if (store !== undefined) await store.close(); await rm(directory,{recursive:true});});
   store = await openLocalPublicationStore({directory,storeAuthorityCid:cid('5'),
     capacityBytes:1024*1024,maxObjectBytes:65536,maxObjects:100,
@@ -526,24 +549,24 @@ test('complete publication start consumes actual Common originals and preserves 
   const source = await readFile(new URL('./run-publication.mjs',import.meta.url),'utf8');
   const ast = parse(source,{sourceType:'module',ecmaVersion:'latest'});
   const declarations = ['initialPublicationStates','persistContracts','requireActiveAttempt','appendState']
-    .map(name => ast.body.find(node=>node.type==='FunctionDeclaration'&&node.id.name===name));
-  const member = ast.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(item=>item.id.name==='member'));
-  const helpers = Function('fail',source.slice(member.start,member.end)+'\n'+
-    declarations.map(node=>source.slice(node.start,node.end)).join('\n')+
+    .map(name => ast.body.find(node=>node.type==='FunctionDeclaration'&&node.id?.name===name));
+  const member = ast.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(item=>item.id.type==='Identifier'&&item.id.name==='member'));
+  const helpers = Function('fail',source.slice(member!.start,member!.end)+'\n'+
+    declarations.map(node=>source.slice(node!.start,node!.end)).join('\n')+
     '\nreturn {initialPublicationStates,persistContracts,requireActiveAttempt};')(
-    code=>{throw Object.assign(new Error(code),{code});});
+    (code: string)=>{throw Object.assign(new Error(code),{code});});
   const cancellation = new AbortController();
   const now = ()=>'2026-09-18T00:00:02.000Z';
   const initial = helpers.initialPublicationStates(control,attempt,cancellation.signal,now,limits);
   armed = true;
   assert.equal(await helpers.persistContracts(store,[],attempt,initial.records),true);
   assert.equal(commits,1);
-  assert.equal((await store.latestRecordContract(attempt.identity)).wire,initial.next.wire);
+  assert.equal((await store.latestRecordContract(attempt.identity))!.wire,initial.next.wire);
   assert.equal(control.publicationAttemptAction(initial.next,false,false),'check_active');
   cancellation.abort();
   await assert.rejects(helpers.requireActiveAttempt(cancellation.signal,store,control,attempt,now,limits),{name:'AbortError'});
   assert.equal(commits,2,'later cancellation remains a separate real durable mutation');
-  assert.equal((await store.latestRecord(attempt.identity)).state,'cancelled');
+  assert.equal((await store.latestRecord(attempt.identity))!.state,'cancelled');
 });
 
 test('generated publication owner crosses the JS bridge as named actions', () => {
@@ -592,16 +615,16 @@ const publicationOutputLimits = Object.freeze({
   maxSchemaDepth: 10,
   maxBatchBytes: 1024,
 });
-const canonical = value => Array.isArray(value)
+const canonical = (value: unknown): unknown => Array.isArray(value)
   ? value.map(canonical)
   : value !== null && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort()
-      .map(key => [key, canonical(value[key])]))
+      .map(key => [key, canonical((value as Record<string, unknown>)[key])]))
     : value;
-const canonicalCid = value => `sha256:${createHash('sha256')
+const canonicalCid = (value: unknown) => `sha256:${createHash('sha256')
   .update(JSON.stringify(canonical(value))).digest('hex')}`;
 
-function invocation(control) {
+function invocation(control: Control) {
   return control.seal('run_invocation', JSON.stringify({
     version: 'actql-run-invocation/0.1',
     invocation_template_cid: cid('1'),
@@ -609,7 +632,7 @@ function invocation(control) {
   }), limits);
 }
 
-function admittedRun(control, programDefinitionCid) {
+function admittedRun(control: Control, programDefinitionCid: string) {
   const template = control.sealRunEvidence(
     'bound_invocation_template',
     JSON.stringify({
@@ -712,7 +735,7 @@ test('Checkpoint lifetime projects only the same original admitted Run without r
   assert.deepEqual(control.runDefinitionLifetime(run, run.identity), lifetime);
 });
 
-function deliveryRoot(control) {
+function deliveryRoot(control: Control) {
   const artifact = control.seal('result_artifact', JSON.stringify({
     version: 'actql-result-artifact/0.1',
     result_definition_cid: cid('1'),
@@ -749,7 +772,7 @@ function deliveryRoot(control) {
   return {artifact, manifest, index};
 }
 
-async function logicalDeliveryStore(t, control, durability) {
+async function logicalDeliveryStore(t: TestContext, control: Control, durability?: unknown) {
   const scratch = new URL('../../_build/local-delivery-tests/', import.meta.url);
   await mkdir(scratch, {recursive: true});
   const directory = await mkdtemp(new URL('store-', scratch).pathname);
@@ -757,7 +780,7 @@ async function logicalDeliveryStore(t, control, durability) {
     capacityBytes: 1024 * 1024, maxObjectBytes: limits.maxWireBytes,
     maxObjects: 100, maxContractNodes: limits.maxNodes,
     maxContractDepth: limits.maxDepth};
-  const stores = [];
+  const stores: Store[] = [];
   const reopen = async () => {
     const store = await openLocalPublicationStore(configuration, control, durability);
     stores.push(store);
@@ -770,14 +793,14 @@ async function logicalDeliveryStore(t, control, durability) {
   return {directory, configuration, reopen, store: await reopen()};
 }
 
-function logicalDeliveryRequest(control, maxUses = 1) {
+function logicalDeliveryRequest(control: Control, maxUses = 1) {
   const root = deliveryRoot(control);
   const policy = {resultNames: ['answer'], formats: ['json', 'jsonl'],
     principalId: 'principal', purpose: 'download', dataCeilingCid: cid('1'),
     maxBytes: 4096, maxUses, expiresAt: '2026-09-19T00:00:00.000Z',
     authorizationContextCid: cid('2'), egressAdmissionCid: cid('3')};
   const grant = control.issueResultReadGrant(root.index, root.manifest, policy, limits);
-  const attempt = (seconds, options = {}, selectedGrant = grant) =>
+  const attempt = (seconds: number, options: Partial<DeliveryRequest> = {}, selectedGrant = grant) =>
     control.issueDeliveryAttempt(root.index, root.manifest, selectedGrant, {
       resultName: 'answer', format: 'json', attemptId: 'logical-attempt',
       requestedAt: `2026-09-18T01:00:0${seconds}.000Z`, ...options,
@@ -813,7 +836,7 @@ test('Local delivery retains its logical attempt and successful record across re
         request.grant.wire);
       assert.equal(selected.created, false);
       assert.deepEqual(selected.attempt, JSON.parse(original.wire));
-      assert.equal((await resumed.latestDeliveryRecordContract(original.identity)).wire,
+      assert.equal((await resumed.latestDeliveryRecordContract(original.identity))!.wire,
         succeeded.wire);
       assert.deepEqual(await readFile(path), bytes);
       assert.deepEqual(resumed.status(), usage);
@@ -837,7 +860,7 @@ test('Local delivery selects one durable owner for concurrent different-time req
     assert.deepEqual(outcomes[0].attempt, outcomes[1].attempt);
     assert.deepEqual(outcomes[0].attempt, JSON.parse(request.attempt(0).wire));
     assert.equal(await store.latestDeliveryRecordContract(
-      outcomes[0].attempt.delivery_attempt_cid), undefined);
+      outcomes[0]!.attempt!.delivery_attempt_cid), undefined);
     await store.close();
     const resumed = await reopen();
     const retry = await resumed.createDeliveryAttempt(request.attempt(2).wire,
@@ -892,8 +915,8 @@ test('Local delivery retains a visible selection after final sync failure withou
   async t => {
     const control = runtimeCore(moon).publicationControl;
     const request = logicalDeliveryRequest(control);
-    let deliveries, failSync = false, failures = 0;
-    const durability = {async syncDirectory(path) {
+    let deliveries: string | undefined, failSync = false, failures = 0;
+    const durability = {async syncDirectory(path: string) {
       if (path === deliveries && failSync) {
         failSync = false;
         failures++;
@@ -931,7 +954,7 @@ test('Local delivery logical keys keep scope Run principal purpose and Result in
     const control = runtimeCore(moon).publicationControl;
     const request = logicalDeliveryRequest(control);
     const {store} = await logicalDeliveryStore(t, control);
-    const change = (contract, fields) => {
+    const change = (contract: Contract, fields: object) => {
       const body = {...JSON.parse(contract.wire), ...fields};
       delete body[contract.identityField];
       return control.seal(contract.name, JSON.stringify(body), limits);
@@ -950,7 +973,7 @@ test('Local delivery logical keys keep scope Run principal purpose and Result in
       const grant = control.issueResultReadGrant(index, manifest, {...request.policy,
         resultNames: [resultName], principalId: field === 'principal' ? 'other' : 'principal',
         purpose: field === 'purpose' ? 'other' : 'download'}, limits);
-      const issue = seconds => control.issueDeliveryAttempt(index, manifest, grant,
+      const issue = (seconds: number) => control.issueDeliveryAttempt(index, manifest, grant,
         {resultName, format: 'json', attemptId: 'logical-attempt',
           requestedAt: `2026-09-18T01:00:0${seconds}.000Z`}, limits);
       const first = issue(0);
@@ -1158,7 +1181,7 @@ test('portable delivery serializer owns the three canonical formats', () => {
     '{"name":"x,\\"y","score":1.5,"amount":"2.30",' +
     '"enabled":false,"missing":null,"meta":{"k":"é"}}';
 
-  const serialize = format => {
+  const serialize = (format: Delivery['format']) => {
     const serializer = control.prepareResultDeliverySerializer(
       format,
       schema,
@@ -1417,7 +1440,7 @@ test('publication preflight rejects immutable or physical incompatibility',
     let requirement;
     const admitted = prepareCompletedEffectFreeRunPublication({
       store: {
-        publicationCapacitySupports(value) {
+        publicationCapacitySupports(value: ReturnType<typeof completedPublicationCapacity>) {
           requirement = value;
           return true;
         },
@@ -1455,19 +1478,19 @@ test('publication preflight rejects immutable or physical incompatibility',
     });
     for (const available of [expectedBytes, expectedBytes - 1]) {
       const prepare = () => prepareCompletedEffectFreeRunPublication({
-        store: {publicationCapacitySupports: value => value.requiredBytes <= available},
+        store: {publicationCapacitySupports: (value: ReturnType<typeof completedPublicationCapacity>) => value.requiredBytes <= available},
         control, publicationInventory, plan,
       });
       if (available === expectedBytes) assert.doesNotThrow(prepare);
       else assert.throws(prepare, {code: 'RunPublicationCapacityUnsupported'});
     }
-    for (const name of ['observation', 'normalizationJournal']) {
+    for (const name of ['observation', 'normalizationJournal'] as const) {
       assert.throws(() => prepareCompletedEffectFreeRunPublication({
         store: {publicationCapacitySupports: () => true},
         control, publicationInventory,
         plan: Object.freeze({...plan, [name]: Object.freeze({...plan[name]})}),
-      }), error => error.code === 'InvalidRunPublicationPreflight' &&
-        error.cause?.message === 'Foreign Run evidence');
+      }), error => (error as PublicationFailure).code === 'InvalidRunPublicationPreflight' &&
+        ((error as Error).cause as Error | undefined)?.message === 'Foreign Run evidence');
     }
     assert(Object.isFrozen(admitted.plan));
     assert.throws(() => prepareCompletedEffectFreeRunPublication({
@@ -1604,9 +1627,9 @@ test('portable control validates the exact Run Result publication chain', () => 
 
 test('portable control validates Receipt and Captured Run references',
   async t => {
-  const retainedStores = [];
-  const retainedJournals = [];
-  const retainedDirectories = [];
+  const retainedStores: Store[] = [];
+  const retainedJournals: Journal[] = [];
+  const retainedDirectories: string[] = [];
   t.after(async () => {
     for (const journal of retainedJournals) journal.close();
     for (const store of retainedStores.toReversed()) {
@@ -1854,11 +1877,11 @@ test('portable control validates Receipt and Captured Run references',
   };
   const previewWire = () => JSON.stringify(canonical(previewBody));
   previewBody.effects[0].effect_member_preview_cid =
-    checked(moon.strategyEffectPreviewIdentities(previewWire(),
-      limits.maxWireBytes, limits.maxNodes, limits.maxDepth))[1];
+    (checked(moon.strategyEffectPreviewIdentities(previewWire(),
+      limits.maxWireBytes, limits.maxNodes, limits.maxDepth)) as readonly [string, string])[1];
   previewBody.effect_preview_cid =
-    checked(moon.strategyEffectPreviewIdentities(previewWire(),
-      limits.maxWireBytes, limits.maxNodes, limits.maxDepth))[0];
+    (checked(moon.strategyEffectPreviewIdentities(previewWire(),
+      limits.maxWireBytes, limits.maxNodes, limits.maxDepth)) as readonly [string, string])[0];
   assert.equal(previewBody.authoring_context.authoring_context_cid,
     authoringContext.identity);
   assert.equal(previewBody.authoring_context.program_definition_cid,
@@ -1893,7 +1916,7 @@ test('portable control validates Receipt and Captured Run references',
       preview, 0, invoked, sourceArtifact, cid('a'))],
     pendingSourceStateAdvances: [], authoringContext, modelEvidence: []};
   await assert.rejects(() => control.issueEffectfulCapturedRun(
-    computationChain, computationEvidence, preview,
+    computationChain, computationEvidence as unknown as Parameters<Control['issueEffectfulCapturedRun']>[1], preview,
     [{name: 'WriteOne', wire: '{}'}], limits),
   {name: 'TypeError', message: 'Invalid Effectful Captured Run request'});
   const localDefinitionBody = {
@@ -1903,7 +1926,7 @@ test('portable control validates Receipt and Captured Run references',
   const localDefinition = canonical({
     ...localDefinitionBody,
     self_cid: canonicalCid(localDefinitionBody),
-  });
+  }) as {self_cid: string};
   const localInvocationBody = {
     version: 'actql-local-computation-semantics/0.1',
     unit_definition_cid: cid('1'), used_values_cid: cid('2'),
@@ -1913,7 +1936,7 @@ test('portable control validates Receipt and Captured Run references',
   const localInvocation = canonical({
     ...localInvocationBody,
     self_cid: canonicalCid(localInvocationBody),
-  });
+  }) as {self_cid: string};
   const localDerivationBody = {...JSON.parse(derivation.wire),
     producer_contract_cid: localDefinition.self_cid};
   delete localDerivationBody[derivation.identityField];
@@ -1944,7 +1967,7 @@ test('portable control validates Receipt and Captured Run references',
     ...localManifestBody,
     self_cid: canonicalCid(localManifestBody),
   });
-  const rawContract = value => checked(moon.strategyPublicationAdmit(
+  const rawContract = (value: Pick<Contract, 'name' | 'wire'>) => checked(moon.strategyPublicationAdmit(
     value.name, value.wire,
     limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
   const rawPreview = checked(moon.strategyAdmitEffectComputationPreview(
@@ -1958,7 +1981,7 @@ test('portable control validates Receipt and Captured Run references',
     rawContract(localArtifact), rawContract(localDerivation),
     rawContract(localOrdering), rawContract(retention),
     limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-  const issueDirect = plans => {
+  const issueDirect = (plans: readonly Pick<Contract, 'name' | 'wire'>[]) => {
     const rawCaptured = checked(moon.strategyIssueEffectfulCapturedRun(
       rawContract(run), rawContract(invoked), [rawContract(definition)],
       [rawContract(artifact)], rawContract(manifest), rawContract(receipt),
@@ -2021,8 +2044,10 @@ test('portable control validates Receipt and Captured Run references',
     definitions: [definition], artifacts: [artifact], manifest,
     computationReceipt: receipt, capturedRun: effectfulCaptured,
   };
+  // Receipt issuance reads this chain before the physical bindings are built.
+  const receiptChain = finalChain as typeof finalChain & Parameters<Control['issueEffectfulFinalRunReceipt']>[0];
   const finalReceipt = control.issueEffectfulFinalRunReceipt(
-    finalChain, preview, {setWire: setReceipt.wire,
+    receiptChain, preview, {setWire: setReceipt.wire,
       memberWires: [memberReceipt.wire]}, limits);
   assert.equal(JSON.parse(finalReceipt.wire).captured_run_cid,
     effectfulCaptured.identity);
@@ -2030,15 +2055,15 @@ test('portable control validates Receipt and Captured Run references',
     previewBody.effect_preview_cid);
   assert.notEqual(finalReceipt.identity, receipt.identity);
   assert.throws(() => control.issueEffectfulFinalRunReceipt(
-    finalChain, {}, {setWire: setReceipt.wire,
+    receiptChain, {}, {setWire: setReceipt.wire,
       memberWires: [memberReceipt.wire]}, limits),
   {name: 'TypeError', message: 'Foreign Effect computation Preview'});
   assert.throws(() => control.issueEffectfulFinalRunReceipt(
-    finalChain, preview, {setWire: setReceipt.wire,
+    receiptChain, preview, {setWire: setReceipt.wire,
       memberWires: []}, limits),
   {code: 'MoonBitHostFailure'});
   assert.throws(() => control.issueEffectfulFinalRunReceipt(
-    {...finalChain, capturedRun: captured}, preview,
+    {...receiptChain, capturedRun: captured}, preview,
     {setWire: setReceipt.wire,
       memberWires: [memberReceipt.wire]}, limits),
   {code: 'MoonBitHostFailure'});
@@ -2258,7 +2283,7 @@ test('portable control validates Receipt and Captured Run references',
     privateBinding.semanticCid,
     privateBinding.holdingCid,
   )).toString('utf8'), privateBinding.wire);
-  assert.equal((await store.confirmPrivateEvidence(privateBinding))
+  assert.equal((await store.confirmPrivateEvidence(privateBinding))!
     .holding_cid, privateBinding.holdingCid);
   for (const contract of [
     run,
@@ -2459,37 +2484,37 @@ test('portable control validates Receipt and Captured Run references',
     runDefinitionCid: run.identity,
   }), undefined);
   let loseEffectfulCommitResponse = true;
-  const effectfulBindingPayloadReads = [];
+  const effectfulBindingPayloadReads: number[] = [];
   let metadataBatches = 0, individualMetadataWrites = 0;
   const lostEffectfulStore = Object.freeze({
     ...effectfulStore,
-    async beginPublicationAttemptWithRecords(...args) {
+    async beginPublicationAttemptWithRecords(...args: StoreArgs<'beginPublicationAttemptWithRecords'>) {
       metadataBatches++;
       return Reflect.apply(effectfulStore.beginPublicationAttemptWithRecords, effectfulStore, args);
     },
-    async beginPublicationAttempt(...args) {
+    async beginPublicationAttempt(...args: StoreArgs<'beginPublicationAttempt'>) {
       metadataBatches++;
       return Reflect.apply(effectfulStore.beginPublicationAttempt, effectfulStore, args);
     },
-    async putPublicationContracts(contracts) {
+    async putPublicationContracts(contracts: StoreArgs<'putPublicationContracts'>[0]) {
       metadataBatches++;
       return Reflect.apply(effectfulStore.putPublicationContracts, effectfulStore, [contracts]);
     },
-    async putOriginalPublicationContracts(contracts) {
+    async putOriginalPublicationContracts(contracts: StoreArgs<'putOriginalPublicationContracts'>[0]) {
       metadataBatches++;
       return Reflect.apply(effectfulStore.putOriginalPublicationContracts, effectfulStore, [contracts]);
     },
-    async putPublicationContract(...args) {
+    async putPublicationContract(...args: StoreArgs<'putPublicationContract'>) {
       individualMetadataWrites++;
       return Reflect.apply(effectfulStore.putPublicationContract, effectfulStore, args);
     },
-    async commitEffectfulIndex(...args) {
+    async commitEffectfulIndex(...args: StoreArgs<'commitEffectfulIndex'>) {
       const originalOpen = fs.open;
       const payloadPath = join(effectfulDirectory, 'objects', physicalCid.slice(7));
       let reads = 0;
       fs.open = async function(path, ...options) {
         const bindingRead = path === payloadPath &&
-          new Error().stack.includes('verifyDurableResultBinding');
+          new Error().stack!.includes('verifyDurableResultBinding');
         const handle = await Reflect.apply(originalOpen, this, [path, ...options]);
         if (bindingRead) reads++;
         return handle;
@@ -2618,7 +2643,7 @@ test('portable control validates Receipt and Captured Run references',
     indexEntry.wire,
     [...new Set([...required, foreignDefinition.identity])],
     foreignEvidence,
-  ), error => error?.code === 'InvalidPublicationCommitChain');
+  ), error => (error as PublicationFailure | undefined)?.code === 'InvalidPublicationCommitChain');
   const times = [
     '2026-09-18T00:00:05.000Z',
     '2026-09-18T00:00:06.000Z',
@@ -2655,7 +2680,7 @@ test('portable control validates Receipt and Captured Run references',
         definitionContract: definition,
       })]),
     }),
-    async storePublicationResult(index, target, supplied) {
+    async storePublicationResult(...[index, target, supplied]: CompletedResult) {
       exportedResults++;
       assert.equal(index, 0);
       assert.equal(target, store);
@@ -2675,7 +2700,7 @@ test('portable control validates Receipt and Captured Run references',
           snapshot,
           durableBinding: binding,
         }),
-      });
+      }) as unknown as LiveResult;
     },
   });
   const completedPublicationOptions = {
@@ -2685,8 +2710,8 @@ test('portable control validates Receipt and Captured Run references',
     admission,
     runDefinition: run,
     invocation: invoked,
-    observation,
-    normalizationJournal,
+    observation: observation as Contract,
+    normalizationJournal: normalizationJournal as Contract,
     authoringContext,
     results: [{retention, evidenceContext: {}}],
     receiptEvidence: {
@@ -2715,6 +2740,7 @@ test('portable control validates Receipt and Captured Run references',
     completedPublicationOptions,
   );
   assert.equal(exportedResults, 1);
+  assert(assembled);
   assert.equal(assembled.evidence.manifest.identity, manifest.identity);
   assert.equal(assembled.evidence.receipt.identity, receipt.identity);
   assert.equal(assembled.evidence.capturedRun.identity, captured.identity);
@@ -2750,11 +2776,11 @@ test('portable control validates Receipt and Captured Run references',
   let completedUnknownIndexFailures = 0;
   const originalPrepare = DatabaseSync.prototype.prepare;
   const originalExec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(originalPrepare, this, [sql]);
     if (sql === 'INSERT INTO native_publication_indexes VALUES(?,?,?,?,?,1)') {
       const run = statement.run;
-      t.mock.method(statement, 'run', function(...args) {
+      t.mock.method(statement, 'run', function(this: typeof statement, ...args: Parameters<typeof run>) {
         const result = Reflect.apply(run, this, args);
         completedUnknownIndexSelected = true;
         return result;
@@ -2762,7 +2788,7 @@ test('portable control validates Receipt and Captured Run references',
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (completedUnknownIndexSelected && completedUnknownIndexUnavailable && sql === 'COMMIT') {
       completedUnknownIndexFailures++;
       throw Object.assign(new Error('injected native Index COMMIT reply loss'), {code: 'EIO'});
@@ -2788,7 +2814,7 @@ test('portable control validates Receipt and Captured Run references',
   let completedUnknownExports = 0;
   const completedUnknownExecution = Object.freeze({
     ...execution,
-    async storePublicationResult(index, target, supplied) {
+    async storePublicationResult(...[index, target, supplied]: CompletedResult) {
       completedUnknownExports++;
       assert.equal(index, 0);
       assert.equal(target, completedUnknownStore);
@@ -2811,10 +2837,13 @@ test('portable control validates Receipt and Captured Run references',
         // holder, while the cleanup view retains the same release duty.
         physicalPrepared: completedUnknownPayload.prepared,
         prepared: completedUnknownPayload.prepared,
-      });
+      }) as unknown as LiveResult;
     },
   });
-  let completedUnknownFailure;
+  let completedUnknownFailure: (Omit<PublicationFailure, 'primaryFailure' | 'cleanupHandle'> & {
+    primaryFailure: {publicationResult: {state: string}};
+    cleanupHandle: {status(): {pending: boolean}; retry(): Promise<{pending: boolean; outcome?: string}>};
+  }) | undefined;
   await assert.rejects(publishCompletedEffectFreeRun({
     ...completedPublicationOptions,
     execution: completedUnknownExecution,
@@ -2824,9 +2853,9 @@ test('portable control validates Receipt and Captured Run references',
       attemptId: 'unknown-completed-attempt',
     },
   }), error => {
-    completedUnknownFailure = error;
-    return error?.code === 'RunPublicationUnknown' &&
-      error.cleanupHandle?.status().pending === true;
+    completedUnknownFailure = error as typeof completedUnknownFailure;
+    return completedUnknownFailure?.code === 'RunPublicationUnknown' &&
+      completedUnknownFailure.cleanupHandle?.status().pending === true;
   });
   assert.equal(completedUnknownExports, 1);
   assert(completedUnknownIndexFailures > 0, 'the actual native Index commit boundary was injected');
@@ -2834,11 +2863,12 @@ test('portable control validates Receipt and Captured Run references',
   assert.equal((await completedUnknownStore.verifyObject(physicalCid)).bytes,
     payloadBytes);
   completedUnknownIndexUnavailable = false;
+  assert(completedUnknownFailure);
   const reconciledCompletedUnknown =
     await completedUnknownFailure.cleanupHandle.retry();
   assert.equal(reconciledCompletedUnknown.pending, false,
     JSON.stringify(reconciledCompletedUnknown, (_name, value) => value instanceof Error
-      ? {name: value.name, code: value.code, message: value.message, stack: value.stack}
+      ? {name: value.name, code: (value as Partial<ManagedFailure>).code, message: value.message, stack: value.stack}
       : value));
   assert.equal(reconciledCompletedUnknown.outcome, 'committed');
   assert.equal(completedUnknownPayload.prepared.status().pending, false);
@@ -2865,6 +2895,7 @@ test('portable control validates Receipt and Captured Run references',
     authorityScopeCid: cid('d'),
     runDefinitionCid: run.identity,
   });
+  assert(deliveryIndexValue);
   const deliveryIndex = await deliveryStore.readPublicationContract(
     deliveryIndexValue.public_index_entry_cid,
     'public_index_entry',
@@ -2893,16 +2924,16 @@ test('portable control validates Receipt and Captured Run references',
   const createDigest = () => {
     const hash = createHash('sha256');
     return Object.freeze({
-      update: bytes => hash.update(bytes),
+      update: (bytes: Uint8Array) => hash.update(bytes),
       finish: () => hash.digest('hex'),
     });
   };
   let requestAccessAllowed = true;
   let accessAllowed = true;
-  let advanceAccessTimeAt;
-  let readRequestGate;
+  let advanceAccessTimeAt: string | undefined;
+  let readRequestGate: {started(): void; wait: Promise<void>} | undefined;
   let accessTime = '2026-09-18T01:00:00.000Z';
-  const accessChecks = [];
+  const accessChecks: string[] = [];
   const accessAuthority = installResultAccessAuthority({
     async authorizeResultReadRequest(facts) {
       accessChecks.push(`authorize:request:${facts.resultName}`);
@@ -3074,9 +3105,9 @@ test('portable control validates Receipt and Captured Run references',
     stateService, runStateObservation,
     ...bindNodeResultAccess(accessService),
   }));
-  await new Promise(resolve => clientHost.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => clientHost.listen(0, '127.0.0.1', resolve));
   try {
-    const base = `http://127.0.0.1:${clientHost.address().port}`;
+    const base = `http://127.0.0.1:${(clientHost.address() as AddressInfo).port}`;
     const headers = {authorization: 'Bearer scoped-token',
       'content-type': 'application/json'};
     const connection = {mode: 'local', owner: 'local',
@@ -3111,7 +3142,7 @@ test('portable control validates Receipt and Captured Run references',
     assert.equal(reader.state(), 'complete');
     assert.equal((await attached.result('answer')
       .deliveryAttempt(reader.attemptId)).kind, 'found');
-    const inspectAttempt = async attemptId => fetch(
+    const inspectAttempt = async (attemptId: string) => fetch(
       `${base}/actql/client/0.1/delivery-attempt`, {
         method: 'POST', headers,
         body: JSON.stringify({connection, ref: stateRequest.indexKey,
@@ -3200,7 +3231,7 @@ test('portable control validates Receipt and Captured Run references',
     manifestService, manifestRequest,
   );
   assert.equal(manifestResponse.manifestCid, manifest.identity);
-  assert.equal(manifestResponse.manifest.results.answer.result_artifact_cid,
+  assert.equal((manifestResponse.manifest as {results: {answer: {result_artifact_cid: string}}}).results.answer.result_artifact_cid,
     artifact.identity);
   assert.equal(manifestResponse.idempotent, false);
   assert.equal((await readAuthorizedManifest(
@@ -3216,9 +3247,9 @@ test('portable control validates Receipt and Captured Run references',
     {code: 'ManifestAccessDenied'},
   );
   manifestAccessAllowed = true;
-  const authorizedChunks = [];
+  const authorizedChunks: Buffer[] = [];
   requestAccessAllowed = false;
-  for (const deniedRequest of [
+  const deniedRequests: DispatchReadRequest[] = [
     {
       ...stateRequest,
       purpose: 'download',
@@ -3241,7 +3272,8 @@ test('portable control validates Receipt and Captured Run references',
       format: 'json',
       attemptId: 'denied-missing-result',
     },
-  ]) {
+  ];
+  for (const deniedRequest of deniedRequests) {
     await assert.rejects(deliverAuthorizedResult(
       accessService,
       deniedRequest,
@@ -3249,8 +3281,8 @@ test('portable control validates Receipt and Captured Run references',
         write: () => assert.fail('denied request exposed bytes'),
         finish: () => assert.fail('denied request completed delivery'),
       },
-    ), error => error?.code === 'ResultAccessDenied' &&
-      error.cause === undefined && error.primaryFailure === undefined);
+    ), error => (error as PublicationFailure | undefined)?.code === 'ResultAccessDenied' &&
+      (error as PublicationFailure).cause === undefined && (error as PublicationFailure).primaryFailure === undefined);
   }
   requestAccessAllowed = true;
   const authorizedDelivery = await deliverAuthorizedResult(
@@ -3268,7 +3300,7 @@ test('portable control validates Receipt and Captured Run references',
       attemptId: 'authorized-json',
     },
     {
-      async write(bytes) {
+      async write(bytes: Uint8Array) {
         authorizedChunks.push(Buffer.from(bytes));
         return {confirmedBytes: bytes.byteLength};
       },
@@ -3282,23 +3314,25 @@ test('portable control validates Receipt and Captured Run references',
   assert.ok(accessChecks.includes('authorize:read'));
   assert.ok(accessChecks.includes('authorize:write'));
   assert.ok(accessChecks.includes('authorize:receipt'));
-  let releaseReadRequest;
-  let readAuthorizationStarted;
-  const readStarted = new Promise(resolve => {
+  let releaseReadRequest!: () => void;
+  let readAuthorizationStarted!: () => void;
+  const readStarted = new Promise<void>(resolve => {
     readAuthorizationStarted = resolve;
   });
-  const readWait = new Promise(resolve => { releaseReadRequest = resolve; });
+  const readWait = new Promise<void>(resolve => { releaseReadRequest = resolve; });
   readRequestGate = {started: readAuthorizationStarted, wait: readWait};
-  const changedReadRequest = {
+  const changedReadRequest: Omit<Mutable<DispatchReadRequest>, 'indexKey'> & {
+    indexKey: Mutable<DispatchReadRequest['indexKey']>;
+  } = {
     indexKey: {namespaceId: 'namespace-a', authorityScopeCid: cid('d'),
       runDefinitionCid: run.identity},
     principalId: 'principal-a', purpose: 'download', resultName: 'answer',
     format: 'json', attemptId: 'snapshot-json',
   };
-  const snapshottedChunks = [];
+  const snapshottedChunks: Buffer[] = [];
   const pendingRead = deliverAuthorizedResult(
     accessService, changedReadRequest, {
-      async write(bytes) {
+      async write(bytes: Uint8Array) {
         snapshottedChunks.push(Buffer.from(bytes));
         return {confirmedBytes: bytes.byteLength};
       },
@@ -3439,7 +3473,7 @@ test('portable control validates Receipt and Captured Run references',
       return true;
     },
     sink: {
-      async write(bytes) {
+      async write(bytes: Uint8Array) {
         expiredSinkWrites++;
         return {confirmedBytes: bytes.byteLength};
       },
@@ -3481,25 +3515,26 @@ test('portable control validates Receipt and Captured Run references',
       return true;
     },
     sink: {
-      async write(bytes) {
+      async write(bytes: Uint8Array) {
         cancelledSinkWrites++;
         return {confirmedBytes: bytes.byteLength};
       },
       async finish() { return {confirmed: true}; },
     },
-  }), error => error?.message === 'authorization cancelled');
+  }), error => (error as Error | undefined)?.message === 'authorization cancelled');
   assert.equal(cancelledSinkWrites, 0);
   const expectedDelivery = Object.freeze({
     json: '[{"value":7}]',
     jsonl: '{"value":7}\n',
     csv: '"value"\n7\n',
   });
-  let jsonReaders = 0, enteredRecord, releaseRecord, gateEntered = false;
-  const recordEntered = new Promise(resolve => { enteredRecord = resolve; });
-  const recordGate = new Promise(resolve => { releaseRecord = resolve; });
+  let jsonReaders = 0, gateEntered = false;
+  let enteredRecord!: () => void, releaseRecord!: () => void;
+  const recordEntered = new Promise<void>(resolve => { enteredRecord = resolve; });
+  const recordGate = new Promise<void>(resolve => { releaseRecord = resolve; });
   const jsonStore = {
     ...deliveryStore,
-    async beginDeliveryAttempt(...args) {
+    async beginDeliveryAttempt(...args: StoreArgs<'beginDeliveryAttempt'>) {
       const admitted = await deliveryStore.beginDeliveryAttempt(...args);
       if (!gateEntered) {
         gateEntered = true;
@@ -3508,25 +3543,25 @@ test('portable control validates Receipt and Captured Run references',
       }
       return admitted;
     },
-    withCommittedResultRows(...args) {
+    withCommittedResultRows<Frames, Result>(...args: Parameters<typeof deliveryStore.withCommittedResultRows<Frames, Result>>) {
       jsonReaders++;
       return deliveryStore.withCommittedResultRows(...args);
     },
   };
-  for (const format of ['json', 'jsonl', 'csv']) {
-    const chunks = [];
-    const options = {
+  for (const format of ['json', 'jsonl', 'csv'] as const) {
+    const chunks: Buffer[] = [];
+    const options: Delivery = {
       ...deliveryBase,
       store: format === 'json' ? jsonStore : deliveryStore,
       format,
       attemptId: `delivery-${format}`,
       createDigest: format === 'jsonl' ? () => {
         const digest = createDigest();
-        return {update: bytes => digest.update(bytes),
+        return {update: (bytes: Uint8Array) => digest.update(bytes),
           finish: async () => digest.finish()};
       } : createDigest,
       sink: {
-        async write(bytes) {
+        async write(bytes: Uint8Array) {
           chunks.push(Buffer.from(bytes));
           return {confirmedBytes: bytes.byteLength};
         },
@@ -3577,14 +3612,9 @@ test('portable control validates Receipt and Captured Run references',
   );
   const emptyStore = Object.freeze({
     ...deliveryStore,
-    withCommittedResultRows(
-      indexKey,
-      resultDefinitionCid,
-      authorize,
-      suppliedFrameLimits,
-      use,
-      frameControl,
-    ) {
+    withCommittedResultRows<Frames, Result>(...[indexKey, resultDefinitionCid,
+      authorize, suppliedFrameLimits, use, frameControl]:
+      Parameters<typeof deliveryStore.withCommittedResultRows<Frames, Result>>) {
       return deliveryStore.withCommittedResultRows(
         indexKey,
         resultDefinitionCid,
@@ -3592,7 +3622,7 @@ test('portable control validates Receipt and Captured Run references',
         suppliedFrameLimits,
         (metadata, _readRows) => use(
           Object.freeze({...metadata, rowCount: 0}),
-          async _emit => undefined,
+          async () => ({bytes: 0, rows: 0}),
         ),
         frameControl,
       );
@@ -3660,6 +3690,7 @@ test('portable control validates Receipt and Captured Run references',
     const record = await deliveryStore.latestDeliveryRecord(
       attempt.identity,
     );
+    assert(record);
     assert.equal(record.state, 'failed');
     assert.equal(record.result_delivery_receipt_cid, undefined);
   }
@@ -3678,6 +3709,7 @@ test('portable control validates Receipt and Captured Run references',
       finish: () => assert.fail('idempotent delivery finished sink'),
     },
   });
+  assert(beforeReplay);
   assert.equal(idempotentDelivery.idempotent, true);
   assert.equal(idempotentDelivery.attempt.identity,
     beforeReplay.attempt.delivery_attempt_cid);
@@ -3692,17 +3724,18 @@ test('portable control validates Receipt and Captured Run references',
     format: 'json',
     attemptId: 'delivery-partial',
     sink: {
-      async write(bytes) {
+      async write(bytes: Uint8Array) {
         sinkWrites++;
         if (sinkWrites === 1) {
           return {confirmedBytes: bytes.byteLength};
         }
-        const failure = new Error('partial sink failure');
-        failure.deliveryProgress = {
-          confirmedBytes: 1,
-          exposure: 'unknown_additional',
-          possibleUnconfirmedMaxBytes: bytes.byteLength - 1,
-        };
+        const failure = Object.assign(new Error('partial sink failure'), {
+          deliveryProgress: {
+            confirmedBytes: 1,
+            exposure: 'unknown_additional',
+            possibleUnconfirmedMaxBytes: bytes.byteLength - 1,
+          },
+        });
         throw failure;
       },
       async finish() { return {confirmed: true}; },
@@ -3723,9 +3756,10 @@ test('portable control validates Receipt and Captured Run references',
   const partialRecord = await deliveryStore.latestDeliveryRecord(
     partialAttempt.identity,
   );
+  assert(partialRecord);
   assert.equal(partialRecord.state, 'failed');
-  assert.equal(partialRecord.exposure, 'unknown_additional');
-  assert.ok(partialRecord.confirmed_byte_count > 1);
+  assert.equal((partialRecord as {exposure?: string}).exposure, 'unknown_additional');
+  assert.ok((partialRecord as typeof partialRecord & {confirmed_byte_count: number}).confirmed_byte_count > 1);
 
   const revocationGrant = control.issueResultReadGrant(
     deliveryIndex,
@@ -3755,7 +3789,7 @@ test('portable control validates Receipt and Captured Run references',
       return facts.stage !== 'write' || ++authorizedWrites === 1;
     },
     sink: {
-      async write(bytes) {
+      async write(bytes: Uint8Array) {
         exposedWrites++;
         return {confirmedBytes: bytes.byteLength};
       },
@@ -3777,7 +3811,7 @@ test('portable control validates Receipt and Captured Run references',
   );
   assert.equal((await deliveryStore.latestDeliveryRecord(
     revokedAttempt.identity,
-  )).state, 'failed');
+  ))!.state, 'failed');
 
   await assert.rejects(deliverPublishedResult({
     ...deliveryBase,
@@ -3809,18 +3843,17 @@ test('portable control validates Receipt and Captured Run references',
   let failTerminalRecord = true;
   const recoveryStore = Object.freeze({
     ...deliveryStore,
-    async appendDeliveryRecord(recordWire) {
+    async appendDeliveryRecord(recordWire: unknown) {
       if (failTerminalRecord &&
-          JSON.parse(recordWire).state === 'failed') {
+          JSON.parse(recordWire as string).state === 'failed') {
         failTerminalRecord = false;
-        const error = new Error('injected terminal record failure');
-        error.code = 'EIO';
+        const error = Object.assign(new Error('injected terminal record failure'), {code: 'EIO'});
         throw error;
       }
       return deliveryStore.appendDeliveryRecord(recordWire);
     },
   });
-  let recoveryFailure;
+  let recoveryFailure: PublicationFailure;
   try {
     await deliverPublishedResult({
       ...deliveryBase,
@@ -3835,7 +3868,7 @@ test('portable control validates Receipt and Captured Run references',
     });
     assert.fail('delivery unexpectedly succeeded');
   } catch (error) {
-    recoveryFailure = error;
+    recoveryFailure = error as PublicationFailure;
   }
   assert.equal(recoveryFailure.code, 'ResultDeliveryFailed');
   assert.equal(recoveryFailure.cleanupPending, true);
@@ -3854,7 +3887,7 @@ test('portable control validates Receipt and Captured Run references',
   );
   assert.equal((await deliveryStore.latestDeliveryRecord(
     recoveryAttempt.identity,
-  )).state, 'failed');
+  ))!.state, 'failed');
 
   await t.test('concurrent cleanup retains the real Store owner until terminal durability is confirmed',
     async sub => {
@@ -3884,35 +3917,38 @@ test('portable control validates Receipt and Captured Run references',
       const original = new Error('payload reader refused before exposure');
       const terminalFailure = new Error('terminal append unavailable');
       const terminalReplyLost = new Error('terminal append reply lost');
-      let entered, release, retries = 0, payloadCalls = 0, sinkCalls = 0;
-      const arrived = new Promise(resolve => { entered = resolve; });
-      const retryGate = new Promise(resolve => { release = resolve; });
-      const attempted = [];
+      let entered!: () => void, release!: () => void;
+      let retries = 0, payloadCalls = 0, sinkCalls = 0;
+      const arrived = new Promise<void>(resolve => { entered = resolve; });
+      const retryGate = new Promise<void>(resolve => { release = resolve; });
+      const attempted: string[] = [];
       let terminalAvailable = false, loseTerminalReply = true;
       const retryStore = Object.freeze({...deliveryStore,
-        async appendDeliveryRecord(wire) {
-          attempted.push(wire);
-          assert.equal(JSON.parse(wire).state, 'failed');
+        async appendDeliveryRecord(wire: unknown) {
+          attempted.push(wire as string);
+          assert.equal(JSON.parse(wire as string).state, 'failed');
           if (!terminalAvailable) {
             if (attempted.length > 1) { retries++; entered(); await retryGate; }
             throw terminalFailure;
           }
-          await deliveryStore.appendDeliveryRecord(wire);
+          const record = await deliveryStore.appendDeliveryRecord(wire);
           if (loseTerminalReply) { loseTerminalReply = false; throw terminalReplyLost; }
+          return record;
         },
         withCommittedResultRows() { payloadCalls++; throw original; },
       });
-      let failure;
+      let failure: PublicationFailure | undefined;
       await assert.rejects(deliverPublishedResult({...deliveryBase,
         store: retryStore, grant, format: 'json', attemptId: 'concurrent-cleanup',
         sink: {
           write() { sinkCalls++; assert.fail('cleanup must never resend bytes'); },
           finish() { sinkCalls++; assert.fail('cleanup must never finish the sink'); },
         },
-      }), error => { failure = error; return error.code === 'ResultDeliveryFailed'; });
+      }), error => { failure = error as PublicationFailure; return failure.code === 'ResultDeliveryFailed'; });
+      assert(failure);
       const attemptCid = JSON.parse(attempted[0]).delivery_attempt_cid;
       const latest = () => deliveryStore.latestDeliveryRecord(attemptCid);
-      assert.equal((await latest()).state, 'streaming');
+      assert.equal((await latest())!.state, 'streaming');
       assert.deepEqual(failure.cleanupErrors, [terminalFailure]);
       const first = failure.cleanupHandle.retry();
       await arrived;
@@ -3925,10 +3961,10 @@ test('portable control validates Receipt and Captured Run references',
       assert.equal(firstStatus.pending, true);
       assert.deepEqual(firstStatus.errors, [terminalFailure, terminalFailure]);
       assert.equal(retries, 1);
-      assert.equal((await latest()).state, 'streaming');
+      assert.equal((await latest())!.state, 'streaming');
       terminalAvailable = true;
       assert.equal((await failure.cleanupHandle.retry()).pending, true);
-      assert.equal((await latest()).state, 'failed');
+      assert.equal((await latest())!.state, 'failed');
       assert.equal(failure.cleanupPending, true, 'a lost persistence reply remains unresolved');
       assert.equal((await failure.cleanupHandle.retry()).pending, false);
       assert.equal(failure.cleanupPending, false);
@@ -3938,7 +3974,7 @@ test('portable control validates Receipt and Captured Run references',
         'bounded diagnostics retain the first and latest original failures');
       assert.equal(attempted.length, 4);
       for (const wire of attempted) assert.equal(wire, attempted[0]);
-      assert.equal((await latest()).delivery_record_cid,
+      assert.equal((await latest())!.delivery_record_cid,
         JSON.parse(attempted[0]).delivery_record_cid);
       await failure.cleanupHandle.retry();
       assert.equal(attempted.length, 4);
@@ -3967,13 +4003,12 @@ test('portable control validates Receipt and Captured Run references',
   let failSucceededDurability = true;
   const durabilityStore = Object.freeze({
     ...deliveryStore,
-    async appendDeliveryCompletion(attempt, receipt, record) {
+    async appendDeliveryCompletion(...[attempt, receipt, record]: StoreArgs<'appendDeliveryCompletion'>) {
       const result = await deliveryStore.appendDeliveryCompletion(attempt, receipt, record);
       if (failSucceededDurability &&
           JSON.parse(record.wire).state === 'succeeded') {
         failSucceededDurability = false;
-        const error = new Error('injected delivery record sync failure');
-        error.code = 'EIO';
+        const error = Object.assign(new Error('injected delivery record sync failure'), {code: 'EIO'});
         throw error;
       }
       return result;
@@ -3981,7 +4016,7 @@ test('portable control validates Receipt and Captured Run references',
   });
   let durabilityWrites = 0;
   let durabilityFinishes = 0;
-  let durabilityFailure;
+  let durabilityFailure: PublicationFailure;
   try {
     await deliverPublishedResult({
       ...deliveryBase,
@@ -3990,7 +4025,7 @@ test('portable control validates Receipt and Captured Run references',
       format: 'json',
       attemptId: 'delivery-durability-retry',
       sink: {
-        async write(bytes) {
+        async write(bytes: Uint8Array) {
           durabilityWrites++;
           return {confirmedBytes: bytes.byteLength};
         },
@@ -4002,7 +4037,7 @@ test('portable control validates Receipt and Captured Run references',
     });
     assert.fail('delivery durability failure was accepted');
   } catch (error) {
-    durabilityFailure = error;
+    durabilityFailure = error as PublicationFailure;
   }
   assert.equal(
     durabilityFailure.code,
@@ -4053,7 +4088,7 @@ test('portable control validates Receipt and Captured Run references',
     availableUntil: '2026-09-18T01:45:00.000Z',
     reason: 'authorized_download',
   }), {code: 'ResultRetentionExtensionDenied'});
-  const extensionStages = [];
+  const extensionStages: string[] = [];
   const extensionService = installResultRetentionExtensionService({
     store: deliveryStore,
     control,
@@ -4095,7 +4130,7 @@ test('portable control validates Receipt and Captured Run references',
     availableAfterExtension.result_availability.answer.reason,
     'confirmed_present',
   );
-  const extendedBytes = [];
+  const extendedBytes: Buffer[] = [];
   const extendedDelivery = await deliverAuthorizedResult(
     accessService,
     {
@@ -4245,7 +4280,7 @@ test('portable control validates Receipt and Captured Run references',
     earlyMetadataService,
     {indexKey: stateRequest.indexKey, reason: 'metadata_deadline'},
   ), {code: 'MetadataDeletionNotDue'});
-  const metadataStages = [];
+  const metadataStages: string[] = [];
   const metadataService = installMetadataRetentionService({
     store: deliveryStore,
     control,
@@ -4287,7 +4322,7 @@ test('portable control validates Receipt and Captured Run references',
   let loseCommitResponse = true;
   const lostStore = Object.freeze({
     ...lostBase,
-    async commitIndex(...arguments_) {
+    async commitIndex(...arguments_: StoreArgs<'commitIndex'>) {
       const value = await lostBase.commitIndex(...arguments_);
       if (loseCommitResponse) {
         loseCommitResponse = false;
@@ -4307,7 +4342,7 @@ test('portable control validates Receipt and Captured Run references',
   assert.equal(lost.state, 'succeeded');
   assert.equal(lost.committed, false);
   assert.equal(lost.idempotent, true);
-  assert.equal((await lostBase.latestRecord(lost.attempt.identity)).state,
+  assert.equal((await lostBase.latestRecord(lost.attempt.identity))!.state,
     'succeeded');
 
   const raceDirectory = await mkdtemp(join(
@@ -4327,23 +4362,23 @@ test('portable control validates Receipt and Captured Run references',
   await raceBase.putBytes(Buffer.from(payloadWire, 'utf8'), physicalCid);
   retainedStores.push(raceBase);
   let commitArrivals = 0;
-  let releaseCommits;
-  const commitsReady = new Promise(resolve => { releaseCommits = resolve; });
+  let releaseCommits!: () => void;
+  const commitsReady = new Promise<void>(resolve => { releaseCommits = resolve; });
   let finalizationArrivals = 0;
-  let releaseFinalizations;
-  const finalizationsReady = new Promise(resolve => { releaseFinalizations = resolve; });
-  let releaseFirstFinalization;
-  const firstFinalization = new Promise(resolve => { releaseFirstFinalization = resolve; });
+  let releaseFinalizations!: () => void;
+  const finalizationsReady = new Promise<void>(resolve => { releaseFinalizations = resolve; });
+  let releaseFirstFinalization!: () => void;
+  const firstFinalization = new Promise<void>(resolve => { releaseFirstFinalization = resolve; });
   let staleFinalizationCode;
   const raceStore = Object.freeze({
     ...raceBase,
-    async commitIndex(...arguments_) {
+    async commitIndex(...arguments_: StoreArgs<'commitIndex'>) {
       commitArrivals++;
       if (commitArrivals === 2) releaseCommits();
       await commitsReady;
       return raceBase.commitIndex(...arguments_);
     },
-    async appendRecord(wire, options) {
+    async appendRecord(wire: string, options?: StoreArgs<'appendRecord'>[1]) {
       if (JSON.parse(wire).state !== 'succeeded') {
         return raceBase.appendRecord(wire, options);
       }
@@ -4358,7 +4393,7 @@ test('portable control validates Receipt and Captured Run references',
       }
       await firstFinalization;
       try { return await raceBase.appendRecord(wire, options); }
-      catch (error) { staleFinalizationCode = error.code; throw error; }
+      catch (error) { staleFinalizationCode = (error as PublicationFailure).code; throw error; }
     },
   });
   const raceAttempts = ['race-a', 'race-b'].map(attemptId => ({
@@ -4378,15 +4413,15 @@ test('portable control validates Receipt and Captured Run references',
   const raceStates = await Promise.all(raceContracts.map(attempt =>
     raceBase.latestRecord(attempt.identity)));
   assert.deepEqual(
-    raceStates.map(value => value.state).sort(),
+    raceStates.map(value => value!.state).sort(),
     ['cancelled', 'succeeded'],
   );
   // The winning original is native metadata; no legacy inventory file is made.
   assert.equal((await readdir(join(raceDirectory, 'metadata-inventories'))).length, 0);
   const raceMetadata = new DatabaseSync(join(raceDirectory, 'delivery-attempts.sqlite3'), {readOnly: true});
   try {
-    assert.equal(raceMetadata.prepare('SELECT count(*) AS n FROM native_publication_inventories').get().n, 1);
-    assert.equal(raceMetadata.prepare('SELECT count(*) AS n FROM native_publication_indexes').get().n, 1);
+    assert.equal(raceMetadata.prepare('SELECT count(*) AS n FROM native_publication_inventories').get()!.n, 1);
+    assert.equal(raceMetadata.prepare('SELECT count(*) AS n FROM native_publication_indexes').get()!.n, 1);
   } finally { raceMetadata.close(); }
   const raceIndexes = raceContracts.map(raceAttempt =>
     control.issuePublicIndexEntry({
@@ -4404,9 +4439,9 @@ test('portable control validates Receipt and Captured Run references',
       raced[0].attempt.identity);
   await assert.rejects(
     raceBase.readPublicationContract(
-      losingIndex.identity, 'public_index_entry',
+      losingIndex!.identity, 'public_index_entry',
     ),
-    error => error?.code === 'PublicationContractMissing',
+    error => (error as PublicationFailure | undefined)?.code === 'PublicationContractMissing',
   );
 
   const refusedDirectory = await mkdtemp(join(
@@ -4433,11 +4468,11 @@ test('portable control validates Receipt and Captured Run references',
   let finalizationRefused = false;
   const refusedStore = Object.freeze({
     ...refusedBase,
-    async latestRecordContract(attemptCid) {
+    async latestRecordContract(attemptCid: string) {
       if (refuseWithForeignRecord && finalizationRefused) return foreignFinished;
       return refusedBase.latestRecordContract(attemptCid);
     },
-    async appendRecord(wire, options) {
+    async appendRecord(wire: string, options?: StoreArgs<'appendRecord'>[1]) {
       if (JSON.parse(wire).state === 'succeeded') {
         finalizationRefused = true;
         throw refusal;
@@ -4457,7 +4492,7 @@ test('portable control validates Receipt and Captured Run references',
     error => error === refusal);
   const refusedAttempt = control.issuePublicationAttempt(request, run,
     refusedOptions.attempt, limits);
-  assert.equal((await refusedBase.latestRecord(refusedAttempt.identity)).state,
+  assert.equal((await refusedBase.latestRecord(refusedAttempt.identity))!.state,
     'committing');
   // A real pending finalization is not mistaken for durable success. Replay
   // reconciles the existing committed index through the unchanged Store owner.
@@ -4486,7 +4521,7 @@ test('portable control validates Receipt and Captured Run references',
   let indexInspections = 0;
   const unknownStore = Object.freeze({
     ...unknownBase,
-    async confirmCommittedIndex(...arguments_) {
+    async confirmCommittedIndex(...arguments_: StoreArgs<'confirmCommittedIndex'>) {
       indexInspections++;
       if (indexInspections > 1) throw new Error('index unavailable');
       return unknownBase.confirmCommittedIndex(...arguments_);
@@ -4501,12 +4536,12 @@ test('portable control validates Receipt and Captured Run references',
     ...publicationOptions,
     store: unknownStore,
     attempt: unknownAttempt,
-  }), error => error?.code === 'RunPublicationUnknown' &&
-    error.publicationState === 'publication_unknown');
+  }), error => (error as PublicationFailure | undefined)?.code === 'RunPublicationUnknown' &&
+    (error as PublicationFailure).publicationState === 'publication_unknown');
   const unknownContract = control.issuePublicationAttempt(
     request, run, unknownAttempt, limits,
   );
-  assert.equal((await unknownBase.latestRecord(unknownContract.identity)).state,
+  assert.equal((await unknownBase.latestRecord(unknownContract.identity))!.state,
     'publication_unknown');
   const reconciled = await publishEffectFreeRun({
     ...publicationOptions,
@@ -4537,17 +4572,17 @@ test('portable control validates Receipt and Captured Run references',
   const cancellation = new AbortController();
   const cancelledStore = Object.freeze({
     ...cancelledBase,
-    async beginPublicationAttemptWithRecords(...args) {
+    async beginPublicationAttemptWithRecords(...args: StoreArgs<'beginPublicationAttemptWithRecords'>) {
       const value = await cancelledBase.beginPublicationAttemptWithRecords(...args);
       cancellation.abort();
       return value;
     },
-    async appendInitialPublicationRecords(records) {
+    async appendInitialPublicationRecords(records: StoreArgs<'appendInitialPublicationRecords'>[0]) {
       const value = await cancelledBase.appendInitialPublicationRecords(records);
       cancellation.abort();
       return value;
     },
-    async appendRecord(wire, options) {
+    async appendRecord(wire: string, options?: StoreArgs<'appendRecord'>[1]) {
       const value = await cancelledBase.appendRecord(wire, options);
       if (value.state === 'preparing') cancellation.abort();
       return value;
@@ -4568,7 +4603,7 @@ test('portable control validates Receipt and Captured Run references',
   );
   assert.equal((await cancelledBase.latestRecord(
     cancelledContract.identity,
-  )).state, 'cancelled');
+  ))!.state, 'cancelled');
   });
 });
 
@@ -4577,7 +4612,7 @@ test('local durable Store accepts only MoonBit-admitted contract wire',
     const directory = await mkdtemp(join(
       tmpdir(), 'actql-publication-runtime-',
     ));
-    let store;
+    let store: Store | undefined;
     t.after(async () => {
       try { await store?.close(); }
       finally { await rm(directory, {recursive: true, force: true}); }
@@ -4641,7 +4676,7 @@ test('complete publication reclaims prepared payloads after a later export fails
       status: 'host-tasks-completed',
       resultInventory: occurrences,
       publicationInventory: Object.freeze({occurrences}),
-      async storePublicationResult(index) {
+      async storePublicationResult(index: number) {
         if (index === 1) throw new Error('second export failed');
         return Object.freeze({
           occurrence: Object.freeze({
@@ -4691,7 +4726,7 @@ test('complete publication reclaims prepared payloads after a later export fails
       contractLimits: Object.freeze({}),
       now: () => '2026-09-18T00:00:00.000Z',
       signal: undefined,
-    }), /second export failed/u);
+    } as unknown as CompletedPublication), /second export failed/u);
     assert.equal(releases, 1);
     assert.equal(pending, false);
   });
@@ -4759,7 +4794,7 @@ test('complete publication composes every unresolved cleanup owner',
       status: 'host-tasks-completed',
       resultInventory: occurrences,
       publicationInventory: Object.freeze({occurrences}),
-      async storePublicationResult(index) {
+      async storePublicationResult(index: number) {
         if (index === 1) throw primary;
         return Object.freeze({
           occurrence: Object.freeze({
@@ -4782,7 +4817,7 @@ test('complete publication composes every unresolved cleanup owner',
         assert.fail('Captured Run must not be issued');
       },
     });
-    let failure;
+    let failure: PublicationFailure | undefined;
     await assert.rejects(publishCompletedEffectFreeRun({
       execution,
       store: Object.freeze({}),
@@ -4810,12 +4845,13 @@ test('complete publication composes every unresolved cleanup owner',
       contractLimits: Object.freeze({}),
       now: () => '2026-09-18T00:00:00.000Z',
       signal: undefined,
-    }), error => {
-      failure = error;
-      return error?.code === 'SecondExportFailed' &&
-        error.primaryFailure === primary &&
-        error.cleanupHandle?.status().pending === true;
+    } as unknown as CompletedPublication), error => {
+      failure = error as PublicationFailure;
+      return failure?.code === 'SecondExportFailed' &&
+        failure.primaryFailure === primary &&
+        failure.cleanupHandle?.status().pending === true;
     });
+    assert(failure);
     allowPrepared = true;
     assert.equal((await failure.cleanupHandle.retry()).pending, true);
     assert.equal(preparedPending, false);
@@ -4833,13 +4869,13 @@ test('complete publication composes every unresolved cleanup owner',
 // covered by the existing real Common Host controls and installed campaign.
 test('portable dependency payload custody retains Table and Result roots with exact coverage', () => {
   const metadataMoon = {...moon,
-    strategyPublicationAdmit(name, wire) { return {$tag: 1, _0: {name, wire}}; },
-    strategyPublicationContractName: value => value.name,
+    strategyPublicationAdmit(name: string, wire: string) { return {$tag: 1, _0: {name, wire}}; },
+    strategyPublicationContractName: (value: Pick<Contract, 'name'>) => value.name,
     strategyPublicationContractIdentityField: () => 'captured_run_cid',
     strategyPublicationContractIdentity: () => cid('f'),
-    strategyPublicationContractJson: value => value.wire};
+    strategyPublicationContractJson: (value: Pick<Contract, 'wire'>) => value.wire};
   const control = runtimeCore(metadataMoon).publicationControl;
-  const capture = inventory => control.admit('captured_run', JSON.stringify({
+  const capture = (inventory: readonly {kind: string; cid: string}[]) => control.admit('captured_run', JSON.stringify({
     effect_context: {effect_dependency_inventory: inventory}}), limits);
   const table = {artifact_cid: cid('a'), physical_cid: cid('c'), byte_count: 13};
   const result = {artifact_cid: cid('b'), physical_cid: cid('d'), byte_count: 21};
@@ -4847,7 +4883,7 @@ test('portable dependency payload custody retains Table and Result roots with ex
     {kind: 'result_artifact', cid: result.artifact_cid},
     {kind: 'relation_schema', cid: cid('e')}];
   const captured = capture(inventory);
-  const bind = values => control.capturedEffectDependencyPayloadBindings(captured, values);
+  const bind = (values: Parameters<Control['capturedEffectDependencyPayloadBindings']>[1]) => control.capturedEffectDependencyPayloadBindings(captured, values);
   assert.deepEqual(bind([table, result]), [table, result]);
   assert.deepEqual(bind([result, table]), [result, table]);
   assert.deepEqual(control.capturedEffectDependencyPayloadBindings(capture([]), []), []);
