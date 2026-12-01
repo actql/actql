@@ -357,3 +357,16 @@ pub fn client_select_node_values_installed_policy(
     )
   })
 }
+
+///|
+#export_name("clientAuthorizeNodeLocalSubmission")
+pub fn client_authorize_node_local_submission(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+) -> Bool {
+  guard current.state is @authorization.Admitted(account) else { return false }
+  @publication_host.client_local_node_values_allows_submission(
+    selected, account, named_realization,
+  )
+}

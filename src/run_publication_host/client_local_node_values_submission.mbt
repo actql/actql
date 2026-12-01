@@ -78,7 +78,9 @@ pub fn[E] read_client_local_node_values_submission(
     task_materials: None,
   }
   if record.preparation_problem is Some(_) {
-    return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
+    return confirm_client_saved_initial_problem_attempt(
+      empty, namespace_id, read, custody_lost,
+    ).map(_ => Some({ snapshot: empty, locator: None, authority, clock, }))
   }
   let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
   guard @request_scope.prepare_logical_request_scope(scope_cid, target.key, 256)

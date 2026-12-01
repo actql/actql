@@ -403,3 +403,107 @@ test "the accepted Preparing transaction lends the actual first submit attempt a
   assert_true(verify(copy) is Err("foreign"))
   assert_true(verify(rows.filter(row => row.0 != table)) is Err("foreign"))
 }
+
+///|
+test "an initial checker refusal keeps the same reference, attempt and row codec" {
+  let original = append_original_record()
+  let reference = original.reference
+  let epoch = client_submission_reference_record_epoch(reference)
+  let authority = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("0"),
+    revision=5L,
+  )
+  let custody = admit_client_submission_epoch_custody(authority.body).unwrap()
+  let clock = select_client_node_submission_epoch_clock(
+    custody, epoch, 1200L, None,
+  ).unwrap()
+  let problem = ("ClientProgramInvalidInput", "invalid_input")
+  let no_rows : Array[(String, ClientJournalPhysicalRow)] = []
+  fn prepare(rows) {
+    prepare_client_node_submission_preparing(
+      custody,
+      clock,
+      reference,
+      original.intent,
+      authority,
+      inventory_row("issued", b"0", revision=7L),
+      inventory_row("retained", b"0:0", revision=7L),
+      1024,
+      67108864L,
+      (namespace_name, key, _) => inventory_read(rows, namespace_name, key),
+      _ => Ok(()),
+      _ => Err(CustodyLost),
+      (_, _, _) => Ok(()),
+      "foreign",
+      initial_problem=Some({
+        namespace_id: "local",
+        attempt_id: "exact-checker-attempt",
+        problem,
+      }),
+    )
+  }
+  guard prepare(no_rows) is Ok(InsertPreparing(group)) else {
+    fail("expected initial checker problem and attempt")
+  }
+  let staged = []
+  assert_true(
+    visit_client_node_submission_preparing_writes(group, (
+      namespace_name, key, revision, body,
+    ) => {
+      staged.push((
+        namespace_name,
+        inventory_row(key, body, revision=revision.map(value => value + 1L).unwrap_or(0L)),
+      ))
+      true
+    }),
+  )
+  assert_eq(staged.length(), 5)
+  assert_eq(staged[3].0, "client_submitted_intents")
+  assert_eq(staged[4].0, "client_submission_preparing_attempt")
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    original.intent,
+    preparation_problem=Some(problem),
+  ).unwrap()
+  assert_eq(staged[3].1.body, body)
+  let read = (namespace_name, key, _) => inventory_read(staged, namespace_name, key)
+  assert_eq(
+    confirm_client_node_submission_preparing(group, reference, read, "foreign").unwrap().unwrap().body,
+    body,
+  )
+  assert_true(
+    prepare([staged[4]]) is Err(Observation("foreign")),
+  )
+  let (stored, _) = client_local_node_values_submission_originals(
+    read_client_local_node_values_submission(
+      "local", reference, clock, authority, read, _ => Ok(()), _ => Ok(()), "foreign",
+    ).unwrap().unwrap(),
+  )
+  assert_eq(client_saved_submission_public_phase(stored), "not_accepted")
+  assert_eq(client_saved_submission_record(stored).preparation_problem, Some(problem))
+  assert_true(
+    read_client_local_node_values_submission(
+      "local", reference, clock, authority,
+      (namespace_name, key, _) => inventory_read([staged[3]], namespace_name, key),
+      _ => Ok(()), _ => Ok(()), "foreign",
+    ) is Err("foreign"),
+  )
+  let already_preparing = inventory_row(
+    append_request_id,
+    client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(reference), original.intent,
+    ).unwrap(),
+  )
+  guard prepare([("client_submitted_intents", already_preparing)])
+    is Ok(RetainedSubmission(retained)) else {
+    fail("must retain the already accepted Preparing")
+  }
+  assert_eq(client_saved_submission_public_phase(retained), "preparing")
+  let failed = { ..staged[3].1, revision: 1L, }
+  guard prepare([("client_submitted_intents", failed)])
+    is Ok(RetainedSubmission(retained)) else {
+    fail("must retain the existing post-accept preparation failure")
+  }
+  assert_eq(client_saved_submission_public_phase(retained), "preparation_failed")
+}

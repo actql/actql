@@ -200,7 +200,7 @@ fn[T] with_sdk_file_run_snapshot(
       materials.request,
       materials.definition,
       expected,
-      original.candidate.locator.0,
+      original.candidate.locator.target.key,
       Some(original.candidate.task_materials),
       physical.physical,
       capacity,

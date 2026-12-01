@@ -20,7 +20,7 @@ test "Run ID locator retains the original reference and exact Write preimage" {
     },
     _ => Err("no competing original"),
   ).unwrap()
-  let mutation = client_saved_run_id_locator_mutation(plan).unwrap()
+  let mutation = plan.mutation.unwrap()
   assert_true(mutation.expected_revision is None)
   let row = inventory_row(mutation.target.key, mutation.body)
   assert_true(client_saved_run_id_locator_matches_preimage(plan, None))
@@ -39,7 +39,7 @@ test "Run ID locator retains the original reference and exact Write preimage" {
     _ => Ok(Some(row)),
     _ => Err("no competing original"),
   ).unwrap()
-  assert_true(client_saved_run_id_locator_mutation(retained) is None)
+  assert_true(retained.mutation is None)
   assert_true(client_saved_run_id_locator_matches_preimage(retained, Some(row)))
   assert_false(
     client_saved_run_id_locator_matches_preimage(
@@ -275,7 +275,7 @@ test "Run ID collision can only become ambiguous from another authenticated orig
     },
   )
   let selected = plan.unwrap()
-  let mutation = client_saved_run_id_locator_mutation(selected).unwrap()
+  let mutation = selected.mutation.unwrap()
   assert_eq(mutation.body, b"ambiguous")
   assert_true(mutation.expected_revision is Some(0L))
   assert_true(client_saved_run_id_locator_matches_preimage(selected, Some(row)))

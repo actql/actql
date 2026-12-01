@@ -793,11 +793,9 @@ fn check_file_named_result_first_run_rows(
     }
     if point.key == by_id.key {
       if by_id_present.val {
-        Ok(Some({
-          key: point.key.key,
-          revision: 0L,
-          body: original_locator.1,
-        }))
+        Ok(
+          Some({ key: point.key.key, revision: 0L, body: original_locator.1, }),
+        )
       } else {
         Ok(None)
       }
@@ -976,7 +974,10 @@ fn check_file_named_result_first_run_rows(
     candidate.run,
   )
   assert_eq((expected_issued_revision, issued), (4L, b"1"))
-  assert_eq(candidate.locator, original_locator)
+  assert_eq(
+    (candidate.locator.target.key, candidate.locator.body),
+    original_locator,
+  )
   fn check_current() -> Result[
     Unit,
     @publication_host.ClientRunJournalAppendIssue[String],
@@ -1068,7 +1069,7 @@ fn check_file_named_result_first_run_rows(
   let physical_rows = run.length().to_int64() +
     issued.length().to_int64() +
     candidate.ready.body.length().to_int64() +
-    candidate.locator.1.length().to_int64()
+    candidate.locator.body.length().to_int64()
   let mut chunk_units = 0L
   for (name, text) in chunks {
     chunk_units += name.length().to_int64() + text.length().to_int64()
@@ -1077,15 +1078,15 @@ fn check_file_named_result_first_run_rows(
   assert_true(transport.contains("\"preparing_revision\":\"6\""))
   assert_true(transport.contains("\"task_materials\":["))
   assert_true(transport.contains("\"reference_locator\":"))
-  let id = @publication_host.client_saved_run_id_locator_mutation(candidate.by_id).unwrap()
+  let id = candidate.by_id_write
   assert_true(id.target == by_id.key)
   assert_eq(id.expected_revision, None)
   assert_eq(id.body, original_locator.1)
   assert_true(transport.contains("\"run_id_locator\":{"))
 
   let locator : @publication_host.ClientJournalPhysicalRow = {
-    key: candidate.locator.0,
-    body: candidate.locator.1,
+    key: candidate.locator.target.key,
+    body: candidate.locator.body,
     revision: 0L,
   }
   fn saved_rows(
@@ -1186,8 +1187,7 @@ fn check_file_named_result_first_run_rows(
     is Err(CustodyLost),
   )
   assert_true(
-    admit(first, locator, Some({ ..id_row, revision: 1L, }))
-    is Err(CustodyLost),
+    admit(first, locator, Some({ ..id_row, revision: 1L, })) is Err(CustodyLost),
   )
   assert_true(
     admit(saved_rows(preparing.revision + 2L, 0L), locator, Some(id_row))
@@ -1198,8 +1198,7 @@ fn check_file_named_result_first_run_rows(
     is Err(CustodyLost),
   )
   assert_true(
-    admit(first, { ..locator, revision: 1L, }, Some(id_row))
-    is Err(CustodyLost),
+    admit(first, { ..locator, revision: 1L, }, Some(id_row)) is Err(CustodyLost),
   )
   assert_true(
     admit(first, { ..locator, body: b"foreign", }, Some(id_row))

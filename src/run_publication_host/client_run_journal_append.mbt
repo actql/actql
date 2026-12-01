@@ -224,8 +224,9 @@ pub struct ClientCapturedTaskFirstRunRows {
   preparing : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
   ready : ClientJournalPhysicalMutation
-  locator : (String, Bytes)
+  locator : ClientJournalPhysicalMutation
   by_id : ClientSavedRunIdLocatorPlan
+  by_id_write : ClientJournalPhysicalMutation
   task_materials : ClientTaskMaterialsOriginal[ClientCapturedTaskRunMaterials]
   finite_policy : ClientLocalRunPolicyOriginal
   publication_policy_root : String
@@ -244,7 +245,9 @@ pub fn client_captured_task_first_run_rows_wire(
   client_submitted_run_candidate_wire(
     (key, before.key, before.body, body, candidate.ready.body),
     issued=Some((revision, issued)),
-    reference_locator=Some(candidate.locator),
+    reference_locator=Some(
+      (candidate.locator.target.key, candidate.locator.body),
+    ),
     run_id_locator=Some(candidate.by_id),
     task_materials=Some(candidate.task_materials),
     preparing_revision=before.revision,
@@ -263,11 +266,11 @@ pub fn client_captured_task_first_run_rows_wire_workspace(
     issued.length().to_int64() +
     candidate.ready.body.length().to_int64() +
     // The two index values alias one body; each appears in the transport.
-    2L * candidate.locator.1.length().to_int64()
+    2L * candidate.locator.body.length().to_int64()
   let keys = key.length().to_int64() +
     candidate.preparing.key.length().to_int64() +
-    candidate.locator.0.length().to_int64() +
-    candidate.by_id.target.key.length().to_int64()
+    candidate.locator.target.key.length().to_int64() +
+    candidate.by_id_write.target.key.length().to_int64()
   let mut chunk_units = 0L
   for (chunk_key, chunk) in candidate.task_materials.chunks {
     chunk_units += chunk_key.length().to_int64() + chunk.length().to_int64()
@@ -297,14 +300,14 @@ pub fn client_captured_task_first_run_rows_retained(
 ) -> Int64? {
   let task = candidate.task_materials
   let (_, run, _, issued) = client_run_journal_append_rows(candidate.run)
-  let (locator_key, locator) = candidate.locator
+  let { target: { key: locator_key, .. }, body: locator, .. } = candidate.locator
   let chunks = task.chunks
   let count = chunks.length().to_int64()
   guard count > 0L && count <= 3L && physical_equal(task.wire, task.plan.wire) else {
     return None
   }
   let mut text = locator_key.length().to_int64() +
-    candidate.by_id.target.key.length().to_int64() +
+    candidate.by_id_write.target.key.length().to_int64() +
     task.cid.length().to_int64() +
     task.publication_policy_originals.length().to_int64()
   for (key, chunk) in chunks {
@@ -315,8 +318,8 @@ pub fn client_captured_task_first_run_rows_retained(
     // owned fixed strings; the chunk array/control and one tuple + two
     // strings per chunk. Include its actual backing capacity, not its count.
     // The by-ID plan and its CAS borrow the same reference body.
-    record_headers: 19L + 3L * count,
-    reference_slots: 28L + 2L * count + chunks.capacity().to_int64(),
+    record_headers: 20L + 3L * count,
+    reference_slots: 31L + 2L * count + chunks.capacity().to_int64(),
     scalar_words: 6L,
     owned_utf16_units: text,
     owned_wire_bytes: run.length().to_int64() +
@@ -385,13 +388,17 @@ fn client_first_file_journal_rows_capacity(
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
     return None
   }
-  let locator_units = run_namespace.length().to_int64() + 2L * 71L + 2L +
-    run_id.length().to_int64() + 71L + 1L
+  let locator_units = run_namespace.length().to_int64() +
+    2L * 71L +
+    2L +
+    run_id.length().to_int64() +
+    71L +
+    1L
   let body_bytes = run_bytes + ready_bytes + reference_bytes.to_int64() + 10L
   let retained : @execution.PreparationRepresentationUnits = {
     // Include the candidate references to the finite policy and live root CID.
-    record_headers: 20L,
-    reference_slots: 33L,
+    record_headers: 21L,
+    reference_slots: 36L,
     scalar_words: 12L,
     owned_utf16_units: 2L * 71L + 128L,
     owned_wire_bytes: body_bytes,
@@ -612,7 +619,10 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
   }
   let locators = match
     prepare_client_saved_run_locators(
-      record.reference, request, definition, read_locator,
+      record.reference,
+      request,
+      definition,
+      read_locator,
       _ => Err(custody_lost),
     ) {
     Ok(value) => value
@@ -621,10 +631,9 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
   }
   // This first captured Task owns two unoccupied lookups. Any earlier or
   // ambiguous original belongs to the existing retained/collision paths.
-  guard locators.first_insertions() is Some((by_id, reference)) else {
+  guard locators.first_insertions() is Some((by_id, by_id_write, locator)) else {
     return Err(ForeignRun)
   }
-  let locator = (reference.target.key, reference.body)
   // Construction may call back through the physical ports. Keep the actual
   // predecessor pinned before transferring the complete set of candidates.
   require_client_captured_task_preparing_row(preparing, read, custody_lost).map(_ => {
@@ -633,6 +642,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
       ready,
       locator,
       by_id,
+      by_id_write,
       task_materials,
       finite_policy: local_policy_original,
       publication_policy_root,
@@ -689,14 +699,10 @@ pub fn[E] check_client_captured_task_first_run_rows_current(
     Ok(Some(_)) => return Err(ForeignRun)
     Err(issue) => return Err(issue)
   }
-  let (reference_key, _) = candidate.locator
   let points = [
     candidate.by_id.point(),
     {
-      key: {
-        namespace_name: CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
-        key: reference_key,
-      },
+      key: candidate.locator.target,
       max_body_bytes: CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64(),
     },
   ]
@@ -772,9 +778,9 @@ fn client_first_captured_task_saved_rows_match(
     run.key == run_key &&
     run.revision == 0L &&
     run.body == run_body &&
-    locator.key == candidate.locator.0 &&
+    locator.key == candidate.locator.target.key &&
     locator.revision == 0L &&
-    locator.body == candidate.locator.1 else {
+    locator.body == candidate.locator.body else {
     return false
   }
   guard saved.record.run_admission is Some((selected, definition, 0L)) &&
@@ -1036,9 +1042,8 @@ fn[E] encode_client_run_journal_append(
     }
   }
   encode_client_run_journal_append_with_policy(
-    request, definition, issuance, policy, run_observation_originals,
-    task_materials_cid, publication_policy_originals, effect_material_originals,
-    before_row_encoding,
+    request, definition, issuance, policy, run_observation_originals, task_materials_cid,
+    publication_policy_originals, effect_material_originals, before_row_encoding,
   )
 }
 

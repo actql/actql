@@ -6,7 +6,7 @@ struct ClientLocalNodeValuesFirstWrite {
   publication : ClientLocalNodeValuesPublicationBinding
   issued : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
-  locator : (String, Bytes)
+  locator : ClientJournalPhysicalMutation
   by_id : ClientJournalPhysicalMutation
   task_materials : Array[(String, Bytes)]
   max_records : Int
@@ -46,6 +46,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
   ],
   custody_lost : E,
   infer_materials? : ClientLocalNodeInferFirstWriteMaterials? = None,
+  captured_task_materials? : ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
 ) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]] {
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
@@ -88,8 +89,8 @@ pub fn[E] prepare_client_local_node_values_first_write(
     Ok(Some(_)) => return Err(Observation(custody_lost))
     Err(issue) => return Err(Observation(issue))
   }
-  let by_id_plan = match
-    prepare_client_saved_run_id_locator(
+  let locators = match
+    prepare_client_saved_run_locators(
       original.reference,
       original.request,
       original.definition,
@@ -102,10 +103,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     Err(Observation(issue)) => return Err(Observation(issue))
     Err(_) => return Err(InvalidOriginal)
   }
-  // The first admission owns an unoccupied public ID. A competing original
-  // is never selected from this pending preparation.
-  guard client_saved_run_id_locator_mutation(by_id_plan) is Some(by_id) &&
-    by_id.expected_revision is None else {
+  guard locators.first_insertions() is Some((_, by_id, locator)) else {
     return Err(ForeignRun)
   }
   let policy = match
@@ -116,9 +114,26 @@ pub fn[E] prepare_client_local_node_values_first_write(
   let policy_wire = @utf8.decode(client_local_run_policy_original_body(policy)) catch {
     _ => return Err(InvalidOriginal)
   }
-  let (publication_policy, materials_cid, task_materials) = match
-    (original.infer_materials, infer_materials) {
-    (None, None) =>
+  let task_rows = match
+    (
+      original.infer_materials,
+      infer_materials,
+      original.captured_task_materials,
+      captured_task_materials,
+    ) {
+    (None, None, None, None) => None
+    (Some(material), Some(selected), None, None) if physical_equal(
+        material,
+        selected.original,
+      ) => Some((selected.publication_policy, selected.cid, selected.rows))
+    (None, None, Some(material), Some(selected)) if physical_equal(
+        material,
+        selected.original,
+      ) => Some((selected.publication_policy, selected.cid, selected.rows))
+    _ => return Err(InvalidOriginal)
+  }
+  let (publication_policy, materials_cid, task_materials) = match task_rows {
+    None =>
       match
         encode_client_source_free_policy_originals(
           selected_policy.result_policy,
@@ -130,10 +145,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
         Err(CapacityExceeded) => return Err(Encoding(CapacityExceeded))
         Err(_) => return Err(InvalidOriginal)
       }
-    (Some(material), Some(selected)) if physical_equal(
-        material,
-        selected.original,
-      ) => {
+    Some((policy, cid, rows)) => {
       for chunk_key in client_task_material_read_keys(key) {
         match observe_header("client_task_run_materials", chunk_key) {
           Ok(None) => ()
@@ -141,9 +153,8 @@ pub fn[E] prepare_client_local_node_values_first_write(
           Err(issue) => return Err(Observation(issue))
         }
       }
-      (selected.publication_policy, Some(selected.cid), selected.rows)
+      (policy, Some(cid), rows)
     }
-    _ => return Err(InvalidOriginal)
   }
   let run = match
     encode_client_run_journal_append_with_policy(
@@ -164,15 +175,6 @@ pub fn[E] prepare_client_local_node_values_first_write(
   }
   if run.body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES {
     return Err(CapacityExceeded)
-  }
-  let locator = match
-    client_saved_run_reference_locator(
-      original.reference,
-      original.request,
-      original.definition,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Encoding(issue))
   }
   Ok({
     original,
@@ -215,12 +217,7 @@ pub fn visit_client_local_node_values_first_writes(
   }
   write_mutation(issued) &&
   write_mutation(run) &&
-  write(
-    CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
-    value.locator.0,
-    None,
-    value.locator.1,
-  ) &&
+  write_mutation(value.locator) &&
   write_mutation(value.by_id) &&
   value.task_materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
@@ -301,10 +298,10 @@ fn[E] confirm_node_values_first_run_rows(
   match
     confirm_node_values_exact_row(
       read,
-      CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
-      value.locator.0,
+      value.locator.target.namespace_name,
+      value.locator.target.key,
       0L,
-      value.locator.1,
+      value.locator.body,
       custody_lost,
     ) {
     Ok(_) => ()

@@ -18,6 +18,14 @@ priv struct ClientNodePreparingRows {
 }
 
 ///|
+/// Original checker result and its live authenticated submit attempt.
+pub(all) struct ClientNodeSubmissionInitialProblem {
+  namespace_id : String
+  attempt_id : String
+  problem : (String, String)
+}
+
+///|
 pub(all) enum ClientNodeSubmissionPreparingDecision {
   RetainedSubmission(ClientSavedSubmissionSnapshot)
   InsertPreparing(ClientNodeSubmissionPreparing)
@@ -83,6 +91,7 @@ pub fn[E] prepare_client_node_submission_preparing(
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
+  initial_problem? : ClientNodeSubmissionInitialProblem? = None,
 ) -> Result[
   ClientNodeSubmissionPreparingDecision,
   ClientSubmittedJournalAppendIssue[E],
@@ -134,6 +143,7 @@ pub fn[E] prepare_client_node_submission_preparing(
     before_construction=Some(fund_construction),
     max_retained_intent_bytes~,
     fresh_store_usage=true,
+    preparation_problem=initial_problem.map(original => original.problem),
   )
   let (preparing, refusal) = match result {
     Ok(Retained(snapshot)) => {
@@ -171,12 +181,31 @@ pub fn[E] prepare_client_node_submission_preparing(
     reference,
     max_records,
   }
-  Ok(
-    match refusal {
-      Some(validity) => RefuseEpoch(validity, plan)
-      None => InsertPreparing(plan)
-    },
-  )
+  match refusal {
+    Some(validity) => Ok(RefuseEpoch(validity, plan))
+    None =>
+      match initial_problem {
+        None => Ok(InsertPreparing(plan))
+        Some(problem) => {
+          // This is the first physical insertion, after same-Reference
+          // observation and before issuing any mutation in this Write.
+          match
+            read_client_submission_preparing_attempt(
+              problem.namespace_id, reference, intent, read, custody_lost,
+            ) {
+            Ok(None) => ()
+            Ok(Some(_)) => return Err(Observation(custody_lost))
+            Err(issue) => return Err(Observation(issue))
+          }
+          match bind_client_node_submission_preparing_attempt(
+            plan, problem.namespace_id, problem.attempt_id, fund_construction,
+          ) {
+            Ok(value) => Ok(InsertPreparing(value))
+            Err(issue) => Err(Encoding(issue))
+          }
+        }
+      }
+  }
 }
 
 ///|

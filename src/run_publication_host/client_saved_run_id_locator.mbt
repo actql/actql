@@ -307,13 +307,6 @@ pub fn client_saved_run_id_locator_matches_successor(
 }
 
 ///|
-pub fn client_saved_run_id_locator_mutation(
-  plan : ClientSavedRunIdLocatorPlan,
-) -> ClientJournalPhysicalMutation? {
-  plan.mutation
-}
-
-///|
 /// Bind the physical candidate to the same original before transport.
 pub fn client_saved_run_id_locator_matches_candidate(
   plan : ClientSavedRunIdLocatorPlan,

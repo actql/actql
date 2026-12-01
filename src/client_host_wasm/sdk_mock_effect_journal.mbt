@@ -871,7 +871,7 @@ fn read_sdk_whole_file_first_admission(
     materials.request,
     materials.definition,
     { key, revision: 0L, body, },
-    candidate.locator.0,
+    candidate.locator.target.key,
     Some(candidate.task_materials),
     child.physical,
     frame.capacity,

@@ -143,3 +143,55 @@ test "READ metadata one-byte-short refuses before changing original capacity or 
   assert_eq(@resources.ledger_usage(owner.ledger), before)
   abort_request_preparation_after_cleanup(owner).unwrap()
 }
+
+///|
+test "Run journal handoff keeps the decoded original and releases only its completed scratch" {
+  let input = [1]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  // An earlier physical copy and a separate still-live observation overlap
+  // this decoder. Neither is released by its successful handoff.
+  reserve_request_result_read_metadata(owner, input, 96).unwrap()
+  let before = @resources.ledger_usage(owner.ledger)
+  let parse = @publication_host.RunJournalParse(1024)
+  let canonical = @publication_host.RunJournalCanonical(1024, 2048L, 12, 1)
+  let retained = @publication_host.RunJournalRetained(1024, 2048L, 12, 1)
+  let (original, _) = @publication_host.client_run_journal_decode_construction(
+    retained,
+  ).unwrap()
+  let (_, parsing) = @publication_host.client_run_journal_decode_construction(
+    parse,
+  ).unwrap()
+  let (_, comparing) = @publication_host.client_run_journal_decode_construction(
+    canonical,
+  ).unwrap()
+  reserve_request_run_journal_decode(owner, input, parse).unwrap()
+  reserve_request_run_journal_decode(owner, input, canonical).unwrap()
+  let ready = @resources.ledger_usage(owner.ledger)
+  assert_eq(
+    ready.reserved_execution_bytes,
+    before.reserved_execution_bytes + Int64::max(parsing, comparing),
+  )
+  assert_true(
+    reserve_request_run_journal_decode(owner, [1], retained) is Err(ForeignOriginal),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), ready)
+  reserve_request_run_journal_decode(owner, input, retained).unwrap()
+  let held = @resources.ledger_usage(owner.ledger)
+  assert_eq(held.reserved_retention_bytes, before.reserved_retention_bytes + original)
+  assert_eq(held.reserved_execution_bytes, before.reserved_execution_bytes + original)
+  assert_eq(held.live_reservations, before.live_reservations)
+  reserve_request_run_journal_decode(owner, input, parse).unwrap()
+  reserve_request_run_journal_decode(owner, input, canonical).unwrap()
+  reserve_request_run_journal_decode(owner, input, retained).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    before.reserved_execution_bytes + 2L * original,
+  )
+  finish_request_result_metadata(owner, input).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).reserved_execution_bytes, 0L)
+  abort_request_preparation_after_cleanup(owner).unwrap()
+}

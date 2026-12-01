@@ -289,9 +289,15 @@ fn read_saved_lookup_rows(
     keys,
     Int::min(16384, maximum).to_int64(),
     maximum.to_int64(),
-    batch => read_journal_physical_body_batch(
-      physical, batch, request, oversized_code, mode=PublicationLookup,
-    ),
+    batch => {
+      read_journal_physical_body_batch(
+        physical,
+        batch,
+        request,
+        oversized_code,
+        mode=PublicationLookup,
+      )
+    },
   ).map_err(saved_read_window_code)
 }
 
@@ -390,19 +396,33 @@ fn observe_submission_lookup(
   let scan = (table, cursor) => {
     physical_journal_row(current.physical, check, 0, table, cursor)
   }
-  let read = (table, key) => {
+  fn read_bounded(
+    table : String,
+    key : String,
+    maximum : Int64,
+  ) -> Result[@host.ClientJournalPhysicalRow?, Int] {
     if phase.closed_points {
       check().bind(_ => {
-        read_saved_lookup_rows(current.physical, [(table, key, 262144)], _ => {
-          -41
-        })
+        read_saved_lookup_rows(
+          current.physical,
+          [(table, key, maximum.to_int())],
+          _ => -41,
+        )
         .map(rows => rows[0])
         .bind(row => row)
       })
     } else {
-      physical_journal_row(current.physical, check, 1, table, key)
+      physical_journal_row(
+        current.physical,
+        check,
+        1,
+        table,
+        key,
+        maximum_body_length=Some(maximum.to_int()),
+      )
     }
   }
+  let read = (table, key) => read_bounded(table, key, 262144L)
   let cancellation = () => submission_cancellation_inventory(scan, read)
   // Saved readers require only their own head. Writers and explicit
   // cancellation lookup retain the complete operation census.
@@ -550,14 +570,23 @@ fn observe_submission_lookup(
   let observed = match
     @host.read_client_saved_submission(reference, read, inspect_run, -31) {
     Err(code) => Err(code)
-    Ok(snapshot) =>
-      match
+    Ok(snapshot) => {
+      let attempt = match snapshot {
+        Some(original) =>
+          @host.confirm_client_saved_initial_problem_attempt(
+            original,
+            configuration.run_namespace,
+            read_bounded,
+            -31,
+          )
+        None => Ok(())
+      }
+      attempt.bind(_ => {
         confirm_submission_cancellation(
           snapshot, read, cancellation, target_cancellation,
-        ) {
-        Ok(_) => Ok(snapshot)
-        Err(code) => Err(code)
-      }
+        ).map(_ => snapshot)
+      })
+    }
   }
   if observed is Ok(Some(snapshot)) &&
     @host.client_saved_submission_run_row(snapshot) is Some(row) {
@@ -743,22 +772,16 @@ fn submission_lookup_wire(
   snapshot : @host.ClientSavedSubmissionSnapshot?,
   expected? : @host.ClientSubmittedIntent? = None,
 ) -> Result[Bytes, Int] {
+  let phase = snapshot
+    .map(@host.client_saved_submission_public_phase)
+    .unwrap_or("missing")
   try {
     let writer = @encode.writer(1048576, 8, 1)
     @encode.begin_object(writer)
     if expected is Some(expected) {
       let retained = snapshot.map(snapshot => {
         let original = @host.client_saved_submission_record(snapshot)
-        (
-          original.intent,
-          if original.run_admission is Some(_) {
-            "ready"
-          } else if original.preparation_problem is Some(_) {
-            "preparation_failed"
-          } else {
-            "preparing"
-          },
-        )
+        (original.intent, phase)
       })
       let observation = match
         @host.observe_client_submitted_intent(expected, retained) {
@@ -774,20 +797,11 @@ fn submission_lookup_wire(
       @encode.string_value(writer, @host.client_submitted_intent_cid(expected))
     }
     @encode.key(writer, "kind")
+    @encode.string_value(writer, phase)
     match snapshot {
-      None => @encode.string_value(writer, "missing")
+      None => ()
       Some(snapshot) => {
         let record = @host.client_saved_submission_record(snapshot)
-        @encode.string_value(
-          writer,
-          if record.run_admission is Some(_) {
-            "ready"
-          } else if record.preparation_problem is Some(_) {
-            "preparation_failed"
-          } else {
-            "preparing"
-          },
-        )
         @encode.key(writer, "intentCid")
         @encode.string_value(
           writer,

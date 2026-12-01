@@ -3762,7 +3762,7 @@ class InstalledLocalHost:
             fields = ({'kind'} if observed_kind == 'missing' else {'kind', 'intentCid'}
                       if observed_kind == 'preparing' else {'kind', 'intentCid', 'admission'}
                       if observed_kind == 'ready' else {'kind', 'intentCid', 'problemCode', 'problemClassification'}
-                      if observed_kind == 'preparation_failed' else set())
+                      if observed_kind in ('not_accepted', 'preparation_failed') else set())
             if not fields or set(original) != fields:
                 raise ValueError('Invalid original Local submission lookup')
             if observed_kind == 'missing':
@@ -3776,7 +3776,7 @@ class InstalledLocalHost:
                     if type(original['admission']) is not str:
                         raise ValueError('Invalid original saved Local admission')
                     result['admission'] = _object(original['admission'].encode('utf-8'), 4096)
-                elif observed_kind == 'preparation_failed':
+                elif observed_kind in ('not_accepted', 'preparation_failed'):
                     result['problem'] = {'code': original['problemCode'],
                                          'classification': original['problemClassification']}
             if not wire.submission_outcome(result, _LOCAL_SELECTION, captured_reference, lookup=True):  # type: ignore[no-untyped-call]

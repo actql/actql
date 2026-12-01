@@ -140,6 +140,31 @@ pub fn client_local_node_values_installed_control(
 }
 
 ///|
+/// Evaluate the current Account at the subject and authority selected by the
+/// original installation. The caller supplies the named realization it owns.
+pub fn client_local_node_values_allows_submission(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  current_account : @authorization.AdmittedAccountConfiguration,
+  named_realization : String,
+) -> Bool {
+  let (principal, connection, named) = client_local_node_values_installed_control(
+    selected,
+  )
+  let (resource, operation) = if named {
+    (named_realization, "write")
+  } else {
+    ("run", "submit")
+  }
+  @authorization.evaluate_account(current_account, {
+    principal,
+    connection,
+    resource,
+    operation,
+  })
+  is @authorization.Allow(_)
+}
+
+///|
 /// Offer the SDK's original read selection and admitted source policy.
 pub fn client_local_node_values_installed_read_originals(
   selected : ClientLocalNodeValuesInstalledPolicy,

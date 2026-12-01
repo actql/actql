@@ -11,6 +11,7 @@ priv struct ClientRequestResultMetadataBudget {
   mut before_execution : Int64
   mut before_held : Int64
   mut peak : Int64
+  mut run_decode_peak : Int64?
 }
 
 ///|
@@ -100,16 +101,28 @@ pub fn[I] reserve_request_journal_row_construction(
 }
 
 ///|
-fn[I] reserve_request_result_read_metadata_peak(
+fn[I] check_request_result_metadata_owner(
   owner : ClientRequestPreparation[I],
   input : I,
-  peak : Int64,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == Open || owner.phase == ResultRead else {
     return Err(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOriginal)
+  }
+  Ok(())
+}
+
+///|
+fn[I] reserve_request_result_read_metadata_peak(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  peak : Int64,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  match check_request_result_metadata_owner(owner, input) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let old = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
@@ -126,6 +139,7 @@ fn[I] reserve_request_result_read_metadata_peak(
         before_execution: 0L,
         before_held: 0L,
         peak: 0L,
+        run_decode_peak: None,
       }
       owner.result_read_metadata = Some(value)
       value
@@ -151,6 +165,63 @@ fn[I] reserve_request_result_read_metadata_peak(
       }
       value.peak += peak
       value.active = true
+      Ok(())
+    }
+  }
+}
+
+///|
+/// Carry the decoded Run into subsequent work on this same Request. The
+/// parser and canonical comparison are temporary, while the returned exact
+/// row and its decoded originals remain funded until their existing end.
+pub fn[I] reserve_request_run_journal_decode(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  stage : @publication_host.ClientRunJournalConstruction,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  guard @publication_host.client_run_journal_decode_construction(stage)
+    is Some((retained, working)) && working > 0L && working <= 2147483647L else {
+    return Err(Policy)
+  }
+  if stage is @publication_host.RunJournalParse(_) {
+    return reserve_request_result_read_metadata_peak(owner, input, working).map(_ => {
+      owner.result_read_metadata.unwrap().run_decode_peak = Some(working)
+    })
+  }
+  guard owner.result_read_metadata is Some(value) &&
+    value.active && value.run_decode_peak is Some(peak) else {
+    return Err(WrongPhase)
+  }
+  if stage is @publication_host.RunJournalCanonical(_, _, _, _) {
+    // The exact decoder quote includes the parsed original that is still
+    // live. Grow the same peak by the excess needed for canonical work.
+    if working <= peak {
+      return check_request_result_metadata_owner(owner, input)
+    }
+    return reserve_request_result_read_metadata_peak(
+      owner, input, working - peak,
+    ).map(_ => value.run_decode_peak = Some(working))
+  }
+  match check_request_result_metadata_owner(owner, input) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let old = match @resources.preparation_capacity_working_extents(owner.capacity, input) {
+    Ok(value) => value
+    Err(issue) => return Err(Capacity(issue))
+  }
+  let scratch = peak - retained
+  let phase = owner.phase
+  owner.phase = Selecting
+  let result = @resources.reconcile_working_preparation_phase(
+    owner.capacity, input, old.0 - scratch, old.1 - scratch,
+  )
+  owner.phase = phase
+  match result {
+    Err(issue) => Err(Capacity(issue))
+    Ok(_) => {
+      value.peak -= scratch
+      value.run_decode_peak = None
       Ok(())
     }
   }
@@ -333,6 +404,7 @@ pub fn[I] finish_request_result_metadata(
     }
     value.active = false
     value.peak = 0L
+    value.run_decode_peak = None
     return Ok(())
   }
   let delta = result_read_metadata_held(value) - value.before_held
@@ -350,6 +422,7 @@ pub fn[I] finish_request_result_metadata(
     Ok(_) => {
       value.active = false
       value.peak = 0L
+      value.run_decode_peak = None
       Ok(())
     }
   }

@@ -5,7 +5,7 @@ pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 131072
 const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int = 262144
 
 ///|
-/// The first Node Values admission retains the exact Preparing row and the
+/// The first Node admission retains the exact Preparing row and the
 /// original compiler and Run facts. It has no public Submission outcome.
 struct ClientLocalNodeValuesAdmission {
   preparing : ClientJournalPhysicalRow
@@ -16,6 +16,7 @@ struct ClientLocalNodeValuesAdmission {
   observation : ClientRunObservationOriginals
   result_policy : @publication.CapturedEffectDependencyBody?
   infer_materials : ClientCapturedInferRunMaterials?
+  captured_task_materials : ClientCapturedTaskRunMaterials?
 }
 
 ///|
@@ -60,18 +61,25 @@ pub fn prepare_client_local_node_values_admission(
     ClientJournalDecodingIssue,
   ],
   infer_materials? : ClientCapturedInferRunMaterials? = None,
+  captured_task_materials? : ClientCapturedTaskRunMaterials? = None,
   compiled_plan_view? : String? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
-  let matches_materials = match infer_materials {
-    None =>
+  let matches_materials = match (infer_materials, captured_task_materials) {
+    (None, None) =>
       original_compilation is Values(_) &&
       client_request_input_cid(request) == source_free_caller_input_intent_cid()
-    Some(material) =>
+    (Some(material), None) =>
       original_compilation is Tasks(_) &&
       physical_equal(material.request, request) &&
       physical_equal(material.compiled, compiled) &&
       physical_equal(material.definition, definition) &&
       client_compiled_run_has_infers(compiled)
+    (None, Some(material)) =>
+      captured_task_input_matches_submission(request, intent) &&
+      physical_equal(material.request, request) &&
+      physical_equal(material.compiled, compiled) &&
+      physical_equal(material.definition, definition)
+    (Some(_), Some(_)) => false
   }
   if !matches_materials ||
     !client_compiled_run_matches_pure_compilation(
@@ -142,6 +150,7 @@ pub fn prepare_client_local_node_values_admission(
     observation,
     result_policy: compiled.source_free_result_policy,
     infer_materials,
+    captured_task_materials,
   })
 }
 

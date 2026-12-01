@@ -148,14 +148,18 @@ pub fn ClientSavedRunLocatorsPlan::mutations(
 /// locators to be unoccupied.
 pub fn ClientSavedRunLocatorsPlan::first_insertions(
   self : ClientSavedRunLocatorsPlan,
-) -> (ClientSavedRunIdLocatorPlan, ClientJournalPhysicalMutation)? {
+) -> (
+  ClientSavedRunIdLocatorPlan,
+  ClientJournalPhysicalMutation,
+  ClientJournalPhysicalMutation,
+)? {
   guard self.by_id.mutation is Some(by_id) &&
     by_id.expected_revision is None &&
     self.by_definition is Some(by_definition) &&
     by_definition.expected_revision is None else {
     return None
   }
-  Some((self.by_id, by_definition))
+  Some((self.by_id, by_id, by_definition))
 }
 
 ///|
@@ -243,9 +247,9 @@ pub fn[Original, E] read_client_saved_run_reference_for_original(
     wire == client_submission_reference_record_wire(reference)
   let match_before_slots = read_task_slots is Some(_) ||
     fund_task_read is Some(_)
-  let inspected : Ref[
-    ((ClientSavedSubmissionSnapshot) -> Result[Original, E])?,
-  ] = Ref(None)
+  let inspected : Ref[((ClientSavedSubmissionSnapshot) -> Result[Original, E])?] = Ref(
+    None,
+  )
   let validate = (row, intent) => {
     inspect(reference, row, intent).bind(value => {
       let run = value.inspection
@@ -274,8 +278,7 @@ pub fn[Original, E] read_client_saved_run_reference_for_original(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  guard snapshot.inspection is Some(run) &&
-    inspected.val is Some(original) else {
+  guard snapshot.inspection is Some(run) && inspected.val is Some(original) else {
     return Err(custody_lost)
   }
   if !match_before_slots && (!matches(run) || !locator_matches) {
@@ -292,11 +295,15 @@ pub fn client_saved_run_reference_point_extent(
   run_extent : Int64,
 ) -> Int64? {
   match namespace_name {
-    CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE => Some(CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64())
-    "client_submitted_intents" => Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
+    CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE =>
+      Some(CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64())
+    "client_submitted_intents" =>
+      Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
     "client_runs" if run_extent > 0L => Some(run_extent)
-    "client_task_run_materials" => Some(CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64())
-    "client_cancellations" => Some(CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
+    "client_task_run_materials" =>
+      Some(CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64())
+    "client_cancellations" =>
+      Some(CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
     "client_cancel_originals" => Some(64L)
     CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
       Some(CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES.to_int64())

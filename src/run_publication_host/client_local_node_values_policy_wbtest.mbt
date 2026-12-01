@@ -49,6 +49,15 @@ fn verify_node_values_original_finite_policy(
     principal, Some(connection), adoption,
   ).unwrap()
   assert_eq(data_policy, "sha256:" + @sha.hex(configured.original.common.result_policy))
+  let target = "selected-realization"
+  let current_wire = @authorization.local_standard_account_configuration({
+    ..subjects,
+    request_target: Some((connection, target)),
+  }).unwrap()
+  let current = @authorization.admit_account_configuration_json(current_wire).unwrap()
+  assert_true(client_local_node_values_allows_submission(selected, current, target))
+  assert_false(client_local_node_values_allows_submission(selected, current, "other"))
+  assert_false(client_local_node_values_allows_submission(selected, account, target))
   let scope = client_local_authority_scope_body(
     account,
     "sha256:" + @sha.hex(adoption),
@@ -177,6 +186,7 @@ test "restore the installed CLI Account's original control in the Node Values po
     client_local_node_values_installed_control(selected),
     (principal, connection, false),
   )
+  assert_true(client_local_node_values_allows_submission(selected, account, "unused-realization"))
   let scope = client_local_authority_scope_body(
     account,
     "sha256:" + @sha.hex(adoption),
