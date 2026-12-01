@@ -5,6 +5,7 @@
     "paths": {
       "miniflare": ["./adapters/workers/miniflare-test-runtime.d.ts"],
       "@actql/coordinator-core": ["./packages/coordinator-core/index.mts"],
+      "@actql/otel-node": ["./packages/otel-node/index.mts"],
       "@actql/run-host-core": ["./packages/run-host-core/index.mts"],
       "@actql/sdk": ["./packages/sdk/index.mts"],
       "@duckdb/node-api": [

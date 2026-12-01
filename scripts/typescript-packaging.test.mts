@@ -51,13 +51,14 @@ test('tooling resolves workspace package roots from TypeScript after declaration
   assert(parsed);
   assert.deepEqual(parsed.errors, []);
   for (const [name, file] of [
-    ['coordinator-core', 'bundle-retention.test.mts'],
-    ['run-host-core', 'effect-run.test.mts'],
+    ['coordinator-core', 'packages/coordinator-core/bundle-retention.test.mts'],
+    ['otel-node', 'scripts/fixtures/model-resume-public-process.mts'],
+    ['run-host-core', 'packages/run-host-core/effect-run.test.mts'],
   ]) {
     const entry = join(root, 'packages', name, 'index.mts');
     const declaration = join(root, 'packages', name, 'index.d.mts');
     assert(ts.sys.fileExists(declaration), declaration);
-    const consumer = join(root, 'packages', name, file);
+    const consumer = join(root, file);
     const {resolvedModule} = ts.resolveModuleName(`@actql/${name}`, consumer, parsed.options, ts.sys,
       undefined, undefined, ts.ModuleKind.ESNext);
     assert.equal(resolvedModule?.resolvedFileName, entry);
