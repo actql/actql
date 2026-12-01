@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {NormalizationCatalog, NormalizationCatalogSchema, NormalizationJournal} from './fixtures/normalization-catalog-preimages.mjs';
+import {canonical} from './historical-json.mjs';
 
 // Complete independent accepted predecessor and intended extension preimages.
 // These are not captured issuer output or regenerated runtime expectations.
@@ -20,11 +22,8 @@ const expected = {
   }
 };
 const prefix = 'actql-effect-free-local-bounded-relation-completion-free-';
-const load = name => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + (['catalog.json', 'catalog.schema.json', 'fixture.json'].includes(name) ? 'pre-dedupe-' + name : name), import.meta.url), 'utf8'));
-const cid = wire => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
-const canonical = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
-  : Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
-  : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+const load = <T = unknown,>(name: string): T => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + (['catalog.json', 'catalog.schema.json', 'fixture.json'].includes(name) ? 'pre-dedupe-' + name : name), import.meta.url), 'utf8')) as T;
+const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 
 test('projection catalogue retains complete predecessor and independent semantic identities', () => {
   for (const item of Object.values(expected)) {
@@ -40,7 +39,7 @@ test('projection catalogue retains complete predecessor and independent semantic
 });
 
 test('one closed projection extension preserves the whole Default and SET capability', () => {
-  const body = JSON.parse(expected.projection.catalog_preimage);
+  const body = JSON.parse(expected.projection.catalog_preimage) as NormalizationCatalog;
   assert.deepEqual(body.rules.map(rule => rule.id), ['relation.drop_projection', 'relation.rename_projection', 'sort.candidate_key_completion']);
   assert.deepEqual(body.applicability.parameter_origins, ['supplied', 'default']);
   assert.deepEqual(body.applicability.normalization_journal_limits, {max_wire_bytes: 1024, max_nodes: 32, max_depth: 8});
@@ -49,7 +48,7 @@ test('one closed projection extension preserves the whole Default and SET capabi
   body.rules = body.rules.filter(rule => !rule.id.startsWith('relation.'));
   assert.deepEqual(body, JSON.parse(expected.predecessor.catalog_preimage));
   assert.notEqual(expected.projection.catalog_cid, expected.predecessor.catalog_cid);
-  const schema = load('catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>('catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.required.toSorted(), Object.keys(body).toSorted());
   schema.properties.applicability = {const: body.applicability};
@@ -58,7 +57,7 @@ test('one closed projection extension preserves the whole Default and SET capabi
 });
 
 test('actual projection occurrence has an explicit original path and nonempty semantic entry', () => {
-  const journal = JSON.parse(expected.projection.journal_preimage);
+  const journal = JSON.parse(expected.projection.journal_preimage) as NormalizationJournal;
   assert.equal(journal.rule_catalog_cid, expected.projection.catalog_cid);
   assert.deepEqual(journal.entries, [{authored: '["id","other"]', canonical: '{"columns":["value"]}', path: '$.stages[0].steps[2].drop', rule: 'relation.drop_projection'}]);
   const issuer = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');

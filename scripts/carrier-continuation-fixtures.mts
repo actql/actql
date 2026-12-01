@@ -43,7 +43,12 @@ fn carrier_continuation_fixture_schema(program : @program.Program) -> Array[@sch
   @schema.fields(@relation_results.output_schema(result))
 }
 `;
-const format=item=>({sql:'Sql','aql-text':'Text',json:'Json'})[item.format];
+const formats = new Map([['sql', 'Sql'], ['aql-text', 'Text'], ['json', 'Json']]);
+const format = (item: (typeof successes)[number] | (typeof refusals)[number]) => {
+  const name = formats.get(item.format);
+  assert.ok(name, `Unsupported carrier fixture format: ${item.format}`);
+  return name;
+};
 const successBody=successes.map(item=>`    (${JSON.stringify(item.name)}, ${JSON.stringify(item.text)}, @frontend.${format(item)})`).join(',\n');
 const graphRefusals=refusals.filter(item=>/demanded-events|unused-events|root-events|marked-relation|shadowed-events/u.test(item.name));
 const refusalBody=graphRefusals.map(item=>`    (${JSON.stringify(item.name)}, ${JSON.stringify(item.text)}, @frontend.${format(item)})`).join(',\n');

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {NormalizationCatalog, NormalizationCatalogSchema} from './fixtures/normalization-catalog-preimages.mjs';
+import {canonical} from './historical-json.mjs';
 
 // Complete accepted predecessor and independently authored capability preimages.
 const expected = {
@@ -19,11 +21,8 @@ const expected = {
   }
 };
 const prefix = 'actql-effect-free-local-bounded-relation-completion-free-';
-const load = name => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + name, import.meta.url), 'utf8'));
-const hash = wire => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
-const canonical = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
-  : Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
-  : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+const load = <T = unknown,>(name: string): T => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + name, import.meta.url), 'utf8')) as T;
+const hash = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 
 test('dedupe catalogue and empty journal match independent complete canonical preimages', () => {
   for (const f of Object.values(expected)) {
@@ -39,7 +38,7 @@ test('dedupe catalogue and empty journal match independent complete canonical pr
 });
 
 test('one closed dedupe capability preserves the complete projection Default SET predecessor', () => {
-  const body = JSON.parse(expected.dedupe.catalog_preimage);
+  const body = JSON.parse(expected.dedupe.catalog_preimage) as NormalizationCatalog;
   assert.equal(body.applicability.dedupe_keys, 'authored-repeats-and-empty-global-partition-retained');
   assert.equal(body.applicability.dedupe_selection, 'existing-first-by-authored-order; unresolved-top-tie-fails-even-identical-rows');
   assert.deepEqual(body.rules, JSON.parse(expected.previous.catalog_preimage).rules);
@@ -47,7 +46,7 @@ test('one closed dedupe capability preserves the complete projection Default SET
   body.applicability.checked_operations = body.applicability.checked_operations.filter(x => x !== 'dedupe_rows');
   for (const key of ['dedupe_scope', 'dedupe_keys', 'dedupe_selection', 'dedupe_order', 'dedupe_journal']) delete body.applicability[key];
   assert.deepEqual(body, JSON.parse(expected.previous.catalog_preimage));
-  const schema = load('pre-assertion-catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>('pre-assertion-catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.required.toSorted(), Object.keys(body).toSorted());
   schema.properties.applicability = {const: body.applicability};

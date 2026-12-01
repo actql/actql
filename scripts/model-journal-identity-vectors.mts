@@ -6,8 +6,8 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {canonicalText} from './check-canonical-json.mjs';
 
-const pin = n => 'sha256:' + n.toString(16).padStart(64, '0');
-const hash = value => 'sha256:' + createHash('sha256')
+const pin = (n: number) => 'sha256:' + n.toString(16).padStart(64, '0');
+const hash = (value: unknown) => 'sha256:' + createHash('sha256')
   .update(canonicalText(value), 'utf8').digest('hex');
 const instant = '2026-10-12T00:00:00.000Z';
 const later = '2026-10-12T01:00:00.000Z';
@@ -30,7 +30,7 @@ const deferred = {...originalEntry, provenance: 'deferred', immediate: null,
     requested_claims: ['invocation_scope_approved'], configuration_cid: pin(12),
     observed_claims: ['invocation_scope_approved'], authority: 'reviewer-e\u0301\r\n',
     approval_expires_at: later}};
-const reference = n => ({cid: pin(n), holding_cid: pin(n + 30)});
+const reference = (n: number) => ({cid: pin(n), holding_cid: pin(n + 30)});
 export const originalSettlement = {
   version: 'actql-model-journal-settlement/0.1', entry_identity_cid: hash(originalEntry),
   state: 'SavedSuccess', durable: true, retry_allowed: false, settled_at: instant,
@@ -49,11 +49,11 @@ export function journalIdentityVectors() {
       terminal_failure: true}}, {...originalSettlement, state: 'SavedFailure',
     retry_allowed: true, evidence: {...originalSettlement.evidence,
       model_slot_capture: null, model_capture_bundle: null, terminal_failure: false}}];
-  const cases = [...entries.map(body => ['model_journal_entry', body]),
-    ...settlements.map(body => ['model_journal_settlement', body])]
+  const cases = [...entries.map(body => ['model_journal_entry', body] as const),
+    ...settlements.map(body => ['model_journal_settlement', body] as const)]
     .map(([kind, body]) => ({kind, body,
       expected_canonical_bytes: canonicalText(body), expected_cid: hash(body)}));
-  const missing = {...originalEntry}; delete missing.scope_cid;
+  const {scope_cid: _scope, ...missing} = originalEntry;
   const invalid = [
     ['model_journal_entry', missing],
     ['model_journal_entry', {...originalEntry, unexpected: 0}],
@@ -96,7 +96,7 @@ export function journalIdentityVectors() {
       {...originalSettlement, entry_identity_cid: pin(99)}],
     ['model_journal_settlement', originalSettlement, {...originalSettlement,
       evidence: {...originalSettlement.evidence, model_attempt_outcome: reference(99)}}],
-  ];
+  ] as const;
   for (const [i, [kind, original, changed]] of changes.entries()) {
     const complete = canonicalText({...changed, self_cid: hash(original)});
     moon += `\n///|\ntest "original journal identity changed binding ${i}" {\n` +

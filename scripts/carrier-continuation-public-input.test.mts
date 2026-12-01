@@ -4,6 +4,17 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {carrierContinuationSuccesses as successes,carrierContinuationRefusals as refusals}
   from './fixtures/carrier-continuation-source-input.mjs';
+type Counts = {successes: number; executionFailures: number; refusals: number};
+type QueryInventory = {
+  version: string;
+  inventorySha256: string;
+  totalCases: number;
+  counts: Counts;
+  sourceBaseline: unknown;
+  repeatedFailures: unknown;
+  profiles: {counts: Counts}[];
+};
+
 test('F01/F02 recipes retain independent ordered schema and the valid Graph-to-Events tail',()=>{
   assert.equal(successes.length,13);
   assert.equal(refusals.length,15);
@@ -29,12 +40,15 @@ test('F01/F02 recipes retain independent ordered schema and the valid Graph-to-E
   assert.equal(successes.filter(item=>item.sourceReadSessionCount===1).length,4);
   assert.ok(refusals.every(item=>item.expectedCode==='ClientProgramInvalidInput'));
   const valid=JSON.parse(successes[0].text);
-  const invalid=JSON.parse(refusals.at(-1).text);
+  const lastRefusal = refusals.at(-1);
+  assert.ok(lastRefusal);
+  const invalid = JSON.parse(lastRefusal.text);
   assert.deepEqual(valid.stages[0].steps[1].graph.nodes[0].labels[0].properties.columns,
     [{from:'occurred_ms',to:'occurred_ms'}]);
   assert.deepEqual(invalid.stages[0].steps[1].graph.nodes[0].labels[0].properties.columns,
     [{from:'node_key',to:'node_key'},{from:'occurred_ms',to:'occurred_ms'}]);
   const shadow=refusals.find(item=>item.name.endsWith('shadowed-events-sql'));
+  assert.ok(shadow);
   assert.doesNotMatch(shadow.text,/PROPERTIES \(node_key/u);
   assert.match(shadow.text,/WITH g AS \(FROM source_rows \|> to_events/u);
 });
@@ -66,14 +80,15 @@ test('the same declared carrier cases are selected, copied, retained and registe
 });
 
 test('the original carrier introduction adds only its declared cases to the retained parent',()=>{
-  const read=path=>JSON.parse(readFileSync(path,'utf8'));
-  const before=read('scripts/fixtures/pre-carrier-continuation-public-query-inventory.json');
+  const before: QueryInventory = JSON.parse(
+    readFileSync('scripts/fixtures/pre-carrier-continuation-public-query-inventory.json', 'utf8'),
+  );
   // Exact full inventory bytes introduced by ffa02f23b99d910f9445f6487b6adb7d44e2ba6a.
   // Later independent registrations belong to the separately checked current pin.
   const introduced=readFileSync('scripts/fixtures/submitted-carrier-continuation-public-query-inventory.json');
   assert.equal(createHash('sha256').update(introduced).digest('hex'),
     'abc6f64b0d6b01a640f04692c2797a0ea4774fdc9a934f69f8552f2bb3d2ad48');
-  const after=JSON.parse(introduced);
+  const after: QueryInventory = JSON.parse(introduced.toString('utf8'));
   assert.equal(after.version,before.version);
   assert.equal(after.inventorySha256,'6533dbebaea5fcf3e8da992a0c5b5d51a31249ffaa27691d173e7960cec56c21');
   assert.equal(before.totalCases,4046);

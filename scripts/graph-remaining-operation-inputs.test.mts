@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {createPrivateKey, createPublicKey} from 'node:crypto';
+import type {BlockStatement, Expression, IfStatement, Statement} from 'acorn';
 import {createRetainedGraphAuthorization, observeRetainedGraphDispatch}
   from './fixtures/retained-graph-observer.mjs';
 import {graphRemainingOperationInputs, graphRemainingOperationCohortInputs}
@@ -22,7 +23,7 @@ test('combined Graph selection retains all original independent oracles exactly 
     ['refusals', [graphGraftSourceRefusals, graphReachSourceRefusals,
       graphShortestSourceRefusals, graphMeanSourceRefusals], 16],
     ['executionFailures', [graphGraftSourceExecutionFailures], 1],
-  ]) {
+  ] as const) {
     const actual = graphRemainingOperationInputs[kind];
     assert.equal(actual.length, expectedCount);
     assert.equal(new Set(actual.map(item => item.name)).size, expectedCount);
@@ -37,14 +38,17 @@ test('each Graph operation has independent JSON and AQL fresh-process boundaries
   assert.deepEqual(groups.map(group => [group.successes.length,
     group.executionFailures.length, group.refusals.length]),
   [[5, 1, 4], [9, 0, 4], [7, 0, 5], [6, 0, 3]]);
-  assert.deepEqual(groups.map(group => [group.successes[0].name,
-    group.successes.at(-1).name]), [
+  assert.deepEqual(groups.map(group => {
+    const first = group.successes[0], last = group.successes.at(-1);
+    assert.ok(first && last);
+    return [first.name, last.name];
+  }), [
     ['graph-graft-independent-json-two-consumers', 'graph-graft-terminal-query'],
     ['graph-reach-json-raw-identity-two-consumers', 'graph-reach-aql-connected-in'],
     ['graph-shortest-json-zero-hop-two-consumers', 'graph-shortest-aql-weighted-parallel-edges'],
     ['graph-mean-json-explicit-repeated-samples-two-consumers', 'graph-mean-aql-asymmetric-ordered-samples'],
   ]);
-  for (const kind of ['successes', 'executionFailures', 'refusals']) {
+  for (const kind of ['successes', 'executionFailures', 'refusals'] as const) {
     const flattened = groups.flatMap(group => group[kind]);
     for (const [index, expected] of graphRemainingOperationInputs[kind].entries()) {
       assert.equal(flattened[index], expected, 'cohort grouping retains oracle identity');
@@ -75,8 +79,8 @@ test('combined Graph selection stays narrow and rereads after both producers exi
   const source = driver.indexOf("['packed-query-transports.mjs']");
   const {parse} = await import('acorn');
   const syntax = parse(driver, {sourceType: 'module', ecmaVersion: 'latest'});
-  const branches = [];
-  const isRetainedReread = statement => {
+  const branches: (IfStatement & {consequent: BlockStatement})[] = [];
+  const isRetainedReread = (statement: Statement) => {
     if (statement.type !== 'ExpressionStatement' || statement.expression.type !== 'AwaitExpression') return false;
     const call = statement.expression.argument;
     if (call.type !== 'CallExpression' || call.callee.type !== 'Identifier' ||
@@ -88,12 +92,15 @@ test('combined Graph selection stays narrow and rereads after both producers exi
       setting.key.type === 'Identifier' && setting.key.name === 'ACTQL_TEST_RETAINED_COHORT_ONLY' &&
       setting.value.type === 'Literal' && setting.value.value === '1';
   };
-  const visit = node => {
+  const visit = (node: unknown) => {
     if (node === null || typeof node !== 'object') return;
-    if (node.type === 'IfStatement' && node.consequent.type === 'BlockStatement' &&
-        driver.slice(node.test.start, node.test.end).includes(flag) &&
-        node.consequent.body.some(isRetainedReread)) {
-      branches.push(node);
+    if ('type' in node && node.type === 'IfStatement') {
+      const candidate = node as IfStatement;
+      if (candidate.consequent.type === 'BlockStatement' &&
+          driver.slice(candidate.test.start, candidate.test.end).includes(flag) &&
+          candidate.consequent.body.some(isRetainedReread)) {
+        branches.push(candidate as IfStatement & {consequent: BlockStatement});
+      }
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
@@ -103,8 +110,8 @@ test('combined Graph selection stays narrow and rereads after both producers exi
   visit(syntax);
   assert.equal(branches.length, 1, 'one combined branch owns the cold Graph reread');
   const [branch] = branches;
-  const modes = [];
-  const readModes = node => {
+  const modes: unknown[] = [];
+  const readModes = (node: Expression) => {
     if (node.type === 'LogicalExpression') {
       assert.equal(node.operator, '||', 'each selected narrow mode independently reaches restart');
       readModes(node.left); readModes(node.right);
@@ -126,6 +133,7 @@ test('combined Graph selection stays narrow and rereads after both producers exi
   assert.equal(first.expression.type, 'AwaitExpression');
   assert.ok(isRetainedReread(first), 'the first action rereads this retained cohort');
   const last = branch.consequent.body.at(-1);
+  assert.ok(last);
   assert.equal(last.type, 'ReturnStatement');
   assert.equal(last.argument, null, 'cold reread completes before returning from this narrow mode');
   const corpus = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
@@ -158,8 +166,9 @@ test('retained Graph observer preserves complete scoped Site authorization', () 
     resource: {any_of: ['result/answer', 'run']}, operation: {any_of: ['read']}, exclusions: []});
   assert.equal(createPublicKey(createPrivateKey(saved.hostKey.privateKey)).asymmetricKeyType, 'ed25519');
   assert.equal(createPublicKey(saved.reviewers[0].publicKey).asymmetricKeyType, 'ed25519');
-  const events = [];
+  const events: string[] = [];
   const observed = observeRetainedGraphDispatch(saved, events);
+  assert.ok('hostKey' in observed && 'reviewers' in observed && 'accountConfiguration' in observed);
   assert.deepEqual(observed.hostKey, original.hostKey);
   assert.deepEqual(observed.reviewers, original.reviewers);
   assert.equal(observed.accountConfiguration, original.accountConfiguration);

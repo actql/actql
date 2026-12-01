@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {NormalizationCatalog, NormalizationCatalogSchema} from './fixtures/normalization-catalog-preimages.mjs';
+import {canonical} from './historical-json.mjs';
 
 // Independently authored complete predecessor and keyed-Join capability bodies.
 const expected = {
@@ -19,11 +21,8 @@ const expected = {
   }
 };
 const prefix = 'actql-effect-free-local-bounded-relation-completion-free-';
-const load = name => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + name, import.meta.url), 'utf8'));
-const canonical = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
-  : Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
-  : '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-const hash = value => 'sha256:' + createHash('sha256').update(value, 'utf8').digest('hex');
+const load = <T = unknown,>(name: string): T => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + name, import.meta.url), 'utf8')) as T;
+const hash = (value: string) => 'sha256:' + createHash('sha256').update(value, 'utf8').digest('hex');
 
 test('keyed Join capability and journal match independent complete preimages', () => {
   for (const value of Object.values(expected)) {
@@ -39,8 +38,8 @@ test('keyed Join capability and journal match independent complete preimages', (
 });
 
 test('closed keyed Join capability retains the complete assertion predecessor and real journal rules', () => {
-  const body = JSON.parse(expected.join.catalog_preimage);
-  const previous = JSON.parse(expected.previous.catalog_preimage);
+  const body = JSON.parse(expected.join.catalog_preimage) as NormalizationCatalog;
+  const previous = JSON.parse(expected.previous.catalog_preimage) as NormalizationCatalog;
   assert.deepEqual(body.rules, previous.rules);
   assert.deepEqual(JSON.parse(expected.join.journal_preimage).entries, []);
   assert.deepEqual(body.applicability.join_kinds, ['inner', 'left', 'full', 'semi', 'anti']);
@@ -49,7 +48,7 @@ test('closed keyed Join capability retains the complete assertion predecessor an
   body.applicability.checked_operations = body.applicability.checked_operations.filter(name => name !== 'join');
   for (const name of ["join_scope", "join_kinds", "join_pending", "join_rows", "join_guard", "join_journal", "join_roots"]) delete body.applicability[name];
   assert.deepEqual(body, previous);
-  const schema = load('pre-decimal-sum-catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>('pre-decimal-sum-catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.properties.applicability, {const: JSON.parse(expected.join.catalog_preimage).applicability});
   schema.properties.applicability = {const: previous.applicability};

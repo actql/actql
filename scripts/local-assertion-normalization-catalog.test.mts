@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {NormalizationCatalog, NormalizationCatalogSchema} from './fixtures/normalization-catalog-preimages.mjs';
+import {canonical} from './historical-json.mjs';
 
 // Independent complete predecessor and authored capability preimages.
 const expected = {
@@ -19,11 +21,8 @@ const expected = {
   }
 };
 const prefix = 'actql-effect-free-local-bounded-relation-completion-free-';
-const load = name => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + (['catalog.json', 'catalog.schema.json', 'fixture.json'].includes(name) ? 'pre-join-' + name : name), import.meta.url), 'utf8'));
-const canonical = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
-  : Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
-  : '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-const hash = wire => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
+const load = <T = unknown,>(name: string): T => JSON.parse(readFileSync(new URL('../spec/contracts/' + prefix + (['catalog.json', 'catalog.schema.json', 'fixture.json'].includes(name) ? 'pre-join-' + name : name), import.meta.url), 'utf8')) as T;
+const hash = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 
 test('assertion capability and empty journal match independent complete preimages', () => {
   for (const f of Object.values(expected)) {
@@ -39,14 +38,14 @@ test('assertion capability and empty journal match independent complete preimage
 });
 
 test('closed assertion applicability preserves every accepted Dedupe rule and predecessor byte', () => {
-  const body = JSON.parse(expected.assertion.catalog_preimage);
+  const body = JSON.parse(expected.assertion.catalog_preimage) as NormalizationCatalog;
   assert.equal(body.applicability.assertion_success, 'existing-atomic-physical-validation-before-output-or-dependent-proof-consumption; never-implied-by-audit');
   assert.deepEqual(body.rules, JSON.parse(expected.previous.catalog_preimage).rules);
   assert.deepEqual(JSON.parse(expected.assertion.journal_preimage).entries, []);
   body.applicability.checked_operations = body.applicability.checked_operations.filter(x => x !== 'assert_rows');
   for (const k of ['assertion_scope','assertion_success','assertion_where','assertion_unique','assertion_preservation','assertion_journal']) delete body.applicability[k];
   assert.deepEqual(body, JSON.parse(expected.previous.catalog_preimage));
-  const schema = load('catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>('catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   schema.properties.applicability = {const: body.applicability};
   assert.deepEqual(schema, load('pre-assertion-catalog.schema.json'));

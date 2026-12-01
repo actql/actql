@@ -1,30 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {graphRowSourceSuccesses, graphRowSourceRefusals} from './fixtures/graph-row-source-input.mjs';
+import {type GraphRowProgram, graphRowSourceSuccesses, graphRowSourceRefusals} from './fixtures/graph-row-source-input.mjs';
 
 test('Graph row positional sets preserve authored NULL duplicates keys selectors and types', () => {
   const cases = new Map(graphRowSourceSuccesses.map(input => [input.name, input]));
-  const node = cases.get('graph-row-node-set-json-control');
+  const named = (name: string) => {
+    const fixture = cases.get(name);
+    assert(fixture, name);
+    return fixture;
+  };
+  const node = named('graph-row-node-set-json-control');
   assert.deepEqual(node.results.values.rows, [{value: null}, {value: null}, {value: 7}, {value: 8}]);
   for (const name of ['node-set-named', 'node-set-anonymous', 'node-set-unselected', 'node-set-data-head']) {
-    assert.deepEqual(cases.get('graph-row-' + name).results, node.results);
-    assert.equal(cases.get('graph-row-' + name).sourceReadCount, 0);
+    assert.deepEqual(named('graph-row-' + name).results, node.results);
+    assert.equal(named('graph-row-' + name).sourceReadCount, 0);
   }
-  assert.deepEqual(cases.get('graph-row-node-set-head').results, {main: node.results.values});
-  const edge = cases.get('graph-row-edge-set-json-control');
+  assert.deepEqual(named('graph-row-node-set-head').results, {main: node.results.values});
+  const edge = named('graph-row-edge-set-json-control');
   assert.deepEqual(edge.results.values.rows, [{value: 10}, {value: 11}, {value: 11}, {value: 12}]);
-  assert.deepEqual(cases.get('graph-row-edge-set-anonymous').results, edge.results);
-  const program = JSON.parse(edge.text);
-  const mapping = program.stages[0].steps.find(step => step.graph).graph;
-  assert.deepEqual(mapping.edges[0].key, ['part', 'edge_key']);
-  assert.deepEqual(program.stages[0].steps.find(step => step.edge_rows).edge_rows, {definition: 'E'});
+  assert.deepEqual(named('graph-row-edge-set-anonymous').results, edge.results);
+  const program: GraphRowProgram = JSON.parse(edge.text);
+  const mapping = program.stages[0].steps.find(step => step.graph)?.graph;
+  assert.deepEqual(mapping?.edges[0].key, ['part', 'edge_key']);
+  assert.deepEqual(program.stages[0].steps.find(step => step.edge_rows)?.edge_rows, {definition: 'E'});
   assert.equal(node.results.values.columns[0].contract.nullable, true);
   assert.equal(edge.results.values.columns[0].contract.nullable, false);
-  assert.deepEqual(cases.get('graph-row-node-set-empty').results.values.rows, []);
-  assert.equal(graphRowSourceRefusals.find(input => input.name.endsWith('set-anonymous-by-name')).expectedCode,
+  assert.deepEqual(named('graph-row-node-set-empty').results.values.rows, []);
+  assert.equal(graphRowSourceRefusals.find(input => input.name.endsWith('set-anonymous-by-name'))?.expectedCode,
     'ClientProgramImplementationLimit');
   const privateField = graphRowSourceRefusals.find(input => input.name.endsWith('set-anonymous-private-field'));
+  assert(privateField);
   assert.equal(privateField.expectedCode, 'ClientProgramInvalidInput');
   assert.ok(privateField.text.includes(') |> ORDER BY aql_set_anonymous_4'));
   assert.ok(!privateField.text.includes('DATA combined'),
@@ -43,15 +49,19 @@ test('Graph row set cases remain registered in ordinary and focused packed consu
 // Expected rows, schemas, controls and source counts were authored before the
 // syntax cutover. Current text is written directly; no migration runtime exists.
 test('WITH Graph row callers retain complete independent acceptance obligations', () => {
-  const original = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-row-source-input.json', import.meta.url), 'utf8'));
-  for (const [key, inputs] of [['successes', graphRowSourceSuccesses], ['refusals', graphRowSourceRefusals]]) {
+  const original: {
+    successes: {name: string; text: string; results: Record<string, unknown>}[];
+    refusals: {name: string; text: string; results?: never}[];
+  } = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-row-source-input.json', import.meta.url), 'utf8'));
+  for (const [key, inputs] of [['successes', graphRowSourceSuccesses], ['refusals', graphRowSourceRefusals]] as const) {
     assert.equal(inputs.length, original[key].length);
     for (const input of inputs) {
       const previous = original[key].find(item => item.name === input.name);
+      assert(previous, input.name);
       const {text: oldText, ...oldExpectations} = previous;
       const {text, ...expectations} = input;
       const retainedExpectations = input.name === 'graph-row-node-set-head'
-        ? {...oldExpectations, results: {main: oldExpectations.results.answer}} : oldExpectations;
+        ? {...oldExpectations, results: {main: oldExpectations.results?.answer}} : oldExpectations;
       assert.deepEqual(expectations, retainedExpectations, input.name);
       if (input.format === 'json') assert.equal(text, oldText, input.name);
       else {

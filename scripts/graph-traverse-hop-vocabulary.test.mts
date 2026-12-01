@@ -13,6 +13,7 @@ test('typed hop control retains two filters, path mode and exact output bound', 
     path_mode: 'trail', emit: 'paths', max_output_rows: 10,
   });
   const control = graphTraversePathSuccesses.find(item => item.name.endsWith('hop-vocabulary-json-control'));
+  assert(control?.results.paths);
   assert.deepEqual(JSON.parse(control.text), graphTraverseHopProgram);
   assert.deepEqual(control.results.paths.rows.map(row => row.edge_ids.map(cell => cell.$json.key[0])),
     [[10, 11], [11, 10]]);
@@ -20,14 +21,16 @@ test('typed hop control retains two filters, path mode and exact output bound', 
 
 test('nonempty path and node oracles preserve identity multiplicity and minimum eligible depth', () => {
   const byName = new Map(graphTraversePathSuccesses.map(item => [item.name, item]));
-  const paths = byName.get('graph-traverse-hop-vocabulary-uppercase-paths').results.paths;
+  const paths = byName.get('graph-traverse-hop-vocabulary-uppercase-paths')?.results.paths;
+  assert(paths);
   assert.deepEqual(paths.rows.map(row => row.edge_ids.map(cell => cell.$json.key[0])), [[10, 11], [11, 10]]);
-  const nodes = byName.get('graph-traverse-hop-vocabulary-uppercase-nodes').results.nodes;
+  const nodes = byName.get('graph-traverse-hop-vocabulary-uppercase-nodes')?.results.nodes;
+  assert(nodes);
   assert.deepEqual(nodes.columns.map(column => column.name), ['start_id', 'node_id', 'depth']);
   assert.equal(nodes.rows.length, 1);
   assert.equal(nodes.rows[0].depth, 2);
   for (const name of ['empty-labels', 'false-predicate']) {
-    assert.deepEqual(byName.get('graph-traverse-hop-vocabulary-' + name).results.paths.rows, []);
+    assert.deepEqual(byName.get('graph-traverse-hop-vocabulary-' + name)?.results.paths?.rows, []);
   }
   assert.ok(graphTraversePathSuccesses.every(item => item.sourceReadCount === 0));
 });
@@ -54,5 +57,5 @@ test('existing unavailable traversal emissions retain their exact lowerer refusa
     'graph-traverse-paths-unknown-emission', 'graph-traverse-paths-parameter-emission'];
   const refusals = new Map([...graphTraverseSourceRefusals, ...graphTraversePathRefusals]
     .map(item => [item.name, item]));
-  for (const name of names) assert.equal(refusals.get(name).expectedCode, 'ClientProgramImplementationLimit');
+  for (const name of names) assert.equal(refusals.get(name)?.expectedCode, 'ClientProgramImplementationLimit');
 });

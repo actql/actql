@@ -9,9 +9,11 @@ const corpus = 'portability/corpus/model-raw-capture.json';
 const output = 'src/run_publication/model_raw_capture.generated_test.mbt';
 // Independent flat fixtures contain only scalars. Do not import the product
 // canonicalizer or fill expected identities from the product generator.
-const canonical = body => JSON.stringify(body, Object.keys(body).sort());
+type Body = Record<string, string | number | boolean | null>;
+type Fixtures = {cases: {name: string; kind: string; body: Body; expected_cid: string}[]};
+const canonical = (body: Body) => JSON.stringify(body, Object.keys(body).sort());
 export function rawCaptureVectors() {
-  const fixtures = JSON.parse(readFileSync(corpus, 'utf8'));
+  const fixtures: Fixtures = JSON.parse(readFileSync(corpus, 'utf8'));
   let source = '// Generated from independent model-raw-capture corpus.\n';
   for (const c of fixtures.cases) {
     const body = canonical(c.body);
@@ -26,7 +28,7 @@ export function rawCaptureVectors() {
     if (c.kind === 'model_raw_response') {
       for (const [field, value] of [['attempt', 2], ['phase', 'settled'],
         ['http_status', 99], ['http_status', 600], ['byte_count', -1],
-        ['byte_count', 2147483648], ['transport_eof', null]]) {
+        ['byte_count', 2147483648], ['transport_eof', null]] as const) {
         invalidBodies.push(canonical({...c.body, [field]: value}));
       }
     }
@@ -40,7 +42,7 @@ export function rawCaptureVectors() {
       `  assert_eq(run_evidence_value_json(restored), wire)\n` +
       `  assert_true(admit_run_evidence_value(${JSON.stringify(c.kind)}, ${JSON.stringify(foreign)}, 8192, 128, 8) is Err(RunEvidenceIdentityMismatch))\n` +
       `  assert_true(admit_run_evidence_value(${JSON.stringify(c.kind)}, " " + wire, 8192, 128, 8) is Err(RunEvidenceInvalidWire))\n` +
-      `  for invalid in [${invalidBodies.map(JSON.stringify).join(',')}, body.replace(old="/0.1", new="/9.9")] {\n` +
+      `  for invalid in [${invalidBodies.map(value => JSON.stringify(value)).join(',')}, body.replace(old="/0.1", new="/9.9")] {\n` +
       `    assert_true(seal_run_evidence_value(${JSON.stringify(c.kind)}, invalid, 8192, 128, 8) is Err(RunEvidenceInvalidShape))\n` +
       `  }\n` +
       `  assert_true(admit_run_evidence_value(${JSON.stringify(c.kind)}, wire, 32, 128, 8) is Err(_))\n` +

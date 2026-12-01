@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {CatalogPreimages, NormalizationCatalog, NormalizationCatalogSchema, NormalizationJournal} from './fixtures/normalization-catalog-preimages.mjs';
 
 // Full independent preimages retained from the preceding catalog and the selected extension.
 const expected = {
@@ -16,17 +17,17 @@ const expected = {
     "catalog_cid": "sha256:2e87dfc12f59f5755bc3a41b61fc0a9b5b5cc0c0f7861128924c852c13ce7d03",
     "journal_preimage": "{\"entries\":[],\"rule_catalog_cid\":\"sha256:2e87dfc12f59f5755bc3a41b61fc0a9b5b5cc0c0f7861128924c852c13ce7d03\",\"version\":\"actql-normalization-journal/0.1\"}",
     "journal_cid": "sha256:84b650b308e19adb41fc508e306e85c65a6db547711f9ac9303f536814cdca95"
-  }
-};
-expected.ordered = {
-  "catalog_preimage": "{\"applicability\":{\"additional_group_prefix\":\"none\",\"aggregate_functions\":[\"count\",\"count_if\",\"max\",\"min\"],\"audit_work_limit\":10000,\"checked_auxiliary_nodes\":[\"membership_list\"],\"checked_operations\":[\"derive\",\"filter\",\"group\",\"select\",\"sort\",\"take\",\"values\"],\"effect_kind\":\"none\",\"expression_nodes\":[\"$param\",\"abs\",\"acos\",\"acosh\",\"add\",\"and\",\"array\",\"asin\",\"asinh\",\"atan\",\"atan2\",\"atanh\",\"between\",\"byte_length\",\"case\",\"cast\",\"cbrt\",\"chr\",\"coalesce\",\"concat\",\"concat_strict\",\"contains\",\"cos\",\"cosh\",\"date_add\",\"date_diff\",\"date_trunc\",\"decimal_divide\",\"divide\",\"empty_array\",\"ends_with\",\"eq\",\"exp\",\"field\",\"floor\",\"greatest\",\"gt\",\"gte\",\"if\",\"in\",\"instr\",\"is_distinct_from\",\"is_false\",\"is_null\",\"is_true\",\"is_unknown\",\"least\",\"left\",\"len\",\"literal\",\"ln\",\"log\",\"log10\",\"lower\",\"lpad\",\"lt\",\"lte\",\"ltrim\",\"modulo\",\"multiply\",\"negate\",\"neq\",\"not\",\"not_in\",\"not_null\",\"nullif\",\"object\",\"or\",\"pow\",\"property\",\"quantize\",\"repeat\",\"replace\",\"reverse\",\"right\",\"round\",\"rpad\",\"rtrim\",\"safe_add\",\"safe_divide\",\"safe_multiply\",\"safe_negate\",\"safe_subtract\",\"sign\",\"sin\",\"sinh\",\"split\",\"sqrt\",\"starts_with\",\"strpos\",\"subscript\",\"substring\",\"subtract\",\"tan\",\"tanh\",\"timestamp_add\",\"timestamp_sub\",\"translate\",\"trim\",\"trunc\",\"try_decimal\",\"try_number\",\"typed_literal\",\"unicode\",\"upper\",\"utf8_truncate\"],\"group_key_selection\":\"authored\",\"max_source_inputs\":1,\"max_stages\":3,\"parameter_declarations\":\"none-or-all-supplied-original-values\",\"proof\":\"original-checked-owner-audit\",\"sort_appended_identity_terms\":\"requires-semantic-journal-not-completion-free\",\"sort_empty\":\"original-identity-no-new-order\",\"sort_resolution\":\"original-same-pipeline-step-covered-candidate-key-or-existing-total\",\"source_selection\":\"explicit\",\"take_count_minimum\":1,\"take_maximum\":9007199254740991,\"take_offset_minimum\":0,\"take_parameter_resolution\":\"original-same-pipeline-step-SafeInteger-supplied-owner\"},\"profile\":\"actql-effect-free-local-completion-free/0.1\",\"rules\":[],\"version\":\"actql-normalization-rule-catalog/0.1\"}",
-  "catalog_cid": "sha256:aa08e331a77f389359583e74ce6d7c801ad76a21d13520e55571f71a237ff24e",
-  "journal_preimage": "{\"entries\":[],\"rule_catalog_cid\":\"sha256:aa08e331a77f389359583e74ce6d7c801ad76a21d13520e55571f71a237ff24e\",\"version\":\"actql-normalization-journal/0.1\"}",
-  "journal_cid": "sha256:288f55dc38776acf2f073c2ddbaaaa563dd95ad717157dc845274ad0c3ad86de"
+  },
+  ordered: {
+    "catalog_preimage": "{\"applicability\":{\"additional_group_prefix\":\"none\",\"aggregate_functions\":[\"count\",\"count_if\",\"max\",\"min\"],\"audit_work_limit\":10000,\"checked_auxiliary_nodes\":[\"membership_list\"],\"checked_operations\":[\"derive\",\"filter\",\"group\",\"select\",\"sort\",\"take\",\"values\"],\"effect_kind\":\"none\",\"expression_nodes\":[\"$param\",\"abs\",\"acos\",\"acosh\",\"add\",\"and\",\"array\",\"asin\",\"asinh\",\"atan\",\"atan2\",\"atanh\",\"between\",\"byte_length\",\"case\",\"cast\",\"cbrt\",\"chr\",\"coalesce\",\"concat\",\"concat_strict\",\"contains\",\"cos\",\"cosh\",\"date_add\",\"date_diff\",\"date_trunc\",\"decimal_divide\",\"divide\",\"empty_array\",\"ends_with\",\"eq\",\"exp\",\"field\",\"floor\",\"greatest\",\"gt\",\"gte\",\"if\",\"in\",\"instr\",\"is_distinct_from\",\"is_false\",\"is_null\",\"is_true\",\"is_unknown\",\"least\",\"left\",\"len\",\"literal\",\"ln\",\"log\",\"log10\",\"lower\",\"lpad\",\"lt\",\"lte\",\"ltrim\",\"modulo\",\"multiply\",\"negate\",\"neq\",\"not\",\"not_in\",\"not_null\",\"nullif\",\"object\",\"or\",\"pow\",\"property\",\"quantize\",\"repeat\",\"replace\",\"reverse\",\"right\",\"round\",\"rpad\",\"rtrim\",\"safe_add\",\"safe_divide\",\"safe_multiply\",\"safe_negate\",\"safe_subtract\",\"sign\",\"sin\",\"sinh\",\"split\",\"sqrt\",\"starts_with\",\"strpos\",\"subscript\",\"substring\",\"subtract\",\"tan\",\"tanh\",\"timestamp_add\",\"timestamp_sub\",\"translate\",\"trim\",\"trunc\",\"try_decimal\",\"try_number\",\"typed_literal\",\"unicode\",\"upper\",\"utf8_truncate\"],\"group_key_selection\":\"authored\",\"max_source_inputs\":1,\"max_stages\":3,\"parameter_declarations\":\"none-or-all-supplied-original-values\",\"proof\":\"original-checked-owner-audit\",\"sort_appended_identity_terms\":\"requires-semantic-journal-not-completion-free\",\"sort_empty\":\"original-identity-no-new-order\",\"sort_resolution\":\"original-same-pipeline-step-covered-candidate-key-or-existing-total\",\"source_selection\":\"explicit\",\"take_count_minimum\":1,\"take_maximum\":9007199254740991,\"take_offset_minimum\":0,\"take_parameter_resolution\":\"original-same-pipeline-step-SafeInteger-supplied-owner\"},\"profile\":\"actql-effect-free-local-completion-free/0.1\",\"rules\":[],\"version\":\"actql-normalization-rule-catalog/0.1\"}",
+    "catalog_cid": "sha256:aa08e331a77f389359583e74ce6d7c801ad76a21d13520e55571f71a237ff24e",
+    "journal_preimage": "{\"entries\":[],\"rule_catalog_cid\":\"sha256:aa08e331a77f389359583e74ce6d7c801ad76a21d13520e55571f71a237ff24e\",\"version\":\"actql-normalization-journal/0.1\"}",
+    "journal_cid": "sha256:288f55dc38776acf2f073c2ddbaaaa563dd95ad717157dc845274ad0c3ad86de"
+  },
 };
 const prefix = 'actql-effect-free-local-bounded-relation-completion-free-';
-const cid = wire => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
-const load = name => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
+const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
+const load = <T = unknown,>(name: string): T => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8')) as T;
 
 test('bounded relation catalog and journal match the complete independent identities', () => {
   for (const value of Object.values(expected)) {
@@ -43,11 +44,11 @@ test('bounded relation catalog and journal match the complete independent identi
 });
 
 test('Take adds only bounded original role resolution to the preceding full Group body', () => {
-  const body = JSON.parse(expected.current.catalog_preimage);
-  const schema = load(prefix + 'pre-order-catalog.schema.json');
+  const body = JSON.parse(expected.current.catalog_preimage) as NormalizationCatalog;
+  const schema = load<NormalizationCatalogSchema>(prefix + 'pre-order-catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.required.toSorted(), Object.keys(body).toSorted());
-  for (const key of ['applicability', 'profile', 'version']) assert.deepEqual(schema.properties[key], {const: body[key]});
+  for (const key of ['applicability', 'profile', 'version'] as const) assert.deepEqual(schema.properties[key], {const: body[key]});
   assert.deepEqual(schema.properties.rules, {type: 'array', maxItems: 0});
   const a = body.applicability;
   assert.equal(a.take_count_minimum, 1);
@@ -63,7 +64,7 @@ test('Take adds only bounded original role resolution to the preceding full Grou
 test('all six preceding catalogs keep their complete distinct bytes and identities', () => {
   for (const suffix of ['', 'supplied-parameters-', 'explicit-cast-', 'supplied-parameters-explicit-cast-', 'checked-expressions-', 'group-']) {
     const p = 'actql-effect-free-local-' + suffix + 'completion-free-';
-    const prior = load(p + 'fixture.json');
+    const prior = load<CatalogPreimages>(p + 'fixture.json');
     assert.equal(cid(prior.catalog_preimage), prior.catalog_cid);
     assert.equal(cid(prior.journal_preimage), prior.journal_cid);
     assert.deepEqual(load(p + 'catalog.json'), JSON.parse(prior.catalog_preimage));
@@ -74,11 +75,11 @@ test('all six preceding catalogs keep their complete distinct bytes and identiti
 
 
 test('resolved Sort extends the same bounded relation catalogue without hiding real completion', () => {
-  const body = JSON.parse(expected.ordered.catalog_preimage);
-  const schema = load(prefix + 'pre-completion-catalog.schema.json');
+  const body = JSON.parse(expected.ordered.catalog_preimage) as NormalizationCatalog;
+  const schema = load<NormalizationCatalogSchema>(prefix + 'pre-completion-catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.required.toSorted(), Object.keys(body).toSorted());
-  for (const key of ['applicability', 'profile', 'version']) assert.deepEqual(schema.properties[key], {const: body[key]});
+  for (const key of ['applicability', 'profile', 'version'] as const) assert.deepEqual(schema.properties[key], {const: body[key]});
   assert.deepEqual(schema.properties.rules, {type: 'array', maxItems: 0});
   assert.deepEqual(body.rules, []);
   const a = body.applicability;
@@ -103,16 +104,16 @@ test('actual Sort completion uses its frozen rule and complete independent journ
   assert.equal(cid(completed.catalog_preimage), completed.catalog_cid);
   assert.equal(cid(completed.journal_preimage), completed.journal_cid);
   assert.deepEqual(load(prefix + 'pre-distinct-fixture.json'), completed);
-  const body = JSON.parse(completed.catalog_preimage);
+  const body = JSON.parse(completed.catalog_preimage) as NormalizationCatalog;
   assert.deepEqual(load(prefix + 'pre-distinct-catalog.json'), body);
-  const schema = load(prefix + 'pre-distinct-catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>(prefix + 'pre-distinct-catalog.schema.json');
   assert.deepEqual(schema.properties.rules, {const: body.rules});
   assert.equal(schema.additionalProperties, false);
   assert.equal(body.rules.length, 1);
   assert.equal(body.rules[0].id, 'sort.candidate_key_completion');
   const issuer = readFileSync(new URL('../src/run_publication_host/client_local_normalization.mbt', import.meta.url), 'utf8');
   assert(issuer.includes('"' + completed.catalog_cid + '"'));
-  const journal = JSON.parse(completed.journal_preimage);
+  const journal = JSON.parse(completed.journal_preimage) as NormalizationJournal;
   assert.equal(journal.rule_catalog_cid, completed.catalog_cid);
   assert.equal(journal.entries.length, 1);
   assert.equal(journal.entries[0].rule, body.rules[0].id);
@@ -121,7 +122,7 @@ test('actual Sort completion uses its frozen rule and complete independent journ
     {dir: 'asc', field: 'n', nulls: 'last'},
     {dir: 'asc', field: 'key', nulls: 'last'},
   ]);
-  const prior = JSON.parse(expected.ordered.catalog_preimage);
+  const prior = JSON.parse(expected.ordered.catalog_preimage) as NormalizationCatalog;
   body.rules = [];
   delete body.applicability.normalization_journal_limits;
   body.applicability.sort_appended_identity_terms = prior.applicability.sort_appended_identity_terms;
@@ -140,13 +141,13 @@ test('original DISTINCT extends only the existing bounded catalogue and keeps re
   assert.equal(cid(distinct.catalog_preimage), distinct.catalog_cid);
   assert.equal(cid(distinct.journal_preimage), distinct.journal_cid);
   assert.deepEqual(load(prefix + 'pre-set-fixture.json'), distinct);
-  const body = JSON.parse(distinct.catalog_preimage);
+  const body = JSON.parse(distinct.catalog_preimage) as NormalizationCatalog;
   assert.deepEqual(load(prefix + 'pre-set-catalog.json'), body);
-  const schema = load(prefix + 'pre-set-catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>(prefix + 'pre-set-catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.properties.applicability, {const: body.applicability});
   assert.deepEqual(schema.properties.rules, {const: body.rules});
-  assert.deepEqual(body.rules, JSON.parse(completed.catalog_preimage).rules);
+  assert.deepEqual(body.rules, (JSON.parse(completed.catalog_preimage) as NormalizationCatalog).rules);
   assert.deepEqual(body.applicability.normalization_journal_limits, {max_depth:8,max_nodes:32,max_wire_bytes:1024});
   assert.equal(body.applicability.distinct_scope, 'original-same-pipeline-step-whole-row-or-authored-required-key-projection');
   assert.equal(body.applicability.distinct_input, 'complete-original-row-and-presence-admission-remains-with-execution');
@@ -154,7 +155,7 @@ test('original DISTINCT extends only the existing bounded catalogue and keeps re
   for (const key of ['distinct_scope','distinct_input','distinct_order']) delete body.applicability[key];
   body.applicability.checked_operations = body.applicability.checked_operations.filter(x => x !== 'distinct');
   assert.deepEqual(body, JSON.parse(completed.catalog_preimage));
-  const journal = JSON.parse(distinct.journal_preimage);
+  const journal = JSON.parse(distinct.journal_preimage) as NormalizationJournal;
   assert.deepEqual(journal.entries, []);
   assert.equal(journal.rule_catalog_cid, distinct.catalog_cid);
   assert.notEqual(distinct.catalog_cid, completed.catalog_cid);
@@ -175,9 +176,9 @@ test('original binary set catalogue keeps prior bodies and exact independent ide
   assert.equal(cid(binary.catalog_preimage), binary.catalog_cid);
   assert.equal(cid(binary.journal_preimage), binary.journal_cid);
   assert.deepEqual(load(prefix + 'pre-defaulted-set-fixture.json'), binary);
-  const body = JSON.parse(binary.catalog_preimage);
+  const body = JSON.parse(binary.catalog_preimage) as NormalizationCatalog;
   assert.deepEqual(load(prefix + 'pre-defaulted-set-catalog.json'), body);
-  const schema = load(prefix + 'pre-defaulted-set-catalog.schema.json');
+  const schema = load<NormalizationCatalogSchema>(prefix + 'pre-defaulted-set-catalog.schema.json');
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.properties.applicability, {const: body.applicability});
   assert.deepEqual(schema.properties.rules, {const: body.rules});

@@ -6,15 +6,22 @@ test('Lag independent controls distinguish navigation order, offset, partitions 
   assert.equal(successes.length,8);
   assert.equal(refusals.length,6);
   for(let i=0;i<successes.length;i+=2){
-    const json=successes[i],text=successes[i+1],program=JSON.parse(json.text);
-    assert.deepEqual(text.results,{main:json.results.answer});
+    const json = successes[i], text = successes[i + 1];
+    assert.ok('answer' in json.results);
+    const answer = json.results.answer;
+    const program = JSON.parse(json.text) as {stages: {steps: {assert_rows?: unknown; select?: string[]}[]}[]};
+    assert.deepEqual(text.results, {main: answer});
     assert.deepEqual(program.stages[0].steps[1].assert_rows,{unique_by:['id']});
-    assert.deepEqual(program.stages[0].steps.at(-1).select,['id','amount','previous']);
-    assert.deepEqual(json.results.answer.columns,[{name:'id',contract:{type:'number',nullable:false}},
+    assert.deepEqual(program.stages[0].steps.at(-1)?.select,['id','amount','previous']);
+    assert.deepEqual(answer.columns,[{name:'id',contract:{type:'number',nullable:false}},
       {name:'amount',contract:{type:'number',nullable:true}},{name:'previous',contract:{type:'number',nullable:true}}]);
     assert.equal(json.sourceReadCount,0);
   }
-  const result=name=>successes.find(c=>c.name==='lag-json-'+name).results.answer;
+  const result = (name: string) => {
+    const item = successes.find(c => c.name === 'lag-json-' + name);
+    assert.ok(item && 'answer' in item.results, name);
+    return item.results.answer;
+  };
   assert.deepEqual(result('default').rows.map(r=>r.previous),[30,null,10]);
   assert.deepEqual(result('offset-two').rows.map(r=>r.previous),[null,null,30]);
   assert.deepEqual(result('repeated-partition').rows.map(r=>r.previous),[null,null,null]);

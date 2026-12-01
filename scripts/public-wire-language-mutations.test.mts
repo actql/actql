@@ -9,8 +9,8 @@ import {publicWireLanguageVectors, wireConnection} from './fixtures/public-wire-
 // mutation sites identify compiler implementation changes, not facade syntax.
 const source=await readFile(new URL('../packages/client-wire/client-host.generated.js',import.meta.url),'utf8');
 const originalWire=await import('../packages/client-wire/client-host.generated.js');
-const vector=name=>{const entry=publicWireLanguageVectors.find(entry=>entry.name===name);assert.ok(entry,name);return entry;};
-const change=(source,before,after)=>{assert.ok(source.includes(before),'mutation site exists');return source.replaceAll(before,after);};
+const vector=(name: string)=>{const entry=publicWireLanguageVectors.find(entry=>entry.name===name);assert.ok(entry,name);return entry;};
+const change=(source: string,before: string,after: string)=>{assert.ok(source.includes(before),'mutation site exists');return source.replaceAll(before,after);};
 const mutations=[
  ['negative zero',' || Object.is(value, -0)','', 'admission revision negative zero','validAdmissionContract'],
  ['integer range','Number.isSafeInteger(value)',"(typeof value === 'number')",'admission revision unsafe integer','validAdmissionContract'],
@@ -23,19 +23,21 @@ const mutations=[
  ['correlation','value[field] === expected','true','held wrong identity','validHeldContract'],
  ['old revision','value.outcome_schema_cid === checkOutcomeSchemaCid','true','report old outcome CID','validCheckOutcomeContract'],
  ['input revision','input.revision !== location.revision','false','report foreign input revision','validCheckOutcomeContract'],
-];
+] as const;
 for(const [name,before,after,probe,entryPoint] of mutations) test('JS vector kills '+name+' mutation',async()=>{
  const mutant=change(source,before,after);
- const wire=await import('data:text/javascript;base64,'+Buffer.from(mutant).toString('base64'));
+ const wire = await import('data:text/javascript;base64,'+Buffer.from(mutant).toString('base64')) as
+   Pick<typeof originalWire, typeof entryPoint>;
  const entry=vector(probe);
  const expectedIdentity=entry.requestId ?? wireConnection;
  assert.equal(entry.expected,false);
- assert.equal(originalWire[entryPoint](JSON.parse(entry.valueJSON),expectedIdentity),entry.expected);
- assert.equal(wire[entryPoint](JSON.parse(entry.valueJSON),expectedIdentity),true,'the mutant must expose the precise prohibited acceptance');
+ const argumentsForProbe = () => [JSON.parse(entry.valueJSON) as unknown, expectedIdentity];
+ assert.equal(Reflect.apply(originalWire[entryPoint], undefined, argumentsForProbe()),entry.expected);
+ assert.equal(Reflect.apply(wire[entryPoint], undefined, argumentsForProbe()),true,'the mutant must expose the precise prohibited acceptance');
 });
 test('Python vectors kill codec, correlation, revision and Unicode mutations',()=>{
  const root=fileURLToPath(new URL('../',import.meta.url));
- const output=JSON.parse(execFileSync(process.env.ACTQL_PYTHON ?? 'python3',
+ const output: {killed: number; survived: number} = JSON.parse(execFileSync(process.env.ACTQL_PYTHON ?? 'python3',
   ['-I','scripts/fixtures/python-public-wire-mutations.py',root],{
    cwd:root,encoding:'utf8',timeout:10000,
    input:JSON.stringify(publicWireLanguageVectors),

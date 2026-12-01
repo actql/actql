@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {machineCid} from './actql-spec-family.mjs';
+import {machineCid, type FamilyManifest} from './actql-spec-family.mjs';
 
 const path = 'spec/contracts/actql-protocol-schemas.json';
 const pointer = '/schemas/model_provider_defaults';
-const read = path => JSON.parse(readFileSync(path, 'utf8'));
+export type ProviderDefaultsRegistry = {
+  version: string;
+  schemas: Record<string, unknown>;
+  schema_cids: Record<string, unknown>;
+  registry_cid: unknown;
+  artifact_schemas: Record<string, unknown>;
+};
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function loadProviderDefaultsRegistry(): ProviderDefaultsRegistry {
+  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  assert(record(value) && typeof value.version === 'string' && record(value.schemas) &&
+    record(value.schema_cids) && record(value.artifact_schemas));
+  return { ...value, version: value.version, schemas: value.schemas, schema_cids: value.schema_cids,
+    registry_cid: value.registry_cid, artifact_schemas: value.artifact_schemas };
+}
 
 // Existing contract-envelope identity, narrowed to its installed Model role.
 // Body/CID correspondence and actual installation scope remain Common and Host
@@ -46,7 +64,11 @@ export function modelProviderDefaultsSchema() {
       }}}}};
 }
 
-export function checkModelProviderDefaultsSchema(registry) {
+type CheckedDefaults = ProviderDefaultsRegistry & {schemas: {
+  model_provider_defaults: ReturnType<typeof modelProviderDefaultsSchema>;
+}};
+export function checkModelProviderDefaultsSchema(registry: ProviderDefaultsRegistry):
+  asserts registry is CheckedDefaults {
   const schema = modelProviderDefaultsSchema();
   assert.deepEqual(registry.schemas.model_provider_defaults, schema);
   assert.equal(registry.schema_cids.model_provider_defaults, machineCid(schema));
@@ -54,14 +76,16 @@ export function checkModelProviderDefaultsSchema(registry) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const registry = read(path);
+  const registry = loadProviderDefaultsRegistry();
   if (process.argv.includes('--write')) {
     const schema = modelProviderDefaultsSchema(), cid = machineCid(schema);
     registry.schemas.model_provider_defaults = schema;
     registry.schema_cids.model_provider_defaults = cid;
     registry.registry_cid = machineCid(registry.schemas);
-    const manifestPath = 'spec/spec-family.json', manifest = read(manifestPath);
+    const manifestPath = 'spec/spec-family.json';
+    const manifest: FamilyManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     const owner = manifest.documents.find(item => item.document_id === 'contracts');
+    assert(owner?.machine_contracts);
     const existing = owner.machine_contracts.find(item => item.path === path && item.pointer === pointer);
     let source = readFileSync(owner.path, 'utf8');
     const prefix = `../../../${path}#${pointer} `;

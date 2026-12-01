@@ -12,7 +12,7 @@ import {joinPropertySuccesses, joinPropertyRefusals}
 import {publicQueryProfiles} from './fixtures/public-query-profiles.mjs';
 import {analyticFrameParameterRefusals} from './fixtures/analytic-frame-parameter-source-input.mjs';
 
-const capacity = bytes => ({max_analytic_frame_memberships: 10000,
+const capacity = (bytes: number) => ({max_analytic_frame_memberships: 10000,
   max_analytic_input_wire_bytes: bytes, max_analytic_output_wire_bytes: bytes,
   max_analytic_partition_wire_bytes: bytes});
 const standard = {
@@ -25,6 +25,8 @@ const combined = {
   successes: [...standard.successes, ...analyticOffsetSuccesses],
   refusals: [...standard.refusals, ...analyticOffsetRefusals],
 };
+
+type QueryFixture = typeof combined.successes[number] | typeof combined.refusals[number];
 
 test('reversed frame controls require the common invalid-input projection in both input formats', () => {
   // InvalidFrame is an authored-input failure under the common checker
@@ -46,11 +48,12 @@ test('reversed frame controls require the common invalid-input projection in bot
 
 test('OFFSET and existing analytic aggregate JOIN cases retain separate installed ceilings', () => {
   const before = structuredClone(combined);
-  const groups = publicQueryProfiles(combined);
+  const groups = publicQueryProfiles<QueryFixture>(combined);
   assert.equal(groups.length, 3);
   const ordinary = groups.find(item => item.name === 'standard');
   const offset = groups.find(item => item.name === 'analytic-offset');
   const property = groups.find(item => item.name === 'analytic-property');
+  assert.ok(ordinary && offset && property);
   assert.deepEqual(ordinary.capacity, capacity(10000));
   assert.deepEqual(offset.capacity, capacity(1048576));
   assert.deepEqual(property.capacity, capacity(10000));
@@ -66,12 +69,13 @@ test('OFFSET and existing analytic aggregate JOIN cases retain separate installe
   assert.equal(offset.inputs.refusals.length, 13);
   for (const group of groups) {
     assert.equal(Object.hasOwn(group.capacity, 'max_execution_bytes'), false);
-    for (const kind of ['successes', 'refusals']) {
-      for (const item of group.inputs[kind]) assert.ok(combined[kind].includes(item));
+    for (const kind of ['successes', 'refusals'] as const) {
+      const authored: readonly QueryFixture[] = combined[kind];
+      for (const item of group.inputs[kind]) assert.ok(authored.includes(item));
     }
   }
   assert.deepEqual(combined, before, 'grouping preserves authored inputs and expectations');
-  for (const kind of ['successes', 'refusals']) {
+  for (const kind of ['successes', 'refusals'] as const) {
     const selected = groups.flatMap(group => group.inputs[kind]);
     assert.equal(new Set(selected).size, combined[kind].length);
     for (const item of combined[kind]) assert.equal(selected.filter(x => x === item).length, 1);
@@ -92,7 +96,7 @@ test('machine control and authored result contracts remain independent fixed fix
   const expectedProgram = JSON.parse(await readFile(new URL(
     '../docs/reviews/fixtures/analytic-offset.expected.program.json', import.meta.url), 'utf8'));
   assert.deepEqual(analyticOffsetProgram, expectedProgram);
-  const fixtures = JSON.parse(await readFile(new URL(
+  const fixtures: {name: string; expected: unknown; columns: unknown}[] = JSON.parse(await readFile(new URL(
     '../docs/reviews/fixtures/analytic-offset.expected.json', import.meta.url), 'utf8'));
   for (const fixture of analyticOffsetSuccesses) {
     const expected = fixtures.find(item => item.name === fixture.name);

@@ -16,8 +16,9 @@ test('scalar aliases use independently authored typed group controls', () => {
     [{width: 1, total: 3}, {width: 2, total: 3}, {width: null, total: null}]);
   assert.deepEqual(cases[0].columns, ['width', 'total'].map(name =>
     ({name, contract: {type: 'number', nullable: true}})));
-  assert.equal(cases[0].parameters.b, 'e\u0301');
-  assert.equal(cases[0].parameters.c, '😀');
+  const parameters = cases[0].parameters as {b: string; c: string};
+  assert.equal(parameters.b, 'e\u0301');
+  assert.equal(parameters.c, '😀');
   assert.deepEqual(JSON.parse(cases[0].text), scalarAliasGroupProgram);
   assert.deepEqual(JSON.parse(cases[5].text), scalarAliasCeilingProgram);
   assert.deepEqual(scalarAliasCeilingProgram.stages[1].steps[0],

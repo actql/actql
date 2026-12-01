@@ -3,18 +3,29 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {machineCid} from './actql-spec-family.mjs';
+import {machineCid, type FamilyManifest} from './actql-spec-family.mjs';
+
+type Schema = {
+  type?: string; pattern?: string; minLength?: number; minimum?: number; maximum?: number;
+  oneOf?: Schema[]; uniqueItems?: boolean; items?: Schema; additionalProperties?: boolean;
+  required?: string[]; properties?: Record<string, Schema>; const?: string | boolean;
+  enum?: string[]; $schema?: string; $id?: string; title?: string;
+};
+export type SchemaRegistry = {
+  version: string; artifact_schemas: Record<string, unknown>;
+  artifact_schema_cids: Record<string, string>; artifact_registry_cid: string;
+};
 
 const cid = {type: 'string', pattern: '^sha256:[0-9a-f]{64}$'};
 const text = {type: 'string', minLength: 1};
 // These are existing journal integer facts, not new Ledger quantities.
 const natural = {type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER};
 const positive = {...natural, minimum: 1};
-const nullable = value => ({oneOf: [{type: 'null'}, value]});
+const nullable = (value: Schema): Schema => ({oneOf: [{type: 'null'}, value]});
 const strings = {type: 'array', uniqueItems: true, items: text};
-const closed = properties => ({type: 'object', additionalProperties: false,
+const closed = (properties: Record<string, Schema>): Schema => ({type: 'object', additionalProperties: false,
   required: Object.keys(properties), properties});
-const artifact = (name, fields) => ({
+const artifact = (name: string, fields: Record<string, Schema>): Schema => ({
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: `https://smooth.dev/schemas/actql-${name.replaceAll('_', '-')}-0.1.json`,
   title: `actql-${name.replaceAll('_', '-')}-0.1`,
@@ -78,7 +89,7 @@ export function modelJournalIdentitySchemas() {
   return {model_journal_entry: entry, model_journal_settlement: settlement};
 }
 
-export function applyModelJournalIdentitySchemas(registry) {
+export function applyModelJournalIdentitySchemas(registry: SchemaRegistry) {
   for (const [name, schema] of Object.entries(modelJournalIdentitySchemas())) {
     registry.artifact_schemas[name] = schema;
     registry.artifact_schema_cids[name] = machineCid(schema);
@@ -87,7 +98,7 @@ export function applyModelJournalIdentitySchemas(registry) {
   return registry;
 }
 
-export function checkModelJournalIdentitySchemas(registry) {
+export function checkModelJournalIdentitySchemas(registry: SchemaRegistry) {
   for (const [name, schema] of Object.entries(modelJournalIdentitySchemas())) {
     assert.deepEqual(registry.artifact_schemas[name], schema);
     assert.equal(registry.artifact_schema_cids[name], machineCid(schema));
@@ -95,40 +106,42 @@ export function checkModelJournalIdentitySchemas(registry) {
   assert.equal(registry.artifact_registry_cid, machineCid(registry.artifact_schemas));
 }
 
-function registerPins(registry, write) {
+function registerPins(registry: SchemaRegistry, write: boolean) {
   const path = 'spec/contracts/actql-protocol-schemas.json';
   const familyPath = 'spec/spec-family.json';
-  const family = JSON.parse(readFileSync(familyPath, 'utf8'));
+  const family: FamilyManifest = JSON.parse(readFileSync(familyPath, 'utf8'));
   const owner = family.documents.find(value =>
     value.path === 'docs/spec/protocols/artifacts.md');
-  assert.ok(owner);
+  assert.ok(owner?.machine_contracts);
+  const contracts = owner.machine_contracts;
   const marker = /<!-- model-journal-identity-pins:start -->[\s\S]*?<!-- model-journal-identity-pins:end -->/u;
   let source = readFileSync(owner.path, 'utf8');
   const lines = [];
   for (const name of Object.keys(modelJournalIdentitySchemas())) {
     const reference = {path, pointer: `/artifact_schemas/${name}`,
       cid: registry.artifact_schema_cids[name], version: registry.version};
-    const old = owner.machine_contracts.find(value =>
+    const old = contracts.find(value =>
       value.path === path && value.pointer === reference.pointer);
     if (write) {
       if (old) Object.assign(old, reference);
-      else owner.machine_contracts.push(reference);
+      else contracts.push(reference);
     } else assert.deepEqual(old, reference);
     lines.push(`../../../${path}#${reference.pointer} ${reference.cid}`);
   }
   const block = '<!-- model-journal-identity-pins:start -->\n```text\n' +
     lines.join('\n') + '\n```\n<!-- model-journal-identity-pins:end -->';
-  assert.ok(marker.test(source));
+  const marked = source.match(marker);
+  assert.ok(marked);
   if (write) {
     source = source.replace(marker, block);
     writeFileSync(owner.path, source);
     writeFileSync(familyPath, JSON.stringify(family, null, 2) + '\n');
-  } else assert.equal(source.match(marker)[0], block);
+  } else assert.equal(marked[0], block);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const path = 'spec/contracts/actql-protocol-schemas.json';
-  const registry = JSON.parse(readFileSync(path, 'utf8'));
+  const registry: SchemaRegistry = JSON.parse(readFileSync(path, 'utf8'));
   const write = process.argv.includes('--write');
   if (write) {
     applyModelJournalIdentitySchemas(registry);
