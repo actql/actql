@@ -2163,7 +2163,7 @@
                 "anchor": "await verify(input.operation);"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail awaited observation consumers cannot construct a next Common request after revocation or stop"
               }
             ],
@@ -2177,7 +2177,7 @@
                 "anchor": "read.phase = Failed"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail malformed selected get retains raw response and charge without partial row or resend"
               }
             ],
@@ -2187,7 +2187,7 @@
                 "anchor": "requestStop(reason: unknown) {own(this).stop.abort(reason);}"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail awaited observation consumers cannot construct a next Common request after revocation or stop"
               }
             ],
@@ -2217,11 +2217,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail actual SQL and Pipe Source retain empty continued lists and dependent metadata get charges"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail actual Account and separate get operation cannot be supplied by the list grant or token visibility"
               },
               {
@@ -2689,7 +2689,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail actual SQL and Pipe Source retain empty continued lists and dependent metadata get charges"
               },
               {

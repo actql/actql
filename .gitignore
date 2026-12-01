@@ -7779,3 +7779,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/pipe-join-ranges.test.d.mts
 /scripts/public-query-refusals.test.mjs
 /scripts/public-query-refusals.test.d.mts
+/adapters/connectors/gmail/test/gmail-thread-read.fixture.mjs
+/adapters/connectors/gmail/test/gmail-thread-read.fixture.d.mts
+/adapters/connectors/gmail/test/gmail-thread-read.test.mjs
+/adapters/connectors/gmail/test/gmail-thread-read.test.d.mts
