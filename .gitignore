@@ -8574,3 +8574,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/operation-performance.mjs
 /scripts/operation-performance.d.mts
+
+/scripts/local-node-external-package-inputs.test.mjs
+/scripts/local-node-external-package-inputs.test.d.mts

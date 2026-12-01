@@ -3,7 +3,7 @@ import {cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, 
 import {tmpdir} from 'node:os';
 import {dirname, isAbsolute, join, relative, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {EventEmitter} from 'node:events';
 import {Readable, Writable} from 'node:stream';
 import {types as nodeTypes} from 'node:util';
@@ -17,7 +17,7 @@ import './local-node-declared-exports.test.mjs';
 import './external-installed-helper-types.test.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
-import {localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {localNodePackageInputs, type ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
 import {buildLocalNodeAdapters, inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {buildExternalLocalNodeRuntime} from './build-runtime-packages.mjs';
 import {ownHttpRequest} from '../adapters/host-common/http-exchange.mjs';
@@ -25,8 +25,26 @@ import {receive} from '../adapters/site-node/https-credential-response.mjs';
 import {prepareInstalledStandardCreatePlanRecipe, prepareInstalledEffectManagedPlan}
   from '../adapters/host-node/installed-effect-plan.mjs';
 
+type FixtureProvider = {role: string; root: string; name: string};
+type AdapterImport = (input: {providers: FixtureProvider[]; helper: string}) => string;
+type FixtureOptions = {collision?: boolean; adapterImport?: AdapterImport; deferAdapterImport?: boolean};
+type ReviewedContract = {path: string; token: string};
+type RequestOptions = Parameters<typeof receive>[0];
+type Reply = Awaited<ReturnType<typeof receive>>;
+type BoundaryResponse = {kind: 'pending'} | {kind: 'resolved'; value: Reply} |
+  {kind: 'rejected'; error: {code?: string}};
+type FakeModule = Readonly<Record<string, unknown>>;
+type PageReader = (target: {resource: string; columns?: readonly string[]}) => {
+  fetchPage(input: {pageIndex: number}): Parameters<typeof ownHttpRequest>[0];
+  decodePage(response: {accepted: boolean; statusCode: number; body: Buffer}, input: {pageIndex: number}): unknown;
+};
+type CapturedTransport = () => {restore(): void; state: {
+  readMode: string; effectMode: string; events: unknown[]; requests: unknown[]; forbiddenNetworkCalls: number;
+}};
+type StandardPlan = Parameters<typeof prepareInstalledStandardCreatePlanRecipe>[0];
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
-function fixture(t, {collision = false, adapterImport, deferAdapterImport = false} = {}) {
+function fixture(t: TestContext, {collision = false, adapterImport, deferAdapterImport = false}: FixtureOptions = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-external-inventory-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const host = join(root, 'host'); mkdirSync(join(host, 'src'), {recursive: true});
@@ -69,11 +87,11 @@ function fixture(t, {collision = false, adapterImport, deferAdapterImport = fals
 }
 
 test('external inventory separates exact provider build owners from stable distribution keys', t => {
-  const f = fixture(t), inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
+  const f = fixture(t), inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
   assert.deepEqual(inputs.providerBundles.map(entry => entry.name), ['external_read', 'external_effect']);
   for (const entry of f.providers) {
     const name = `connectors/${entry.name}/host_node`;
-    const runtime = inputs.runtimeInputs.find(value => value.package === name);
+    const runtime = inputs.runtimeInputs.find(value => value.package === name)!;
     assert.equal(runtime.moduleRoot, entry.root);
     assert.equal(runtime.target, `src/${name}`);
     assert.equal(runtime.qualifiedPackage, `fixture/external_${entry.role}/${name}`);
@@ -84,7 +102,7 @@ test('external inventory separates exact provider build owners from stable distr
     assert.ok(inputs.dataInputs.some(value => value.ownerRoot === entry.root &&
       value.destination.startsWith(`src/connectors/${entry.name}/`)));
   }
-  const core = inputs.runtimeInputs.find(entry => entry.package === 'connectors_builtin_node');
+  const core = inputs.runtimeInputs.find(entry => entry.package === 'connectors_builtin_node')!;
   assert.equal(core.namespace, 'actql/actql');
   assert.ok(Object.isFrozen(inputs.runtimeInputs));
   const packaged = inputs.installationTable.render(join(f.host, 'package'));
@@ -96,8 +114,8 @@ test('external inventory separates exact provider build owners from stable distr
 });
 
 test('external production cannot reuse a reviewed Core legacy context before compilation', async t => {
-  const f = fixture(t), inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
-  const inventory = JSON.parse(readFileSync(join(repository, 'scripts/owned-contract-version-legacy.json'), 'utf8'));
+  const f = fixture(t), inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
+  const inventory = JSON.parse(readFileSync(join(repository, 'scripts/owned-contract-version-legacy.json'), 'utf8')) as {entries: ReviewedContract[]};
   const reviewed = inventory.entries.find(entry => entry.path.startsWith('src/') &&
     entry.path.endsWith('.mbt') && !/_(?:wb)?test\.mbt$/u.test(entry.path));
   assert(reviewed);
@@ -122,9 +140,9 @@ test('external contract checks follow owned adapter helpers without traversing u
   // A source='.' package can coexist with cache/dependency trees and unrelated
   // links. Only the compiler's declared package closure is production input.
   for (const name of ['_build', '.mooncakes', 'node_modules']) symlinkSync('/unselected-cache', join(provider, name));
-  const inventory = JSON.parse(readFileSync(join(repository, 'scripts/owned-contract-version-legacy.json'), 'utf8'));
+  const inventory = JSON.parse(readFileSync(join(repository, 'scripts/owned-contract-version-legacy.json'), 'utf8')) as {entries: ReviewedContract[]};
   const token = inventory.entries.find(entry => entry.path.startsWith('src/') &&
-    entry.path.endsWith('.mbt') && !/_(?:wb)?test\.mbt$/u.test(entry.path)).token;
+    entry.path.endsWith('.mbt') && !/_(?:wb)?test\.mbt$/u.test(entry.path))!.token;
   writeFileSync(join(provider, 'adapters/connectors/external_read/host/helper.mjs'),
     `export const originalVersion = ${JSON.stringify(token)};\n`);
   const inputs = localNodePackageInputs(f.host, {buildInputs: resolveConnectorBuildInputs({
@@ -132,7 +150,7 @@ test('external contract checks follow owned adapter helpers without traversing u
     host: f.inputs.host.namespace,
     connectors: f.providers.map(entry => ({name: entry.name, module: `fixture/external_${entry.role}`,
       directory: `src/connectors/${entry.name}`})),
-  })});
+  })}) as ExternalLocalNodePackageInputs;
   await assert.rejects(buildExternalLocalNodeRuntime({inputs,
     destination: join(f.host, 'distribution'), compiledDirectory: join(f.host, 'compiled')}),
   /Unadmitted external source contract contexts/u);
@@ -140,7 +158,7 @@ test('external contract checks follow owned adapter helpers without traversing u
 
 test('external provider cannot replace an existing common Host runtime destination', t => {
   const f = fixture(t, {collision: true});
-  assert.throws(() => localNodePackageInputs(f.host, {buildInputs: f.inputs}),
+  assert.throws(() => localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs,
     /ConflictingLocalNodeRuntime:connectors\/duckdb\/host_node/);
 });
 
@@ -148,12 +166,12 @@ test('external distribution refuses a stale table and another composition root',
   const f = fixture(t);
   assert.throws(() => localNodePackageInputs(repository, {buildInputs: f.inputs}), /InvalidLocalNodeBuildRoot/);
   writeFileSync(join(f.host, 'adapters/connectors-builtin/installations.generated.mjs'), 'export const installedConnectors = [];\n');
-  assert.throws(() => localNodePackageInputs(f.host, {buildInputs: f.inputs}), /StaleLocalNodeInstallationTable/);
+  assert.throws(() => localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs, /StaleLocalNodeInstallationTable/);
 });
 
 test('external adapter graph preserves own helpers and generated installation edges', async t => {
   const f = fixture(t, {adapterImport: ({helper}) => helper});
-  const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
+  const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
   const graph = await inspectExternalLocalNodeAdapterGraph(inputs);
   assert.ok(Object.keys(graph.metafile.inputs).some(path => path.endsWith('/external_read/host/helper.mjs')));
   assert.ok(Object.keys(graph.metafile.inputs).some(path => path.endsWith('/external_effect/host/installation.mjs')));
@@ -163,13 +181,13 @@ test('cross-owner adapter and runtime imports refuse before a producer-relative 
   for (const target of [
     () => join(repository, 'adapters/host-common/runtime-result.mjs'),
     () => join(repository, '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    ({providers}) => join(providers[1].root, 'adapters/connectors/external_effect/host/installation.mjs'),
+    ({providers}: Parameters<AdapterImport>[0]) => join(providers[1].root, 'adapters/connectors/external_effect/host/installation.mjs'),
   ]) {
     // Admit the ordinary fixture inventory first. The tested inspector must
     // reject the later foreign edge even when no compiled Core runtime exists;
     // setup graph discovery must not turn this into a missing-file assertion.
     const f = fixture(t, {adapterImport: target, deferAdapterImport: true});
-    const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
+    const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
     f.applyAdapterImport();
     await assert.rejects(inspectExternalLocalNodeAdapterGraph(inputs), /CrossOwnerLocalNodeAdapterImport/);
   }
@@ -177,7 +195,7 @@ test('cross-owner adapter and runtime imports refuse before a producer-relative 
 
 test('external adapter cannot import a public package absent from the distribution dependency set', async t => {
   const f = fixture(t, {adapterImport: () => '@actql/run-host-core'});
-  const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
+  const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
   await assert.rejects(inspectExternalLocalNodeAdapterGraph(inputs), /UndeclaredLocalNodeDependency/);
 });
 
@@ -188,7 +206,7 @@ test('copying preserves an external author own packages/sdk helper path', async 
     writeFileSync(helper, 'export const independentlyOwned = 19;\n');
     return helper;
   }});
-  const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
+  const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
   const destination = join(f.host, 'package');
   await buildLocalNodeAdapters({root: f.host, inputs, destination});
   await buildLocalNodeAdapters({root: f.host, inputs, destination, check: true});
@@ -206,7 +224,7 @@ test('external providers cannot import the Core-only source preparation export',
   assert.equal(manifest.exports['./_internal/source-preparation'], './internal/private-source-preparation.mjs');
   for (const name of ['@actql/sdk/_internal/source-preparation', '@actql/sdk/_internal/source-preparation/extra']) {
     const f = fixture(t, {adapterImport: () => name});
-    const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs});
+    const inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
     await assert.rejects(inspectExternalLocalNodeAdapterGraph(inputs), /UndeclaredLocalNodeDependency/);
   }
 });
@@ -214,7 +232,7 @@ test('external providers cannot import the Core-only source preparation export',
 // Execute the authored load and its actual local helper bodies. Public helper
 // imports are explicit ports here: this checks fixture wiring, not Common,
 // Account, Resource, transport or packed Host acceptance.
-async function externalFixtureLoader(role, ports) {
+async function externalFixtureLoader(role: string, ports: FakeModule): Promise<(profile: FakeModule, options: FakeModule) => Promise<unknown>> {
   const {parse} = await import('acorn');
   const directory = join(repository, 'scripts/fixtures/external-installed', `external-${role}`);
   const source = readFileSync(join(directory,
@@ -228,9 +246,9 @@ async function externalFixtureLoader(role, ports) {
     origin: `https://external-${role}.fixture.invalid`, isAbsolute,
     viewsUrl: pathToFileURL(join(directory, 'src/connectors/external_read/source-views.json')),
     assets: pathToFileURL(join(directory, 'src/connectors/external_effect') + sep),
-    fail: code => {throw Object.assign(new Error(code), {code});},
-    text: value => typeof value === 'string' && value.length > 0,
-    exact: (value, keys) => value !== null && typeof value === 'object' &&
+    fail: (code: string) => {throw Object.assign(new Error(code), {code});},
+    text: (value: unknown) => typeof value === 'string' && value.length > 0,
+    exact: (value: unknown, keys: readonly string[]) => value !== null && typeof value === 'object' &&
       !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0'),
     cid: () => 'sha256:' + 'd'.repeat(64), createHash, nodeTypes, ...ports};
   return Function(...Object.keys(values),
@@ -240,28 +258,28 @@ async function externalFixtureLoader(role, ports) {
 
 // Source component only: actual standard driver/composer/Plan functions with
 // explicit typed Core ports. No Resource, Common ABI or ordinary acceptance.
-async function assertExternalStandardPlan(options, profile) {
+async function assertExternalStandardPlan(options: {write: {operation: string}; providerMoon: StandardPlan['providerMoon']}, profile: object) {
   const {deriveInstalledRowWrite} = await import('../adapters/host-node/installed-row-effect-standard-write.mjs');
   const standard = deriveInstalledRowWrite(options.write, 'external_effect');
   const quantities = Array.from({length:5},()=>Object.freeze({}));
   const capture = Object.freeze({}), request = Object.freeze({}), write = Object.freeze({});
   const originalPlan = Object.freeze({}), demand = Object.freeze({});
-  const ok = value => ({$tag:1,_0:value});
+  const ok = <Value,>(value: Value) => ({$tag:1,_0:value});
   const moon = {
-    clientProgramInstalledStandardCreateRequestRecipeCapacities(original) {
+    clientProgramInstalledStandardCreateRequestRecipeCapacities(original: unknown) {
       assert.equal(this,moon); assert.equal(original,profile); return ok(quantities);
     },
-    clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare(operation, originals) {
+    clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare(operation: string, originals: unknown[]) {
       assert.equal(this,moon);assert.equal(operation,'external_effect:events:create');
       assert.deepEqual(originals,quantities.slice(0,2));return ok(capture);
     },
-    clientProgramInstalledEffectOperationExtentFromCapacityPrepare(operation, original, transfer, physical) {
+    clientProgramInstalledEffectOperationExtentFromCapacityPrepare(operation: string, original: unknown, transfer: bigint, physical: boolean) {
       assert.equal(this,moon);assert.equal(operation,'external_effect:events:create');
       if(original===quantities[2]){assert.equal(transfer,0n);assert.equal(physical,false);return ok(request);}
       assert.equal(original,quantities[3]);assert.ok(transfer>0n);assert.equal(physical,true);return ok(write);
     },
     clientProgramEffectAcquisitionCount:()=>0,
-    clientProgramInstalledEffectOperationDemandWithControlsPrepare(p, stage, effect, members, rows, controls) {
+    clientProgramInstalledEffectOperationDemandWithControlsPrepare(p: unknown, stage: number, effect: string, members: readonly unknown[], rows: readonly unknown[], controls: unknown) {
       assert.equal(p,prepared);assert.equal(stage,0);assert.equal(effect,'create');
       // Capture and cold recovery are distinct constructor occurrences. Both
       // retain the SAME quoted extent; recovery cannot reuse capture's slot.
@@ -270,7 +288,7 @@ async function assertExternalStandardPlan(options, profile) {
       assert.deepEqual(rows,[request,write]);
       assert.equal(controls,quantities[4]);return ok(demand);
     },
-    clientProgramInstalledEffectManagedPlanPrepare(...args) {
+    clientProgramInstalledEffectManagedPlanPrepare(...args: unknown[]) {
       assert.equal(args[0],prepared);assert.equal(args[1],identity);
       assert.deepEqual(args.at(-1),[demand]);return ok(originalPlan);
     },
@@ -281,7 +299,7 @@ async function assertExternalStandardPlan(options, profile) {
   assert.deepEqual(recipe.captureConstruction,{operationIndex:0});
   assert.deepEqual(recipe.recoveryConstruction,{operationIndex:1});
   assert.notStrictEqual(recipe.captureConstruction,recipe.recoveryConstruction);
-  for(const entry of recipe.memberOperations) assert.strictEqual(entry.extent,capture);
+  for(const entry of recipe.memberOperations!) assert.strictEqual(entry.extent,capture);
   const prepared = Object.freeze({}),identity = Object.freeze({}),member = Object.freeze({effectId:'create'});
   const plan = prepareInstalledEffectManagedPlan({moon,facts:{prepared,identity},
     inputs:{installedContracts:{},values:'original-values'},unit:{stageIndex:0},members:[member],
@@ -291,7 +309,7 @@ async function assertExternalStandardPlan(options, profile) {
   const selected=standard.driver.prepareRequest({member:{kind:'create',resource:'events'},value});
   assert.equal(selected.requestCid,`sha256:${createHash('sha256').update('external_effect:POST:/events\0')
     .update(JSON.stringify(value)).digest('hex')}`);
-  assert.equal(selected.request.key,value.key);
+  assert.equal((selected.request as {key: string}).key,value.key);
   assert.deepEqual(standard.driver.requestFacts(selected.request).value,value);
 }
 
@@ -309,49 +327,49 @@ for (const role of ['read', 'effect']) {
       namespaceId: 'fixture', environment: 'fixture', siteKey: 'fixture', siteGeneration: 1,
       credentialAuthorityId: 'fixture', credentialKeyId: 'fixture',
       credentialPrivateKeyPath: '/fixture/key.pem', journalRoot: '/fixture/journal'});
-    const calls = [], legacy = [];
+    const calls: string[] = [], legacy: string[] = [];
     const prepared = Object.freeze({declaration, declared, environment});
     const implementation = Object.freeze({capacity: {}, runAcquisitionLimits: {maxBindings: 2, maxSecretBytes: 4096}});
     const reader = Object.freeze({original: 'reader'});
     const nativeProfile = Object.freeze({original:'native-profile'}), nativeQuantity=Object.freeze({});
     const provider = {
       externalReadRequestJson() {},externalReadPageJson() {},
-      externalEffectRequestJson(key,note) {assert.equal(this,provider);return JSON.stringify({body:JSON.stringify({key,note})});},
+      externalEffectRequestJson(key: string, note: string) {assert.equal(this,provider);return JSON.stringify({body:JSON.stringify({key,note})});},
       externalEffectObservationJson() {assert.equal(this,provider);return '{"kind":"unclassified-response"}';},
       installedStandardCreateConstructionProfile() {assert.equal(this,provider);return nativeProfile;},
       installedStandardCreateHttpLimits() {assert.equal(this,provider);return [4096,4096,16,3];},
-      externalEffectDriverConstructionCapacity(units) {assert.equal(this,provider);assert.ok(units>0n);return nativeQuantity;},
+      externalEffectDriverConstructionCapacity(units: bigint) {assert.equal(this,provider);assert.ok(units>0n);return nativeQuantity;},
     };
     const construction = Object.freeze({
       configurationReader: Object.freeze({
-        async readOriginalText(url) {calls.push('original-text'); return readFileSync(url, 'utf8');},
-        async readJson(path, options) {
+        async readOriginalText(url: URL) {calls.push('original-text'); return readFileSync(url, 'utf8');},
+        async readJson(path: string, options: {maxBytes: number}) {
           assert.equal(path, '/fixture/site.json'); assert.equal(options.maxBytes, 16384);
           calls.push('original-site'); return specification;
         },
       }),
-      prepareAuthoredDeclaration(wire) {
+      prepareAuthoredDeclaration(wire: string) {
         assert.equal(JSON.parse(wire).views[0].resource, role === 'read' ? 'records' : 'events');
         calls.push('declaration'); return prepared;
       },
-      prepareMappings(wire, writes) {
+      prepareMappings(wire: string, writes: readonly {resource: string; sources: readonly object[]}[]) {
         assert.equal(typeof wire, 'string'); assert.equal(writes[0].resource, 'events');
         assert.ok(Object.isFrozen(writes) && Object.isFrozen(writes[0]) &&
           Object.isFrozen(writes[0].sources) && writes[0].sources.every(Object.isFrozen));
         calls.push('mappings'); return Object.freeze({...prepared, mappings: Object.freeze([mapping])});
       },
       sourceReaderImplementation() {calls.push('implementation'); return implementation;},
-      createSourceReader(options) {
+      createSourceReader(options: FakeModule) {
         assert.equal(options.implementation, implementation);
         assert.equal(typeof options.preparePageReader, 'function');
         calls.push('reader'); return reader;
       },
-      async openRowSite(options) {
+      async openRowSite(options: FakeModule) {
         assert.equal(options.profile, specification);
         assert.equal(options.accountConfiguration, '{"original":"account"}');
         calls.push('site'); return Object.freeze({site, authorization});
       },
-      async createRowSource(options) {
+      async createRowSource(options: FakeModule) {
         assert.equal(options.providerReader, reader);
         assert.equal(Object.hasOwn(options, 'readPages'), false);
         for (const name of ['moon', 'declaration', 'declared', 'environmentWire', 'site', 'authorization']) {
@@ -359,7 +377,7 @@ for (const role of ['read', 'effect']) {
         }
         calls.push('source'); return adapter;
       },
-      prepareEffectDriverConstruction(projection) {
+      prepareEffectDriverConstruction(projection: {capacity(): unknown; project(): unknown}) {
         assert.equal(this,construction);assert.equal(projection.capacity(),nativeQuantity);
         calls.push('effect-construction');
         // Original methods/receiver survive reentry before projection.
@@ -367,7 +385,7 @@ for (const role of ['read', 'effect']) {
         provider.installedStandardCreateConstructionProfile=()=>assert.fail('No late native profile lookup');
         return projection.project();
       },
-      async createRowEffect(options) {
+      async createRowEffect(options: Parameters<typeof assertExternalStandardPlan>[0] & {driver?: unknown}) {
         assert.equal(options.driver,undefined);
         assert.equal(options.write.operation,'external_effect:events:create');
         await assertExternalStandardPlan(options,nativeProfile);
@@ -378,9 +396,9 @@ for (const role of ['read', 'effect']) {
       },
     });
     const load = await externalFixtureLoader(role, {
-      checked: value => value, rowSourceCheckEnvironment: () => environment,
+      checked: (value: unknown) => value, rowSourceCheckEnvironment: () => environment,
       rowSourceMapping: () => mapping,
-      async readFile(path, encoding) {
+      async readFile(path: string | URL, encoding: BufferEncoding) {
         if (typeof path === 'string') return Buffer.from(JSON.stringify(specification));
         return readFileSync(path, encoding);
       },
@@ -388,7 +406,7 @@ for (const role of ['read', 'effect']) {
       async openRowSourceCredentialSite() {legacy.push('site'); return site;},
       async createInstalledRowSource() {legacy.push('source'); return {unbound: true};},
       async createInstalledRowEffect() {legacy.push('effect'); return {unbound: true};},
-      async retainInstalledHostInitializationFailure(cause) {return cause;},
+      async retainInstalledHostInitializationFailure(cause: unknown) {return cause;},
     });
     const result = await load({version: role === 'read'
       ? 'actql-installed-external-read-source/0.1' : 'actql-installed-external-effect/0.1',
@@ -430,12 +448,12 @@ test('external read fixture retains its bound managed reader and original page p
   const implementation = Object.freeze({capacity: {},
     runAcquisitionLimits: Object.freeze({maxBindings: 2, maxSecretBytes: 4096})});
   const reader = Object.freeze({original: 'managed-reader'}), adapter = Object.freeze({original: 'adapter'});
-  const calls = [], bodies = [Buffer.from('first-original'), Buffer.from('second-original')];
-  let preparePageReader;
+  const calls: string[] = [], bodies = [Buffer.from('first-original'), Buffer.from('second-original')];
+  let preparePageReader: PageReader;
   const construction = {
     configurationReader: {async readJson() {return specification;}, async readOriginalText() {return '{}';}},
     prepareAuthoredDeclaration() {return {declared};},
-    sourceReaderImplementation(options) {
+    sourceReaderImplementation(options: {columnCount: number; limits: Record<string, number>}) {
       assert.equal(options.columnCount, 2);
       assert.equal(options.limits.maxResponseBytes, 4096);
       assert.equal(options.limits.maxTotalResponseBytes, 8192);
@@ -444,27 +462,27 @@ test('external read fixture retains its bound managed reader and original page p
       assert.equal(options.limits.maxTotalRows, 4);
       calls.push('implementation'); return implementation;
     },
-    async openRowSite(options) {
+    async openRowSite(options: FakeModule) {
       assert.equal(options.runAcquisitionLimits, implementation.runAcquisitionLimits);
       calls.push('site'); return {site: {}, authorization};
     },
-    createSourceReader(options) {
+    createSourceReader(options: {implementation: unknown; operation: string; preparePageReader: PageReader}) {
       assert.equal(options.implementation, implementation);
       assert.equal(options.operation, 'external_read:records:read');
       preparePageReader = options.preparePageReader;
       calls.push('reader'); return reader;
     },
-    async createRowSource(options) {
+    async createRowSource(options: FakeModule) {
       assert.equal(options.providerReader, reader);
       assert.equal(Object.hasOwn(options, 'readPages'), false);
       calls.push('source'); return adapter;
     },
   };
   const load = await externalFixtureLoader('read', {});
-  const projections = [];
+  const projections: number[] = [];
   const providerMoon = {
-    externalReadRequestJson(page) {return JSON.stringify({path: `/records?page=${page}`});},
-    externalReadPageJson(body, page) {
+    externalReadRequestJson(page: number) {return JSON.stringify({path: `/records?page=${page}`});},
+    externalReadPageJson(body: Buffer, page: number) {
       assert.equal(body, bodies[page]); projections.push(page);
       return JSON.stringify({rows: [{id: page === 0 ? 'first' : 'second', amount: page + 1}],
         next: page === 0 ? 1 : null});
@@ -474,7 +492,7 @@ test('external read fixture retains its bound managed reader and original page p
     accountConfigurationWire: '{}', siteProfilePath: '/fixture/site.json'},
   {construction, providerMoon, installation: {responseHeaders: []}}), adapter);
   assert.deepEqual(calls, ['implementation', 'site', 'reader', 'source']);
-  const pages = preparePageReader({resource: 'records', columns: ['id', 'amount']});
+  const pages = preparePageReader!({resource: 'records', columns: ['id', 'amount']});
   for (const pageIndex of [0, 1]) {
     const request = pages.fetchPage({pageIndex});
     assert.deepEqual(request, {method: 'GET', path: '/records', query: [['page', String(pageIndex)]]});
@@ -483,7 +501,7 @@ test('external read fixture retains its bound managed reader and original page p
       {rows: [{id: pageIndex === 0 ? 'first' : 'second', amount: pageIndex + 1}], done: pageIndex === 1});
   }
   assert.deepEqual(projections, [0, 1]);
-  assert.throws(() => preparePageReader({resource: 'foreign'}), {code: 'UndeclaredExternalReadResource'});
+  assert.throws(() => preparePageReader!({resource: 'foreign'}), {code: 'UndeclaredExternalReadResource'});
   assert.throws(() => pages.decodePage({accepted: false, statusCode: 503, body: bodies[0]}, {pageIndex: 0}),
     {code: 'ExternalReadProviderRejected'});
   providerMoon.externalReadRequestJson = () => JSON.stringify({refused: 'InvalidExternalReadPage'});
@@ -493,10 +511,13 @@ test('external read fixture retains its bound managed reader and original page p
     {code: 'InvalidExternalReadPage'});
 });
 
-for (const missing of ['sourceReaderImplementation', 'createSourceReader']) {
+for (const missing of ['sourceReaderImplementation', 'createSourceReader'] as const) {
   test(`external read fixture refuses missing ${missing} before acquiring its Site`, async () => {
     const load = await externalFixtureLoader('read', {});
-    const construction = {prepareAuthoredDeclaration() {assert.fail('No declaration');},
+    const construction: Partial<Record<typeof missing, () => never>> & {
+      prepareAuthoredDeclaration(): never; openRowSite(): never; createRowSource(): never;
+      configurationReader: {readOriginalText(): never; readJson(): never};
+    } = {prepareAuthoredDeclaration() {assert.fail('No declaration');},
       openRowSite() {assert.fail('No Site');}, createRowSource() {assert.fail('No adapter');},
       sourceReaderImplementation() {assert.fail('No implementation');},
       createSourceReader() {assert.fail('No reader');},
@@ -506,10 +527,10 @@ for (const missing of ['sourceReaderImplementation', 'createSourceReader']) {
   });
 }
 
-async function originalExternalFixtureTransport() {
+async function originalExternalFixtureTransport(): Promise<CapturedTransport> {
   const {parse} = await import('acorn');
   const fixture = readFileSync(join(repository, 'scripts/fixtures/external-installed/consumer.mjs'), 'utf8');
-  const declaration = (source, name) => parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
+  const declaration = (source: string, name: string) => parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node)
     .find(node => node?.type === 'FunctionDeclaration' && node.id.name === name);
   const transport = declaration(fixture, 'captureFixtureTransport');
@@ -531,8 +552,8 @@ for (const mode of ['ok', 'hold', 'lost-response']) {
     const effect = mode === 'lost-response';
     transport.state.readMode = mode === 'hold' ? 'hold' : 'ok';
     transport.state.effectMode = mode;
-    const binding = {}, charges = [];
-    let outcome = {kind: 'pending'};
+    const binding = {} as NonNullable<RequestOptions['binding']>, charges: number[] = [];
+    let outcome = {kind: 'pending'} as BoundaryResponse;
     const pending = receive({hostname: effect ? 'external-effect.fixture.invalid' : 'external-read.fixture.invalid',
       path: effect ? '/events' : '/records?page=0', method: effect ? 'POST' : 'GET',
       ...(effect ? {body: '{"key":"original","note":"literal note"}'} : {}),
@@ -541,15 +562,16 @@ for (const mode of ['ok', 'hold', 'lost-response']) {
       maxResponseBytes: 4096, binding, observeResponseBytes: count => {charges.push(count);}},
     code => {throw Object.assign(new Error(code), {code});});
     pending.then(value => {outcome = {kind: 'resolved', value};}, error => {outcome = {kind: 'rejected', error};});
-    const request = binding.request;
+    const request = binding.request!;
     await new Promise(setImmediate); await new Promise(setImmediate);
     if (mode === 'hold') {
       assert.equal(outcome.kind, 'pending');
       assert.equal(request.destroyed, false);
       controller.abort();
       await new Promise(setImmediate); await new Promise(setImmediate);
-      assert.equal(outcome.kind, 'rejected');
-      assert.equal(outcome.error.code, 'ABORT_ERR');
+      const retired = outcome as BoundaryResponse;
+      assert.equal(retired.kind, 'rejected');
+      assert.equal(retired.error.code, 'ABORT_ERR');
     } else if (effect) {
       assert.equal(outcome.kind, 'rejected');
       assert.equal(outcome.error.code, 'ECONNRESET');
