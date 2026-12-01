@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import type {TestContext} from 'node:test';
+import type {InstalledSlackFixtureCommon, InstalledSlackFailure} from './installed-slack-channels.fixture.mjs';
 import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 const common=await import(process.env.ACTQL_TEST_SLACK_COMMON_MODULE ??
-  new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href);
+  new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href) as InstalledSlackFixtureCommon;
 const providerUrl=process.env.ACTQL_SLACK_PROVIDER_MODULE ??
   new URL('../../../../_build/js/release/build/connectors/slack/host_node/host_node.js',import.meta.url);
-const provider=await import(providerUrl);
+const provider=await import(providerUrl as string);
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {loadInstalledSlackSource} from '../host/installed-slack-source.mjs';
 import {userListFixture,userListReadLimits} from './user-list-read.fixture.mjs';
@@ -18,21 +20,29 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
 import {createInstalledConnectorTable,installedConnectorForTable} from '../../../host-node/installed-connectors.mjs';
 import {installedSourceFixtureLifetime} from '../../../host-node/fixtures/installed-source-initialization.mjs';
+type Source = Awaited<ReturnType<typeof loadInstalledSlackSource>>;
+type SourceInput = Parameters<Source['prepare']>[0];
+type SourceLoadOptions = NonNullable<Parameters<typeof loadInstalledSlackSource>[1]>;
+type SourceEnvironment = {evidence_bundle_cid: string; schema_snapshots: readonly {source_ref: string;
+  source_view_contract_cid: string; carrier_schema_contract_cid: string}[]};
+
 const retainedWitnesses=new Set();
 const repo=new URL('../../../../',import.meta.url);
 // Durable Unknown is separate from physical retention. The original shared
 // reader may already acknowledge retirement before its failure is returned.
 // A remaining recovery, when present, must itself release the same resources.
-export async function assertRetiredSlackCapture(f,preparation,error){
-  assert.equal(error.outcome,'stopped');
-  if(error.recovery!==undefined){
-    await error.recovery.close();assert.notEqual(await error.recovery.cleanup(),false);
-    assert.equal(error.recovery.cleanupPending(),false);
+export async function assertRetiredSlackCapture(f: {common: InstalledSlackFixtureCommon},
+  preparation: {ledger: unknown}, error: unknown) {
+  const failure = error as InstalledSlackFailure;
+  assert.equal(failure.outcome,'stopped');
+  if(failure.recovery!==undefined){
+    await failure.recovery.close();assert.notEqual(await failure.recovery.cleanup(),false);
+    assert.equal(failure.recovery.cleanupPending(),false);
   }
   assert.deepEqual(ledgerUsageFieldsFor(f.common.clientProgramMultiCapturedLedgerUsage(preparation.ledger),
     ['reservedTransferBytes','heldBytes','reservedRetentionBytes','reservedExecutionBytes']),[0n,0n,0n,0n]);
 }
-export async function installedSlackFixture(t,{account='allow'}={}){
+export async function installedSlackFixture(t: TestContext,{account='allow'}={}){
   const lifetime=installedSourceFixtureLifetime(t);
   const f=await userListFixture(lifetime.transportContext,{accounted:false});
   const site={version:'actql-installed-slack-site/0.1',apiOrigin:f.scope.resourceOrigin,
@@ -45,7 +55,9 @@ export async function installedSlackFixture(t,{account='allow'}={}){
   const policy=canonicalJson({version:'actql-execution-account-config/0.1',account_id:'installed',entries:[{
     entry_id:'users',outcome:account,principal:{all:true},connection:{any_of:['slack:workspace']},
     resource:{any_of:['users']},operation:{any_of:['read']},exclusions:[]}]});
-  const profile={version:'actql-installed-slack-source/0.1',connectorId:'workspace',workspaceId:f.options.workspaceId,
+  const profile:{version: string; connectorId: string; workspaceId: string; siteProfilePath: string;
+    accountConfigurationWire: string; limits: Record<keyof typeof userListReadLimits | 'maxDeclarationBytes' |
+      'maxDeclarationNodes' | 'maxSecretBytes' | 'maxCaBytes', number>}={version:'actql-installed-slack-source/0.1',connectorId:'workspace',workspaceId:f.options.workspaceId,
     siteProfilePath,accountConfigurationWire:policy,limits:{...userListReadLimits,
       maxDeclarationBytes:4096,maxDeclarationNodes:1000,maxSecretBytes:128,maxCaBytes:16384}};
   const sources=lifetime.sources;
@@ -55,9 +67,9 @@ export async function installedSlackFixture(t,{account='allow'}={}){
     resolveSecret:async()=>{f.state.resolutions++;await f.state.resolved?.();return f.state.secret;}};
   const table=createInstalledConnectorTable(installedConnectors),installation=installedConnectorForTable(table,'source',profile);
   const initial=lifetime.open({...options,installation});
-  const load=async(overrides={})=>initial.load(loadInstalledSlackSource,profile,{...options,...overrides});
-  const prepare=async(source,{format='sql',selection='id, name'}={})=>{
-    const env=JSON.parse(source.environmentWire);
+  const load=async(overrides: Partial<typeof options> = {})=>initial.load(loadInstalledSlackSource,profile,{...options,...overrides});
+  const prepare=async(source: Source,{format='sql',selection='id, name'}={})=>{
+    const env=JSON.parse(source.environmentWire) as SourceEnvironment;
     const check=common.clientProgramCheckEnvironment(source.environmentWire,env.evidence_bundle_cid,
       false,false,true,false,false,false,false);assert.ok(check);
     const view=env.schema_snapshots.find(v=>v.source_ref===source.sourceReadAccesses[0].sourceRef);assert.ok(view);
@@ -75,7 +87,7 @@ export async function installedSlackFixture(t,{account='allow'}={}){
       fragment=JSON.stringify(aoa.execution_contracts['ACTQL.expression_fragment/0.1']),
       ordered=JSON.stringify(aoa.execution_contracts['REL.derive.ordered']);
     const contracts=checked(common.clientPrepareInstalledSequenceContracts(registry,values,fragment,ordered));
-    const preparation={preparedProgram,registry:contracts,values,
+    const preparation={preparedProgram,registry:contracts as SourceInput['registry'],values,
       fragment,ordered};
     const preparedSource=await source.prepare(preparation),planned=source.ledgerCapacity(preparedSource);
     const ledger=common.clientProgramPrepareSingleCapturedLocalInstalledLedger(preparedProgram,
@@ -84,7 +96,7 @@ export async function installedSlackFixture(t,{account='allow'}={}){
     assert.ok(ledger,`original ${format} Source graph must prepare its same installed Ledger; tasks=${common.clientProgramTaskCount(preparedProgram)}`);
     return{...preparation,preparedSource,ledger};
   };
-  const retain=async(capture,ledger)=>{
+  const retain=async(capture: unknown,ledger: unknown)=>{
     retainedWitnesses.add({capture,ledger,sources,f});
     await writeFile(join(f.root,'retained-reader-witness.json'),JSON.stringify({
       qualification:'Fixture witness retention only; retirement asserted separately through the original shared reader',

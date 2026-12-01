@@ -613,7 +613,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack lost original reply"
               },
               {
@@ -639,7 +639,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack stop during original resolver"
               },
               {
@@ -709,19 +709,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack actual text Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('ordinary installed Slack entrance"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack shared reader snapshots original callbacks"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack original workspace observation"
               },
               {
@@ -733,11 +733,11 @@
                 "anchor": "test('Slack channel count preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channel Account denial"
               },
               {
@@ -745,11 +745,11 @@
                 "anchor": "## Installed messages Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack messages uses original messages Account decisions"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack channels Account permission cannot substitute"
               }
             ]
@@ -926,7 +926,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack lost original reply"
               },
               {
@@ -960,7 +960,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack stop during original resolver"
               },
               {
@@ -1054,19 +1054,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack actual text Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('ordinary installed Slack entrance"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack shared reader snapshots original callbacks"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack original workspace observation"
               },
               {
@@ -1078,11 +1078,11 @@
                 "anchor": "test('Slack channel count preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channel Account denial"
               },
               {
@@ -1090,11 +1090,11 @@
                 "anchor": "## Installed messages Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack messages uses original messages Account decisions"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack channels Account permission cannot substitute"
               },
               {
@@ -1727,11 +1727,11 @@
                 "anchor": "test('Slack channel count preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channel Account denial"
               },
               {

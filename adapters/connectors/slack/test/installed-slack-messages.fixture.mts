@@ -1,6 +1,6 @@
 import {installedSlackChannelsFixture} from './installed-slack-channels.fixture.mjs';
 
-export async function installedSlackMessagesFixture(t,{account='allow',resource='messages'}={}){
+export async function installedSlackMessagesFixture(t: Parameters<typeof installedSlackChannelsFixture>[0],{account='allow',resource='messages'}={}){
   const f=await installedSlackChannelsFixture(t,{account,resource});
   // Eight actual exchanges: identity/list, then identity/history/replies for
   // each selected conversation. This explicit component bound is not normal
@@ -13,15 +13,14 @@ export async function installedSlackMessagesFixture(t,{account='allow',resource=
     {type:'message',ts:'2.000001',thread_ts:'1.000001',text:'child'}],
   D1:[{type:'message',ts:'3.000000001',text:'direct'}]};
   f.state.beforeResponse=async(request,response)=>{
-    const url=new URL(request.url,f.scope.resourceOrigin);let body;
+    const url=new URL(request.url!,f.scope.resourceOrigin);let body;
     if(url.pathname==='/api/conversations.list')body={ok:true,channels:f.state.conversations,response_metadata:{next_cursor:null}};
-    if(url.pathname==='/api/conversations.history')body={ok:true,messages:f.state.messages[url.searchParams.get('channel')],
+    if(url.pathname==='/api/conversations.history')body={ok:true,messages:f.state.messages[url.searchParams.get('channel')!],
       has_more:false,response_metadata:{next_cursor:null}};
-    if(url.pathname==='/api/conversations.replies')body={ok:true,messages:f.state.replies[url.searchParams.get('channel')],
+    if(url.pathname==='/api/conversations.replies')body={ok:true,messages:f.state.replies[url.searchParams.get('channel')!],
       has_more:false,response_metadata:{next_cursor:null}};
     if(body!==undefined){response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(body));}
     await f.state.afterResponse?.(request,response);
   };
   return f;
 }
-

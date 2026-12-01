@@ -3,21 +3,22 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {installedSlackMessagesFixture} from './installed-slack-messages.fixture.mjs';
 import {assertRetiredSlackCapture} from './installed-slack.fixture.mjs';
+import type {InstalledSlackQueryCapture, InstalledSlackFailure, InstalledSlackFixtureCommon} from './installed-slack-channels.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 
 const parameterDeclarations='{"channel":{"type":"string"},"count":{"type":"int64"}}';
 const selection='id, channel, ts, reply_count';
 const predicate='channel = @channel AND reply_count = @count';
-const options=(format,channel='D1',count='0')=>({format,selection,predicate,parameterDeclarations,
+const options=(format: string,channel='D1',count: string | number | null='0')=>({format,selection,predicate,parameterDeclarations,
   parameters:JSON.stringify({channel,count})});
 
-function request(common,prepared){
+function request(common: InstalledSlackFixtureCommon,prepared: unknown){
   // Request identity DATA does not supply Account authority or Source funding.
   const value=common.clientProgramRequestIdentity(prepared,`sha256:${'a'.repeat(64)}`,
     'slack-parameter-test',common.clientProgramSourceFreeInputIntentCid());
   assert.ok(value);return value;
 }
-function expectedParametersCid(channel,count){
+function expectedParametersCid(channel: string,count: string){
   // Independent complete canonical parameter-value preimage, including the
   // distinct int64 marker. Neither Number nor a vendor string is substituted.
   const wire=`{"values":{"channel":${JSON.stringify(channel)},"count":{"$actql_value":["int64",${JSON.stringify(count)}]}},"version":"actql-parameter-values/0.1"}`;
@@ -29,7 +30,7 @@ for(const format of ['sql','aql'])test(`installed Slack ${format} Parameters bin
   const p=await f.prepare(source,options(format));
   assert.equal(f.common.clientRequestParametersCid(request(f.common,p.preparedProgram)),expectedParametersCid('D1','0'));
   const opened=await source.openCapture(p);await f.retain(opened,p.ledger);
-  const exported=checked(f.common.clientProgramExportSourceCapture(opened.capture.source(),opened.requirement,'slack-parameter-source'));
+  const exported=checked(f.common.clientProgramExportSourceCapture(opened.capture.source(),(opened as InstalledSlackQueryCapture).requirement,'slack-parameter-source'));
   // Common admits every original response row before applying the checked
   // Filter to the capture. This is not a published Run or vendor pushdown.
   assert.deepEqual(f.common.clientProgramSourceCaptureExportRows(exported).map(v=>{
@@ -37,7 +38,7 @@ for(const format of ['sql','aql'])test(`installed Slack ${format} Parameters bin
   }),[['D1:3.000000001','D1','0']]);
   assert.equal(f.state.requests.length,8);
   for(const r of f.state.requests){
-    const url=new URL(r.path,f.scope.resourceOrigin);
+    const url=new URL(r.path!,f.scope.resourceOrigin);
     if(url.pathname==='/api/conversations.history'){
       assert.equal(url.searchParams.has('oldest'),false);
       assert.equal(url.searchParams.has('latest'),false);
@@ -82,7 +83,7 @@ test('installed Slack acquisition refuses copied and foreign original preparatio
 test('installed Slack Parameter residuals cannot hide an invalid original excluded message',async t=>{
   const f=await installedSlackMessagesFixture(t);f.state.replies.C1[1].text=[];
   const source=await f.load(),p=await f.prepare(source,options('aql'));let original;
-  await assert.rejects(source.openCapture(p),error=>{original=error;return error.code==='MoonBitHostFailure';});
+  await assert.rejects(source.openCapture(p),error=>{original=error;return (error as InstalledSlackFailure).code==='MoonBitHostFailure';});
   await f.retain(original,p.ledger);
   assert.equal(f.state.requests.length,5);await assertRetiredSlackCapture(f,p,original);
 });

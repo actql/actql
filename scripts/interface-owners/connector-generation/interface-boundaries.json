@@ -822,7 +822,7 @@
                 "anchor": "installed Notion optional TLS authority is bounded original PEM before native transport"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
@@ -830,11 +830,11 @@
                 "anchor": "## Installed messages Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack messages uses original messages Account decisions"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack channels Account permission cannot substitute"
               },
               {
