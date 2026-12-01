@@ -12,6 +12,7 @@ import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 
+type CommandFailure = {stdout?: string; stderr?: string};
 const execute = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 const scratchParent = process.env.ACTQL_TEST_SCRATCH_ROOT;
@@ -72,7 +73,7 @@ try {
       {mode: 0o600},
     ),
   ]);
-  const writeTrust = async ({admitA, admitB}) => writeFile(
+  const writeTrust = async ({admitA, admitB}: {admitA: boolean; admitB: boolean}) => writeFile(
     join(inputRoot, 'trust.json'),
     JSON.stringify({
       authorities: [
@@ -95,7 +96,8 @@ try {
   );
   await writeTrust({admitA: true, admitB: false});
 
-  const prepare = async (number, component, keyId, privateKey) => {
+  const prepare = async (number: number, component: Uint8Array, keyId: string,
+    privateKey: Parameters<typeof signRemoteRuntimeBundle>[2]['privateKey']) => {
     const manifest = control.prepare({
       issuerAuthority: 'bundle-authority-a',
       bundleName: 'native-site-runtime',
@@ -164,7 +166,7 @@ try {
     '--max-owners', '4',
     '--max-record-bytes', '1048576',
   ];
-  const invoke = async arguments_ => {
+  const invoke = async (arguments_: string[]) => {
     const namespaced = nativeSiteNamespace !== undefined;
     const command = namespaced ? 'sudo' : executable;
     const commandArguments = namespaced
@@ -181,10 +183,10 @@ try {
       maxBuffer: 2 * 1024 * 1024,
     });
   };
-  const run = async (...operation) => JSON.parse(
+  const run = async (...operation: string[]) => JSON.parse(
     (await invoke([...common, ...operation])).stdout,
   );
-  const install = async (number, bundle) => run(
+  const install = async (number: number, bundle: Awaited<ReturnType<typeof prepare>>) => run(
     'install',
     '--install-id', `native-cli-install-${number}`,
     '--signature-key-id', bundle.keyId,
@@ -195,10 +197,10 @@ try {
     '--component-name', bundle.names.component,
   );
 
-  const snapshotStore = async directory => {
+  const snapshotStore = async (directory: string) => {
     if (!existsSync(directory)) return null;
-    const snapshot = [];
-    const visit = async (path, prefix) => {
+    const snapshot: [string, string | null][] = [];
+    const visit = async (path: string, prefix: string) => {
       const entries = await readdir(path, {withFileTypes: true});
       entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       for (const entry of entries) {
@@ -216,7 +218,7 @@ try {
     await visit(directory, '');
     return snapshot;
   };
-  const assertRefusalsBeforeStore = async directory => {
+  const assertRefusalsBeforeStore = async (directory: string) => {
     const before = await snapshotStore(directory);
     const arguments_ = [...common];
     arguments_[1] = directory;
@@ -224,9 +226,9 @@ try {
     // when opening the Store. This nonexistent path is never created.
     arguments_[arguments_.indexOf('--sqlite-library') + 1] =
       join(root, 'must-not-load.sqlite');
-    const refuse = async (selected, expected) => {
+    const refuse = async (selected: string[], expected: string) => {
       await assert.rejects(invoke(selected), error =>
-        `${error.stdout}\n${error.stderr}`.includes(expected));
+        `${(error as CommandFailure).stdout}\n${(error as CommandFailure).stderr}`.includes(expected));
       assert.deepEqual(await snapshotStore(directory), before);
     };
     for (const retired of ['--issuer-authority', '--key-id', '--public-key-name']) {
@@ -274,7 +276,7 @@ try {
   );
   await assert.rejects(
     install(3, rejected),
-    error => `${error.stdout}\n${error.stderr}`.includes('admission-rejected'),
+    error => `${(error as CommandFailure).stdout}\n${(error as CommandFailure).stderr}`.includes('admission-rejected'),
   );
   assert.equal((await run('list')).length, 1);
   assert.deepEqual((await install(2, second)).state, ['0', '0', '0']);
@@ -310,7 +312,7 @@ try {
   });
   const recovered = await run('recover');
   assert.equal(recovered.length, 2);
-  assert.ok(recovered.every(value => value.state[1] === '3'));
+  assert.ok(recovered.every((value: {state: readonly string[]}) => value.state[1] === '3'));
   const multiExecutable = Buffer.from('native-multi-runtime');
   const multiLibrary = Buffer.from('native-multi-library');
   const multiManifest = control.prepare({
@@ -359,14 +361,14 @@ try {
   await assert.rejects(
     run(...multiArguments, '--install-id', 'multi-missing',
       '--component-file', 'runtime_executable=multi-executable.bin'),
-    error => `${error.stdout}\n${error.stderr}`
+    error => `${(error as CommandFailure).stdout}\n${(error as CommandFailure).stderr}`
       .includes('component-file inventory mismatch'),
   );
   await assert.rejects(
     run(...multiArguments, '--install-id', 'multi-swapped',
       '--component-file', 'duckdb_library=multi-executable.bin',
       '--component-file', 'runtime_executable=multi-library.bin'),
-    error => `${error.stdout}\n${error.stderr}`
+    error => `${(error as CommandFailure).stdout}\n${(error as CommandFailure).stderr}`
       .includes('component'),
   );
   assert.deepEqual((await run(

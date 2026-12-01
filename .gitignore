@@ -8297,3 +8297,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-effect-capture-crash.d.mts
 /scripts/test-native-publication-store-lock.mjs
 /scripts/test-native-publication-store-lock.d.mts
+/benchmarks/retained-results/native-owner-acceptance.mjs
+/benchmarks/retained-results/native-owner-acceptance.d.mts
+/benchmarks/retained-results/node-acquisition-acceptance.mjs
+/benchmarks/retained-results/node-acquisition-acceptance.d.mts
+/benchmarks/retained-results/node-cancellation-acceptance.mjs
+/benchmarks/retained-results/node-cancellation-acceptance.d.mts
+/benchmarks/retained-results/run-local-native-profile.mjs
+/benchmarks/retained-results/run-local-native-profile.d.mts
+/scripts/test-native-runtime-bundle-cli.mjs
+/scripts/test-native-runtime-bundle-cli.d.mts

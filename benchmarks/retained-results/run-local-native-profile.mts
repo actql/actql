@@ -17,6 +17,37 @@ import {captureLocalExecution, captureLimitBytes} from './local-profile-capture.
 import {nativeProfileSchedule, nativeOperationalSchedule, nativeEmpiricalSchedule, localProcessFailureOutcome, profileDigest, validateLocalObservation,
   aggregateLocalProfiles, describeObservationOverhead} from './local-performance-profile.mjs';
 
+import type {CaptureMode, LocalObservation} from './local-performance-profile.mjs';
+
+type Product = ReturnType<typeof admitNativeDirectProduct>;
+type Owner = Product['ownerCorrespondence'];
+type Candidate = Owner['observations']['candidates'][number];
+type Realization = 'fresh' | 'resident';
+type ScheduleStep = {index: number; round: number; mode: CaptureMode; realization: Realization; arm?: string};
+type TrialMapping = NonNullable<LocalObservation['mapping']> & {
+  acquisition: Product['acquisitionChoice']; candidateProjections: Candidate[];
+  explanations: Owner['observations']['explanations']; attempts: Owner['attempts'];
+  physicalExecutionSite: string; holdings: Product['taskHoldings']; taskUsages: Product['taskUsages'];
+  finalUsage: Product['record']['usage'];
+};
+type Trial = LocalObservation & {
+  conditions: LocalObservation['conditions'] & {schemaLayout: string; limitsDigest: string; authorizedScope: string};
+  capture: {status: string; reason?: string; elapsedMs?: number; failureDiagnostic?: boolean};
+  mapping?: TrialMapping; unknown: string[];
+  originalRecordDigest?: string; operatorMeasurements?: unknown; preparation?: unknown;
+  intervention?: unknown; rawEvidence?: unknown;
+  empirical?: {rankings: unknown[]; responses: unknown[]; sidecars: unknown[]; fallbacks: string[];
+    revokedRequests: string[]; oldStateRefusals: string[]; consultationMicroseconds: number[];
+    templatePreparationMs?: number};
+  failure?: {code: string | number | null; signal: string | null; cleanup: string; elapsedMs: number};
+};
+type Summary = {
+  checkpointWritesMs: number[];
+  profiles?: ReturnType<typeof aggregateLocalProfiles>;
+  overhead?: ReturnType<typeof describeObservationOverhead>;
+  aggregationMs?: number; modeInvariance?: {realization?: string; count?: number; unchanged: boolean | null; scope: string}[];
+  provenanceReadback?: Record<string, boolean>; accepted?: boolean; experimentElapsedMs?: number;
+};
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const destination = resolve(process.argv[2] ?? '');
 const operational = process.argv[3] === '--operational-six';
@@ -26,7 +57,7 @@ assert((process.argv.length === 3 || process.argv.length === 4 && (operational |
   !destination.startsWith(root + sep), 'ExpectedExternalOwnedProfileDirectory');
 assert.notEqual(process.env.ACTQL_NATIVE_PROBE_PROFILE, 'debug', 'ProfileRequiresReleaseProbe');
 const exec = promisify(execFile), experimentStart = performance.now();
-const git = async args => (await exec('git', args, {cwd: root})).stdout.trim();
+const git = async (args: string[]) => (await exec('git', args, {cwd: root})).stdout.trim();
 const revision = await git(['rev-parse', 'HEAD']);
 assert.equal(await git(['status', '--porcelain']), '', 'ProfileRequiresCleanSource');
 const fixture = retainedCase(workloads[2], 'text-1024', 1000);
@@ -48,11 +79,11 @@ const instrumentationRevision = profileDigest(await Promise.all(instrumentation.
   [path, 'sha256:' + await sha256File(join(root, 'benchmarks/retained-results', path))])));
 const environment = {platform: process.platform, arch: process.arch, osRelease: release(),
   cpuModels: [...new Set(cpus().map(cpu => cpu.model))], logicalCpus: cpus().length,
-  node: process.version, libraryDigest, toolchain: JSON.parse(await readFile(join(root, 'toolchain.json'))),
+  node: process.version, libraryDigest, toolchain: JSON.parse(await readFile(join(root, 'toolchain.json'), 'utf8')),
   experimentConcurrency: 1, providerThreads: 'unknown', competingLoad: 'uncontrolled'};
 const comparison = empiricalStage === 'evaluation' ? await loadLocalOperationalProfile(resolve(process.argv[4])) : null;
 if (comparison) {assert.equal(comparison.report.revision,revision);assert.equal(comparison.report.binaryDigest,binaryDigest);
-  assert.equal(comparison.report.scheduleKind,'empirical-comparison');assert(comparison.report.accepted);
+  assert.equal(comparison.report.scheduleKind,'empirical-comparison');assert((comparison.report as typeof comparison.report & {accepted?: boolean}).accepted);
   assert.equal(comparison.report.observations.length,6);}
 await mkdir(destination, {mode: 0o700}); // Refuse an existing destination: originals are immutable.
 const database = comparison ? join(resolve(process.argv[4]),'source.duckdb') : join(destination, 'source.duckdb');
@@ -62,13 +93,13 @@ if (!comparison) await exec(process.execPath, [join(root,
 fixture.workload, fixture.layout, String(fixture.rows)], {cwd: root, timeout: fixture.limits.timeoutMs});
 const sourcePreparationMs = performance.now() - sourceStart;
 const inputDigest = 'sha256:' + await sha256File(database);
-const controls = {fresh: {residentPolicy: false, nativeRates: ['1000', '1000', '1000']},
+const controls: Record<Realization, Partial<Parameters<typeof prepareNativeDirectProduct>[0]>> = {fresh: {residentPolicy: false, nativeRates: ['1000', '1000', '1000']},
   resident: {residentPolicy: true, nativeRates: ['1000', '1000', '1000']}};
 if (empiricalStage) controls.resident = {residentPolicy:true,nativeRates:['1','1','1'],
   residentEstimates:{preparationMilliseconds:'1000',cleanupMilliseconds:'1000',
     taskMilliseconds:['1000','1000','1000'],importMilliseconds:['1000','1000','1000','1000']}};
-const observations = [], schedule = empiricalStage ? nativeEmpiricalSchedule(empiricalStage)
-  : operational ? nativeOperationalSchedule() : nativeProfileSchedule();
+const observations: Trial[] = [], schedule = (empiricalStage ? nativeEmpiricalSchedule(empiricalStage)
+  : operational ? nativeOperationalSchedule() : nativeProfileSchedule()) as ScheduleStep[];
 
 const report = {version: 'actql-local-native-profile-experiment/0.1', revision,
   compiledSourceRevision: revision, buildWitness, binaryDigest, environment, instrumentationRevision,
@@ -88,7 +119,7 @@ const report = {version: 'actql-local-native-profile-experiment/0.1', revision,
     commonSourcePreparation: 'separate cost before all executions',
     aggregate: 'separate parent basic aggregation cost; not an operator interval',
     empiricalCosts: 'raw stream persistence/digests and template derivation/persistence measured separately; overlap end-to-end/process-cycle, not task processing',
-    overlapping: true, osCache: 'uncontrolled'}, observations};
+    overlapping: true, osCache: 'uncontrolled'}, observations} as Summary & {measurementScopes: object; freshnessPolicy: {maxAgeMs: number; minimumSamples: number; scope: string}};
 const checkpoint = async () => {
   const started = performance.now();
   await writeFile(join(destination, 'experiment.json'), JSON.stringify(report, null, 2) + '\n', {mode: 0o600});
@@ -104,26 +135,26 @@ for (const step of schedule) {
     environmentDigest: profileDigest(environment), controlDigest: profileDigest(controls[step.realization]),
     concurrency: 1, processState: 'new-process-and-environment', osCache: 'uncontrolled',
     authorizedScope: 'local-synthetic-fixture-only; no export/sharing'};
-  const item = {version: 'actql-local-performance-observation/0.1', id: `trial-${step.index}`,
+  const item: Trial = {version: 'actql-local-performance-observation/0.1', id: `trial-${step.index}`,
     round: step.round, conditions, observedAt: Date.now(), outcome: 'unobserved', ownerAccepted: false,
     metrics: Object.fromEntries(['processCycleMs', 'coldMs', 'warmMs', 'cleanupMs', 'executionMs',
-      'captureMs', 'recordingMs', 'observedEndToEndMs'].map(name => [name, null])),
+      'captureMs', 'recordingMs', 'observedEndToEndMs'].map(name => [name, null])) as LocalObservation['metrics'],
     capture: {status: 'missing', reason: 'execution-not-completed'}, unknown: []};
   const started = performance.now();
-  let rawExecution;
+  let rawExecution: Awaited<ReturnType<typeof executeNativeDirectProduct>> | undefined;
   try {
     let templatePreparationMs = 0;
     let invocation = await prepareNativeDirectProduct({root, fixture, database, directory,
       ...controls[step.realization], phaseObserver: step.mode !== 'off'});
     if (empiricalStage) {
-      const extra = ['--empirical-mode',step.arm.startsWith('position-') ? 'forced' : 'empirical',
+      const extra = ['--empirical-mode',step.arm!.startsWith('position-') ? 'forced' : 'empirical',
         '--empirical-fallback','offline','--sqlite-library','/usr/lib/libsqlite3.dylib'];
-      if (empiricalStage === 'comparison') extra.push('--empirical-position',step.arm.slice('position-'.length));
+      if (empiricalStage === 'comparison') extra.push('--empirical-position',step.arm!.slice('position-'.length));
       if (empiricalStage === 'evaluation') {
         const templateStarted=performance.now();
-        const first = comparison.report.observations[0].mapping.candidateProjections.find(p=>p.task===1);
+        const first = (comparison!.report.observations[0].mapping.candidateProjections.find(p=>p.task===1))!;
         const candidates={canonical_json:JSON.stringify(first.body),cid:profileDigest(JSON.stringify(first.body))};
-        const template=localOperationalTemplate({profile:comparison,
+        const template=localOperationalTemplate({profile:comparison!,
           conditions:step.arm==='offline-fallback'&&step.round===0 ? {...conditions,inputDigest:'different-input'} : conditions,
           task:1,candidates,now:Date.now()});
         if (step.arm==='offline-fallback'&&step.round===1) {
@@ -133,7 +164,7 @@ for (const step of schedule) {
         if (step.arm==='offline-fallback'&&step.round===2) {template.oldest_ms='0';template.newest_ms='0';}
 
         const bytes=JSON.stringify(template);await writeFile(join(directory,'task-1.json'),bytes,{flag:'wx',mode:0o600});
-        extra.push('--empirical-profile-root',directory,'--empirical-profile-revision',comparison.profileRevision,
+        extra.push('--empirical-profile-root',directory,'--empirical-profile-revision',comparison!.profileRevision,
           '--empirical-template-pin',profileDigest(bytes));
         templatePreparationMs=performance.now()-templateStarted;
       }
@@ -149,11 +180,11 @@ for (const step of schedule) {
       choice.resident === (step.realization === 'resident')), 'ExperimentChoiceMismatch');
     else {
       const first=owner.observations.candidates.find(p=>p.task===1);
-      assert.deepEqual(first.body[5].map(c=>c[0]).sort((a,b)=>a-b),[0,7],'ChangedEmpiricalCandidateSet');
-      const baseline=observations[0]?.mapping.candidateProjections.find(p=>p.task===1)?.body;
-      if (baseline) assert.deepEqual(first.body,baseline,'EmpiricalSnapshotDrift');
-      if (comparison) assert.deepEqual(first.body,comparison.report.observations[0].mapping.candidateProjections.find(p=>p.task===1).body,'ComparisonSnapshotMismatch');
-      if (empiricalStage==='comparison') assert.equal(owner.observations.choices[0].position,Number(step.arm.slice('position-'.length)));
+      assert.deepEqual(first!.body[5].map(c=>c[0]).sort((a,b)=>a-b),[0,7],'ChangedEmpiricalCandidateSet');
+      const baseline=observations[0]?.mapping!.candidateProjections.find(p=>p.task===1)?.body;
+      if (baseline) assert.deepEqual(first!.body,baseline,'EmpiricalSnapshotDrift');
+      if (comparison) assert.deepEqual(first!.body,comparison.report.observations[0].mapping.candidateProjections.find(p=>p.task===1)!.body,'ComparisonSnapshotMismatch');
+      if (empiricalStage==='comparison') assert.equal(owner.observations.choices[0].position,Number(step.arm!.slice('position-'.length)));
       if (step.arm==='offline-fallback') assert.equal(owner.observations.choices[0].position,0,'ControlledOfflineBaselineChanged');
     }
     const metadata = {id: item.id, revision, binaryDigest, inputDigest, instrumentationRevision,
@@ -176,13 +207,13 @@ for (const step of schedule) {
         ...nativeCostObservation({status: 'verified-diagnostic', host: 'native',
         selectionInput: {phaseObserver: true}, physicalPhaseEvents: execution.physicalPhaseEvents,
         ownerCorrespondence: owner, taskIntervals: product.taskIntervals,
-        result: {cleanup_us: product.record.cleanup_us}, physicalPhases: product.physicalPhases})};
+        result: {cleanup_us: product.record.cleanup_us}, physicalPhases: product.physicalPhases!})};
     item.preparation = product.preparation;
     if (empiricalStage) {
       item.intervention={phase:empiricalStage,arm:step.arm};
-      const lines=prefix=>execution.stdout.split('\n').filter(line=>line.startsWith(prefix)).map(line=>line.slice(prefix.length));
-      item.empirical={rankings:lines('empirical-ranking:').map(JSON.parse),responses:lines('empirical-response:').map(JSON.parse),
-        sidecars:lines('empirical-sidecar:').map(JSON.parse),fallbacks:lines('empirical-fallback:'),
+      const lines=(prefix: string)=>execution.stdout.split('\n').filter(line=>line.startsWith(prefix)).map(line=>line.slice(prefix.length));
+      item.empirical={rankings:lines('empirical-ranking:').map(text => JSON.parse(text)),responses:lines('empirical-response:').map(text => JSON.parse(text)),
+        sidecars:lines('empirical-sidecar:').map(text => JSON.parse(text)),fallbacks:lines('empirical-fallback:'),
         revokedRequests:lines('empirical-old-request-refused:'),oldStateRefusals:lines('empirical-old-state-refused:'),
         consultationMicroseconds:lines('empirical-consult-us:').map(Number)};
       const rawRecordingStarted=performance.now();
@@ -199,7 +230,8 @@ for (const step of schedule) {
       warmMs: product.warmMs, cleanupMs: product.cleanupMs, executionMs: product.executionMs,
       captureMs: item.capture.elapsedMs});
     if (!['complete', 'omitted'].includes(item.capture.status)) item.unknown.push('capture-incomplete');
-  } catch (error) {
+  } catch (cause) {
+    const error = cause as NodeJS.ErrnoException & {signal?: string; stdout?: string; stderr?: string};
     // A killed process is interrupted, never owner-confirmed Cancelled.
     item.outcome = localProcessFailureOutcome(error);
     item.ownerAccepted = false;
@@ -235,7 +267,7 @@ report.overhead = describeObservationOverhead(observations);
 report.aggregationMs = performance.now() - aggregateStart;
 report.modeInvariance = ['fresh', 'resident'].map(realization => {
   const members = observations.filter(item => item.conditions.realization === realization);
-  const invariant = item => ({holdings: item.mapping?.holdings, taskUsages: item.mapping?.taskUsages,
+  const invariant = (item: Trial) => ({holdings: item.mapping?.holdings, taskUsages: item.mapping?.taskUsages,
     attempts: item.mapping?.attempts, finalUsage: item.mapping?.finalUsage});
   const baseline = operational || empiricalStage ? members[0] : members.find(item => item.conditions.captureMode === 'off');
   const baselineDigest = baseline?.ownerAccepted ? profileDigest(invariant(baseline)) : null;
@@ -261,5 +293,5 @@ await writeFile(join(destination, 'recording-costs.json'), JSON.stringify({
   elapsedThroughFinalCheckpointMs: performance.now() - experimentStart,
   scope: 'includes final experiment checkpoint; excludes this cost receipt write'}, null, 2) + '\n', {flag: 'wx', mode: 0o600});
 console.log(JSON.stringify({accepted: report.accepted, executions: observations.length,
-  profiles: report.profiles.length, report: join(destination, 'experiment.json')}));
+  profiles: report.profiles!.length, report: join(destination, 'experiment.json')}));
 process.exitCode = report.accepted ? 0 : 1;

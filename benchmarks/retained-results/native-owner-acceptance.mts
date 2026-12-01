@@ -2,7 +2,7 @@
 // ordinary portable unit tests must not discover this diagnostic implicitly.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {execFile} from 'node:child_process';
+import {execFile, type ExecFileException} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdtemp, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -11,14 +11,22 @@ import {fileURLToPath} from 'node:url';
 import {retainedCase, workloads} from './fixtures.mjs';
 import {prepareNativeDirectProduct, executeNativeDirectProduct,
   admitNativeDirectProduct} from './native-direct-product.mjs';
-import {nativeOwnerObservations} from './native-owner-observations.mjs';
+import {nativeOwnerObservations, type NativeOwnerObservations} from './native-owner-observations.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const exec = promisify(execFile);
 const fixture = retainedCase(workloads[0], 'narrow', 100);
 const capacity = ['heldBytes', 'reservedExecutionBytes', 'reservedRetentionBytes',
-  'reservedTransferBytes', 'uncertainTransferBytes'];
-function closed(observations) {
+  'reservedTransferBytes', 'uncertainTransferBytes'] as const;
+type StrategyEstimate = {rejection: string; estimated_milliseconds: string | null};
+type ObservedTiming = {lines: readonly {milliseconds: unknown}[]};
+type ResidentOffer = {
+  0: number;
+  8: readonly [readonly [unknown, unknown]];
+  9: {1: ObservedTiming; 2: ObservedTiming;
+    3: readonly (readonly [ObservedTiming])[]} | null;
+};
+function closed(observations: NativeOwnerObservations) {
   const [before, after, twice] = observations.owners.slice(-3);
   assert.equal(before.boundary, 'before-close');
   assert.equal(after.boundary, 'after-close');
@@ -64,7 +72,7 @@ test('100 rows: actual resident/fresh/Local choices, cheaper capacity refusal an
         ['bounded', {residentPolicy: true, attemptCap: 4}],
         ['stop', {residentPolicy: true, stopAfterTask: 1}],
         ['reject', {residentPolicy: true, attemptCap: 1}],
-      ]) {
+      ] satisfies [string, Partial<Parameters<typeof prepareNativeDirectProduct>[0]>][]) {
         const child = join(directory, label);
         await mkdir(child);
         const invocation = await prepareNativeDirectProduct({root, fixture,
@@ -72,20 +80,20 @@ test('100 rows: actual resident/fresh/Local choices, cheaper capacity refusal an
           localRates: ['1000', '1000', '1000'], nativeRates: ['1000', '1000', '1000'],
           ...settings});
         if (label === 'reject' || label === 'resident-unknown') {
-          let failure;
+          let failure: ExecFileException | undefined;
           try {await exec(invocation.binary, invocation.arguments,
             {cwd: root, timeout: fixture.limits.timeoutMs});}
-          catch (error) {failure = error;}
+          catch (error) {failure = error as ExecFileException;}
           assert(failure, 'InsufficientAttemptsAccepted');
-          assert.match(failure.stdout, /strategy-terminal:no-strategy/);
+          assert.match(failure.stdout as string, /strategy-terminal:no-strategy/);
           if (label === 'reject') {
-            assert.match(failure.stdout, /strategy-rejection:[0-9]+:attempt:/);
+            assert.match(failure.stdout as string, /strategy-rejection:[0-9]+:attempt:/);
           } else {
             // Unknown candidate durations defer offline ranking. Do not
             // replace missing import observations with invented rates.
-            assert.match(failure.stdout, /compute-candidates:/);
+            assert.match(failure.stdout as string, /compute-candidates:/);
           }
-          const observations = nativeOwnerObservations(failure.stdout);
+          const observations = nativeOwnerObservations(failure.stdout as string);
           assert(observations.owners.every(owner => owner.attempts === 0 &&
             owner.holdings === 0), 'RejectedPlanEnteredCompute');
           assert.equal(observations.choices.length, 0);
@@ -93,14 +101,14 @@ test('100 rows: actual resident/fresh/Local choices, cheaper capacity refusal an
         } else if (label === 'stop') {
           const {stdout} = await exec(invocation.binary, invocation.arguments,
             {cwd: root, timeout: fixture.limits.timeoutMs});
-          assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)),
+          assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)!),
             {status: 'stopped-between-tasks', completed_tasks: 1});
           const observations = nativeOwnerObservations(stdout);
           assert.equal(observations.choices.length, 1);
           assert(observations.choices[0].resident);
-          assert.equal(observations.owners.at(-3).attempts, 3);
-          assert(observations.owners.at(-3).heldBytes > 0);
-          assert(observations.owners.at(-3).reservedExecutionBytes > 0);
+          assert.equal(observations.owners.at(-3)!.attempts, 3);
+          assert(observations.owners.at(-3)!.heldBytes > 0);
+          assert(observations.owners.at(-3)!.reservedExecutionBytes > 0);
           closed(observations);
         } else {
           const execution = await executeNativeDirectProduct(invocation,
@@ -115,52 +123,52 @@ test('100 rows: actual resident/fresh/Local choices, cheaper capacity refusal an
           JSON.stringify({label, explanations: product.ownerCorrespondence.observations.explanations}));
           if (label === 'bounded') {
             assert(product.ownerCorrespondence.observations.explanations.every(
-              ({body}) => body.assessed_strategies.some(assessment =>
+              ({body}) => (body as typeof body & {assessed_strategies: readonly StrategyEstimate[]}).assessed_strategies.some(assessment =>
                 assessment.rejection === 'attempt_limit' &&
                 assessment.estimated_milliseconds !== null &&
-                body.selection.remaining_at_selection.estimated_milliseconds !== null &&
+                body.selection!.remaining_at_selection!.estimated_milliseconds !== null &&
                 BigInt(assessment.estimated_milliseconds) <
-                  BigInt(body.selection.remaining_at_selection.estimated_milliseconds))),
+                  BigInt(body.selection!.remaining_at_selection!.estimated_milliseconds))),
             'MissingCheaperCandidateCapacityRefusal');
           }
           assert.deepEqual(product.ownerCorrespondence.attempts.map(attempt =>
             attempt.physicalAttempts), label === 'fresh-then-resident' ? [1, 1, 3] :
               label === 'local-then-resident' ? [1, 3, 2] : residentSelected ? [3, 1, 1] : [1, 1, 1]);
           if (label === 'fresh-then-resident' || label === 'local-then-resident') {
-            assert.deepEqual(product.physicalPhases.intervals.filter(item => item.phase === 'import')
+            assert.deepEqual(product.physicalPhases!.intervals.filter(item => item.phase === 'import')
               .map(item => item.producer), label === 'fresh-then-resident' ? [1] : [0, 1]);
-            const phases = product.physicalPhases.intervals.map(item => [item.task, item.phase]);
+            const phases = product.physicalPhases!.intervals.map(item => [item.task, item.phase]);
             assert.deepEqual(phases, label === 'fresh-then-resident'
               ? [[3, 'environment'], [3, 'import'], [3, 'compute']]
               : [[2, 'environment'], [2, 'import'], [2, 'compute'], [3, 'import'], [3, 'compute']]);
           }
           if (residentSelected) {
-            assert.deepEqual(product.physicalPhases.intervals.map(item => item.phase),
+            assert.deepEqual(product.physicalPhases!.intervals.map(item => item.phase),
               ['environment', 'import', 'compute', 'compute', 'compute']);
-            assert.equal(product.physicalPhases.intervals[1].producer, 0);
+            assert.equal(product.physicalPhases!.intervals[1].producer, 0);
           }
-          if (settings.phaseObserver) {
-            assert.deepEqual(product.physicalPhases.taskExecutionIntervals.map(item => item.task), [1, 2, 3]);
-            assert.deepEqual(product.physicalPhases.taskReleaseIntervals.map(item => item.task)
+          if ((settings as Parameters<typeof prepareNativeDirectProduct>[0]).phaseObserver) {
+            assert.deepEqual(product.physicalPhases!.taskExecutionIntervals.map(item => item.task), [1, 2, 3]);
+            assert.deepEqual(product.physicalPhases!.taskReleaseIntervals.map(item => item.task)
               .sort((a, b) => a - b), [1, 2, 3]);
           }
           if (label === 'resident-profiled') {
             // Compare independently supplied rates with the actual serialized
             // pre-execution offers, not with selectionInput echoed by the probe.
-            const offers = product.ownerCorrespondence.observations.candidates[0].body[5]
-              .flatMap(candidate => candidate[5].filter(Boolean))
+            const offers = (product.ownerCorrespondence.observations.candidates[0].body[5]
+              .flatMap(candidate => candidate[5].filter(Boolean)) as ResidentOffer[])
               .filter(offer => offer[9] !== null);
             assert.deepEqual([...new Set(offers.map(offer => offer[0]))].sort(), [1, 2, 3]);
             for (const offer of offers) {
-              assert.equal(offer[8][0][1], settings.residentEstimates.taskMilliseconds[offer[0] - 1],
+              assert.equal(offer[8][0][1], settings.residentEstimates!.taskMilliseconds[offer[0] - 1],
                 'ResidentTaskEstimateNotBoundToActualOffer');
-              const profile = offer[9];
+              const profile = offer[9]!;
               assert.equal(profile[1].lines[0].milliseconds,
-                settings.residentEstimates.preparationMilliseconds);
+                settings.residentEstimates!.preparationMilliseconds);
               assert.equal(profile[2].lines[0].milliseconds,
-                settings.residentEstimates.cleanupMilliseconds);
+                settings.residentEstimates!.cleanupMilliseconds);
               assert.deepEqual(profile[3].map(item => item[0].lines[0].milliseconds),
-                settings.residentEstimates.importMilliseconds,
+                settings.residentEstimates!.importMilliseconds,
                 'ResidentImportEstimatesNotBoundToActualOffer');
             }
           }

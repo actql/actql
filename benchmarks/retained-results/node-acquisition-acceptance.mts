@@ -9,8 +9,6 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import * as app from '../../_build/js/release/build/physical_strategy_example/physical_strategy_example.js';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {retainedCase, workloads} from './fixtures.mjs';
 import {managedCaseConfiguration} from './managed-configuration.mjs';
 import {exampleAuthorization} from '../../adapters/connectors/duckdb/node/examples/physical-strategy.mjs';
@@ -18,14 +16,35 @@ import {authorizeLocalDatabase} from '../../adapters/connectors/duckdb/node/sess
 import {runStrategyNativeHostQuery, runBroadHostQuery} from '../../adapters/connectors/duckdb/node/host.mjs';
 import {checked} from '../../adapters/host-common/runtime-result.mjs';
 
+type RawApplication = {
+  prepareApplicationWithData(...args: unknown[]): unknown;
+  applicationSelectAcquisition(...args: unknown[]): unknown;
+  applicationAcquisitionSelectionDocument(selection: unknown): string;
+  applicationAcquisitionSelectionNative(selection: unknown): unknown;
+  applicationAcquisitionSelectionBroad(selection: unknown): unknown;
+  applicationBoundedLedger(limits: unknown): unknown;
+  applicationLedgerUsage(ledger: unknown): {
+    attempts: number; held_bytes: bigint; transferred_bytes: bigint;
+    reserved_execution_bytes: bigint; reserved_retention_bytes: bigint; reserved_transfer_bytes: bigint;
+  };
+};
+type Selection = {
+  status: string; selectedCandidate: string; reason: string; requirementCid: string;
+  candidates: {candidate: string; milliseconds: number | null}[];
+  receiver: {maxRows: number; maxOutputRows: number};
+};
+const app: RawApplication = await import(new URL(
+  '../../_build/js/release/build/physical_strategy_example/physical_strategy_example.js', import.meta.url).href);
+const moon: NonNullable<Parameters<typeof runBroadHostQuery>[4]> = await import(new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const text = path => readFile(join(root, path), 'utf8');
+const text = (path: string) => readFile(join(root, path), 'utf8');
 
 test('100 rows: bounded example planner selects Native/Broad with equivalent residual output',
   {timeout: 30000}, async () => {
     const fixture = retainedCase(workloads[0], 'narrow', 100);
     const directory = await mkdtemp(join(tmpdir(), 'actql-node-acquisition-bench-'));
-    let capture;
+    let capture: Awaited<ReturnType<typeof runStrategyNativeHostQuery | typeof runBroadHostQuery>> | undefined;
     try {
       const database = join(directory, 'source.duckdb');
       await promisify(execFile)(process.execPath, [join(root,
@@ -49,9 +68,9 @@ test('100 rows: bounded example planner selects Native/Broad with equivalent res
         contracts.query, contracts.evidence, contracts.receipts,
         'main', 'records', input.dataProfile));
       const preparationMs = performance.now() - preparationStarted;
-      const select = priority => checked(app.applicationSelectAcquisition(
+      const select = (priority: readonly number[]) => checked(app.applicationSelectAcquisition(
         prepared, contracts.query, contracts.evidence, contracts.receipts, priority));
-      const describe = selected => JSON.parse(app.applicationAcquisitionSelectionDocument(selected));
+      const describe = (selected: unknown): Selection => JSON.parse(app.applicationAcquisitionSelectionDocument(selected));
       const deferred = select([]);
       assert.equal(describe(deferred).status, 'deferred');
       assert.equal(app.applicationAcquisitionSelectionNative(deferred), undefined);
@@ -69,7 +88,7 @@ test('100 rows: bounded example planner selects Native/Broad with equivalent res
         maxChunkRows: 512, maxChunkBytes: Math.min(l.batchBytes, l.representationBytes),
       };
       const records = [];
-      for (const [candidate, priority] of [['nativeQuery', [0, 1]], ['broadQuery', [1, 0]]]) {
+      for (const [candidate, priority] of [['nativeQuery', [0, 1]], ['broadQuery', [1, 0]]] as const) {
         const selectionStarted = performance.now();
         const selected = select(priority);
         const selection = describe(selected);
@@ -105,12 +124,12 @@ test('100 rows: bounded example planner selects Native/Broad with equivalent res
         const cleanupMs = performance.now() - closeStarted;
         const afterClose = app.applicationLedgerUsage(ledger);
         for (const key of ['held_bytes', 'reserved_execution_bytes',
-          'reserved_retention_bytes', 'reserved_transfer_bytes']) assert.equal(afterClose[key], 0n);
+          'reserved_retention_bytes', 'reserved_transfer_bytes'] as const) assert.equal(afterClose[key], 0n);
         assert.equal(afterClose.attempts, beforeClose.attempts);
         assert.equal(afterClose.transferred_bytes, beforeClose.transferred_bytes);
         await capture.close();
         assert.deepEqual(app.applicationLedgerUsage(ledger), afterClose);
-        assert.throws(() => capture.source());
+        assert.throws(() => capture!.source());
         records.push({host: 'node', candidate, priority, selection, observation,
           preparationMs, selectionMs, executionMs, cleanupMs, beforeClose, afterClose});
         capture = undefined;
