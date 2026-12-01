@@ -4585,3 +4585,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/ci-review.mjs
 /scripts/ci-review.d.mts
+
+/scripts/dbt-compat-judge.test.mjs
+/scripts/dbt-compat-judge.test.d.mts
+/scripts/fixtures/dbt-compat-judge.mjs
+/scripts/fixtures/dbt-compat-judge.d.mts
