@@ -4,7 +4,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {mock} from 'node:test';
 
-const scenario = JSON.parse(process.argv[2]);
+type Scenario = {mode: 'adapter' | 'github' | 'multi-source'; kind: 'source' | 'effect';
+  defect: 'registration' | 'revision' | 'environmentWire' | 'prepareCaptured' | 'prepareRecovered'; failClose?: boolean};
+type Failure = {code: string; primaryFailure?: {code?: string}; cleanupPending: boolean;
+  cleanupHandle: {retry(): Promise<unknown>; status(): {pending: boolean; owners: unknown[]; errors: {error: unknown}[]}}};
+const scenario: Scenario = JSON.parse(process.argv[2]!);
 const root = await mkdtemp(join(tmpdir(), 'actql-initialization-custody-'));
 const sourceVersion = 'actql-installed-cleanup-source/0.1';
 const effectVersion = 'actql-installed-cleanup-effect/0.1';
@@ -24,19 +28,19 @@ function owner(blocked = false) {
     }};
 }
 
-async function writeJson(name, value) {
+async function writeJson(name: string, value: unknown) {
   const path = join(root, name);
   await writeFile(path, JSON.stringify(value));
   return path;
 }
 
-async function rejected(action) {
-  let failure;
-  await assert.rejects(action, error => { failure = error; return true; });
-  return failure;
+async function rejected(action: () => Promise<unknown>) {
+  let failure: Failure | undefined;
+  await assert.rejects(action, error => { failure = error as Failure; return true; });
+  return failure!;
 }
 
-function initializationFailure(failure, primaryCode, primary) {
+function initializationFailure(failure: Failure, primaryCode: string, primary?: unknown) {
   assert.equal(failure.code, 'InstalledHostInitializationFailed');
   assert.equal(failure.primaryFailure?.code, primaryCode);
   if (primary !== undefined) assert.equal(failure.primaryFailure, primary);
@@ -45,7 +49,7 @@ function initializationFailure(failure, primaryCode, primary) {
   assert.equal(failure.cleanupPending, failure.cleanupHandle.status().pending);
 }
 
-async function finishCleanup(failure, held, assertNoReopen) {
+async function finishCleanup(failure: Failure, held: ReturnType<typeof owner>, assertNoReopen: () => void) {
   const handle = failure.cleanupHandle;
   const initial = handle.status();
   assert.equal(initial.pending, held.blocked);
@@ -77,7 +81,19 @@ async function finishCleanup(failure, held, assertNoReopen) {
   assertNoReopen();
 }
 
-function adapter(held, index = 0) {
+type AdapterFixture = {
+  connectorRegistration: string; connectorRevision: string; environmentWire: string | null;
+  connectorBindings: unknown[]; prepareCaptured?(): void; prepareRecovered?(): void;
+  sourceAccess: {sourceRef: string; connection: string; resource: string;
+    authorization: {authorize(): Promise<{action: string}>}};
+  admitsSource(ref: string): boolean; ledgerCapacity(): void; close(): void;
+};
+type SourceLoader = typeof import('../../adapters/host-node/installed-source.mjs')['loadInstalledSource'];
+type EffectLoader = typeof import('../../adapters/host-node/installed-effect.mjs')['loadInstalledEffect'];
+type GitHubSourceLoader = typeof import('../../adapters/connectors/github/host/installed-github-source.mjs')['loadInstalledGitHubSource'];
+type GitHubEffectLoader = typeof import('../../adapters/connectors/github/host/installed-github-effect.mjs')['loadInstalledGitHubEffect'];
+
+function adapter(held: ReturnType<typeof owner>, index = 0): AdapterFixture {
   const sourceRef = `connector://cleanup/resource-${index}#view`;
   const authorization = {authorize: async () => ({action: 'dispatch'})};
   return {connectorRegistration: registration, connectorRevision: revision,
@@ -85,15 +101,15 @@ function adapter(held, index = 0) {
     prepareCaptured() {}, prepareRecovered() {},
     sourceAccess: {sourceRef, connection: `cleanup:${index}`,
       resource: `resource-${index}`, authorization},
-    admitsSource: ref => ref === sourceRef, ledgerCapacity() {},
+    admitsSource: (ref: string) => ref === sourceRef, ledgerCapacity() {},
     close: () => held.close()};
 }
 
-function installConnector(load) {
+function installConnector(load: (profile: {index: number}) => Promise<ReturnType<typeof adapter>>) {
   let sourceSelections = 0;
   let effectSelections = 0;
-  const installation = {check: profile => profile,
-    identityParts: profile => [profile], load};
+  const installation = {check: (profile: unknown) => profile,
+    identityParts: (profile: unknown) => [profile], load};
   mock.module(new URL('../../adapters/connectors-builtin/installations.generated.mjs',
     import.meta.url).href, {namedExports: {installedConnectors: [{
     name: registration, registration, revision,
@@ -129,7 +145,7 @@ async function adapterFailure() {
   const load = scenario.kind === 'source'
     ? (await import('../../adapters/host-node/installed-source.mjs')).loadInstalledSource
     : (await import('../../adapters/host-node/installed-effect.mjs')).loadInstalledEffect;
-  const failure = await rejected(() => load(path, options));
+  const failure = await rejected(() => load(path, options as Parameters<SourceLoader>[1] & Parameters<EffectLoader>[1]));
   initializationFailure(failure,
     ['registration', 'revision'].includes(scenario.defect)
       ? 'InstalledConnectorRegistrationMismatch'
@@ -152,7 +168,7 @@ async function githubFailure() {
   let factories = 0;
   let restores = 0;
   const authorization = {context: {contextCid: `sha256:${'a'.repeat(64)}`}};
-  const create = async options => {
+  const create = async (options: {site: typeof site}) => {
     factories++;
     assert.equal(options.site, site);
     assert.equal(opens, 1, 'factory failure happens after Site acquisition');
@@ -209,7 +225,9 @@ async function githubFailure() {
       .loadInstalledGitHubSource
     : (await import('../../adapters/connectors/github/host/installed-github-effect.mjs'))
       .loadInstalledGitHubEffect;
-  const failure = await rejected(() => load(profile, options));
+  // The mocked row factory stops setup before the remainder of either runtime is used.
+  const failure = await rejected(() => load(profile,
+    options as unknown as Parameters<GitHubSourceLoader>[1] & Parameters<GitHubEffectLoader>[1]));
   initializationFailure(failure, factoryFailure.code, factoryFailure);
   await finishCleanup(failure, held, () => {
     assert.equal(opens, 1, 'cleanup may not reopen the credential Site');
@@ -224,16 +242,16 @@ async function multiSourceFailure() {
   const first = owner();
   const second = owner(true);
   const loaded = [adapter(first, 0), adapter(second, 1)];
-  loaded[1].connectorRevision = 'cleanup/wrong';
+  loaded[1]!.connectorRevision = 'cleanup/wrong';
   const loads = [0, 0];
   const selections = installConnector(async profile => {
-    loads[profile.index]++; return loaded[profile.index];
+    loads[profile.index]!++; return loaded[profile.index]!;
   });
   const paths = await Promise.all([0, 1].map(index =>
     writeJson(`source-${index}.json`, {version: sourceVersion, index})));
   const {loadInstalledSources} = await import('../../adapters/host-node/installed-source.mjs');
   const failure = await rejected(() => loadInstalledSources(paths,
-    {root, principalId: 'fixture', moon: {}, baseEnvironmentWire: '{}'}));
+    {root, principalId: 'fixture', moon: {}, baseEnvironmentWire: '{}'} as Parameters<typeof loadInstalledSources>[1]));
   initializationFailure(failure, 'InstalledConnectorRegistrationMismatch');
   const handle = failure.cleanupHandle;
   assert.equal(handle.status().pending, true);

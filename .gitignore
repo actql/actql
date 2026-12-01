@@ -8451,3 +8451,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/dbt-compat-acceptance.d.mts
 /scripts/probe-dbt-compat.mjs
 /scripts/probe-dbt-compat.d.mts
+
+/scripts/fixtures/gcs-packed-client.fixture.mjs
+/scripts/fixtures/gcs-packed-client.fixture.d.mts
+/scripts/fixtures/installed-initialization-cleanup.mjs
+/scripts/fixtures/installed-initialization-cleanup.d.mts
