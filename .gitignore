@@ -7615,3 +7615,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/check-public-wire-codecs.mjs
 /scripts/check-public-wire-codecs.d.mts
+/scripts/fixtures/release-initial-from-join-worker.mjs
+/scripts/fixtures/release-initial-from-join-worker.d.mts
+/scripts/release-initial-from-join-cases.mjs
+/scripts/release-initial-from-join-cases.d.mts
+/scripts/test-package-release-initial-from-join.mjs
+/scripts/test-package-release-initial-from-join.d.mts

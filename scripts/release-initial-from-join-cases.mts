@@ -2,17 +2,41 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {canonical} from './fixtures/two-source-public-query.mjs';
+import type {installTwoSourceFixtures} from './fixtures/two-source-public-query.mjs';
+
+type LeftRow = {id: number; amount: number | null};
+type RightRow = {id: number; tag: string};
+export type InitialFromJoinVector = {
+  expected_fields: {name: string; type: string; nullable: boolean}[];
+  expected_rows: (LeftRow & RightRow)[];
+  left_rows: LeftRow[];
+  right_rows: RightRow[];
+};
+type BaseEnvironment = Parameters<typeof installTwoSourceFixtures>[0]['fixture']['environments'][string];
+type Contract = {kind: string; id: string; version: string; cid: string; body: {fields: Record<string, unknown>}};
+type View = {contract_cid: string; connector_id: string; output: {schema: {id: string; version: string; cid: string}}};
+type SourceBinding = {source_contract_cid: string; source_view_contract_cid: string};
+export type InitialFromJoinEnvironment = Omit<BaseEnvironment, 'source_views' | 'schema_snapshots'> & {
+  evidence_bundle_cid: string;
+  contract_registry: Contract[];
+  source_views: View[];
+  connector_catalogs: {catalog_cid: string; connector_id: string; contracts: Contract[]; source_views: View[]}[];
+  schema_snapshots: (SourceBinding & {source_ref: string; carrier_schema_contract_cid: string})[];
+  connector_capabilities: SourceBinding[];
+};
+type Environments = {left: InitialFromJoinEnvironment; right: InitialFromJoinEnvironment};
 
 export const initialFromJoinNames = Object.freeze([
   'initial-join-flat', 'initial-join-select-from', 'initial-join-with',
 ]);
 const leftFields = {id: {type: 'number', nullable: false}, amount: {type: 'number', nullable: true}};
 const rightFields = {id: {type: 'number', nullable: false}, tag: {type: 'string', nullable: false}};
-const cid = body => 'sha256:' + createHash('sha256').update(canonical(body)).digest('hex');
-const seal = (body, key) => ({...body, [key]: cid(body)});
-const compareIdentity = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonical(body)).digest('hex');
+const seal = <T extends object, K extends string>(body: T, key: K): T & Record<K, string> =>
+  ({...body, [key]: cid(body)} as T & Record<K, string>);
+const compareIdentity = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
-export function selectInitialFromJoinCases(vector) {
+export function selectInitialFromJoinCases(vector: InitialFromJoinVector) {
   assert.deepEqual(vector.expected_fields, [
     {name: 'id', type: 'number', nullable: false},
     {name: 'amount', type: 'number', nullable: true},
@@ -33,20 +57,20 @@ export function selectInitialFromJoinCases(vector) {
     ['aql-text', `FROM left_records AS l ${join} |> SELECT ${projection} |> ${key} |> ${order} |> ${finalProjection}`],
     ['sql', `SELECT ${projection} FROM left_records AS l ${join} |> ${key} |> ${order} |> ${finalProjection}`],
     ['aql-text', `WITH joined AS (FROM left_records AS l ${join} |> SELECT ${projection} |> ${key}) FROM joined |> ${order} |> ${finalProjection} |> RESULT answer`],
-  ];
+  ] as const;
   return definitions.map(([format, text], index) => ({name: initialFromJoinNames[index], format, text,
     expected: vector.expected_rows, columns, sourceReadSessionCount: 2}));
 }
 
 // Retype only declared reference positions. Business data and unrelated contracts
 // are never traversed as references. These are new fixture identities, not old pins.
-export function initialFromJoinFixture(vector, environments) {
+export function initialFromJoinFixture(vector: InitialFromJoinVector, environments: Environments) {
   selectInitialFromJoinCases(vector);
   const left = structuredClone(environments.left), right = structuredClone(environments.right);
   const old = right.contract_registry.filter(value => value.kind === 'carrier_schema');
   assert.equal(old.length, 1);
   assert.deepEqual(old[0].body.fields, leftFields);
-  assert.deepEqual(left.contract_registry.find(value => value.kind === 'carrier_schema').body.fields, leftFields);
+  assert.deepEqual(left.contract_registry.find(value => value.kind === 'carrier_schema')!.body.fields, leftFields);
   const {cid: oldSchemaCid, ...schemaBody} = old[0];
   const schema = seal({...schemaBody, id: 'fixture-initial-join-right-carrier-schema',
     body: {...schemaBody.body, fields: rightFields}}, 'cid');

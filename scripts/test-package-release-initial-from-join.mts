@@ -15,6 +15,9 @@ import {releaseVectorScalarEnvironment} from './release-vector-scalar-fixtures.m
 import {initialFromJoinNames, releaseInitialFromJoinFixturePaths} from './release-initial-from-join-cases.mjs';
 import {createTransportOwner} from './fixtures/packed-query-transport-owner.mjs';
 
+type DuckDBLock = {packages: Record<string, {version?: string; integrity?: string}>};
+type TransportEvidence = {complete: boolean; completed: {name: string}[]; closures: {name: string}[]};
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);
 assert(input && receiptPath && extra.length === 0 && isAbsolute(receiptPath),
@@ -26,7 +29,7 @@ assert.ok(!resolve(receiptPath).startsWith(directory + '/'));
 const source = checkoutState(repository); assert(source.clean);
 // Existing P15 test dependency, not another ActQL package or runtime overlay.
 const duckdbPackage = await pinnedDuckDBPackage(repository);
-const duckdbLock = JSON.parse(await readFile(join(repository,
+const duckdbLock: DuckDBLock = JSON.parse(await readFile(join(repository,
   'adapters/connectors/duckdb/node/package-lock.json'), 'utf8'));
 execFileSync('git', ['--no-replace-objects', 'merge-base', '--is-ancestor', manifest.sourceSha, source.revision], {cwd: repository});
 assert.equal(execFileSync('git', ['--no-replace-objects', 'diff', '--name-only', manifest.sourceSha,
@@ -35,21 +38,21 @@ assert.equal(execFileSync('git', ['--no-replace-objects', 'diff', '--name-only',
   'Retained RC runtime/package inputs differ from fixture source');
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-release-initial-join-',
   label: 'Installed initial FROM/JOIN acceptance'});
-const root = scratch.path, fixtureDigests = {}, transports = [];
+const root = scratch.path, fixtureDigests: Record<string, string> = {}, transports: TransportEvidence[] = [];
 const registry = await openReleaseTestRegistry([{directory, manifest}]);
-const env = {...releaseVectorScalarEnvironment(process.env, {registry: registry.url, root, node: process.execPath}),
+const env: NodeJS.ProcessEnv = {...releaseVectorScalarEnvironment(process.env, {registry: registry.url, root, node: process.execPath}),
   npm_config_registry: manifest.cohort.registry};
 // Preserve the ordinary consumer's single shared 180-second inner budget.
 const owner = createTransportOwner({deadline: Date.now() + 180000, timeoutMs: 180000, env});
-let primary;
+let primary: unknown;
 try {
   await writeFile(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
-  await writeFile(env.npm_config_userconfig,
+  await writeFile(env.npm_config_userconfig!,
     `registry=${manifest.cohort.registry}\n@actql:registry=${registry.url}\n`);
-  await writeFile(env.npm_config_globalconfig, '');
+  await writeFile(env.npm_config_globalconfig!, '');
   await owner.run([{name: 'registry-install-node', command: 'npm',
     args: ['install', '--no-audit', '--no-fund', `@actql/node@${manifest.cohort.packageVersion}`, duckdbPackage], cwd: root}]);
-  const installedLock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
+  const installedLock: DuckDBLock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
   for (const [path, expected] of Object.entries(duckdbLock.packages)) if (path.startsWith('node_modules/@duckdb/')) {
     assert.equal(installedLock.packages[path]?.version, expected.version, `Pinned P15 dependency: ${path}`);
     assert.equal(installedLock.packages[path]?.integrity, expected.integrity, `Pinned P15 integrity: ${path}`);
@@ -69,7 +72,7 @@ try {
     await owner.run([{name: `initial-join-${mode}`, cwd: root,
       args: [join(root, 'scripts/fixtures/release-initial-from-join-worker.mjs')],
       environment: {ACTQL_TEST_QUERY_TRANSPORT: transport, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')}}]);
-    const observed = JSON.parse(await readFile(join(root, `initial-from-join-${mode}.json`), 'utf8'));
+    const observed: TransportEvidence = JSON.parse(await readFile(join(root, `initial-from-join-${mode}.json`), 'utf8'));
     assert.equal(observed.complete, true);
     assert.deepEqual(observed.completed.map(value => value.name), initialFromJoinNames);
     assert.deepEqual(observed.closures.map(value => value.name), initialFromJoinNames);
@@ -87,7 +90,7 @@ finally {
       await readFile(join(repository, 'adapters/connectors/duckdb/node/package-lock.json'))).digest('hex')},
     artifacts: manifest.packages.map(({name, version, sha256, integrity}) => ({name, version, sha256, integrity})),
     transports, processReceipt: owner.report(), complete: primary === undefined,
-    primaryError: primary?.message, publicPublication: false}, null, 2) + '\n', {flag: 'wx'});
+    primaryError: (primary as Error | undefined)?.message, publicPublication: false}, null, 2) + '\n', {flag: 'wx'});
 }
 if (primary !== undefined) throw primary;
 scratch.passed();
