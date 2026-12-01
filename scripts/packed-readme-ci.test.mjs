@@ -1544,7 +1544,12 @@ test('publication I/O control requires real refusal after all Model responses an
 test('publication I/O fixture restores the SAME directory before FIRST close and preserves its original primary', async () => {
   const source = await readFile(new URL('./fixtures/mock-project-publication-io-failure.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const body = source.slice(tree.body.find(node => node.type !== 'ImportDeclaration').start);
+  const dependency = tree.body.find(node => node.type !== 'ImportDeclaration');
+  assert.equal(dependency.type, 'VariableDeclaration');
+  const [observation] = dependency.declarations;
+  assert.deepEqual(observation.id.properties.map(property => property.key.name), ['workflowObservationComplete']);
+  assert.equal(observation.init.argument.type, 'ImportExpression');
+  const body = source.slice(dependency.end);
   const load = await runnerFunctions('../adapters/host-node/fixtures/work-observation.fixture.mjs');
   const complete = load('workflowObservationComplete', {});
   for (const scenario of ['passed', 'wait-refusal-and-close-pending', 'probe-not-EACCES']) {
@@ -2614,8 +2619,8 @@ test('normal Project file JOIN fixture stays on public SDK and actual project de
   const imports = ast.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
   assert(imports.includes('@actql/node')); assert(!imports.some(name => name.includes('_build') || name.includes('host-node')));
   assert.match(source, /LIST_FILES\(left_source\)/u); assert.match(source, /JOIN LIST_FILES\(right_source\)/u);
-  assert.match(source, /left_source: \{connector: 'local', root: '\.\/left-data'/u);
-  assert.match(source, /right_source: \{connector: 'local', root: '\.\/right-data'/u);
+  assert.match(source, /left_source:\s*\{\s*connector: 'local', root: '\.\/left-data'/u);
+  assert.match(source, /right_source:\s*\{\s*connector: 'local', root: '\.\/right-data'/u);
   const pending = [ast], calls = [];
   while (pending.length) {
     const node = pending.pop();
