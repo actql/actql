@@ -1,3 +1,6 @@
+import type {TestContext} from 'node:test';
+import type {Route} from '../../site-node/https-exchange-fixture.mjs';
+
 // The corresponding JS is a frozen support fixture from shared-fixture-source.json.
 type ProviderRequest = Readonly<{method: string; target: string}>;
 type ProviderResponse = Readonly<{statusCode: number; body: string}>;
@@ -15,9 +18,11 @@ type Family<Scenario> = Readonly<{
   writeProjectInput(name: string, bytes: string): Promise<string>;
 }>;
 export declare function createInstalledFamilyScenario<Scenario extends AccountScenario>(
-  test: undefined,
+  test: Pick<TestContext, 'after'> | undefined,
   options: Readonly<{scratchParent: string; scenario: Scenario; accountConfigurationWire: string;
-    maxRequestBytes: number; provider: Readonly<{handle(request: ProviderRequest): ProviderResponse | Promise<ProviderResponse>}>}>,
+    } & ({maxRequestBytes: number;
+      provider: Readonly<{handle(request: ProviderRequest): ProviderResponse | Promise<ProviderResponse>}>}
+    | {provider?: never; routes?: readonly Route[]})>,
 ): Promise<Family<Scenario>>;
 
 export declare function installedFamilyProviderRoute(

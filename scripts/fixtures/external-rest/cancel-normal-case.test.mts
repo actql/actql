@@ -3,7 +3,7 @@
 // Source/initialization backing. Source validation does not run this case.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir, readFile, writeFile, lstat} from 'node:fs/promises';
@@ -12,43 +12,53 @@ import {fileURLToPath} from 'node:url';
 import {performance} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createInstalledFamilyScenario} from './fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs';
-import {runInstalledFamilyProcess} from './fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs';
 import {inventory} from '../../package-release.mjs';
 import {normalNpmPackJsonArgs, parseNpmPackJson} from '../../packed-client-packages.mjs';
-import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from '../../benchmark-node-operations.mjs';
+import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from '../../node-benchmark-evidence.mjs';
 import {externalRestDefinition, externalRestProvider} from './provider.fixture.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
+import {runInstalledFamilyProcess} from './fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs';
 import {prepareExternalRestCohort} from './installed-modules.mjs';
 import {publishStandardRestBarrier} from './publish-barrier.mjs';
+
+type CaseInput = Parameters<typeof prepareExternalRestCohort>[0] & {
+  kind: 'actql-standard-rest-normal/0.1'; outputRoot: string; accountConfigurationPath: string; mode: 'paged';
+};
+type ProcessReport = Awaited<ReturnType<typeof runInstalledFamilyProcess>>;
+type ChildOutcome = {closed: true; value: ProcessReport; failed?: never} |
+  {closed: true; failed: true; cause: unknown};
+type ChildCommand = {name: string; command: string; args: string[]; cwd?: string;
+  startedAt?: string; endedAt?: string; code?: number; failure?: ReturnType<typeof nodeBenchmarkFailure>};
 
 const selectedInput = process.env.ACTQL_REST_CONFORMANCE_INPUT;
 assert(typeof selectedInput === 'string' && isAbsolute(selectedInput),
   'Select an explicit matching normal cohort; no old installation or state default');
-const read = async path => JSON.parse(await readFile(path, 'utf8'));
-const save = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const read = async <Value,>(path: string): Promise<Value> => JSON.parse(await readFile(path, 'utf8'));
+const save = (path: string, value: unknown) => writeFile(path, JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
+const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 const tool = promisify(execFile);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 test('one generated npm REST connector cancels during its held original second page', async t => {
-  const selected = await read(selectedInput);
+  const selected = await read<CaseInput>(selectedInput);
   assert.deepEqual(Object.keys(selected).sort(), ['kind', 'sourceSha', 'sourceTree', 'manifestPath',
     'manifestSha256', 'outputRoot', 'accountConfigurationPath', 'mode'].sort());
   assert.equal(selected.kind, 'actql-standard-rest-normal/0.1');
   assert.equal(selected.mode, 'paged');
-  for (const field of ['sourceSha', 'sourceTree']) assert.match(selected[field], /^[0-9a-f]{40}$/u);
+  for (const field of ['sourceSha', 'sourceTree'] as const) assert.match(selected[field], /^[0-9a-f]{40}$/u);
   assert.match(selected.manifestSha256, /^[0-9a-f]{64}$/u);
-  for (const field of ['manifestPath', 'outputRoot', 'accountConfigurationPath']) assert(isAbsolute(selected[field]));
+  for (const field of ['manifestPath', 'outputRoot', 'accountConfigurationPath'] as const) assert(isAbsolute(selected[field]));
   // Verify the selected bytes before npm lifecycle or fixture/key creation.
   // Installed payload correspondence remains the original separate check.
   const cohort = await prepareExternalRestCohort(selected);
   const {manifest, artifactManifestPath, originalBindings, offeredTarballs} = cohort;
   await assert.rejects(lstat(selected.outputRoot), {code: 'ENOENT'});
   await mkdir(selected.outputRoot, {mode: 0o700});
-  const output = selected.outputRoot, consumer = join(output, 'consumer'), commands = [];
+  const output = selected.outputRoot, consumer = join(output, 'consumer');
+  const commands: ChildCommand[] = [];
   const originalProvider = externalRestProvider({mode: selected.mode});
-  const heldReply = Promise.withResolvers();
-  const provider = Object.freeze({...originalProvider, async handle(request) {
+  const heldReply = Promise.withResolvers<void>();
+  const provider = Object.freeze({...originalProvider, async handle(request: Parameters<typeof originalProvider.handle>[0]) {
     const reply = originalProvider.handle(request);
     if (request.target === '/v1/customers?after=page-2') {
       await publishStandardRestBarrier(join(output, 'public/page2-entered.json'), JSON.stringify({page: 2, replyHeld: true,
@@ -58,15 +68,23 @@ test('one generated npm REST connector cancels during its held original second p
     return reply;
   }});
   const accountConfigurationWire = await readFile(selected.accountConfigurationPath, 'utf8');
-  const report = {sourceSha: selected.sourceSha, sourceTree: selected.sourceTree,
+  const originalReport = {sourceSha: selected.sourceSha, sourceTree: selected.sourceTree,
     manifestSha256: selected.manifestSha256, mode: selected.mode, casePassed: false,
     midPageCancellationPassed: false, originalSavedExecuted: false, fixtureTLSClosed: false,
     installedPayloadCheckAttempted: false, installedPayloadsUnchanged: false, commands};
+  const report: typeof originalReport & {
+    providerRequests?: ReturnType<typeof provider.requests>;
+    failure?: ReturnType<typeof nodeBenchmarkFailure>;
+    payloadVerificationFailure?: ReturnType<typeof nodeBenchmarkFailure>;
+    fixtureCloseFailure?: ReturnType<typeof nodeBenchmarkFailure>;
+  } = originalReport;
   await save(join(output, 'offered-source-bindings.json'), originalBindings);
   await save(join(output, 'offered-tarballs-before.json'), offeredTarballs);
-  let family, primary, before, expectedPlugin, pluginRoot;
+  let family: Awaited<ReturnType<typeof createInstalledFamilyScenario>> | undefined;
+  let primary: unknown, before: Awaited<ReturnType<typeof verifyNodeBenchmarkPackages>> | undefined;
+  let expectedPlugin: Awaited<ReturnType<typeof inventory>> | undefined, pluginRoot: string | undefined;
   const env = {...process.env, npm_config_cache: join(output, 'npm-cache')};
-  const runTool = async (name, command, args, cwd) => {
+  const runTool = async (name: string, command: string, args: string[], cwd: string) => {
     const startedAt = new Date().toISOString();
     try {
       const result = await tool(command, args, {cwd, env, maxBuffer: 8 * 1024 * 1024});
@@ -76,8 +94,9 @@ test('one generated npm REST connector cancels during its held original second p
     } catch (cause) {
       commands.push({name, command, args, cwd, startedAt, endedAt: new Date().toISOString(),
         failure: nodeBenchmarkFailure(cause)});
+      const outputData = cause as {stdout?: unknown; stderr?: unknown};
       await save(join(output, name + '.json'), {failure: nodeBenchmarkFailure(cause),
-        stdout: String(cause.stdout ?? ''), stderr: String(cause.stderr ?? '')});
+        stdout: String(outputData.stdout ?? ''), stderr: String(outputData.stderr ?? '')});
       throw cause;
     }
   };
@@ -104,8 +123,10 @@ test('one generated npm REST connector cancels during its held original second p
     expectedPlugin = await inventory(packageRoot);
     const artifacts = join(output, 'artifacts');
     await mkdir(artifacts);
-    const packed = parseNpmPackJson(await runTool('pack-connector', 'npm',
-      normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]), packageRoot))[0];
+    const records = parseNpmPackJson(await runTool('pack-connector', 'npm',
+      normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]), packageRoot));
+    assert(Array.isArray(records) && records.length > 0);
+    const packed: {name: unknown; filename: string; integrity: unknown} = records[0];
     assert.equal(packed.name, '@actql-connectors/acme');
     const connectorTar = join(artifacts, packed.filename), tarBytes = await readFile(connectorTar);
     assert.equal(packed.integrity, 'sha512-' + createHash('sha512').update(tarBytes).digest('base64'));
@@ -131,7 +152,7 @@ test('one generated npm REST connector cancels during its held original second p
     const childEnv = {...env, HOME: family.paths.home};
     const processFlight = runInstalledFamilyProcess({script: child, args: [descriptor, 'cancel'],
       cwd: family.paths.project, env: childEnv, output: join(output, 'cancel-process.json')});
-    const processSettled = processFlight.then(value => ({closed: true, value}),
+    const processSettled: Promise<ChildOutcome> = processFlight.then(value => ({closed: true, value}),
       cause => ({closed: true, failed: true, cause}));
     const markerStop = new AbortController();
     const marker = async () => {
@@ -139,24 +160,25 @@ test('one generated npm REST connector cancels during its held original second p
       while (true) {
         signal.throwIfAborted();
         try { return {marker: await read(join(resultRoot, 'cancel-returned.json'))}; }
-        catch (cause) { if (cause.code !== 'ENOENT') throw cause; }
+        catch (cause) { if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause; }
         await delay(10, undefined, {signal});
       }
     };
     try {
       const reached = await Promise.race([marker(), processSettled]);
       heldReply.resolve();
-      if (reached.failed) throw reached.cause;
-      assert(reached.marker, 'Original child exited before the public cancellation returned');
+      if ('failed' in reached && reached.failed) throw reached.cause;
+      assert('marker' in reached && reached.marker, 'Original child exited before the public cancellation returned');
       await save(join(output, 'page-barrier-release.json'), {released: true,
         onlyAfterOriginalPublicCancelReturned: true, observation: reached.marker});
       const terminal = await processSettled;
       if (terminal.failed) throw terminal.cause;
-      const observed = await read(join(resultRoot, 'cancel/outcome.json'));
-      const close = await read(join(resultRoot, 'cancel/first-close.json'));
+      const observed = await read<{passed: unknown; scopedStateFd0: unknown}>(join(resultRoot, 'cancel/outcome.json'));
+      const close = await read<{acknowledged: unknown; businessPassed: unknown}>(join(resultRoot, 'cancel/first-close.json'));
       assert.equal(observed.passed, true);assert.equal(observed.scopedStateFd0, true);
       assert.equal(close.acknowledged, true);assert.equal(close.businessPassed, true);
-      const state = await read(join(resultRoot, 'cancel/terminal-state.json'));
+      const state = await read<{status: unknown; result_available: unknown; control: {physical_stop: unknown}}>(
+        join(resultRoot, 'cancel/terminal-state.json'));
       assert.equal(state.status, 'cancelled');assert.equal(state.result_available, false);
       assert.equal(state.control.physical_stop, 'confirmed');
       provider.assertRequests();report.midPageCancellationPassed = true;
