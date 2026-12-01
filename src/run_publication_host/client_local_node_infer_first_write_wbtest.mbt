@@ -93,6 +93,9 @@ fn verify_node_infer_first_write(
     client_request_authority_scope_cid(request),
     "original-infer-first-run",
   )
+  let (locator, _) = client_saved_run_reference_locator(
+    reference, request, definition,
+  ).unwrap()
   let retention = issue_client_local_run_retention_policy(
     installed.profile,
     started,
@@ -116,11 +119,16 @@ fn verify_node_infer_first_write(
       retention,
       binding,
       1024,
-      (namespace_name, row_key, _) => {
+      (namespace_name, row_key, bound) => {
         if namespace_name == CLIENT_REQUEST_CANCELLATION_NAMESPACE && row_key == key {
           return Ok(None)
         }
         if namespace_name == id.key.namespace_name && row_key == id.key.key {
+          return Ok(None)
+        }
+        if namespace_name == CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE &&
+          row_key == locator &&
+          bound == CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64() {
           return Ok(None)
         }
         if namespace_name == "client_run_custody" && row_key == "issued" {
