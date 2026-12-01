@@ -60,8 +60,12 @@ export const hash = (value: BinaryLike) => createHash('sha256').update(value).di
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: '57bbfb722fd5acbfef7712776d274e19d2b98d902e58b2432c206f27bd1ffd49',
+  authoredDigest: '676708529e072161ede82c11c1e5b2734f558016783c7e7e57b8aa3cb254d8b1',
   previousAuthoredDigests: Object.freeze([
+    'e6a355f6abcd3afc34220f8decaa418660ef2b9873df626d90f1966830563b55',
+    'fd311967da048442f856042f54b2be07949f30b43b77f69a43dfc68290caf9e3',
+    '25baa774e1b35223e25cb2f6ba9a4000cd4b36b7024762d6b358655deff44d7b',
+    '57bbfb722fd5acbfef7712776d274e19d2b98d902e58b2432c206f27bd1ffd49',
     'bc2e627f670ed9a2666cddd425588cff2266458ba67c31928372edd071783ca7',
     'a5901e5e38f89a4f6fa4b6c082ebda5044e27cd8e625e7b5f04bf39f6a8680fe',
     '8e979337bcd0942646a5197cceb6b3aeb8aa23f98322ebc6e2210192b83442f5',
@@ -129,7 +133,9 @@ export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
 export const proofEvidenceTypeScript = Object.freeze([
   'proofs/ci-evidence/inputs',
   'proofs/ci-evidence/isolation',
+  'proofs/ci-evidence/isolated-contract',
   'proofs/ci-evidence/package-configurations',
+  'proofs/ci-evidence/runtime',
 ].map(stem => Object.freeze({path: stem + '.mjs', authoredPath: stem + '.mts'})));
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
@@ -164,14 +170,18 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 const migratedTooling = new Map<string, string>([
   ...proofEvidenceTypeScript.map(({path, authoredPath}) => [path, authoredPath] as const),
   ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/actions.mts'],
+  ['proofs/ci-evidence/execution-recipes.mjs', 'proofs/ci-evidence/execution-recipes.mts'],
+  ['proofs/ci-evidence/costs.mjs', 'proofs/ci-evidence/costs.mts'],
   ['proofs/ci-evidence/acquisition.mjs', 'proofs/ci-evidence/acquisition.mts'],
   ['proofs/bounded-session/action-inputs.mjs', 'proofs/bounded-session/action-inputs.mts'],
+  ['proofs/bounded-session/evidence.mjs', 'proofs/bounded-session/evidence.mts'],
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath] as const),
   [mutationInventoryRuntime, mutationInventoryOriginal],
   [mutationObservationRuntime, mutationObservationOriginal],
   [planCheckerRuntime, planCheckerOriginal],
   [proofOriginTransportRuntime, proofOriginTransportOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
+  ['proofs/events-bridge/evidence.mjs', 'proofs/events-bridge/evidence.mts'],
   ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
   ['scripts/packed-query-evidence.mjs', 'scripts/packed-query-evidence.mts'],
@@ -588,7 +598,6 @@ function buildActionInputs({tree, revision, action, runtime}: ActionInputsOption
       if (tree.entries.has(resourceOriginal) && tree.entries.has(resourceRuntime))
         unresolved.add('ambiguous authored Node Resource bridge');
       add('proofs/bounded-session/mutations.mjs');
-      add('proofs/bounded-session/evidence.mjs');
     } else if (!action.package) unresolved.add(`unreviewed executor: ${action.id}`);
   }
   const paths = [...included].sort();

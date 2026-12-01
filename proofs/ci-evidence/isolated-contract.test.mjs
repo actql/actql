@@ -83,3 +83,20 @@ test('CPU observations remain bound independently of the reviewed experiment fil
   assert.throws(() => originalConsumer.checkIsolatedResult({payload, manifest,
     before: originalConsumer.snapshotFromGit(gitTree(root, original.revision))}), /Changed kernel\/CPU execution profile/u);
 });
+
+// Current runs bind checked-in evidence before deriving its runtime. Archived
+// JavaScript inputs still follow the original historical experiment digest.
+test('current isolated experiment binds the authored bounded-session evidence', () => {
+  const original = 'proofs/bounded-session/evidence.mts';
+  const runtime = 'proofs/bounded-session/evidence.mjs';
+  assert(currentTree.entries.has(original));
+  assert(!currentTree.entries.has(runtime));
+  const current = isolatedExperimentDigest(currentTree);
+  const changed = {...currentTree, read: name => name === original
+    ? Buffer.concat([currentTree.read(name), Buffer.from('\n// changed authored evidence\n')])
+    : currentTree.read(name)};
+  assert.notEqual(isolatedExperimentDigest(changed), current);
+  const ambiguous = {...currentTree, entries: new Map(currentTree.entries)};
+  ambiguous.entries.set(runtime, currentTree.entries.get(original));
+  assert.throws(() => isolatedExperimentDigest(ambiguous), /Ambiguous authored bounded-session evidence/u);
+});

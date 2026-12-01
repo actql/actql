@@ -8439,7 +8439,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/launcher.test.mjs",
+                "path": "packages/explorer/launcher.test.mts",
                 "anchor": "the installed loader admits actual frozen SPA bytes"
               }
             ]
@@ -11146,7 +11146,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/launcher.test.mjs",
+                "path": "packages/explorer/launcher.test.mts",
                 "anchor": "test("
               }
             ]
@@ -11309,7 +11309,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/launcher.test.mjs",
+                "path": "packages/explorer/launcher.test.mts",
                 "anchor": "test("
               }
             ]

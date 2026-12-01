@@ -195,7 +195,7 @@
                 "anchor": "throw new SlackUserListReadFailure(cause,observations);"
               },
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack lost page response keeps the original use Unknown"
               }
             ],
@@ -209,7 +209,7 @@
                 "anchor": "requestStop(reason?: unknown)"
               },
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack original reader cancellation copied handles"
               }
             ],
@@ -239,11 +239,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack actual SQL and AQL use distinct identity and page grants"
               },
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack all-page IDs remain checked"
               },
               {
@@ -613,7 +613,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack lost original reply"
               },
               {
@@ -625,7 +625,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel duplicate keys"
               },
               {
@@ -639,7 +639,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack stop during original resolver"
               },
               {
@@ -647,7 +647,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel current or stop"
               },
               {
@@ -709,35 +709,35 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack actual text Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('ordinary installed Slack entrance"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack shared reader snapshots original callbacks"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack original workspace observation"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channels actual SQL/AQL"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel count preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channel Account denial"
               },
               {
@@ -745,11 +745,11 @@
                 "anchor": "## Installed messages Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack messages uses original messages Account decisions"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack channels Account permission cannot substitute"
               }
             ]
@@ -926,7 +926,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack lost original reply"
               },
               {
@@ -938,7 +938,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel duplicate keys"
               },
               {
@@ -960,7 +960,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack stop during original resolver"
               },
               {
@@ -968,7 +968,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel current or stop"
               },
               {
@@ -1054,35 +1054,35 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack actual text Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('ordinary installed Slack entrance"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack shared reader snapshots original callbacks"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-source.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-source.test.mts",
                 "anchor": "test('installed Slack original workspace observation"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channels actual SQL/AQL"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel count preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channel Account denial"
               },
               {
@@ -1090,11 +1090,11 @@
                 "anchor": "## Installed messages Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack messages uses original messages Account decisions"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack channels Account permission cannot substitute"
               },
               {
@@ -1643,7 +1643,7 @@
                 "anchor": "fail('SlackSourceInitializationUnavailable')"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel duplicate keys"
               },
               {
@@ -1661,7 +1661,7 @@
                 "anchor": "export function prepareSlackSourceReadSequence("
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel current or stop"
               },
               {
@@ -1719,19 +1719,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channels actual SQL/AQL"
               },
               {
-                "path": "adapters/connectors/slack/test/channel-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/channel-list-read.test.mts",
                 "anchor": "test('Slack channel count preserves"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channel Account denial"
               },
               {
@@ -1739,11 +1739,11 @@
                 "anchor": "### Original channel-to-history preparation"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack history consumes its original completed channel occurrence through the actual HTTPS caller'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack lost channel reply retains the original pending exchange and cannot issue a history selection'"
               },
               {
@@ -1751,7 +1751,7 @@
                 "anchor": "### History conversation enumeration"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack history discovery selects all conversation kinds and binds original IM and MPIM history'"
               },
               {
@@ -2286,7 +2286,7 @@
                 "anchor": "throw new SlackMessageHistoryReadFailure(cause,observations);"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack history lost response retains original Unknown use and refuses resend'"
               },
               {
@@ -2312,7 +2312,7 @@
                 "anchor": "signal.throwIfAborted();"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack history current and stop after page consumption prevent next Common request and send'"
               },
               {
@@ -2386,107 +2386,107 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack history actual Account Credential TLS and RowRun retain exact message counts and instants'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack identity consumption currentness is checked before preparing any history request'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history captures original columns without invoking a native array own slice'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history reads each original column index getter exactly once before awaits'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history rejects the captured invalid column despite native own validation methods'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-selection.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-selection.test.mts",
                 "anchor": "test('Slack history ignores native array custom iterator some and slice while retaining its indexed values'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies actual original history selection retains prefix and distinct operation uses'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies exact original lower time boundary never rounds nanoseconds'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies reject copied foreign selection and credential before any dependent send'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies current or stop after consumption prevents the next Common request and send'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies retain malformed or unavailable terminal observations without completion or resend'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies capture original provider receiver and columns before source or dependent awaits'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies lost response retains the original Unknown use and cannot resend'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies original byte row page comparison and work limits remain fail closed'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies cannot select an unconsumed page or a failed history original'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection uses original completed history replies and retains first checked output'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection actual prefix refuses null and changed established fields without another send'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection retains original nested reaction absence and refuses explicit null contradiction'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection refuses actual child incorporation beside derived history zero'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection rejects foreign copied pending and failed reader originals before Common work'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection current refusal and stop after await prevent any new Common projection'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection captures provider receivers and selection bounds before awaited current'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection bounded work output and own-data configuration remain fail closed'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection missing partial private bridge group refuses before dependent IO'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection preserves the original current callback receiver across completed reader reuse'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-window-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-window-read.test.mts",
                 "anchor": "test('Slack original window survives cursor and exact-time pagination at the real HTTP caller'"
               },
               {
@@ -2494,7 +2494,7 @@
                 "anchor": "### Original channel-to-history preparation"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack history consumes its original completed channel occurrence through the actual HTTPS caller'"
               }
             ]
