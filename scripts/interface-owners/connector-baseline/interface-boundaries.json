@@ -10726,7 +10726,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-cli-secret.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-cli-secret.test.mts",
                 "anchor": "test("
               }
             ]

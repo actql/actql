@@ -20,7 +20,7 @@ for (const fixture of cases) {
     const report = await runRawRetainedComparator(connection, fixture.workload, fixture.layout, fixture.rows);
     console.log(JSON.stringify(report));
   } catch (error) {
-    console.log(JSON.stringify({caseId: fixture.id, status: 'failed', message: error?.message ?? String(error)}));
+    console.log(JSON.stringify({caseId: fixture.id, status: 'failed', message: (error as {message?: unknown} | null | undefined)?.message ?? String(error)}));
     throw error;
   } finally { connection?.closeSync(); db.closeSync(); }
 }

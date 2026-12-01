@@ -22,6 +22,10 @@ export interface DuckDBConnection {
   closeSync(): void;
   interrupt(): void;
   run(sql: string): Promise<unknown>;
+  stream(sql: string): Promise<{
+    columnNames(): string[];
+    [Symbol.asyncIterator](): AsyncIterableIterator<DuckDBDataChunk>;
+  }>;
   runAndReadAll(sql: string): Promise<{
     readonly columnCount: number;
     columnType(index: number): DuckDBType;
@@ -139,6 +143,7 @@ export declare class DuckDBDataChunk {
   readonly rowCount: number;
   getColumnVector(index: number): DuckDBVector;
   getColumnValues(index: number): DuckDBValue[];
+  getRowObjects(columnNames: readonly string[]): Record<string, DuckDBValue>[];
   setColumnValues(index: number, values: readonly DuckDBValue[]): void;
 }
 

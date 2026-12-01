@@ -5,6 +5,7 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer, request} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {cancellationAckMatches, observationAckLossProxy} from
   './fixtures/observation-ack-loss-proxy.mjs';
 
@@ -17,13 +18,13 @@ const cancel = (cid = target) => JSON.stringify({
   version: 'actql-remote-poll-cancel/0.1', dispatch_request_cid: cid,
 });
 const deferred = () => {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
   return {promise, resolve};
 };
 
 test('cancellation ACK selection requires the offered original and status phase', () => {
-  const selected = (body, options = {}) => cancellationAckMatches(body, {
+  const selected = (body: string, options: Partial<Parameters<typeof cancellationAckMatches>[1]> = {}) => cancellationAckMatches(body, {
     dispatchRequestCid: target, executionState: 2,
     cancelOffers: [cancel()], lostReply: false, ...options,
   });
@@ -53,10 +54,10 @@ test('real HTTPS proxy snapshots selection before delayed ACK and drops once aft
     const arrived = deferred(), release = deferred();
     let holdNext = false, lostReply = false, droppedBody, committed = 0;
     let pollReply = cancel('foreign'), pollStatus = 200;
-    const offers = [];
+    const offers: string[] = [];
     const upstream = createServer({key, cert}, async (incoming, outgoing) => {
       for await (const _chunk of incoming) { /* Consume the actual request. */ }
-      if (incoming.url.endsWith('/observations')) {
+      if (incoming.url!.endsWith('/observations')) {
         committed++;
         if (holdNext) {
           holdNext = false;
@@ -73,11 +74,11 @@ test('real HTTPS proxy snapshots selection before delayed ACK and drops once aft
     t.after(async () => {
       release.resolve();
       upstream.closeAllConnections();
-      await new Promise(resolve => upstream.close(resolve));
+      await new Promise<Error | undefined>(resolve => upstream.close(resolve));
     });
-    await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
     const proxy = await observationAckLossProxy({
-      origin: 'https://127.0.0.1:' + upstream.address().port, key, cert, ca: cert,
+      origin: 'https://127.0.0.1:' + (upstream.address() as AddressInfo).port, key, cert, ca: cert,
       allowDispatch: () => true,
       loseAck: body => cancellationAckMatches(body, {
         dispatchRequestCid: target, executionState: 2,
@@ -100,7 +101,7 @@ test('real HTTPS proxy snapshots selection before delayed ACK and drops once aft
       },
     });
     t.after(() => proxy.close());
-    const post = (path, body = '{}') => new Promise((resolve, reject) => {
+    const post = (path: string, body = '{}') => new Promise<number | undefined>((resolve, reject) => {
       const outgoing = request(proxy.origin + path,
         {method: 'POST', ca: cert, agent: false}, response => {
           response.resume();

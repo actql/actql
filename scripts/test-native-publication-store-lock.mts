@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, type ChildProcessByStdio} from 'node:child_process';
 import {assertTestExecution} from './test-execution.mjs';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
+import type {Readable, Writable} from 'node:stream';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 const scratchParent = process.env.ACTQL_TEST_SCRATCH_ROOT;
@@ -31,8 +32,8 @@ sys.stdin.buffer.read(1)
 os.close(descriptor)
 `;
 
-const runProbe = (mode, filter = '*cross-process root ownership*',
-  extraEnv = {}) => new Promise((resolve, reject) => {
+const runProbe = (mode: 'held' | 'released', filter = '*cross-process root ownership*',
+  extraEnv: NodeJS.ProcessEnv = {}) => new Promise<void>((resolve, reject) => {
   const args = [
     'test', '--target', 'native',
     'src/platform_native/publication_store',
@@ -49,8 +50,8 @@ const runProbe = (mode, filter = '*cross-process root ownership*',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const stdout = [];
-  const stderr = [];
+  const stdout: Uint8Array[] = [];
+  const stderr: Uint8Array[] = [];
   child.stdout.on('data', chunk => stdout.push(chunk));
   child.stderr.on('data', chunk => stderr.push(chunk));
   child.on('error', reject);
@@ -66,7 +67,7 @@ const runProbe = (mode, filter = '*cross-process root ownership*',
   });
 });
 
-let holder;
+let holder: ChildProcessByStdio<Writable, Readable, null> | undefined;
 try {
   holder = spawn('python3', ['-c', lockProgram, root], {
     stdio: ['pipe', 'pipe', 'inherit'],
