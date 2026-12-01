@@ -8287,7 +8287,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mjs",
+                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mts",
                 "anchor": "captured Effect schema projection refuses missing foreign or malformed inventory"
               }
             ]

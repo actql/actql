@@ -1261,7 +1261,7 @@
                 "anchor": "## Public Row Effect request kinds"
               },
               {
-                "path": "scripts/row-effect-delete-types.test.mjs",
+                "path": "scripts/row-effect-delete-types.test.mts",
                 "anchor": "public types actually reject proposed DELETE values and missing original value or cleanup"
               },
               {
@@ -3447,7 +3447,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test("
               },
               {
@@ -3794,7 +3794,7 @@
                 "anchor": "public open enables the existing cache before the actual Local static Host graph"
               },
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test("
               },
               {
@@ -13238,7 +13238,7 @@
             ],
             "identity": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "assert.strictEqual(bridge.freezeInput, original.freezeInput);"
               }
             ],
@@ -13264,7 +13264,7 @@
             ],
             "failure": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('shallow and nested imports keep quotes and unknown package paths fail'"
               },
               {
@@ -13297,7 +13297,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('HTTP Request freeze uses the exact existing private bridge and packaged import'"
               }
             ]
@@ -13923,7 +13923,7 @@
             ],
             "identity": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "assert.strictEqual(bridge.freezeInput, original.freezeInput);"
               }
             ],
@@ -13949,7 +13949,7 @@
             ],
             "failure": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('shallow and nested imports keep quotes and unknown package paths fail'"
               },
               {
@@ -13982,7 +13982,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('HTTP Request freeze uses the exact existing private bridge and packaged import'"
               }
             ]

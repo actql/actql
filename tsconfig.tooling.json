@@ -38,6 +38,11 @@
     "declaration": true
   },
   "files": [
+    "benchmarks/placement-search/measure-built-tests.mts",
+    "benchmarks/placement-search/resource-exit.mts",
+    "benchmarks/retained-results/node-cancellation-worker.mts",
+    "examples/sheets/acceptance.mts",
+    "examples/two-source-join/setup-example.mts",
     "benchmarks/retained-results/baseline-acquisition-capacity.mts",
     "benchmarks/retained-results/baseline-feasibility.mts",
     "benchmarks/retained-results/baseline-feasibility.test.mts",

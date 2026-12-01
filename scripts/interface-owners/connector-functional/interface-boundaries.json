@@ -29476,7 +29476,7 @@
                 "anchor": "test('installed author UPDATE funds the outgoing request and codec on the original physical slots'"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mts",
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {
@@ -30719,7 +30719,7 @@
                 "anchor": "test('installed author UPDATE funds the outgoing request and codec on the original physical slots'"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mts",
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {

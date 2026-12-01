@@ -696,7 +696,7 @@
             ],
             "inputsOutputs": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-credential-site.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-credential-site.mts",
                 "anchor": "export function openGcsCredentialSite(options)"
               }
             ],
@@ -720,7 +720,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-target-read.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-target-read.test.mts",
                 "anchor": "GCS target read rejects a matching approval for foreign"
               }
             ],
@@ -732,19 +732,19 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-target-read.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-target-read.test.mts",
                 "anchor": "GCS target grant rechecks the original current fence and same Site lifetime"
               }
             ],
             "extension": [
               {
-                "path": "adapters/connectors/gcs/site/gcs-credential-site.mjs",
+                "path": "adapters/connectors/gcs/site/gcs-credential-site.mts",
                 "anchor": "resource === 'objects' && operation === 'gcs:file:read'"
               }
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-effect-target-read.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-effect-target-read.test.mts",
                 "anchor": "GCS same Site admits the original objects read"
               }
             ]

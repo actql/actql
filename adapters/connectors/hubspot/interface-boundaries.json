@@ -167,7 +167,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-account-read.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-account-read.test.mts",
                 "anchor": "test('actual identity request"
               },
               {
@@ -175,7 +175,7 @@
                 "anchor": "test \"account identity rejects numeric rounding"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-account-response-facts.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-account-response-facts.test.mts",
                 "anchor": "test(`HubSpot account preserves original"
               }
             ]
@@ -505,15 +505,15 @@
                 "anchor": "test \"current property recheck"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-remaining-row-requests.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-remaining-row-requests.test.mts",
                 "anchor": "HubSpot list request and actual decoder share the remaining row allowance on every page"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-remaining-row-requests.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-remaining-row-requests.test.mts",
                 "anchor": "HubSpot remaining allowance keeps a next cursor at exhaustion as refusal without another request"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-remaining-row-requests.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-remaining-row-requests.test.mts",
                 "anchor": "HubSpot remaining allowance refuses a server over-response without clipping or admitting rows"
               }
             ]
@@ -990,7 +990,7 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-effect.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-effect.test.mts",
                 "anchor": "test('HubSpot authored Source and Effect binding callers agree"
               },
               {
@@ -2745,7 +2745,7 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mts",
                 "anchor": "test('HubSpot fixed footprint binds a scratch-only original member distinct from all physical and capture roles'"
               },
               {
@@ -3181,7 +3181,7 @@
                 "anchor": "test('HubSpot real material factory leaves credential policy selection"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-effect.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-effect.test.mts",
                 "anchor": "test('HubSpot authored Source and Effect binding callers agree"
               },
               {
