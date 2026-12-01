@@ -65148,7 +65148,7 @@
                 "anchor": "failed asynchronous initialization preserves its exact cause"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "the exact original and normal release metadata bytes are distinct admitted representations"
               }
             ],
@@ -65212,7 +65212,7 @@
                 "anchor": "asynchronous initialization retains the captured original callback and receiver"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "a normal staged cohort captures exact release images and refuses mixed or changed metadata before entry"
               }
             ]
@@ -65308,7 +65308,7 @@
                 "anchor": "failed asynchronous initialization preserves its exact cause"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "the exact original and normal release metadata bytes are distinct admitted representations"
               }
             ],
@@ -65372,7 +65372,7 @@
                 "anchor": "asynchronous initialization retains the captured original callback and receiver"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "a normal staged cohort captures exact release images and refuses mixed or changed metadata before entry"
               }
             ]
@@ -66415,7 +66415,7 @@
                 "anchor": "a mismatched captured package image refuses before Host and entry compilation"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "the exact original and normal release metadata bytes are distinct admitted representations"
               }
             ],
@@ -66491,7 +66491,7 @@
                 "anchor": "a public Node dependency cannot substitute a distinct Local installation"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "a normal staged cohort captures exact release images and refuses mixed or changed metadata before entry"
               },
               {
@@ -66591,7 +66591,7 @@
                 "anchor": "a mismatched captured package image refuses before Host and entry compilation"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "the exact original and normal release metadata bytes are distinct admitted representations"
               }
             ],
@@ -66667,7 +66667,7 @@
                 "anchor": "a public Node dependency cannot substitute a distinct Local installation"
               },
               {
-                "path": "scripts/initial-control-release-metadata.test.mjs",
+                "path": "scripts/initial-control-release-metadata.test.mts",
                 "anchor": "a normal staged cohort captures exact release images and refuses mixed or changed metadata before entry"
               },
               {

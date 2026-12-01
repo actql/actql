@@ -349,7 +349,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -496,7 +496,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -651,7 +651,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -767,7 +767,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -1168,7 +1168,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -1311,7 +1311,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -1456,7 +1456,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -1597,7 +1597,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -1740,7 +1740,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -1883,7 +1883,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -2026,7 +2026,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -2178,7 +2178,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
@@ -2296,7 +2296,7 @@
                 "anchor": "admitInstalledBinary"
               },
               {
-                "path": "scripts/native-cli-local-runtime.test.mjs",
+                "path": "scripts/native-cli-local-runtime.test.mts",
                 "anchor": "validateLocalRuntimeManifest"
               },
               {
