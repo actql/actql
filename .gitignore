@@ -8083,3 +8083,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/packed-original-submission-callers.test.mjs
 /scripts/packed-original-submission-callers.test.d.mts
+
+/scripts/fixtures/external-rest/installed-modules.mjs
+/scripts/fixtures/external-rest/installed-modules.d.mts

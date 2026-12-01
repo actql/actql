@@ -1,7 +1,7 @@
 // Normal installed export resolution only. This creates no Host, reader,
 // authority or package installation, and never falls back to checkout code.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {realpath, readFile, lstat, mkdtemp, rm} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, isAbsolute, join, relative, sep} from 'node:path';
@@ -10,7 +10,39 @@ import {tmpdir} from 'node:os';
 import {CLIENT_PACKAGES} from '../../packed-client-packages.mjs';
 import {unpack, inventory} from '../../package-release.mjs';
 
-const inside = (root, path) => {
+import type {BenchmarkPackageManifest} from '../../node-benchmark-evidence.mjs';
+
+type ArchiveOffer = Pick<BenchmarkPackageManifest['packages'][number], 'name' | 'file' | 'bytes' | 'sha256' | 'integrity'>;
+type ModuleSelection = {consumerRoot: string} & ({builtin: 'notion'; connectorPackage?: never} |
+  {builtin?: never; connectorPackage: string});
+type ModulePaths = Readonly<{node: string; host: string; sdk: string; connector: string | undefined}>;
+type LoadedModules = Readonly<{
+  connect(input: import('@actql/node').NodeConnectionOptions | string): ReturnType<typeof import('@actql/node').connect>;
+  publicSdk: typeof import('@actql/sdk');
+  paths: ModulePaths;
+  loadedInstallationExports: readonly string[];
+}> & (Readonly<{builtin: 'notion'; connectorTable?: never}> |
+  Readonly<{builtin?: never; connectorTable: ReturnType<typeof import('@actql/local-node').createInstalledConnectorTable>}>);
+
+type CohortSelection = Readonly<{manifestPath: string; manifestSha256: string; sourceSha: string; sourceTree: string}>;
+
+type BoundCohort = {
+  manifest: BenchmarkPackageManifest & Pick<CohortSelection, 'sourceSha' | 'sourceTree'>;
+  artifactManifestPath: string;
+  originalBindings: readonly Readonly<{path: string; bytes: number; sha256: string}>[];
+  offeredTarballs: readonly Readonly<{name: string; path: string; bytes: number; sha256: string; integrity: string}>[];
+  hostPackageVersion: string;
+};
+type WithFiles = ArchiveOffer & {files?: Awaited<ReturnType<typeof inventory>>};
+type CohortOffer = {
+  kind?: string; packages?: WithFiles[]; sourceSha?: string; sourceTree?: string;
+  source?: string; tree?: string; status?: string; producerReturnCode?: number; sourceClean?: boolean;
+  manifest?: string; manifestSHA256?: string; manifestBytes?: number;
+  tarballs?: {package: string; file: string; bytes: number; sha256: string; sha512: string}[];
+};
+type Producer = {revision: string; tarballs: Record<string, string>};
+
+const inside = (root: string, path: string) => {
   const suffix = relative(root, path);
   return suffix !== '..' && !suffix.startsWith('..' + sep) && !isAbsolute(suffix);
 };
@@ -22,7 +54,7 @@ export const externalInstalledPackages = Object.freeze([
   '@actql/client-wire', '@actql/local-node', '@actql/sdk', '@fixture/external-effect', '@fixture/external-read',
 ]);
 
-export async function verifyExternalRestTarballs(manifest, manifestPath, packageNames = ordinaryRestPackages) {
+export async function verifyExternalRestTarballs(manifest: {packages: readonly ArchiveOffer[]}, manifestPath: string, packageNames: readonly string[] = ordinaryRestPackages) {
   assert(isAbsolute(manifestPath));
   assert.deepEqual(manifest.packages.map(pkg => pkg.name).sort(), packageNames);
   const observations = [];
@@ -41,32 +73,32 @@ export async function verifyExternalRestTarballs(manifest, manifestPath, package
 
 // Consume the supplier's original offer, never mint a replacement manifest.
 // The returned inventory is checked DATA for the existing payload verifier.
-export async function prepareExternalRestCohort({manifestPath, manifestSha256, sourceSha, sourceTree}, {external = false} = {}) {
+export async function prepareExternalRestCohort({manifestPath, manifestSha256, sourceSha, sourceTree}: CohortSelection, {external = false} = {}): Promise<BoundCohort> {
   assert(isAbsolute(manifestPath));
   for (const value of [sourceSha, sourceTree]) assert.match(value, /^[a-f0-9]{40}$/u);
   assert.match(manifestSha256, /^[a-f0-9]{64}$/u);
-  const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-  const metadata = async (path, expected) => {
+  const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+  const metadata = async <Value,>(path: string, expected: string) => {
     assert(isAbsolute(path));
     const info = await lstat(path);
     assert(info.isFile() && !info.isSymbolicLink() && info.size <= 8 * 1024 * 1024);
     const bytes = await readFile(path);assert.equal(hash(bytes), expected);
-    return {value: JSON.parse(bytes), binding: {path, bytes: bytes.length, sha256: expected}};
+    return {value: JSON.parse(bytes.toString('utf8')) as Value, binding: {path, bytes: bytes.length, sha256: expected}};
   };
-  const selected = await metadata(manifestPath, manifestSha256);
+  const selected = await metadata<CohortOffer>(manifestPath, manifestSha256);
   const offered = selected.value, originalBindings = [selected.binding];
   if (external) assert(offered.kind === 'actql-external-installed-cohort/0.1' && Array.isArray(offered.packages),
     'Select the original composed external installer cohort');
-  let manifest, artifactManifestPath = manifestPath;
+  let manifest: {sourceSha?: string; sourceTree?: string; packages: readonly WithFiles[]}, artifactManifestPath = manifestPath;
   if (Array.isArray(offered.packages)) {
     assert.equal(offered.sourceSha, sourceSha);assert.equal(offered.sourceTree, sourceTree);
-    manifest = offered;
+    manifest = offered as typeof manifest;
   } else {
     assert.equal(offered.source, sourceSha);assert.equal(offered.tree, sourceTree);
     assert(offered.producerReturnCode === 0 || offered.status === 'passed');
     assert.equal(offered.sourceClean, true);
-    assert.match(offered.manifestSHA256, /^[a-f0-9]{64}$/u);
-    const producer = await metadata(offered.manifest, offered.manifestSHA256);
+    assert.match(offered.manifestSHA256!, /^[a-f0-9]{64}$/u);
+    const producer = await metadata<Producer>(offered.manifest!, offered.manifestSHA256!);
     assert.equal(producer.binding.bytes, offered.manifestBytes);
     assert.equal(producer.value.revision, sourceSha);
     assert.deepEqual(Object.keys(producer.value.tarballs).sort(), [...CLIENT_PACKAGES].sort());
@@ -79,34 +111,34 @@ export async function prepareExternalRestCohort({manifestPath, manifestSha256, s
         sha256: row.sha256, integrity: 'sha512-' + Buffer.from(row.sha512, 'hex').toString('base64')};
     });
     manifest = {sourceSha, sourceTree, packages};
-    artifactManifestPath = offered.manifest;originalBindings.push(producer.binding);
+    artifactManifestPath = offered.manifest!;originalBindings.push(producer.binding);
   }
   const packageNames = external ? externalInstalledPackages : ordinaryRestPackages;
   const offeredTarballs = await verifyExternalRestTarballs(manifest, artifactManifestPath, packageNames);
   const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-rest-cohort-inventory-'));
   try {
     const packages = [];
-    let hostPackageVersion;
+    let hostPackageVersion!: string;
     for (const pkg of manifest.packages) {
       const directory = await unpack(join(dirname(artifactManifestPath), pkg.file), join(scratch, pkg.name));
       const metadata = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
       assert.equal(metadata.name, pkg.name);
       if (pkg.name === '@actql/local-node') hostPackageVersion = metadata.version;
       const files = await inventory(directory);
-      const sorted = rows => rows.toSorted((a, b) => a.path.localeCompare(b.path));
+      const sorted = (rows: Awaited<ReturnType<typeof inventory>>) => rows.toSorted((a, b) => a.path.localeCompare(b.path));
       if (pkg.files !== undefined) assert.deepEqual(sorted(files), sorted(pkg.files));
       packages.push({...pkg, files: pkg.files ?? files});
     }
     // Recheck the same archives after inventory construction; no source file,
     // private installation, package lifecycle or product export was executed.
     await verifyExternalRestTarballs(manifest, artifactManifestPath, packageNames);
-    return {manifest: {...manifest, packages}, artifactManifestPath, originalBindings, offeredTarballs, hostPackageVersion};
+    return {manifest: {...manifest, packages} as BoundCohort['manifest'], artifactManifestPath, originalBindings, offeredTarballs, hostPackageVersion};
   } finally {
     await rm(scratch, {recursive: true, force: true});
   }
 }
 
-export async function resolveExternalRestModules({consumerRoot, connectorPackage, builtin}) {
+export async function resolveExternalRestModules({consumerRoot, connectorPackage, builtin}: ModuleSelection): Promise<ModulePaths> {
   assert(isAbsolute(consumerRoot), 'An actual installed consumer root is required');
   assert(builtin===undefined ? /^@actql-connectors\/[a-z][a-z0-9-]*$/u.test(connectorPackage)
     : builtin==='notion'&&connectorPackage===undefined, 'An explicit generated or selected built-in connector is required');
@@ -117,7 +149,7 @@ export async function resolveExternalRestModules({consumerRoot, connectorPackage
   const modules = await realpath(moduleRoot);
   assert.equal(modules, moduleRoot, 'StandardRestWorkspaceAliasRefused:node_modules');
   const consumer = createRequire(join(consumerRoot, 'package.json'));
-  const resolveNormal = async (require, name) => {
+  const resolveNormal = async (require: NodeJS.Require, name: string) => {
     const path = await realpath(require.resolve(name));
     assert(inside(modules, path), `StandardRestWorkspaceAliasRefused:${name}`);
     return path;
@@ -133,7 +165,7 @@ export async function resolveExternalRestModules({consumerRoot, connectorPackage
   return Object.freeze({node, host, sdk, connector});
 }
 
-export async function loadExternalRestModules(options) {
+export async function loadExternalRestModules(options: ModuleSelection): Promise<LoadedModules> {
   // The caller verifies its ordinary cohort once before selecting this helper.
   const paths = await resolveExternalRestModules(options);
   const node = await import(pathToFileURL(paths.node).href);
@@ -142,11 +174,11 @@ export async function loadExternalRestModules(options) {
     assert.equal(typeof node.connect,'function');
     // No replacement table: connect selects the original normally packaged
     // built-in installation and its actual provider/Common namespace.
-    return Object.freeze({connect:options=>Reflect.apply(node.connect,node,[options]),
+    return Object.freeze({connect:(options: Parameters<LoadedModules['connect']>[0])=>Reflect.apply(node.connect,node,[options]) as ReturnType<LoadedModules['connect']>,
       publicSdk:createRequire(paths.node)('@actql/sdk'),paths,
       loadedInstallationExports:Object.freeze([]),builtin:'notion'});
   }
-  const connector = await import(pathToFileURL(paths.connector).href);
+  const connector = await import(pathToFileURL(paths.connector!).href);
   assert.equal(typeof node.connect, 'function');
   assert.equal(typeof host.createInstalledConnectorTable, 'function');
   assert(Array.isArray(connector.installedConnectors) && connector.installedConnectors.length === 1);
@@ -156,14 +188,14 @@ export async function loadExternalRestModules(options) {
   // itself to load before declaring its normal public entrance available.
   const source = connector.installedConnectors[0].source;
   assert.equal(typeof source?.load, 'function');
-  const installation = await Reflect.apply(source.load, source, []);
+  const installation = await Reflect.apply(source.load, source, []) as Record<string, unknown> | undefined;
   const installationExports = ['check', 'identityParts', 'load', 'publish'];
   for (const name of installationExports) assert.equal(typeof installation?.[name], 'function');
   const connectorTable = host.createInstalledConnectorTable(connector.installedConnectors);
   // Same canonical Node require-context as the installed public caller. The
   // conformance helper captures its original getter once before start/await.
   const publicSdk = createRequire(paths.node)('@actql/sdk');
-  return Object.freeze({connect: options => Reflect.apply(node.connect, node, [options]),
+  return Object.freeze({connect: (options: Parameters<LoadedModules['connect']>[0]) => Reflect.apply(node.connect, node, [options]) as ReturnType<LoadedModules['connect']>,
     publicSdk, connectorTable, paths,
     loadedInstallationExports: Object.freeze(installationExports)});
 }
