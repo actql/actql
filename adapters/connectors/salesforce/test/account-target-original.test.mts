@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {OutgoingHttpHeaders} from 'node:http';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as moon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {installSalesforceAuthorization} from '../host/installed-salesforce-site.mjs';
@@ -12,8 +13,14 @@ import {callHttpsCredentialResource} from '../../../site-node/https-credential-r
 import * as targets from '../site/salesforce-target-observation.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
-async function fixture(t, headers = {etag: '"original-account-tag"'}) {
+type AccountTargetHeaders = Record<string, string | string[]>;
+type TargetOptions = Parameters<typeof targets.observeSalesforceAccountConditionalTarget>[0];
+type TargetControl = Parameters<typeof targets.withSalesforceAccountTargetOriginal>;
+type SiteRuntime = Parameters<typeof openSalesforceEffectSiteFixture>[1]['salesforceMoon'];
+const moon = generatedSalesforce as typeof generatedSalesforce & SiteRuntime & TargetOptions['moon'];
+
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+async function fixture(t: TestContext, headers: AccountTargetHeaders = {etag: '"original-account-tag"'}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-account-target-'));
   t.after(async () => {
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
@@ -29,7 +36,7 @@ async function fixture(t, headers = {etag: '"original-account-tag"'}) {
         operation: {any_of: ['effect', 'read']}}]})});
   const setup = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon: moon, authorization, writableObjects: ['Account'],
-    accountTargetHeaders: headers, runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
+    accountTargetHeaders: headers as OutgoingHttpHeaders, runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
   const b = JSON.parse(moon.salesforceCatalogObservationJson(setup.catalog.observation)).binding;
   const makeRequest = (resource = 'Account', id = '001000000000001') => {
     const projection = checked(moon.salesforcePrepareWriteProjection(setup.catalog.observation,
@@ -63,7 +70,7 @@ test('Account target original captures the actual identity representation and st
   const f = await fixture(t);
   const target = await f.read();
   assert.equal(target.statusCode, 200);
-  const physical = f.setup.seen.at(-1);
+  const physical = f.setup.seen.at(-1)!;
   assert.equal(physical.accept, 'application/json');
   assert.equal(physical.acceptEncoding, 'identity');
   assert.equal(typeof targets.withSalesforceAccountTargetOriginal, 'function');
@@ -82,7 +89,7 @@ test('Account target original captures the actual identity representation and st
   });
   assert.equal(result, 17);
   assert.equal(f.count(), 1);
-  assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
 });
 
 test('Account target original detects finisher mutation and remains refused after byte restoration', async t => {
@@ -98,7 +105,7 @@ test('Account target original detects finisher mutation and remains refused afte
   target.body.set(saved);
   assert.throws(() => targets.withSalesforceAccountTargetOriginal(target, f.originals, () => {}),
     {code: 'RemoteCredentialRunResponseChanged'});
-  assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
   assert.equal(f.count(), 1);
 });
 
@@ -110,7 +117,8 @@ test('Account target original rejects copied, foreign request, Catalog and Crede
     [target, {...f.originals, request: f.makeRequest()}],
     [target, {...f.originals, currentCatalog: {}}],
     [target, {...f.originals, credential: {...f.setup.credential, control: {}}}],
-    [target, {...f.originals, credential: {...f.setup.credential, journal: {}}}]]) {
+    [target, {...f.originals, credential: {...f.setup.credential, journal: {}}}]] as unknown as
+    readonly [TargetControl[0], TargetControl[1]][]) {
     assert.throws(() => targets.withSalesforceAccountTargetOriginal(candidate, originals, consume),
       {code: 'SalesforceAccountTargetOriginalUnavailable'});
   }
@@ -119,7 +127,7 @@ test('Account target original rejects copied, foreign request, Catalog and Crede
 });
 
 test('Account target original rejects missing weak wildcard list and non-identity representation', async t => {
-  const headers = {};
+  const headers: AccountTargetHeaders = {};
   const f = await fixture(t, headers);
   for (const etag of [undefined, 'W/"weak"', '*', '"one", "two"', 'bare',
     ['"first"', '"second"']]) {
@@ -127,7 +135,7 @@ test('Account target original rejects missing weak wildcard list and non-identit
     const target = await f.read();
     assert.throws(() => targets.withSalesforceAccountTargetOriginal(target, f.originals, () => {}),
       {code: 'SalesforceAccountConditionalRepresentationUnavailable'});
-    assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+    assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
   }
   headers.etag = '"strong"'; headers['content-encoding'] = 'gzip';
   const compressed = await f.read();
@@ -149,7 +157,7 @@ test('Account target original keeps finisher exceptions and rejects asynchronous
     {code: 'InvalidSalesforceAccountTargetConsumer'});
   targets.withSalesforceAccountTargetOriginal(target, f.originals, () => {});
   assert.equal(f.count(), 1);
-  assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
 });
 
 test('Account target original checks result inspection and preserves the original throwing getter', async t => {
@@ -174,7 +182,7 @@ test('Account target original retires only its borrow and never changes the orig
   assert.throws(() => targets.withSalesforceAccountTargetOriginal(target, f.originals, () => {}),
     {code: 'SalesforceAccountTargetOriginalUnavailable'});
   assert.ok(target.body.byteLength > 0);
-  assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
   assert.equal(f.count(), 1);
 });
 
@@ -189,7 +197,7 @@ test('Account target original rejects other object profiles before target I/O', 
 
 test('Account target original refuses an earlier confirmed response substituted for a different use', async t => {
   const f = await fixture(t);
-  let raw;
+  let raw: Awaited<ReturnType<typeof callHttpsCredentialResource>>;
   const first = await targets.observeSalesforceAccountConditionalTarget({...f.options(),
     async callResource(options) { raw = await callHttpsCredentialResource(options); return raw; }});
   targets.withSalesforceAccountTargetOriginal(first, f.originals, () => {});
@@ -198,7 +206,7 @@ test('Account target original refuses an earlier confirmed response substituted 
   assert.throws(() => targets.withSalesforceAccountTargetOriginal(substituted, f.originals, () => {}),
     {code: 'SalesforceAccountConditionalRepresentationUnavailable'});
   targets.withSalesforceAccountTargetOriginal(first, f.originals, () => {});
-  assert.equal(f.setup.journal.inspect(first.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(first.useCid)!.outcome, 'succeeded');
   assert.equal(f.count(), 1);
 });
 
@@ -209,7 +217,7 @@ test('Account target original refuses retirement during its finisher without cha
     targets.retireSalesforceAccountTargetOriginal(target);
     return 'retired result';
   }), {code: 'SalesforceAccountTargetOriginalUnavailable'});
-  assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
   assert.equal(f.count(), 1);
 });
 
@@ -223,6 +231,6 @@ test('Account target original keeps cancellation after receive separate from the
     return 'cancelled result';
   }), cause => cause === primary);
   assert.throws(() => targets.withSalesforceAccountTargetOriginal(target, f.originals, () => {}), cause => cause === primary);
-  assert.equal(f.setup.journal.inspect(target.useCid).outcome, 'succeeded');
+  assert.equal(f.setup.journal.inspect(target.useCid)!.outcome, 'succeeded');
   assert.equal(f.count(), 1);
 });

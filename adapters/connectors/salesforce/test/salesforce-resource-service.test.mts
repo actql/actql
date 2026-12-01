@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
+import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
-import * as commonMoon from
+import test, {type TestContext} from 'node:test';
+import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {createClientHttpHandler} from '../../../host-node/client-http.mjs';
 import {openFundedClientPreparation} from '../../../host-node/funded-client-preparation.fixture.mjs';
@@ -22,17 +23,24 @@ import {loadSalesforceGeneration, publishSalesforceGeneration} from
 import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type RequestMoon = Parameters<typeof openFundedClientPreparation>[0]['moon'];
+type SiteRuntime = NonNullable<Parameters<typeof loadInstalledSalesforceSite>[1]>['salesforceMoon'];
+type DiscoveryRuntime = Parameters<typeof installSalesforceResourceService>[0]['salesforceMoon'];
+type DiscoveryOptions = {changes?: Record<string, unknown>; principalId?: string; readable?: string[]};
+const commonMoon = generatedCommon as typeof generatedCommon & RequestMoon;
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteRuntime & DiscoveryRuntime;
+
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 // A public Client Host serving discovery for one installed local org. The
 // account configuration allows reading Test_Record__c only.
-async function discoveryHost(t) {
+async function discoveryHost(t: TestContext) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
   const root = await mkdtemp(join(tmpdir(), 'actql-salesforce-discovery-'));
-  const sites = [];
-  const servers = [];
-  const requestPreparations = [];
+  const sites: Awaited<ReturnType<typeof loadInstalledSalesforceSite>>[] = [];
+  const servers: ReturnType<typeof createServer>[] = [];
+  const requestPreparations: Array<{close(): Promise<void>}> = [];
   t.after(async () => {
     for (const server of servers) {
       await new Promise(resolve => server.close(resolve));
@@ -48,7 +56,7 @@ async function discoveryHost(t) {
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca);
+  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as string | Buffer);
   const profilePath = join(root, 'salesforce-site.json');
   const profile = {
     version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
@@ -60,7 +68,7 @@ async function discoveryHost(t) {
     journalRoot: join(root, 'journal'), orgId: org.orgId, siteGeneration: 1,
     siteKey: 'salesforce-site', namespaceId: 'namespace-a',
     caPath: join(root, 'org-ca.crt')};
-  const accountConfiguration = readable => canonicalJson({
+  const accountConfiguration = (readable: readonly string[]) => canonicalJson({
     version: 'actql-execution-account-config/0.1',
     account_id: 'discovery-account',
     entries: [{entry_id: 'records-read', outcome: 'allow', exclusions: [],
@@ -73,7 +81,7 @@ async function discoveryHost(t) {
   const generationPath = join(root, 'generation.json');
   const targets = ['Test_Record__c', 'Missing__c'];
   const open = async ({changes = {}, principalId = 'owner-principal',
-    readable = ['Test_Record__c', 'Missing__c', 'Contact']} = {}) => {
+    readable = ['Test_Record__c', 'Missing__c', 'Contact']}: DiscoveryOptions = {}) => {
     await writeFile(profilePath, JSON.stringify({...profile, ...changes}));
     const authorization = await installSalesforceAuthorization({
       accountConfiguration: accountConfiguration(readable), principalId,
@@ -97,7 +105,7 @@ async function discoveryHost(t) {
     const server = createServer(createClientHttpHandler({
       prepareRequest: funded.prepareRequest,
       authenticate: header => ({'Bearer owner-token': 'owner-principal',
-        'Bearer other-token': 'other-principal'})[header],
+        'Bearer other-token': 'other-principal'})[header as 'Bearer owner-token' | 'Bearer other-token'],
       authorizeConnection: facts => facts.connection.mode === 'local' &&
         facts.connection.owner === 'local',
       negotiate: ({principalId}) => ({
@@ -112,10 +120,10 @@ async function discoveryHost(t) {
       inspectResource: service.inspectResource,
       peekResource: service.peekResource,
     }));
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     servers.push(server);
-    const client = token => connect({mode: 'local', owner: 'local',
-      endpoint: `http://127.0.0.1:${server.address().port}/`, token});
+    const client = (token: string) => connect({mode: 'local', owner: 'local',
+      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, token});
     // The explicit publication step, and a Host start from it.
     const publish = async () => {
       const published = await publishSalesforceGeneration({site,
@@ -160,7 +168,7 @@ test('public Client discovers, inspects and previews a published org',
     const inspected = await client.inspectResource(host.connection,
       'Test_Record__c');
     assert.equal(inspected.status, 'ready');
-    assert.deepEqual(inspected.summary.fields.map(field => field.name).sort(),
+    assert.deepEqual((inspected.summary as {fields: {name: string}[]}).fields.map(field => field.name).sort(),
       ['External_Key__c', 'Id', 'Name']);
     // A published name the org did not find and a readable Resource the
     // publication did not target are different answers; a targeted
@@ -180,7 +188,7 @@ test('public Client discovers, inspects and previews a published org',
     // Listing and inspection read nothing; the preview described its
     // Resource twice (plan and recheck) and queried once.
     assert.deepEqual(host.org.seen.slice(describes).map(item =>
-      item.path.split('?')[0]), [
+      item.path!.split('?')[0]), [
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/query']);
@@ -244,7 +252,7 @@ test('a generation of another Site installation never becomes current discovery'
       ['origin', {changes: {instanceOrigin: 'https://127.0.0.1:1'}}],
       ['principal', {principalId: 'other-principal'}],
       ['org', {changes: {orgId: '00D000000000009EAA'}}],
-    ]) {
+    ] satisfies [string, DiscoveryOptions][]) {
       const reopened = await host.open(options);
       const requests = host.org.seen.length;
       await assert.rejects(reopened.load(),
