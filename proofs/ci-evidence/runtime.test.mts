@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync} from 'node:fs';
 import {join} from 'node:path';
@@ -7,13 +7,13 @@ import {inventoryDistribution, observeRuntime, runtimeResiduals, checkRuntimeObs
 import {hash} from './inputs.mjs';
 import {encode} from '../bounded-session/action-inputs.mjs';
 
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-runtime-inputs-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  const put = (path, value) => { mkdirSync(join(root, path, '..'), {recursive: true}); writeFileSync(join(root, path), value); };
+  const put = (path: string, value: string) => { mkdirSync(join(root, path, '..'), {recursive: true}); writeFileSync(join(root, path), value); };
   return {root, put};
 }
-const identity = value => hash(encode(value));
+const identity = (value: unknown) => hash(encode(value));
 
 test('distribution captures actual regular bytes, mode and directory membership', t => {
   const {root, put} = fixture(t);
@@ -21,11 +21,15 @@ test('distribution captures actual regular bytes, mode and directory membership'
   const before = inventoryDistribution(root);
   assert.deepEqual(before.unresolved, []);
   assert.equal(before.observedBytes, 24);
-  assert.equal(before.entries.find(e => e.path === 'lib/core/prelude.mi').digest, hash('independent core'));
+  const core = before.entries.find(e => e.path === 'lib/core/prelude.mi');
+  assert.equal(core?.kind, 'file');
+  assert.equal(core.digest, hash('independent core'));
   put('lib/core/prelude.mi', 'different core');
   assert.notEqual(identity(inventoryDistribution(root)), identity(before));
   put('lib/core/new.mi', 'another dependency');
-  assert(inventoryDistribution(root).entries.find(e => e.path === 'lib/core').members.includes('new.mi'));
+  const directory = inventoryDistribution(root).entries.find(e => e.path === 'lib/core');
+  assert.equal(directory?.kind, 'directory');
+  assert(directory.members.includes('new.mi'));
   const member = inventoryDistribution(root);
   chmodSync(join(root, 'bin/moon'), 0o755);
   assert.notEqual(identity(inventoryDistribution(root)), identity(member));
@@ -65,7 +69,7 @@ test('byte and entry limits, missing inputs cannot masquerade as complete covera
   assert.throws(() => inventoryDistribution(root, {maxEntries: 0}));
 });
 
-function installation(t) {
+function installation(t: TestContext) {
   const f = fixture(t);
   f.put('toolchain.json', JSON.stringify({version: 'test-pin'}));
   f.put('proofs/bounded-session/lean-toolchain', 'leanprover/lean4:v4.30.0-rc1');
@@ -75,7 +79,7 @@ function installation(t) {
   f.put('.toolchains/lean-4.30.0-rc1-linux/bin/lean', 'lean');
   f.put('.toolchains/lean-4.30.0-rc1-linux/lib/lean/Init.olean', 'Lean dependency');
   f.put('node', 'node executable');
-  const observe = env => observeRuntime({root: f.root, executable: join(f.root, 'node'), env});
+  const observe = (env: NodeJS.ProcessEnv) => observeRuntime({root: f.root, executable: join(f.root, 'node'), env});
   return {...f, observe};
 }
 
@@ -114,10 +118,10 @@ test('only curated configuration is bound, without arbitrary secret-derived hash
 test('archive consumer independently rejects missing inventory, changed bytes and erased coverage', t => {
   const f = installation(t), observed = f.observe({});
   assert.equal(checkRuntimeObservation(observed.runtime, observed.distributionInputs), true);
-  const missing = structuredClone(observed.distributionInputs); delete missing.lean;
-  assert.throws(() => checkRuntimeObservation(observed.runtime, missing));
+  const missing = structuredClone(observed.distributionInputs) as Partial<typeof observed.distributionInputs>; delete missing.lean;
+  assert.throws(() => checkRuntimeObservation(observed.runtime, missing as typeof observed.distributionInputs));
   const changed = structuredClone(observed.distributionInputs);
-  changed.lean.entries.find(e => e.kind === 'file').digest = '1'.repeat(64);
+  changed.lean.entries.find(e => e.kind === 'file')!.digest = '1'.repeat(64);
   assert.throws(() => checkRuntimeObservation(observed.runtime, changed), /inventory bytes/u);
   assert.throws(() => checkRuntimeObservation({...observed.runtime, unresolved: []}, observed.distributionInputs), /unclosed execution/u);
   const open = structuredClone(observed.distributionInputs); open.lean.unresolved.push('missing loader');

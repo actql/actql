@@ -134,6 +134,7 @@ export const proofEvidenceTypeScript = Object.freeze([
   'proofs/ci-evidence/isolation',
   'proofs/ci-evidence/isolated-contract',
   'proofs/ci-evidence/package-configurations',
+  'proofs/ci-evidence/runtime',
 ].map(stem => Object.freeze({path: stem + '.mjs', authoredPath: stem + '.mts'})));
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),

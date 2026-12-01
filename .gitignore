@@ -7907,3 +7907,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/explorer/launcher.test.d.mts
 /adapters/site-node/https-agent-fixture.mjs
 /adapters/site-node/https-agent-fixture.d.mts
+/proofs/ci-evidence/runtime.mjs
+/proofs/ci-evidence/runtime.d.mts
+/proofs/ci-evidence/runtime.test.mjs
+/proofs/ci-evidence/runtime.test.d.mts
