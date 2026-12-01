@@ -2796,6 +2796,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-http/normal-http-chat.test.d.mts
 /packages/run-host-core/checkpoint-resolution.test.mjs
 /packages/run-host-core/checkpoint-resolution.test.d.mts
+/packages/run-host-core/index.test.mjs
+/packages/run-host-core/index.test.d.mts
 /packages/run-host-core/result-access-public.mjs
 /packages/run-host-core/result-access-public.d.mts
 /packages/run-host-core/checkpoints.mjs

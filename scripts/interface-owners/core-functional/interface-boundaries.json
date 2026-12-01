@@ -8013,7 +8013,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -9285,7 +9285,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -13613,7 +13613,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -14453,7 +14453,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -43286,7 +43286,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -43589,7 +43589,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -44001,7 +44001,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {

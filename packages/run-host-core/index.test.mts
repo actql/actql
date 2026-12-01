@@ -70,13 +70,13 @@ import {admitEnvironment, admitProfileSelection, admitRequestFields, admitRunDef
   privateCompilationWires, compiledPlanCid,
   privateRunDefinition, requestFields, requestRelation} from './index.mjs';
 
-const read = name => readFileSync(new URL(`../sdk/fixtures/${name}`,
+const read = (name: string) => readFileSync(new URL(`../sdk/fixtures/${name}`,
   import.meta.url), 'utf8');
 const environmentWire = read('values.environment.json').trimEnd();
 const evidenceCid = JSON.parse(environmentWire).evidence_bundle_cid;
-const cid = body => `sha256:${createHash('sha256')
+const cid = (body: unknown) => `sha256:${createHash('sha256')
   .update(canonicalText(body)).digest('hex')}`;
-const without = (value, key) => {
+const without = (value: Record<string, unknown>, key: string) => {
   const body = {...value};
   delete body[key];
   return cid(body);
@@ -88,7 +88,7 @@ const noProfiles = Object.freeze({textTime: false, veca: false, rela: false,
 test('profile admission preserves omitted and explicit false selections', () => {
   assert.deepEqual(admitProfileSelection({}), noProfiles);
   assert.deepEqual(admitProfileSelection(noProfiles), noProfiles);
-  for (const key of ['textTime', 'veca', 'rela', 'sga', 'tea', 'calendar', 'textRank']) {
+  for (const key of ['textTime', 'veca', 'rela', 'sga', 'tea', 'calendar', 'textRank'] as const) {
     const input = {[key]: true};
     const admitted = admitProfileSelection(input);
     assert.deepEqual(admitted, {...noProfiles, [key]: true});
@@ -101,7 +101,7 @@ test('profile admission preserves omitted and explicit false selections', () => 
 });
 
 test('profile admission and environment refuse the same malformed selections', () => {
-  const malformed = [null, undefined, [], true, false, 0, 'rela',
+  const malformed: unknown[] = [null, undefined, [], true, false, 0, 'rela',
     {unknown: false}, {rela: true, unknown: true}];
   for (const key of ['textTime', 'veca', 'rela', 'sga', 'tea', 'calendar', 'textRank']) {
     for (const value of [undefined, null, 0, 1, 'true', [], {}]) {
@@ -111,7 +111,7 @@ test('profile admission and environment refuse the same malformed selections', (
   for (const input of malformed) {
     assert.throws(() => admitProfileSelection(input),
       {name: 'TypeError', message: 'InvalidRunHostProfileSelection'});
-    assert.throws(() => admitEnvironment(environmentWire, evidenceCid, input),
+    assert.throws(() => admitEnvironment(environmentWire, evidenceCid, input as Parameters<typeof admitEnvironment>[2]),
       {name: 'TypeError', message: 'InvalidRunHostEnvironment'});
   }
 });
@@ -120,7 +120,7 @@ test('profile admission retains environment and prepared request identities', ()
   const document = read('values.json');
   const scope = 'sha256:' + 'a'.repeat(64);
   const inputCid = 'sha256:' + 'b'.repeat(64);
-  const identity = profiles => requestFields(prepareRequest(
+  const identity = (profiles: Parameters<typeof admitEnvironment>[2]) => requestFields(prepareRequest(
     prepare(document, 'json', admitEnvironment(environmentWire, evidenceCid, profiles)),
     scope, 'retained-profile', inputCid));
   const expected = identity({rela: true});
@@ -130,8 +130,10 @@ test('profile admission retains environment and prepared request identities', ()
   assert.deepEqual(identity(persisted), expected);
   assert.deepEqual(identity(admitProfileSelection({rela: true})), expected);
   assert.deepEqual(identity(admitProfileSelection(persisted)), expected);
+  // @ts-expect-error Exercise the runtime refusal of a null environment wire.
   assert.throws(() => admitEnvironment(null, evidenceCid, {}),
     {name: 'TypeError', message: 'InvalidRunHostEnvironment'});
+  // @ts-expect-error Exercise the runtime refusal of a null environment CID.
   assert.throws(() => admitEnvironment(environmentWire, null, {}),
     {name: 'TypeError', message: 'InvalidRunHostEnvironment'});
 });
@@ -147,7 +149,7 @@ test('Run materials project the original owner and retained input, not new autho
   const definition = issueSourceFreeRunDefinition(prepared, compilation,
     allowed.admission, 'original-scope', 'original-run',
     '2026-09-30T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
-  const retained = {document, format: 'json', environment, environmentWire};
+  const retained: Parameters<typeof issueSourceFreeRunMaterials>[4] = {document, format: 'json', environment, environmentWire};
   const emit = (input = retained, run = definition) => issueSourceFreeRunMaterials(
     prepared, compilation, allowed.admission, run, input);
   const expected = {check_environment: environmentWire,
@@ -169,8 +171,10 @@ test('Run materials project the original owner and retained input, not new autho
     {code: 'RunHostRunMaterialsRejected'});
   assert.throws(() => emit({...retained, parametersWire: ' '.repeat(65537)}),
     {code: 'RunHostRunMaterialsRejected'});
+  // @ts-expect-error The source-free materials issuer refuses a YAML format.
   assert.throws(() => emit({...retained, format: 'yaml'}),
     {message: 'InvalidRunHostRunMaterialsInput'});
+  // @ts-expect-error An extra Run ID must fail at the runtime boundary.
   assert.throws(() => emit({...retained, run_id: 'replacement'}),
     {message: 'InvalidRunHostRunMaterialsInput'});
   const other = prepare(document, 'json', environment);
@@ -204,8 +208,8 @@ test('Run materials preserve separately supplied parameter identity', () => {
   const definition = issueSourceFreeRunDefinition(prepared, compilation,
     allowed.admission, 'original-scope', 'parameter-run',
     '2026-09-30T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
-  const retained = {document, format: 'json', environment, environmentWire, parametersWire};
-  const emit = input => issueSourceFreeRunMaterials(prepared, compilation,
+  const retained: Parameters<typeof issueSourceFreeRunMaterials>[4] = {document, format: 'json', environment, environmentWire, parametersWire};
+  const emit = (input: Parameters<typeof issueSourceFreeRunMaterials>[4]) => issueSourceFreeRunMaterials(prepared, compilation,
     allowed.admission, definition, input);
   assert.equal(JSON.parse(emit(retained)).parameters, parametersWire);
   assert.throws(() => emit({...retained, parametersWire: '{"n":4}'}),
@@ -298,7 +302,7 @@ test('checked acquired Program issues and re-admits its task Run', () => {
   const plan = JSON.parse(wires.executablePlan);
   assert.equal(plan.nodes.length, 4);
   assert.equal(plan.data_edges.length, 3);
-  assert.deepEqual(plan.root_refs.map(root => root.name), ['b', 'c']);
+  assert.deepEqual(plan.root_refs.map((root: {name: string}) => root.name), ['b', 'c']);
   const allowed = issueAllowedTaskRun(prepared, compilation, {
     executionContextCid: `sha256:${'a'.repeat(64)}`,
     hostPolicyCid: `sha256:${'b'.repeat(64)}`,
@@ -307,7 +311,7 @@ test('checked acquired Program issues and re-admits its task Run', () => {
   const definition = issueTaskRunDefinition(prepared, compilation,
     allowed.admission, 'task-scope', 'task-run',
     '2026-09-26T00:00:00.000Z', '2026-09-27T00:00:00.000Z');
-  const retained = {document, format: 'json', environment,
+  const retained: Parameters<typeof issueTaskRunMaterials>[4] = {document, format: 'json', environment,
     environmentWire: JSON.parse(catalog[1]), parametersWire: parameters};
   const materials = issueTaskRunMaterials(prepared, compilation,
     allowed.admission, definition, retained);
@@ -325,6 +329,7 @@ test('checked acquired Program issues and re-admits its task Run', () => {
     allowed.admission, definition, {...retained, parametersWire: '{"minimum":7}'}),
   {code: 'RunHostRunMaterialsRejected'});
   assert.throws(() => issueTaskRunMaterials(prepared, compilation,
+    // @ts-expect-error A physical path is absent from the materials contract.
     allowed.admission, definition, {...retained, databasePath: '/forbidden.db'}),
   {message: 'InvalidRunHostRunMaterialsInput'});
   assert.throws(() => issueTaskRunMaterials(prepare(document, 'json',
@@ -405,7 +410,7 @@ test('resident Source dispatch preserves checked task and logical input identity
   // The extra Plan node is a publication transform, not another task claim.
   assert.equal(JSON.parse(privateTaskCompilationWires(compilation).executablePlan).nodes.length, 2);
   assert.deepEqual(taskResultSchema(prepared, compilation, 'answer').fields, ['id']);
-  const facts = sourceEvidenceFacts(prepared, 0, 0);
+  const facts = sourceEvidenceFacts(prepared, 0, 0)!;
   assert.equal(facts.sourceRef, sourceRef);
   assert.equal(facts.sourceContractCid, sourceContractCid);
   assert.equal(facts.sourceDataPolicyCid,
@@ -489,6 +494,7 @@ test('portable delivery control keeps progress and serializer opaque', () => {
     true), true);
   assert.equal(control.resultAccessProgressAction(progress),
     'resolve_committed_result');
+  // @ts-expect-error A forged handle must also fail at runtime.
   assert.throws(() => control.resultAccessProgressAction({}),
     {name: 'TypeError', message: 'ForeignRunHostHandle'});
   assert.equal(control.deliveryFailureTerminalAction(false), 'failed');
@@ -504,6 +510,7 @@ test('portable delivery control keeps progress and serializer opaque', () => {
   assert.equal(control.nextResultDeliveryRow(serializer, '{"id":1}'),
     '{"id":1}\n');
   assert.equal(control.finishResultDelivery(serializer), '');
+  // @ts-expect-error A forged serializer must also fail at runtime.
   assert.throws(() => control.finishResultDelivery({}),
     {name: 'TypeError', message: 'ForeignRunHostHandle'});
   assert.equal(control.trustedClockNotBefore(undefined,
@@ -516,6 +523,7 @@ test('portable delivery control keeps progress and serializer opaque', () => {
     new TextEncoder().encode('[]')), []);
   assert.deepEqual(control.finishDurableResultRowFrames(frames),
     {bytes: 2, rows: 0});
+  // @ts-expect-error A forged framing handle must also fail at runtime.
   assert.throws(() => control.feedDurableResultRowFrames({},
     new Uint8Array()),
   {name: 'TypeError', message: 'ForeignRunHostHandle'});
@@ -523,12 +531,15 @@ test('portable delivery control keeps progress and serializer opaque', () => {
 
 test('captured completion requires owner-admitted handles', () => {
   const limits = {maxWireBytes: 4096, maxNodes: 128, maxDepth: 16};
+  // @ts-expect-error The runtime must refuse non-issued publication handles.
   assert.throws(() => admitCapturedResultSnapshot({}, {}, '[]', [],
     limits), {name: 'TypeError', message: 'ForeignRunHostHandle'});
+  // @ts-expect-error The runtime must refuse a non-issued admission.
   assert.throws(() => issueEffectFreeRunReceipt({}, {}, {}, {}, [], [],
     {}, {}, {bindingNames: [], bindingDigests: [], sourceEvidence: [],
       modelEvidence: [], barrierAttemptReceiptCids: []}, limits),
   {name: 'TypeError', message: 'ForeignRunHostHandle'});
+  // @ts-expect-error The runtime must refuse non-issued capture inputs.
   assert.throws(() => issueSourceFreeCapturedRun({}, {}, [], [], {}, {},
     [], {}, [], limits),
   {name: 'TypeError', message: 'ForeignRunHostHandle'});
@@ -556,6 +567,7 @@ test('portable Host re-admits exact publication evidence', () => {
     [admitted], [admitted], admitted, limits),
   {code: 'RunHostPublicationChainRejected'});
   assert.throws(() => validatePublicationRecordTransition(undefined,
+    // @ts-expect-error A Result Definition cannot serve as a Publication Record.
     admitted, false),
   {code: 'RunHostPublicationTransitionRejected'});
   assert.throws(() => admitPublicationContract('result_definition',
@@ -566,8 +578,8 @@ test('portable Host re-admits exact publication evidence', () => {
 test('portable Host keeps publication absence and uncertainty distinct',
   () => {
     const limits = {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 64};
-    const fixed = value => `sha256:${value.repeat(64)}`;
-    const admit = (name, body, identityField) => {
+    const fixed = (value: string) => `sha256:${value.repeat(64)}`;
+    const admit = <Name extends string>(name: Name, body: object, identityField: string) => {
       const complete = {...body, [identityField]: cid(body)};
       return admitPublicationContract(name, JSON.stringify(complete), limits);
     };
@@ -713,8 +725,8 @@ test('source-free Invocation binds checked Template and Host data policy',
 test('portable Host issues a Manifest for exact admitted Result evidence',
   () => {
     const limits = {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 64};
-    const fixed = value => `sha256:${value.repeat(64)}`;
-    const admit = (name, body, identityField) => {
+    const fixed = (value: string) => `sha256:${value.repeat(64)}`;
+    const admit = <Name extends string>(name: Name, body: object, identityField: string) => {
       const complete = {...body, [identityField]: cid(body)};
       return admitPublicationContract(name, JSON.stringify(complete), limits);
     };
@@ -856,6 +868,7 @@ test('portable Host issues a Manifest for exact admitted Result evidence',
     assert.throws(() => readControl.resultReadDefinitionCid({
       ...readManifest,
     }, 'answer'), {name: 'TypeError', message: 'ForeignRunHostDelivery'});
+    // @ts-expect-error A Public Index is intentionally offered in the Manifest position.
     assert.throws(() => readControl.resultReadDefinitionCid(publicIndex,
       'answer'), {code: 'RunHostDeliveryRejected'});
     const grant = readControl.issueResultReadGrant(publicIndex,
@@ -932,15 +945,18 @@ test('portable Host issues a Manifest for exact admitted Result evidence',
     assert.equal(JSON.parse(preparing.wire).sequence, 0);
     assert.equal(JSON.parse(preparing.wire).publication_attempt_cid,
       attempt.cid);
+    // @ts-expect-error An Attempt cannot serve as a Publication Request.
     assert.throws(() => issuePublicationAttempt(attempt, run, {
       attemptId: 'attempt-2', fenceCid: fixed('a'),
       startedAt: '2026-09-18T00:02:00.000Z',
     }, limits));
+    // @ts-expect-error A Request cannot serve as a Publication Attempt.
     assert.throws(() => issuePublicationRecord(request, undefined, {
       state: 'preparing', observedAt: '2026-09-18T00:02:00.000Z',
       cleanupOwnerCids: [], uncommittedConfirmed: false,
     }, limits));
     assert.throws(() => issuePublicationAttempt({
+      // @ts-expect-error Wire equality does not reconstruct an opaque publication token.
       token: {}, cid: request.cid, wire: request.wire,
     }, run, {
       attemptId: 'attempt-2', fenceCid: fixed('a'),
@@ -965,6 +981,7 @@ test('portable Host issues a Manifest for exact admitted Result evidence',
       orderings: [occurrence.ordering], retentions: [retention],
       durableBindings: [binding], manifest, receipt: artifact,
       capturedRun: artifact,
+    // @ts-expect-error A Manifest cannot serve as a Public Index.
     }, request, attempt, manifest, limits),
     {code: 'RunHostPublicationCommitRejected'});
   });
@@ -1006,7 +1023,7 @@ test('portable Host package compiles the ordinary Values Program', () => {
   assert.equal(facts.plan_fact_manifest_cid,
     without(facts, 'plan_fact_manifest_cid'));
   assert.deepEqual(plan.plan_facts, facts.plan_facts);
-  assert.deepEqual(plan.root_refs.map(root => root.name), ['answer']);
+  assert.deepEqual(plan.root_refs.map((root: {name: string}) => root.name), ['answer']);
   const source = JSON.parse(read('values.json'));
   assert.equal(valuesResultPlan(valuesUnitIdentity(source, true)).result_plan_logical_cid,
     'sha256:8d2ad95f6f8b7be42c550d922d0614e68be2700bba05d7af2c7e03a4fcbbcc38');
@@ -1017,6 +1034,7 @@ test('portable Host package compiles the ordinary Values Program', () => {
   assert.equal(compiled.compiled_plan_cid,
     without(compiled, 'compiled_plan_cid'));
   assert.equal(compiledPlanCid(compilation), compiled.compiled_plan_cid);
+  // @ts-expect-error A forged compilation must also fail at runtime.
   assert.throws(() => compiledPlanCid({kind: 'values-compilation'}),
     {name: 'TypeError', message: 'ForeignRunHostHandle'});
   assert.equal(compiled.executable_plan_cid, plan.executable_plan_cid);
@@ -1024,6 +1042,7 @@ test('portable Host package compiles the ordinary Values Program', () => {
     '../../spec/contracts/actql-aoa.json', import.meta.url), 'utf8'));
   assert.equal(compiled.aoa_contract_cid,
     cid(aoaContract));
+  // @ts-expect-error A forged prepared Program must also fail at runtime.
   assert.throws(() => compileValues({kind: 'prepared-program'}),
     {name: 'TypeError', message: 'ForeignRunHostHandle'});
 });
@@ -1054,7 +1073,7 @@ test('checked Values Derivation binds the declared Result and Plan', () => {
   const definition = admitPublicationContract('result_definition',
     result.wire, limits);
   const schema = resultSchema(prepared, compilation);
-  const fixed = digit => `sha256:${digit.repeat(64)}`;
+  const fixed = (digit: string) => `sha256:${digit.repeat(64)}`;
   const facts = {logicalValueCid: fixed('1'), resultSchemaCid: schema.cid,
     scopeCid: fixed('2'), effectiveDataPolicyCid: fixed('3'),
     issuerId: 'common-host', authorityScopeCid: fixed('4')};
@@ -1098,6 +1117,7 @@ test('checked Values Derivation binds the declared Result and Plan', () => {
 
 test('portable Host rejects unadmitted environment and invalid Program', () => {
   assert.throws(() => admitEnvironment(environmentWire, evidenceCid,
+    // @ts-expect-error Unknown profile fields must also fail at runtime.
     {rela: true, future: true}),
   {name: 'TypeError', message: 'InvalidRunHostEnvironment'});
   assert.throws(() => admitEnvironment(environmentWire,
@@ -1107,6 +1127,7 @@ test('portable Host rejects unadmitted environment and invalid Program', () => {
     {rela: true});
   assert.throws(() => prepare('{"version":"actql/0.1"}', 'json',
     environment), {code: 'RunHostPreparationRejected'});
+  // @ts-expect-error Exercise an unsupported format through the runtime entry.
   assert.throws(() => prepare(read('values.json'), 'future', environment),
     {name: 'TypeError', message: 'InvalidRunHostPreparation'});
 });
@@ -1145,8 +1166,10 @@ test('portable Host owns the exact checked logical request relation', () => {
   assert.throws(() => admitRequestFields({...fields,
     intentFingerprintCid: `sha256:${'0'.repeat(64)}`}),
   {code: 'RunHostRequestRecordRejected'});
+  // @ts-expect-error Exercise the runtime refusal of an unknown request field.
   assert.throws(() => admitRequestFields({...fields, extra: true}),
     {name: 'TypeError', message: 'InvalidRunHostRequestRecord'});
+  // @ts-expect-error A forged Request must also fail at runtime.
   assert.throws(() => requestRelation({}, restored),
     {name: 'TypeError', message: 'ForeignRunHostHandle'});
 });
@@ -1197,7 +1220,7 @@ test('portable Host admits exact policy evidence before Run Definition', () => {
   // establish a product authorization policy or input selection contract.
   const contextCid = `sha256:${'a'.repeat(64)}`;
   const policyCid = `sha256:${'b'.repeat(64)}`;
-  const evidence = (body, self) => JSON.stringify({...body,
+  const evidence = (body: object, self: string) => JSON.stringify({...body,
     [self]: cid(body)});
   const preparedBody = {
     version: 'actql-prepared-invocation/0.1',
@@ -1280,6 +1303,7 @@ test('portable Host admits exact policy evidence before Run Definition', () => {
     'namespace-scope', 'late-run', `sha256:${'c'.repeat(64)}`,
     '2099-01-01T00:00:00.000Z', '2100-01-01T00:00:00.000Z'),
   {code: 'RunHostDefinitionRejected'});
+  // @ts-expect-error A forged admission must also fail at runtime.
   assert.throws(() => issueRunDefinition({}, 'namespace-scope', 'foreign',
     `sha256:${'c'.repeat(64)}`, '2026-09-24T00:00:00.000Z',
     '2027-01-01T00:00:00.000Z'),
@@ -1372,7 +1396,7 @@ test('checked Run issues one source-free Site dispatch identity', async t => {
     }), dispatch, false);
     const saved = responseDurableJson(durable,
       prepareResponseObservation(record, response), response);
-    const observe = authority => projectSiteRun(prepared, compilation,
+    const observe = (authority: string) => projectSiteRun(prepared, compilation,
       admission, definition, authority, saved, '2026-09-25T00:00:01.000Z');
     const result = observe(scope);
     assert.equal(result.nextWork, work);
@@ -1488,7 +1512,7 @@ test('accepted unpublished Run state uses the common owner', async t => {
       cancelledBeforeStart: true})).status, 'cancelled');
   const observations = await originalRunStateObservations(t, request, definition);
   const at = '2026-09-25T00:00:01.000Z';
-  const projection = (reserved, failed) => JSON.parse(
+  const projection = (reserved: boolean, failed: boolean) => JSON.parse(
     issueUnpublishedRunStateWire(prepared, compilation, admission,
       definition, at, {dispatchReserved: reserved,
         preDispatchFailureConfirmed: failed}));
@@ -1506,6 +1530,7 @@ test('accepted unpublished Run state uses the common owner', async t => {
       preDispatchFailureConfirmed: false}),
   {code: 'RunHostStateProjectionRejected'});
   assert.throws(() => issueUnpublishedRunStateWire(prepared, compilation,
+    // @ts-expect-error A forged Definition must also fail at runtime.
     admission, {}, at, {dispatchReserved: false,
       preDispatchFailureConfirmed: false}),
   {name: 'TypeError', message: 'ForeignRunHostHandle'});
