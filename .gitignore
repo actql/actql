@@ -8497,3 +8497,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-chain/run.d.mts
 /proofs/relation-capacity/run.mjs
 /proofs/relation-capacity/run.d.mts
+
+/scripts/fixtures/external-installed/external-effect/adapters/connectors/external_effect/host/installation.mjs
+/scripts/fixtures/external-installed/external-effect/adapters/connectors/external_effect/host/installation.d.mts
+/scripts/fixtures/external-installed/external-read/adapters/connectors/external_read/host/installation.mjs
+/scripts/fixtures/external-installed/external-read/adapters/connectors/external_read/host/installation.d.mts
