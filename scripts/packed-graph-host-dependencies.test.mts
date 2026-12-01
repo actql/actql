@@ -4,12 +4,22 @@ import {basename, dirname, join, relative, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {assertTestExecution, testExecutionResult} from './test-execution.mjs';
 
-async function graphCommandFixture(t) {
+type ControlledCommand = (executable: string, args: readonly string[], cwd?: string,
+  env?: NodeJS.ProcessEnv, verifyTests?: boolean) => Promise<string>;
+type WorkflowStep = {id?: string; name?: string; run?: string; if?: string; uses?: string;
+  with?: {directory: string; path: string}};
+type Workflow = {jobs: Record<string, {steps: WorkflowStep[]}>};
+type WorkflowAction = {runs: {steps: WorkflowStep[]}};
+type GraphHostCase = (typeof graphPublicHostCases)[number] & {readonly partition?: string};
+type TraversalDocument = {stages: {steps: {traverse: {min_hops: number; max_hops: number;
+  path_mode: string; hops: unknown[]}; graph: {edges: {labels: {name: string}[]}[]}}[]}[]};
+
+async function graphCommandFixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-graph-command-'));
   t.after(() => rm(root, {recursive:true, force:true}));
   const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -19,7 +29,7 @@ async function graphCommandFixture(t) {
   assert(start > 0 && end > start);
   const environment = {...process.env, ACTQL_TEST_TOKEN:'SYNTHETIC-PRIVATE-GRAPH-TOKEN'};
   const commandEvidence = createCommandEvidence({scratch:root, cwd:repository, env:environment});
-  const run = Function('commandEvidence', 'root', 'environment', 'writeFile', 'join',
+  const run: ControlledCommand = Function('commandEvidence', 'root', 'environment', 'writeFile', 'join',
     'assertTestExecution', 'testExecutionResult', 'spawnSync',
     `let sequence = 0; ${source.slice(start,end)}; return run;`)(commandEvidence, root,
     environment, writeFile, join, assertTestExecution, testExecutionResult, spawnSync);
@@ -31,7 +41,8 @@ test('packed Graph original nonzero child retains bounded redacted diagnostics f
   await assert.rejects(run(process.execPath, ['-e',
     "process.stdout.write('GraphActualChildFailure:'+process.env.ACTQL_TEST_TOKEN);" +
     "process.stderr.write('OriginalGraphChildError');process.exitCode=7"]),
-  error => error.message.includes('status 7') && error.message.includes(commandEvidence.directory));
+  error => (error as Error).message.includes('status 7') &&
+    (error as Error).message.includes(commandEvidence.directory));
   assert.equal(commandEvidence.summary.status, 'failed');
   assert.equal(commandEvidence.summary.complete, false);
   assert.equal(commandEvidence.summary.commands.length, 1);
@@ -64,18 +75,18 @@ test('packed Graph exit zero with zero discovered cases still fails and retains 
 
 test('packed Graph CI retains command diagnostics after a failed consumer without uploading state', async () => {
   const {parse} = await import('yaml');
-  const workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const workflow: Workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
   const steps = workflow.jobs['client-distribution-packed'].steps;
   const selected = steps.find(step => step.id === 'packed-graph');
-  assert.equal(selected.run, 'node scripts/test-packed-graph.mjs');
-  assert.equal(selected.if, "${{ !cancelled() && steps.client-inputs.outcome == 'success' }}");
+  assert.equal(selected!.run, 'node scripts/test-packed-graph.mjs');
+  assert.equal(selected!.if, "${{ !cancelled() && steps.client-inputs.outcome == 'success' }}");
   const upload = steps.find(step => step.name === 'Retain packed Graph child failure diagnostics');
-  assert.equal(upload.if, "always() && steps.packed-graph.outputs.evidence-directory != ''");
-  assert.equal(upload.uses, './.github/actions/upload-packed-query-evidence');
-  assert.equal(upload.with.directory, '${{ steps.packed-graph.outputs.evidence-directory }}');
-  const action = parse(await readFile(new URL('../.github/actions/upload-packed-query-evidence/action.yml',
+  assert.equal(upload!.if, "always() && steps.packed-graph.outputs.evidence-directory != ''");
+  assert.equal(upload!.uses, './.github/actions/upload-packed-query-evidence');
+  assert.equal(upload!.with!.directory, '${{ steps.packed-graph.outputs.evidence-directory }}');
+  const action: WorkflowAction = parse(await readFile(new URL('../.github/actions/upload-packed-query-evidence/action.yml',
     import.meta.url), 'utf8'));
-  const paths = action.runs.steps.find(step => step.id === 'upload').with.path.trim().split('\n');
+  const paths = action.runs.steps.find(step => step.id === 'upload')!.with!.path.trim().split('\n');
   assert.deepEqual(paths, ['summary.json','*.summary.json','*.started.json','*.result.json',
     '*.stdout.log','*.stderr.log'].map(name => '${{ inputs.directory }}/' + name));
 });
@@ -86,7 +97,7 @@ test('packed Graph failure consumer retains its finite transitive fixtures', asy
   const pending = ['graph-public-failure.test.mjs'];
   const visited = new Set();
   while (pending.length) {
-    const name = pending.pop();
+    const name = pending.pop()!;
     if (visited.has(name)) continue;
     visited.add(name);
     assert.ok(driver.includes(`'${name}'`), `Packed failure dependency is not copied: ${name}`);
@@ -111,7 +122,7 @@ test('packed Graph Host consumers retain their transitive local module imports',
   const pending = ['graph-public-host.test.mjs', 'graph-source-snapshot.test.mjs'];
   const visited = new Set();
   while (pending.length) {
-    const name = pending.pop();
+    const name = pending.pop()!;
     if (visited.has(name)) continue;
     visited.add(name);
     assert.ok(driver.includes(`'${name}'`), `Packed consumer dependency is not copied: ${name}`);
@@ -131,7 +142,7 @@ test('packed Graph predicate source fixtures retain their flattened transitive i
   const pending = ['fixtures/graph-property-predicate-source-input.mjs'];
   const visited = new Set();
   while (pending.length) {
-    const name = pending.pop();
+    const name = pending.pop()!;
     if (visited.has(name)) continue;
     visited.add(name);
     assert.ok(driver.includes(`['scripts/${name}', '${basename(name)}']`),
@@ -159,7 +170,7 @@ test('packed Graph Host families have disjoint complete Local and HTTPS selectio
     assert.deepEqual(graphPublicHostCases.filter(item => item.mode === mode)
       .map(item => item.profile).sort(), [...profiles, 'graph-mean'].sort());
     assert.deepEqual(graphPublicHostCases.filter(item => item.mode === mode && item.profile === 'graph-mean')
-      .map(item => item.partition), ['basic', 'asymmetric']);
+      .map(item => (item as GraphHostCase).partition), ['basic', 'asymmetric']);
   }
   for (const {name} of graphPublicHostCases) {
     const pattern = new RegExp(graphPublicHostPattern(name), 'u');
@@ -214,7 +225,7 @@ test('any-direction Graph controls are staged and exercised in normal and focuse
   assert.equal(failures.length, 0);
   assert.equal(new Set([...successes, ...refusals, ...failures].map(item => item.name)).size, 20);
   assert.ok(successes.includes(completeWalk));
-  assert.deepEqual(completeWalk.results.matched.rows,
+  assert.deepEqual(completeWalk.results!.matched.rows,
     [0, ...Array(6).fill(1), ...Array(13).fill(2)].map(depth => ({depth})));
   // A lower bound from the declared JSON identity fields alone: domain CID,
   // element definition, object keys and number key type. No product meter.
@@ -229,10 +240,10 @@ test('any-direction Graph controls are staged and exercised in normal and focuse
   assert.ok(capacity.laws.value_scope.includes('each top-level value'));
   for (const [mode, depths] of [
     ['walk', [0, 1, 1, 2, 2, 2, 2]], ['trail', [0, 1, 1, 2, 2]], ['acyclic', [0]],
-  ]) {
+  ] as const) {
     const bounded = successes.find(item => item.name === 'graph-any-direction-bounded-' + mode);
-    assert.deepEqual(bounded.results.matched.rows, depths.map(depth => ({depth})));
-    assert.deepEqual(bounded.parameters.edges,
+    assert.deepEqual(bounded!.results!.matched.rows, depths.map(depth => ({depth})));
+    assert.deepEqual((bounded as Extract<(typeof successes)[number], {parameters: unknown}>).parameters.edges,
       [{key: 10, src: 1, dst: 1}, {key: 11, src: 1, dst: 1}]);
   }
   const scripts = fileURLToPath(new URL('./', import.meta.url));
@@ -257,16 +268,16 @@ test('abbreviated edge controls preserve unfiltered keyed multiplicity and norma
   assert.equal(successes.length, 17);
   assert.equal(refusals.length, 8);
   assert.equal(new Set([...successes, ...refusals].map(item => item.name)).size, 25);
-  for (const [direction, count] of [['out', 4], ['in', 2], ['both', 5]]) {
+  for (const [direction, count] of [['out', 4], ['in', 2], ['both', 5]] as const) {
     const control = successes.find(item => item.name === 'graph-abbreviated-json-' + direction);
-    const program = JSON.parse(control.text);
+    const program: TraversalDocument = JSON.parse(control!.text);
     const hop = program.stages[0].steps[5].traverse.hops[0];
     assert.deepEqual(hop, {direction});
     assert.deepEqual(program.stages[0].steps[3].graph.edges.map(edge => edge.labels[0].name), ['R', 'S']);
-    assert.deepEqual(control.results.matched.rows, Array.from({length: count}, () => ({depth: 1})));
+    assert.deepEqual(control!.results!.matched.rows, Array.from({length: count}, () => ({depth: 1})));
     for (const form of [direction, 'full-' + direction]) {
-      assert.deepEqual(successes.find(item => item.name === 'graph-abbreviated-' + form).results,
-        control.results);
+      assert.deepEqual(successes.find(item => item.name === 'graph-abbreviated-' + form)!.results,
+        control!.results);
     }
   }
   const scripts = fileURLToPath(new URL('./', import.meta.url));
@@ -286,15 +297,15 @@ test('finite quantifier source and JSON controls retain exact bounds and transit
   assert.equal(refusals.length, 9);
   assert.equal(new Set([...successes, ...refusals].map(item => item.name)).size, 20);
   const controls = successes.filter(item => item.format === 'json').map(item => JSON.parse(item.text));
-  assert.deepEqual(controls.map(item => {
+  assert.deepEqual(controls.map((item: TraversalDocument) => {
     const t = item.stages[0].steps[5].traverse;
     return [t.min_hops, t.max_hops, t.path_mode];
   }), [[2, 2, 'walk'], [0, 2, 'walk']]);
-  assert.deepEqual(successes.find(item => item.name === 'graph-quantifier-fixed-trail').results.matched.rows,
+  assert.deepEqual(successes.find(item => item.name === 'graph-quantifier-fixed-trail')!.results!.matched.rows,
     [{depth: 2}, {depth: 2}]);
-  assert.deepEqual(successes.find(item => item.name === 'graph-quantifier-fixed-acyclic-empty').results.matched,
+  assert.deepEqual(successes.find(item => item.name === 'graph-quantifier-fixed-acyclic-empty')!.results!.matched,
     {rows: [], columns: [{name: 'depth', contract: {type: 'number', nullable: false}}]});
-  assert.deepEqual(successes.find(item => item.name === 'graph-quantifier-full-label-fixed').results.matched.rows,
+  assert.deepEqual(successes.find(item => item.name === 'graph-quantifier-full-label-fixed')!.results!.matched.rows,
     [{depth: 2}]);
   const scripts = fileURLToPath(new URL('./', import.meta.url));
   const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');

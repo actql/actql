@@ -49312,7 +49312,7 @@
                 "anchor": "test \"explicit traversal text budget charges repeated complete identities before projection\""
               },
               {
-                "path": "scripts/packed-graph-host-dependencies.test.mjs",
+                "path": "scripts/packed-graph-host-dependencies.test.mts",
                 "anchor": "test('any-direction Graph controls are staged and exercised in normal and focused acceptance'"
               },
               {
@@ -80706,7 +80706,7 @@
                 "anchor": "test \"explicit traversal text budget charges repeated complete identities before projection\""
               },
               {
-                "path": "scripts/packed-graph-host-dependencies.test.mjs",
+                "path": "scripts/packed-graph-host-dependencies.test.mts",
                 "anchor": "test('any-direction Graph controls are staged and exercised in normal and focused acceptance'"
               },
               {

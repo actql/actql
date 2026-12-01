@@ -8212,3 +8212,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/release-native-host-authorization.d.mts
 /scripts/fixtures/release-native-host.mjs
 /scripts/fixtures/release-native-host.d.mts
+/scripts/packed-graph-host-dependencies.test.mjs
+/scripts/packed-graph-host-dependencies.test.d.mts
