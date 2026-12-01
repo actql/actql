@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { compareManifests, domain, encode, inventoryAction, keyForInputs, parseManifest, serializeManifest, validateManifest } from './action-inputs.mjs';
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const revisionA = '1'.repeat(40), revisionB = '2'.repeat(40);
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-action-inputs-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const model = join(root, 'proofs/bounded-session'), distribution = join(root, 'lean-4.30.0-rc1-linux');
@@ -23,9 +23,9 @@ function fixture(t) {
   writeFileSync(node, 'node executable fixture', { mode: 0o755 });
   const env = { PATH: join(distribution, 'bin'), LANG: 'C.UTF-8', HOME: root };
   const options = { root, executable: node, env, sourceRevision: revisionA };
-  return { root, model, distribution, lean, node, env, report: extra => inventoryAction({ ...options, ...extra }) };
+  return { root, model, distribution, lean, node, env, report: (extra?: Parameters<typeof inventoryAction>[0]) => inventoryAction({ ...options, ...extra }) };
 }
-function unknown(report, pattern) {
+function unknown(report: ReturnType<typeof inventoryAction>, pattern: RegExp) {
   assert.equal(report.coverage.status, 'unknown'); assert.equal(report.coverage.eligibleForReuse, false);
   assert(report.coverage.unresolved.some(reason => pattern.test(reason)), report.coverage.unresolved.join('\n'));
 }
@@ -128,7 +128,7 @@ test('new imports, registry reads, dynamic reads and enumerations fail closed', 
 test('new distribution entries are discovered without trusting an old file list', t => {
   const f = fixture(t), before = f.report(); writeFileSync(join(f.distribution, 'lib/lean/New.olean'), 'new bytes');
   const after = f.report(); assert.notEqual(after.actionKey, before.actionKey);
-  assert(compareManifests(before, after).changes.some(change => change.name?.endsWith('New.olean') && change.change === 'added'));
+  assert(compareManifests(before, after).changes.some(change => 'name' in change && change.name.endsWith('New.olean') && change.change === 'added'));
   rmSync(join(f.distribution, 'lib/lean/Lean.olean')); unknown(f.report(), /missing Lean distribution input/);
 });
 
@@ -161,14 +161,26 @@ test('special inputs are reported without opening a FIFO', t => {
 
 test('unknown schemas, keys, fields and forged reuse claims are refused', t => {
   const f = fixture(t), valid = f.report();
-  for (const mutate of [
+  type Report = ReturnType<typeof inventoryAction>;
+  type DraftInputs = Omit<Report['inputs'], 'files' | 'commands'> & {
+    files: Array<Omit<Report['inputs']['files'][number], 'kind'> & {kind: string}>;
+    commands?: Report['inputs']['commands'];
+    newField?: boolean;
+  };
+  type Draft = Omit<Report, 'schema' | 'inputs' | 'coverage'> & {
+    schema: string;
+    inputs: DraftInputs;
+    coverage: Omit<Report['coverage'], 'eligibleForReuse'> & {eligibleForReuse: boolean};
+  };
+  const mutations: Array<(draft: Draft) => void> = [
     m => { m.schema = 'unknown'; }, m => { m.inputs.files[0].kind = 'socket'; }, m => { m.inputs.newField = true; },
     m => { m.inputs.files.push(m.inputs.files[0]); }, m => { m.inputs.environment.push(m.inputs.environment[0]); },
     m => { m.actionKey = '0'.repeat(64); }, m => { m.coverage.eligibleForReuse = true; }, m => { m.coverage.unresolved = []; },
     m => { delete m.inputs.commands; }, m => { m.provenance.sourceRevision = 'branch-name'; },
     m => { m.inputs.files = []; m.actionKey = keyForInputs(m.inputs); },
-  ]) {
-    const invalid = structuredClone(valid); mutate(invalid); assert.throws(() => validateManifest(invalid));
+  ];
+  for (const mutate of mutations) {
+    const invalid: Draft = structuredClone(valid); mutate(invalid); assert.throws(() => validateManifest(invalid));
     assert.equal(compareManifests(valid, invalid).inputEquality, 'unknown'); assert.equal(compareManifests(valid, invalid).eligibleForReuse, false);
   }
   for (const bytes of ['{"schema":"bad","schema":"also-bad"}\n', `${serializeManifest(valid)} `, 'not JSON']) assert.throws(() => parseManifest(bytes));

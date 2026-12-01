@@ -95,11 +95,15 @@ function uniqueSorted<Entry, Key extends keyof Entry>(entries: readonly Entry[],
   requireThat(new Set(result.map(entry => entry[key])).size === result.length, 'Duplicate inventory entry');
   return result;
 }
-function normalized(inputs: ActionInputs): ActionInputs {
+type ActionKeyInventory = {
+  files: readonly {path: string}[];
+  environment: readonly {name: string}[];
+};
+function normalized<Inputs extends ActionKeyInventory>(inputs: Inputs): Inputs {
   return { ...inputs, files: uniqueSorted(inputs.files, 'path'),
     environment: uniqueSorted(inputs.environment, 'name') };
 }
-export function keyForInputs(inputs: ActionInputs): string { return sha(domain + encode(normalized(inputs))); }
+export function keyForInputs<Inputs extends ActionKeyInventory>(inputs: Inputs): string { return sha(domain + encode(normalized(inputs))); }
 
 const sameStat = (a: BigIntStats, b: BigIntStats) =>
   (['dev', 'ino', 'size', 'mode', 'mtimeNs', 'ctimeNs'] as const).every(key => a[key] === b[key]);
@@ -251,7 +255,7 @@ export function inventoryAction({ root, env = process.env, executable = process.
   // resolution remain unresolved even when those bytes match.
   unknown.add('distribution-boundary: enumerated prefix is a conservative candidate; wrapper behavior and external native/import dependencies are not closed');
   if (args.length !== 1 || resolve(cwd, args[0]) !== join(modelDirectory, 'check.mjs')) unknown.add('unrecognized checker launch arguments');
-  const inputs = normalized({
+  const inputs = normalized<ActionInputs>({
     files: [...files.values()],
     environment: environmentNames.filter(name => Object.hasOwn(env, name))
       .map(name => ({ name, digest: sha(Buffer.from(string(env[name]))) })),

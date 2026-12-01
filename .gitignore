@@ -7445,3 +7445,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/current-package-configurations.test.d.mts
 /proofs/ci-evidence/package-configurations.test.mjs
 /proofs/ci-evidence/package-configurations.test.d.mts
+
+/proofs/bounded-session/action-inputs.test.mjs
+/proofs/bounded-session/action-inputs.test.d.mts

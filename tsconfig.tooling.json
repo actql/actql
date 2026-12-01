@@ -223,6 +223,7 @@
     "proofs/ci-evidence/current-package-configurations.test.mts",
     "proofs/ci-evidence/package-configurations.test.mts",
     "proofs/bounded-session/action-inputs.mts",
+    "proofs/bounded-session/action-inputs.test.mts",
     "proofs/relation-pipeline/fixed-js-replay.mts",
     "proofs/relation-pipeline/fixed-js-replay.test.mts",
     "proofs/relation-pipeline/fixtures/fixed-js-original.mts",
