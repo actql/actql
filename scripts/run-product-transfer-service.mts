@@ -1,7 +1,5 @@
 import {readFile, writeFile} from 'node:fs/promises';
 import {X509Certificate} from 'node:crypto';
-import * as moon from
-  '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {createLocalRetainedStore} from
   '../adapters/store-local/files.mjs';
@@ -16,20 +14,38 @@ import {openSqliteTransferJournal} from
 import {openSqliteTransferStoreJournal} from
   '../adapters/site-node/sqlite-transfer-store-journal.mjs';
 
+type Authority = {certificatePath: string; siteKey: string; siteGeneration: number};
+type StoreConfiguration = {
+  mode: 'store'; storeAuthorityCid: string; destinationAuthority: Authority; uploadRepliedPath?: string;
+};
+type DirectConfiguration = {
+  mode: 'direct'; destinationSiteKey: string; destinationSiteGeneration: number;
+};
+type Configuration = {
+  host: string; port: number; root: string; readyPath: string; journalPath: string;
+  keyPath: string; certificatePath: string; caPath: string; sourceAuthority: Authority;
+  maxBytes: number; maxManifestBytes: number; maxChunks: number; maxFrameBytes: number;
+  maxObjects: number; maxControlBytes: number;
+} & (StoreConfiguration | DirectConfiguration);
+type RuntimeInput = Parameters<typeof runtimeCore>[0];
+type DirectReceiver = Awaited<ReturnType<typeof startHttpsDirectTransferReceiver>>;
+type StoreReceiver = Awaited<ReturnType<typeof startHttpsTransferObjectStore>>;
+const runtimePath = '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const moon: RuntimeInput = await import(runtimePath);
 const configurationPath = process.argv[2];
 if (typeof configurationPath !== 'string') {
   throw new Error('transfer service configuration is required');
 }
-const configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
+const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const control = runtimeCore(moon).remoteTransferControl;
 const publicationControl = runtimeCore(moon).publicationControl;
-const certificate = path => readFile(path);
-const fingerprint = async path =>
+const certificate = (path: string) => readFile(path);
+const fingerprint = async (path: string) =>
   new X509Certificate(await certificate(path)).fingerprint256;
-const peer = async ({certificatePath, siteKey, siteGeneration}) => [
+const peer = async ({certificatePath, siteKey, siteGeneration}: Authority) => [
   await fingerprint(certificatePath),
   Object.freeze({siteKey, siteGeneration}),
-];
+] as const;
 const maximumBytes = BigInt(configuration.maxBytes);
 const common = {
   host: configuration.host,
@@ -42,10 +58,10 @@ const common = {
   maxReferencedBytes: maximumBytes,
   maxFrameBytes: configuration.maxFrameBytes,
 };
-let service;
-let closeResources;
+let service: DirectReceiver | StoreReceiver;
+let closeResources: () => Promise<void>;
 if (configuration.mode === 'direct') {
-  const requests = new Set();
+  const requests = new Set<string>();
   const store = await createLocalRetainedStore({
     parentDirectory: configuration.root,
     capacityBytes: configuration.maxBytes,
@@ -83,7 +99,7 @@ if (configuration.mode === 'direct') {
   });
   closeResources = async () => {
     for (const requestCid of requests) {
-      try { await service.release(requestCid); }
+      try { await (service as DirectReceiver).release(requestCid); }
       catch {}
     }
     await service.close();
@@ -153,7 +169,7 @@ await writeFile(configuration.readyPath, JSON.stringify({
 }), {flag: 'wx'});
 
 let closing = false;
-const close = async signal => {
+const close = async (signal?: NodeJS.Signals) => {
   if (closing) return;
   closing = true;
   try {

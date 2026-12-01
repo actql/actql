@@ -8435,3 +8435,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/public-query-profiles.test.d.mts
 /scripts/set-corresponding-source-input.test.mjs
 /scripts/set-corresponding-source-input.test.d.mts
+
+/scripts/fixtures/resident-effect-computation.mjs
+/scripts/fixtures/resident-effect-computation.d.mts
+/scripts/run-product-transfer-service.mjs
+/scripts/run-product-transfer-service.d.mts

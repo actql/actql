@@ -2,11 +2,60 @@
 // SQLite journals and the same outbound gateway. This case exercises private
 // Effect computation only: it does not invent approval or public publication.
 import assert from 'node:assert/strict';
+import type {ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {canonicalText} from '../check-canonical-json.mjs';
+
+type RunHost = typeof import('../../packages/run-host-core/index.mjs');
+type Coordinator = typeof import('../../packages/coordinator-core/index.mjs');
+type SiteControl = ReturnType<typeof import('../../adapters/host-common/runtime-core.mjs')['runtimeCore']>['remoteSiteControl'];
+type Dispatch = ReturnType<SiteControl['admitJson']>;
+type Scope = Parameters<RunHost['prepareRetainedTaskInput']>[3];
+type PlanLimits = Pick<Parameters<RunHost['prepareRetainedTaskInput']>[4], 'maxChunks' | 'maxManifestBytes' | 'maxReferencedBytes'>;
+type Plan = Parameters<RunHost['retainedInputPlanFacts']>[0];
+type QueryReply = {state: readonly number[]; subject?: Parameters<SiteControl['managedOutputSubjectProjection']>[0]};
+type Gateway = {
+  dispatch(input: {dispatch: Dispatch; inputBindingBody: string; dispatchEnvelope: string}): Promise<unknown>;
+  retainedPlan(input: {dispatch: Dispatch; intent: ReturnType<RunHost['prepareRetainedInputIntent']>;
+    current: Omit<Scope, 'readTransfer'>; limits: PlanLimits}): Promise<Plan>;
+  retainedTransfer(input: {dispatch: Dispatch; plan: Plan}): Promise<Parameters<RunHost['retainedInputResultFacts']>[0]>;
+  retainedCurrent(input: {dispatch: Dispatch; plan: Plan; queryId: string; limits: PlanLimits}):
+    Promise<Parameters<RunHost['retainedInputCurrentReplyFacts']>[0]>;
+  release(input: {dispatch: Dispatch}): Promise<unknown>;
+  query(input: {dispatch: Dispatch}): Promise<QueryReply>;
+};
+type ExecutionSite = {
+  child: ChildProcess; lines: {kind: string; request_cid?: string; [key: string]: unknown}[];
+  exited: Promise<unknown>;
+};
+type Environment = {
+  evidence_bundle_cid?: string;
+  connector_capabilities: {source_ref: string; source_contract_cid: string; capability_contract_cids: string[]}[];
+};
+type FileCustody = {request_cid: string; occurrence: string; material_generation: string;
+  manifest_cid: string; device: string; inode: string; size: string; content_cid: string};
+type Preparation = {
+  runHost: RunHost; programText: string; environmentWire: string; createdAt: string;
+  validUntil: string; physicalCid: (name: string) => string; coordinatorAuthority: string;
+};
+type ResidentExecution<Site extends ExecutionSite> = {
+  runHost: RunHost; siteControl: SiteControl; coordinator: Coordinator; root: string; runtimeRoot: string;
+  extra: readonly string[]; startSite: (args: string[]) => Site; setCurrentSite: (value: Site) => void;
+  within: <T>(promise: Promise<T>, purpose: string) => Promise<T>;
+  waitFor: (predicate: () => boolean, purpose: string) => Promise<void>;
+  entries: () => Promise<string[]>; settledQuery: (request: Dispatch, purpose: string) => Promise<QueryReply>;
+  gateway: Gateway; ensureOutputReceiver: (request: Dispatch) => Promise<unknown>;
+  dispatchFor: (id: string, attempt: number) => Dispatch; materialsEnvelope: (request: Dispatch) => string;
+  bindingBody: string; materials: string; preparedEffect: ReturnType<typeof prepareResidentEffectComputation>;
+  definition: Readonly<{identity: string}>; validUntil: string; coordinatorAuthority: string;
+  siteKey: string; runtimeBundleCid: string; physicalCid: (name: string) => string;
+  budget: Parameters<SiteControl['budgetIdentity']>[0]; issuerCapability: string; operationCapability: string;
+  expectedRows: unknown; expectedSchemaCid: string; retainedCoordinatorRecords: ReadonlyMap<string, {wire: string}>;
+  reservedPayloadBytes: () => number; pendingIntents: () => readonly unknown[];
+};
 
 export const residentEffectSourceContractCid =
   'sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3';
@@ -14,17 +63,17 @@ export const residentEffectSourceContractCid =
 // The shared Effect fixture declares ordinary query acquisition. This Native
 // realization additionally uses both validation and query receipts. Declare
 // that exact installed contract before admission; do not weaken selection.
-export async function residentEffectSourceEnvironment(repository) {
-  const environment = JSON.parse(await readFile(join(repository,
+export async function residentEffectSourceEnvironment(repository: string) {
+  const environment: Environment = JSON.parse(await readFile(join(repository,
     'packages/run-host-core/fixtures/source-compute-effect.environment.json'), 'utf8'));
   const receipts = JSON.parse(await readFile(join(repository,
     'spec/contracts/actql-query-two-receipt.json'), 'utf8'));
-  const cid = body => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
+  const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
   const members = environment.connector_capabilities.filter(member =>
     member.source_ref === 'connector://crm/main/r#v' &&
     member.source_contract_cid === residentEffectSourceContractCid);
   assert.equal(members.length, 1, 'same original Effect Source capability');
-  const member = members[0];
+  const member = members[0]!;
   member.capability_contract_cids = [...new Set([
     ...member.capability_contract_cids, cid(receipts),
   ])].sort();
@@ -33,7 +82,7 @@ export async function residentEffectSourceEnvironment(repository) {
 }
 
 export function prepareResidentEffectComputation({runHost, programText,
-  environmentWire, createdAt, validUntil, physicalCid, coordinatorAuthority}) {
+  environmentWire, createdAt, validUntil, physicalCid, coordinatorAuthority}: Preparation) {
   const environment = runHost.admitEnvironment(environmentWire,
     JSON.parse(environmentWire).evidence_bundle_cid, {rela: true});
   const prepared = runHost.prepareEffect(programText, 'json', environment);
@@ -65,13 +114,13 @@ export function prepareResidentEffectComputation({runHost, programText,
     edge, request};
 }
 
-export async function runResidentEffectComputation({runHost, siteControl, coordinator,
+export async function runResidentEffectComputation<Site extends ExecutionSite>({runHost, siteControl, coordinator,
   root, runtimeRoot, extra, startSite, setCurrentSite, within, waitFor, entries,
   settledQuery, gateway, ensureOutputReceiver, dispatchFor, materialsEnvelope,
   bindingBody, materials, preparedEffect, definition, validUntil, coordinatorAuthority,
   siteKey, runtimeBundleCid, physicalCid, budget, issuerCapability, operationCapability,
   expectedRows, expectedSchemaCid, retainedCoordinatorRecords, reservedPayloadBytes,
-  pendingIntents}) {
+  pendingIntents}: ResidentExecution<Site>) {
   const sourceGrantCid = physicalCid('retained-source-grant');
   const destinationGrantCid = physicalCid('retained-destination-grant');
   const routeCapabilityCid = physicalCid('retained-route');
@@ -91,8 +140,8 @@ export async function runResidentEffectComputation({runHost, siteControl, coordi
   assert.equal((await entries()).length, 1);
   const producer = runHost.prepareRetainedInputProducer(preparedEffect.edge, () => ({
     authority: coordinatorAuthority,
-    durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(producerDispatch)).wire}));
-  const current = {
+    durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(producerDispatch))!.wire}));
+  const current: Omit<Scope, 'readTransfer'> = {
     siteBindingCurrent: (key, generation, bundle) => key === siteKey && generation === 1 &&
       bundle === runtimeBundleCid && site.child.exitCode === null && site.child.signalCode === null,
     authority: () => coordinatorAuthority, nowUnixMs: () => BigInt(Date.now()),
@@ -138,7 +187,7 @@ export async function runResidentEffectComputation({runHost, siteControl, coordi
     dispatchEnvelope: consumerEnvelope}), 'Effect consumer holder relay');
   const terminal = await settledQuery(consumerDispatch, 'Effect consumer');
   assert.equal((await entries()).length, 2);
-  const subject = siteControl.managedOutputSubjectProjection(terminal.subject);
+  const subject = siteControl.managedOutputSubjectProjection(terminal.subject!) as readonly string[];
   assert.equal(subject[4], expectedSchemaCid, 'independent checked output schema');
   // Inspect test-owned physical bytes using the exact saved file custody. This
   // proves private computation; it grants no input/approval/publication right.
@@ -147,7 +196,7 @@ export async function runResidentEffectComputation({runHost, siteControl, coordi
   try {
     database.exec('PRAGMA busy_timeout = 5000');
     const files = database.prepare('SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace=?')
-      .all('site_output_file').map(row => JSON.parse(row.body));
+      .all('site_output_file').map(row => JSON.parse(row.body as string) as FileCustody);
     custody = files.find(value => value.request_cid === issued.cid);
     assert.ok(custody, 'original consumer sealed file custody');
     assert.equal(custody.material_generation, subject[1]);
@@ -174,7 +223,7 @@ export async function runResidentEffectComputation({runHost, siteControl, coordi
   const capacity = site.lines.find(line => line.kind === 'retained-holder-settled');
   for (const key of ['active_operations', 'active_transfers', 'holdings',
     'cleanup_responsibilities', 'held_bytes', 'reserved_retention_bytes', 'reserved_execution_bytes']) {
-    assert.equal(capacity[key], '0', key);
+    assert.equal(capacity![key], '0', key);
   }
   assert.deepEqual(await readdir(retainedRoot), []);
   for (const dispatch of [producerDispatch, consumerDispatch]) {
@@ -193,7 +242,7 @@ export async function runResidentEffectComputation({runHost, siteControl, coordi
   try {
     const catalog = bundles.prepare('SELECT body FROM actql_records WHERE namespace=? AND record_key=?')
       .get('runtime_bundle', 'catalog');
-    assert.deepEqual(JSON.parse(Buffer.from(catalog.body).toString('utf8'))
+    assert.deepEqual((JSON.parse(Buffer.from(catalog!.body as Uint8Array).toString('utf8')) as {entries: {holds: unknown[]}[]})
       .entries.flatMap(entry => entry.holds), []);
   } finally { bundles.close(); }
   console.log(JSON.stringify({kind: 'native-private-effect-computation-verified',
