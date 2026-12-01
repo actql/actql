@@ -7670,3 +7670,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/workers/finite-runtime-fixture.mjs
 /adapters/workers/finite-runtime-fixture.d.mts
+/adapters/connectors/slack/test/message-history-original-channel.test.mjs
+/adapters/connectors/slack/test/message-history-original-channel.test.d.mts
+/adapters/connectors/slack/test/message-history-read.test.mjs
+/adapters/connectors/slack/test/message-history-read.test.d.mts
+/adapters/connectors/slack/test/message-replies-read.test.mjs
+/adapters/connectors/slack/test/message-replies-read.test.d.mts
+/adapters/connectors/slack/test/user-list-read.test.mjs
+/adapters/connectors/slack/test/user-list-read.test.d.mts

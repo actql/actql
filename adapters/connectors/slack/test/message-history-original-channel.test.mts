@@ -2,35 +2,45 @@
 // Response tickets below are explicit sequencing doubles, not a funded Source
 // or proof that a channel listing covers an installed messages Source.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {channelListFixture,channelPage} from './channel-list-read.fixture.mjs';
 import {selectSlackOriginalChannel,createSlackChannelListReaderForHistory,
   createSlackConversationListReaderForHistory} from '../site/channel-list-read.mjs';
 import {createSlackMessageHistoryReaderFromChannel,SLACK_MESSAGE_HISTORY_OPERATION,
   SLACK_WORKSPACE_IDENTITY_OPERATION} from '../site/message-history-read.mjs';
 
-async function fixture(t,{moon,conversations=false}={}) {
+type ChannelFixture = Awaited<ReturnType<typeof channelListFixture>>;
+type ChannelProvider = ChannelFixture['options']['moon'];
+type PrepareHistory = NonNullable<ChannelProvider['slackPrepareMessageHistoryFromChannel']>;
+type ChannelReader = ReturnType<typeof createSlackChannelListReaderForHistory>;
+type HistoryOptions = Parameters<typeof createSlackMessageHistoryReaderFromChannel>[0];
+type Charge = Readonly<{body: Buffer}>;
+type Failure = {code: string; cause: {code: string}};
+
+async function fixture(t: TestContext, {moon,conversations=false}: {
+  moon?: (provider: ChannelProvider) => ChannelProvider; conversations?: boolean
+}={}) {
   const f=await channelListFixture(t,{accounted:false});
   const provider=moon?.(f.options.moon)??f.options.moon;
   f.state.pages=[channelPage([{id:'C-original',name:'original'}],null)];
   f.state.beforeResponse=async(request,response)=>{
-    if(request.url.startsWith('/api/conversations.history?')){
+    if(request.url!.startsWith('/api/conversations.history?')){
       response.writeHead(200,{'content-type':'application/json'});
       response.end(JSON.stringify({ok:true,messages:[{type:'message',ts:'1.000000001',text:'original'}],
         has_more:false,response_metadata:{next_cursor:null}}));
     }
   };
-  let pending;
-  const pages=[],rows=[];
-  const chargeResponse=body=>{
+  let pending: Charge | undefined;
+  const pages: object[] = [], rows: unknown[] = [];
+  const chargeResponse: HistoryOptions['chargeResponse']=body=>{
     assert.equal(pending,undefined);pending=Object.freeze({body});return pending;
   };
-  const consumeObservation=charge=>{assert.equal(charge,pending);pending=undefined;};
-  let channels;
+  const consumeObservation: HistoryOptions['consumeObservation']=charge=>{assert.equal(charge,pending);pending=undefined;};
+  let channels: ChannelReader;
   const createChannels=conversations ? createSlackConversationListReaderForHistory : createSlackChannelListReaderForHistory;
   channels=createChannels({...f.options,moon:provider,chargeResponse,consumeObservation,consumePage:(value,{charge,originalPage})=>{
-    assert.equal(charge,pending);assert(value.length>0);pages.push(originalPage);
-    assert.throws(()=>selectSlackOriginalChannel(channels,originalPage,0),{code:'ForeignSlackOriginalChannel'});
+    assert.equal(charge,pending);assert(value.length>0);pages.push(originalPage!);
+    assert.throws(()=>selectSlackOriginalChannel(channels,originalPage!,0),{code:'ForeignSlackOriginalChannel'});
     pending=undefined;
   }});
   const scope=Object.freeze({...f.scope,operation:SLACK_MESSAGE_HISTORY_OPERATION});
@@ -39,7 +49,7 @@ async function fixture(t,{moon,conversations=false}={}) {
   // channels identity grant is exhausted and is not silently reset or reused.
   const authScope=Object.freeze({...f.authScope,maxUses:2});
   const authGrant=f.control.prepare(authScope);f.journal.acceptGrant(f.sign(authGrant),f.control);
-  const options={moon:provider,workspaceId:f.options.workspaceId,names:['id','ts'],
+  const options: Omit<HistoryOptions, 'channelSelection'>={moon:provider,workspaceId:f.options.workspaceId,names:['id','ts'],
     initialAuthorization:{grant,scope,useId:'history-initial'},credential:f.options.credential,
     limits:f.options.limits,current:f.current,chargeResponse,consumeObservation,
     consumePage:(value,{charge})=>{assert.equal(charge,pending);rows.push(...value);pending=undefined;},
@@ -47,22 +57,22 @@ async function fixture(t,{moon,conversations=false}={}) {
       ?{grant:authGrant,scope:authScope,useId:'history-identity'}:{grant,scope,useId:'history-'+index}};
   return {...f,provider,channels,pages,rows,options,scope,grant,
     select:()=>selectSlackOriginalChannel(channels,pages[0],0),
-    create:(channelSelection,overrides)=>createSlackMessageHistoryReaderFromChannel({...options,channelSelection,...overrides}),
+    create:(channelSelection: object,overrides?: Partial<HistoryOptions> & {channel?: string; requestWindow?: unknown})=>createSlackMessageHistoryReaderFromChannel({...options,channelSelection,...overrides}),
     assertNoPending:()=>assert.equal(pending,undefined)};
 }
 
 test('Slack history consumes its original completed channel occurrence through the actual HTTPS caller',async t=>{
-  let prepared=0,receiver;
+  let prepared=0,receiver: ChannelProvider | undefined;
   const f=await fixture(t,{moon:original=>{
-    receiver={...original,slackPrepareMessageHistoryFromChannel(...args){
-      assert.equal(this,receiver);prepared++;return original.slackPrepareMessageHistoryFromChannel(...args);
+    receiver={...original,slackPrepareMessageHistoryFromChannel(...args: Parameters<PrepareHistory>){
+      assert.equal(this,receiver);prepared++;return original.slackPrepareMessageHistoryFromChannel!(...args);
     }};return receiver;
   }});
   await f.channels.read();
   assert.equal(f.channels.observe().originalExchanges,2);
   assert.equal(f.channels.observe().originalChannelPages,1);
   const selection=f.select();
-  receiver.slackPrepareMessageHistoryFromChannel=()=>{throw Error('replacement must not run');};
+  receiver!.slackPrepareMessageHistoryFromChannel=()=>{throw Error('replacement must not run');};
   const reader=f.create(selection);assert.equal(prepared,1);
   assert.throws(()=>f.create(selection),{code:'ForeignSlackOriginalChannel'});
   const result=await reader.read();
@@ -98,7 +108,7 @@ test('Slack original channel binding cannot accept a different credential worksp
 test('Slack original channel stop after a child await prevents identity and history sends',async t=>{
   const f=await fixture(t);await f.channels.read();const selected=f.select();
   const reader=f.create(selected,{current:async()=>{await f.current();f.channels.requestStop('original stopped');}});
-  await assert.rejects(reader.read(),e=>e.code==='SlackMessageHistoryReadFailed'&&e.cause.code==='ForeignSlackOriginalChannel');
+  await assert.rejects(reader.read(),e=>(e as Failure).code==='SlackMessageHistoryReadFailed'&&(e as Failure).cause.code==='ForeignSlackOriginalChannel');
   assert.equal(f.state.requests.length,2);assert.equal(f.rows.length,0);f.assertNoPending();
 });
 
@@ -112,19 +122,19 @@ test('Slack failed typed channel-history preparation is not rebound with a large
 test('Slack ordinary channel readers preserve their metadata shape and do not issue history selections',async t=>{
   const f=await channelListFixture(t);
   f.state.pages=[channelPage([{id:'C-ordinary'}],null)];
-  let metadata;
+  let metadata: (Parameters<ChannelFixture['options']['consumePage']>[1]) | undefined;
   const reader=f.create({consumePage:(rows,original)=>{
     metadata=original;assert.deepEqual(Object.keys(original),['charge']);f.options.consumePage(rows,original);
   }});
-  await reader.read();f.row.finish();assert.equal(f.row.captureCount(),1);
-  assert.throws(()=>selectSlackOriginalChannel(reader,metadata.originalPage,0),{code:'ForeignSlackOriginalChannel'});
+  await reader.read();f.row!.finish();assert.equal(f.row!.captureCount(),1);
+  assert.throws(()=>selectSlackOriginalChannel(reader,metadata!.originalPage!,0),{code:'ForeignSlackOriginalChannel'});
 });
 
 
 test('Slack lost channel reply retains the original pending exchange and cannot issue a history selection',async t=>{
   const f=await fixture(t);
-  f.state.beforeResponse=request=>{if(request.url.startsWith('/api/conversations.list?'))request.socket.destroy();};
-  await assert.rejects(f.channels.read(),e=>e.code==='SlackChannelListReadFailed');
+  f.state.beforeResponse=request=>{if(request.url!.startsWith('/api/conversations.list?'))request.socket.destroy();};
+  await assert.rejects(f.channels.read(),e=>(e as Failure).code==='SlackChannelListReadFailed');
   assert.equal(f.channels.observe().originalExchanges,2);
   assert.equal(f.channels.observe().originalChannelPages,0);
   assert.equal(f.channels.observe().cleanupConfirmed,false);
@@ -134,7 +144,7 @@ test('Slack lost channel reply retains the original pending exchange and cannot 
 });
 
 test('Slack history discovery selects all conversation kinds and binds original IM and MPIM history',async t=>{
-  for(const [id,flags] of [['D-original',{is_im:true,is_mpim:false}],['G-original',{is_im:false,is_mpim:true}]]){
+  for(const [id,flags] of [['D-original',{is_im:true,is_mpim:false}],['G-original',{is_im:false,is_mpim:true}]] as const){
     const f=await fixture(t,{conversations:true});
     f.state.pages=[channelPage([{id,...flags}],null)];
     await f.channels.read();
@@ -150,7 +160,7 @@ test('Slack history discovery selects all conversation kinds and binds original 
 test('Slack broader discovery checks unselected conversation fields before history selection',async t=>{
   const f=await fixture(t,{conversations:true});
   f.state.pages=[channelPage([{id:'D-original',is_im:true,name:[]}],null)];
-  await assert.rejects(f.channels.read(),e=>e.code==='SlackChannelListReadFailed'&&e.cause.code==='MoonBitHostFailure');
+  await assert.rejects(f.channels.read(),e=>(e as Failure).code==='SlackChannelListReadFailed'&&(e as Failure).cause.code==='MoonBitHostFailure');
   assert.throws(()=>f.select(),{code:'ForeignSlackOriginalChannel'});
   assert.equal(f.state.requests.length,2);assert.equal(f.rows.length,0);
   assert.equal(f.channels.observe().originalExchanges,2);

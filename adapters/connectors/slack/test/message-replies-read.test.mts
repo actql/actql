@@ -1,37 +1,55 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import * as provider from '../../../../_build/js/release/build/connectors/slack/host_node/host_node.js';
+import test, {type TestContext} from 'node:test';
+import * as providerRuntime from '../../../../_build/js/release/build/connectors/slack/host_node/host_node.js';
 import {messageHistoryFixture,messagePage} from './message-history-read.fixture.mjs';
 import {createSlackMessageRepliesReader,SLACK_MESSAGE_REPLIES_OPERATION,
   SlackMessageRepliesReadFailure} from '../site/message-history-read.mjs';
 import {invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 
+type ReplyOptions = Parameters<typeof createSlackMessageRepliesReader>[0];
+type ReplyReader = ReturnType<typeof createSlackMessageRepliesReader>;
+type Fixture = Awaited<ReturnType<typeof messageHistoryFixture>>;
+type HistoryReader = ReturnType<Fixture['create']>;
+type Charge = Readonly<{body: Buffer}>;
+type MessageRow = {id: string; ts: string; reply_count: string | null};
+type ReplyProvider = typeof providerRuntime & {
+  slackMessageColumnNames(): string[];
+  slackNextMessageRepliesRequest(replies: unknown, page: unknown): unknown;
+  slackMessageRepliesRequestJson(request: unknown): string;
+  slackPrepareMessageReplies(page: unknown, index: number, maxBytes: number, maxNodes: number,
+    maxDepth: number, maxRows: number, maxCursorBytes: number, maxValueNodes: number,
+    maxValueTextBytes: number, comparisonNodes: number, comparisonDepth: number,
+    comparisonTextBytes: number, maxPages: number, maxTotalRows: number,
+    maxTotalBytes: number, maxWork: number): unknown;
+};
+const provider = providerRuntime as ReplyProvider;
+
 // Actual Common, Account, Credential, SQLite and TLS. The response-ticket and
 // consumer callbacks below are explicit sequencing fixtures, not a normal
 // ReaderLoan supplier, complete Source coalescer or installed funding claim.
-async function repliesFixture(t,{moon=provider,sourceTs='1.000001'}={}) {
+async function repliesFixture(t: TestContext,{moon=provider,sourceTs='1.000001'}={}) {
   const f=await messageHistoryFixture(t,{accounted:false});
   f.state.pages=[messagePage([{type:'message',ts:sourceTs,thread_ts:sourceTs,text:'parent',reply_count:2}],null)];
-  const originals=[],historyRows=[],replyRows=[];
-  let pending;
-  const chargeResponse=body=>{
+  const originals: object[] = [], historyRows: unknown[] = [], replyRows: unknown[] = [];
+  let pending: Charge | undefined;
+  const chargeResponse: ReplyOptions['chargeResponse']=body=>{
     assert.equal(pending,undefined);
     pending=Object.freeze({body});return pending;
   };
-  const consume=(rows,{charge})=>{
+  const consume: ReplyOptions['consumePage']=(rows,{charge})=>{
     assert.equal(charge,pending);replyRows.push(...rows);pending=undefined;
   };
   const history=f.create({moon,chargeResponse,
     consumeObservation:charge=>{assert.equal(charge,pending);pending=undefined;},
     consumePage:(rows,meta)=>{
-      assert.equal(meta.charge,pending);originals.push(meta.originalPage);
+      assert.equal(meta.charge,pending);originals.push(meta.originalPage!);
       historyRows.push(...rows);pending=undefined;
     }});
   await history.read();
   const scope=Object.freeze({...f.scope,operation:SLACK_MESSAGE_REPLIES_OPERATION});
   const grant=f.control.prepare(scope);f.journal.acceptGrant(f.sign(grant),f.control);
-  const options={historyReader:history,originalPage:originals[0],index:0,
+  const options: ReplyOptions={historyReader:history,originalPage:originals[0],index:0,
     names:provider.slackMessageColumnNames(),initialAuthorization:{grant,scope,useId:'initial-replies'},
     credential:f.options.credential,current:f.current,
     authorizationFor:({operation,index})=>{
@@ -46,7 +64,7 @@ async function repliesFixture(t,{moon=provider,sourceTs='1.000001'}={}) {
       {type:'message',ts:'3.000001',thread_ts:sourceTs,text:'two'}],null)];
   f.state.beforeResponse=()=>assert.equal(pending,undefined);
   return {...f,history,historyRows,replyRows,originals,replyScope:scope,replyGrant:grant,replyOptions:options,
-    createReply:overrides=>createSlackMessageRepliesReader({...options,...overrides}),
+    createReply:(overrides?: Partial<ReplyOptions>)=>createSlackMessageRepliesReader({...options,...overrides}),
     consume,assertNoPending:()=>assert.equal(pending,undefined)};
 }
 
@@ -54,7 +72,7 @@ test('Slack replies actual original history selection retains prefix and distinc
   const f=await repliesFixture(t),reader=f.createReply();
   const result=await reader.read();
   assert.equal(result.pages,2);assert.equal(result.rowCount,3);
-  assert.deepEqual(f.replyRows.map(r=>[r.id,r.ts,r.reply_count]),[
+  assert.deepEqual((f.replyRows as MessageRow[]).map(r=>[r.id,r.ts,r.reply_count]),[
     ['C1:1.000001','1.000001','2'],['C1:2.000001','2.000001',null],['C1:3.000001','3.000001',null]]);
   assert.deepEqual(f.state.requests.map(r=>r.path),['/api/auth.test',
     '/api/conversations.history?channel=C1&limit=10',
@@ -97,10 +115,10 @@ test('Slack replies reject copied foreign selection and credential before any de
 test('Slack replies current or stop after consumption prevents the next Common request and send',async t=>{
   for (const stop of [false,true]) {
     let next=0;
-    const moon={...provider,slackNextMessageRepliesRequest(...args){
+    const moon={...provider,slackNextMessageRepliesRequest(...args: Parameters<ReplyProvider['slackNextMessageRepliesRequest']>){
       assert.equal(this,moon);next++;return provider.slackNextMessageRepliesRequest(...args);
     }};
-    const f=await repliesFixture(t,{moon});let current=true,reader;
+    const f=await repliesFixture(t,{moon});let current=true,reader: ReplyReader;
     reader=f.createReply({current:async()=>{await f.current();if(!current)throw Error('revoked');},
       consumePage:(...args)=>{f.consume(...args);if(stop)reader.requestStop();else current=false;}});
     await assert.rejects(reader.read(),e=>e instanceof SlackMessageRepliesReadFailure&&e.observations.length===1);
@@ -126,7 +144,7 @@ test('Slack replies retain malformed or unavailable terminal observations withou
 
 test('Slack replies capture original provider receiver and columns before source or dependent awaits',async t=>{
   let calls=0;
-  const moon={...provider,slackMessageRepliesRequestJson(...args){
+  const moon={...provider,slackMessageRepliesRequestJson(...args: Parameters<ReplyProvider['slackMessageRepliesRequestJson']>){
     assert.equal(this,moon);calls++;return provider.slackMessageRepliesRequestJson(...args);
   }};
   const f=await repliesFixture(t,{moon});
@@ -141,17 +159,17 @@ test('Slack replies capture original provider receiver and columns before source
 
 test('Slack replies lost response retains the original Unknown use and cannot resend',async t=>{
   const f=await repliesFixture(t);
-  f.state.beforeResponse=request=>{if(request.url.startsWith('/api/conversations.replies'))request.socket.destroy();};
+  f.state.beforeResponse=request=>{if(request.url!.startsWith('/api/conversations.replies'))request.socket.destroy();};
   const reader=f.createReply();
-  await assert.rejects(reader.read(),e=>e instanceof SlackMessageRepliesReadFailure&&e.cause.code==='ECONNRESET');
+  await assert.rejects(reader.read(),e=>e instanceof SlackMessageRepliesReadFailure&&(e.cause as {code: string}).code==='ECONNRESET');
   const original=f.journal.recover().find(entry=>entry.outcome==='unknown');assert(original);
   await assert.rejects(invokeScopedCredentialOperation({
     authorization:{grant:f.replyGrant,scope:f.replyScope,useId:'replies-0'},
     credential:f.options.credential,callResource:callHttpsCredentialResource,
     operation:SLACK_MESSAGE_REPLIES_OPERATION,method:'GET',path:'/api/conversations.replies',
     query:[['channel','C1'],['ts','1.000001'],['limit','10']],
-    maxResponseBytes:f.options.limits.maxResponseBytes}),{code:'RemoteCredentialUseAlreadyClaimed'});
-  assert.equal(f.journal.inspect(original.useCid).outcome,'unknown');
+    maxResponseBytes:f.options.limits.maxResponseBytes}) as Promise<unknown>,{code:'RemoteCredentialUseAlreadyClaimed'});
+  assert.equal(f.journal.inspect(original.useCid)!.outcome,'unknown');
   assert.equal(f.state.requests.length,3);
   await assert.rejects(reader.read(),{code:'SlackMessageRepliesReaderAlreadyStarted'});
   assert.equal(f.state.requests.length,3);
@@ -171,23 +189,23 @@ test('Slack replies original byte row page comparison and work limits remain fai
 
 test('Slack replies cannot select an unconsumed page or a failed history original',async t=>{
   let prepared=0;
-  const moon={...provider,slackPrepareMessageReplies(...args){
+  const moon={...provider,slackPrepareMessageReplies(...args: Parameters<ReplyProvider['slackPrepareMessageReplies']>){
     prepared++;return provider.slackPrepareMessageReplies(...args);
   }};
   const f=await messageHistoryFixture(t,{accounted:false});
   f.state.pages=[messagePage([{type:'message',ts:'1.000001'}],null)];
-  let history,originalPage,current=true;
+  let history: HistoryReader, originalPage: object | undefined, current=true;
   history=f.create({moon,chargeResponse:body=>Object.freeze({body}),consumeObservation:()=>{},
     current:async()=>{await f.current();if(!current)throw Error('revoked after consumption');},
     consumePage:(_rows,metadata)=>{
       originalPage=metadata.originalPage;
-      assert.throws(()=>createSlackMessageRepliesReader({historyReader:history,originalPage,index:0}),
+      assert.throws(()=>createSlackMessageRepliesReader({historyReader:history,originalPage,index:0} as ReplyOptions),
         {code:'ForeignSlackMessageRepliesSelection'});
       current=false;
     }});
-  await assert.rejects(history.read(),e=>e.observations.length===2);
+  await assert.rejects(history.read(),e=>(e as {observations: unknown[]}).observations.length===2);
   assert(originalPage);
-  assert.throws(()=>createSlackMessageRepliesReader({historyReader:history,originalPage,index:0}),
+  assert.throws(()=>createSlackMessageRepliesReader({historyReader:history,originalPage,index:0} as ReplyOptions),
     {code:'ForeignSlackMessageRepliesSelection'});
   assert.equal(prepared,0);assert.equal(f.state.requests.length,2);
 });

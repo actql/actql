@@ -195,7 +195,7 @@
                 "anchor": "throw new SlackUserListReadFailure(cause,observations);"
               },
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack lost page response keeps the original use Unknown"
               }
             ],
@@ -209,7 +209,7 @@
                 "anchor": "requestStop(reason?: unknown)"
               },
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack original reader cancellation copied handles"
               }
             ],
@@ -239,11 +239,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack actual SQL and AQL use distinct identity and page grants"
               },
               {
-                "path": "adapters/connectors/slack/test/user-list-read.test.mjs",
+                "path": "adapters/connectors/slack/test/user-list-read.test.mts",
                 "anchor": "test('Slack all-page IDs remain checked"
               },
               {
@@ -1739,11 +1739,11 @@
                 "anchor": "### Original channel-to-history preparation"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack history consumes its original completed channel occurrence through the actual HTTPS caller'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack lost channel reply retains the original pending exchange and cannot issue a history selection'"
               },
               {
@@ -1751,7 +1751,7 @@
                 "anchor": "### History conversation enumeration"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack history discovery selects all conversation kinds and binds original IM and MPIM history'"
               },
               {
@@ -2286,7 +2286,7 @@
                 "anchor": "throw new SlackMessageHistoryReadFailure(cause,observations);"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack history lost response retains original Unknown use and refuses resend'"
               },
               {
@@ -2312,7 +2312,7 @@
                 "anchor": "signal.throwIfAborted();"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack history current and stop after page consumption prevent next Common request and send'"
               },
               {
@@ -2386,11 +2386,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack history actual Account Credential TLS and RowRun retain exact message counts and instants'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-read.test.mts",
                 "anchor": "test('Slack identity consumption currentness is checked before preparing any history request'"
               },
               {
@@ -2410,39 +2410,39 @@
                 "anchor": "test('Slack history ignores native array custom iterator some and slice while retaining its indexed values'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies actual original history selection retains prefix and distinct operation uses'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies exact original lower time boundary never rounds nanoseconds'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies reject copied foreign selection and credential before any dependent send'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies current or stop after consumption prevents the next Common request and send'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies retain malformed or unavailable terminal observations without completion or resend'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies capture original provider receiver and columns before source or dependent awaits'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies lost response retains the original Unknown use and cannot resend'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies original byte row page comparison and work limits remain fail closed'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-replies-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-replies-read.test.mts",
                 "anchor": "test('Slack replies cannot select an unconsumed page or a failed history original'"
               },
               {
@@ -2494,7 +2494,7 @@
                 "anchor": "### Original channel-to-history preparation"
               },
               {
-                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mjs",
+                "path": "adapters/connectors/slack/test/message-history-original-channel.test.mts",
                 "anchor": "test('Slack history consumes its original completed channel occurrence through the actual HTTPS caller'"
               }
             ]
