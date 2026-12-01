@@ -8419,3 +8419,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/native-bearer-servers.mjs
 /scripts/fixtures/native-bearer-servers.d.mts
+
+/scripts/fixtures/packed-hubspot-public.fixture.mjs
+/scripts/fixtures/packed-hubspot-public.fixture.d.mts
+/scripts/fixtures/packed-hubspot-public.mjs
+/scripts/fixtures/packed-hubspot-public.d.mts

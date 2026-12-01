@@ -11,13 +11,14 @@ const executableSyntax = (source: string) => JSON.stringify(parse(source, {ecmaV
 test('ordinary installed HubSpot keeps both original public assertion bodies with only owned child paths adapted', async () => {
   const original = await read('adapters/connectors/hubspot/test/hubspot-public-client.integration.test.mts');
   const installed = await read('scripts/fixtures/packed-hubspot-public.mjs');
-  const anchor = "for (const entrance of ['Local', 'HTTPS']) test(";
-  assert(original.includes(anchor) && installed.includes(anchor));
-  const expected = original.slice(original.indexOf(anchor))
+  const anchor = /for \(const entrance of \['Local', 'HTTPS'\]\)\s*test\(/u;
+  const originalStart = original.search(anchor), installedStart = installed.search(anchor);
+  assert(originalStart >= 0 && installedStart >= 0);
+  const expected = original.slice(originalStart)
     .replaceAll('adapters/connectors/hubspot/test/hubspot-client-restart.fixture.mjs',
       'scripts/fixtures/packed-hubspot-restart.mjs')
     .replaceAll("new URL('../../../../', import.meta.url)", "new URL('../../', import.meta.url)");
-  assert.equal(executableSyntax(installed.slice(installed.indexOf(anchor))),
+  assert.equal(executableSyntax(installed.slice(installedStart)),
     executableSyntax(stripTypeScriptTypes(expected)));
 });
 

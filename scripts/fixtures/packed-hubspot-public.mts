@@ -6,6 +6,8 @@ import {execFile} from 'node:child_process';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fixture, expected} from './packed-hubspot-public.fixture.mjs';
+type Report = Readonly<{report?: Readonly<{verdict: string; runnable: unknown}>}>;
+type ResourceUsage = Readonly<Record<string, string>>;
 const executeFile = promisify(execFile);
 const source = 'SELECT id, amount, tags FROM hubspot.companies |> RESULT records';
 const columns = [
@@ -17,9 +19,9 @@ const columns = [
 for (const entrance of ['Local', 'HTTPS']) test(
   `public ${entrance} HubSpot preserves full values through Named Result and original Run lookup`, async t => {
     const f = await fixture(t, entrance);
-    const report = await f.client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'});
+    const report = await f.client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'}) as Report;
     assert.equal(report.report?.verdict, 'verified', inspect(report, {depth: 8}));
-    assert.deepEqual(report.report.runnable, {verdict: 'yes', reasons: []});
+    assert.deepEqual(report.report!.runnable, {verdict: 'yes', reasons: []});
     assert.equal(f.state.requests.length, 0); assert.equal(f.state.resolutions, 0);
     const submissionRef = f.client.newSubmission({nonce: `hubspot-public-${entrance.toLowerCase()}`});
     const execution = await f.client.startSource(source, {format: 'sql', submissionRef});
@@ -36,14 +38,14 @@ for (const entrance of ['Local', 'HTTPS']) test(
     const original = await f.client.startSource(source, {format: 'sql', submissionRef});
     assert.deepEqual(original.ref, execution.ref);
     assert.deepEqual(await original.result('records').all(), [expected]);
-    assert.deepEqual(f.state.requests.map(value => value.path.split('?')[0]), [
+    assert.deepEqual(f.state.requests.map(value => value.path!.split('?')[0]), [
       '/account-info/v3/details', '/crm/v3/properties/companies',
       '/crm/v3/objects/companies', '/crm/v3/properties/companies']);
     assert.equal(f.state.resolutions, 4, 'result and original Run lookup cannot replay provider acquisition');
     await f.client.close();
     const cleanup = f.observations.filter(([name]) => name === 'dispatch_cleanup_completed');
     assert.equal(cleanup.length, 1);
-    const usage = cleanup[0][1].resourceUsage;
+    const usage = (cleanup[0][1] as Readonly<{resourceUsage: ResourceUsage}>).resourceUsage;
     assert.equal(usage.holdings, '2');
     for (const field of ['heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
       'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
@@ -60,12 +62,12 @@ for (const entrance of ['Local', 'HTTPS']) test(
       let child;
       try {child = await launched;}
       catch (error) {
-        await Promise.all(['stdout', 'stderr'].map(stream => writeFile(
-          join(f.root, `restart-child.${stream}.log`), error[stream] ?? '',
+        await Promise.all((['stdout', 'stderr'] as const).map(stream => writeFile(
+          join(f.root, `restart-child.${stream}.log`), (error as Partial<Record<typeof stream, string>>)[stream] ?? '',
           {flag: 'wx', mode: 0o600})));
         throw error;
       }
-      await Promise.all(['stdout', 'stderr'].map(stream => writeFile(
+      await Promise.all((['stdout', 'stderr'] as const).map(stream => writeFile(
         join(f.root, `restart-child.${stream}.log`), child[stream],
         {flag: 'wx', mode: 0o600})));
       await writeFile(join(f.root, 'restart-child-result.json'), JSON.stringify({
