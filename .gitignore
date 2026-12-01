@@ -8072,3 +8072,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/checkpoint-adapter-package.test.mjs
 /scripts/checkpoint-adapter-package.test.d.mts
+
+/scripts/ci-evidence.test.mjs
+/scripts/ci-evidence.test.d.mts
