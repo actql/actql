@@ -5,10 +5,16 @@ import {execFileSync, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {join} from 'node:path';
 
+type SiteControlOptions = {
+  moon: string; nativeBuildRoot: string; repository: string; root: string;
+  sqliteLibrary: string; library: string; nativeHttpOrigin: string; remoteRequestCid: string;
+  stalePollObserved: PromiseLike<unknown>; releaseStalePoll(): void;
+};
+
 export async function testNativeRemoteSiteControls({
   moon, nativeBuildRoot, repository, root, sqliteLibrary, library, nativeHttpOrigin,
   remoteRequestCid, stalePollObserved, releaseStalePoll,
-}) {
+}: SiteControlOptions) {
   execFileSync(moon, [
     'build', '--target', 'native', 'src/cmd/native_remote_site',
   ], {cwd: repository, stdio: 'inherit'});
@@ -27,14 +33,14 @@ export async function testNativeRemoteSiteControls({
     '--site-generation', '1',
     '--runtime-revision', revisionA,
   ];
-  const startAgent = arguments_ => {
+  const startAgent = (arguments_: readonly string[]) => {
     const child = spawn(executable, [...common, ...arguments_], {
       cwd: repository,
       env: {PATH: '/usr/bin:/bin', LANG: 'C'},
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const stdout = [];
-    const stderr = [];
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
     child.stdout.on('data', chunk => stdout.push(chunk));
     child.stderr.on('data', chunk => stderr.push(chunk));
     return (async () => {
@@ -47,7 +53,7 @@ export async function testNativeRemoteSiteControls({
       });
     })();
   };
-  const runAgent = arguments_ => startAgent(arguments_);
+  const runAgent = (arguments_: readonly string[]) => startAgent(arguments_);
   const rejectedDispatch = await runAgent([
     '--http-library', library,
     '--ca', join(root, 'ca.crt'),

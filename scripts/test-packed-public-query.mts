@@ -68,10 +68,11 @@ run('bash', ['-eu', '-c', quickstart.install], root,
 if (unionBudgetOnly) {
   // Reuse this exact canonical five-tar install and evidence owner. This branch
   // has no provider, new compiler producer, alternate install or Source rewrite.
+  await mkdir(join(root, 'record-approval'));
   for (const [source, destination] of [
     ['scripts/fixtures/union-budget-source-input.mjs', 'union-budget-source-input.mjs'],
     ['scripts/fixtures/union-budget-public.mjs', 'union-budget-public.mjs'],
-    ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'scoped-fds.fixture.mjs'],
+    ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'record-approval/scoped-fds.fixture.mjs'],
   ]) await writeFile(join(root, destination), await readFile(join(repository, source)));
   auditPackedPackages(root, packages);
   const normalEnvironment = {...environment, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`};

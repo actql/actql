@@ -8356,3 +8356,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/real-cross-connector-restart.d.mts
 /scripts/test-real-cross-connector-release.mjs
 /scripts/test-real-cross-connector-release.d.mts
+
+/scripts/fixtures/native-remote-site-controls.mjs
+/scripts/fixtures/native-remote-site-controls.d.mts
+/scripts/fixtures/union-budget-public.mjs
+/scripts/fixtures/union-budget-public.d.mts
