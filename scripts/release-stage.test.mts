@@ -3,11 +3,11 @@
 // actual stage, 2FA, publisher credential or product runtime is exercised.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import test, {before, after} from 'node:test';
+import test, {before, after, type TestContext} from 'node:test';
 import {inspect} from 'node:util';
 import {admitCohort, stagePackage, inventory} from './package-release.mjs';
 import {freezeReleaseSet, prepareReleaseReview, verifyReleaseSet} from './release-set.mjs';
@@ -16,8 +16,23 @@ import {observeNpmStageTarget} from './release-registry.mjs';
 import {npmStagePlan, stagePackageRelease, npmStageApprovalPlan, approveStagedPackageRelease} from './publish-package-release.mjs';
 import {runRelease} from './release.mjs';
 
-const registry = 'https://registry.npmjs.org/', hash = bytes => createHash('sha256').update(bytes).digest('hex');
-let root, preparation, reviewFile, reviewRequest, reviewed;
+type StageOptions = Parameters<typeof stagePackageRelease>[0];
+type ApprovalOptions = Parameters<typeof approveStagedPackageRelease>[0];
+type Reviewed = Awaited<ReturnType<typeof prepareReleaseReview>>;
+type StageRunner = StageOptions['runNpm'];
+type StageContext = Parameters<StageRunner>[1];
+type OwnerContext = Parameters<ApprovalOptions['runNpmOwner']>[1];
+type FetchInput = Parameters<typeof fetch>[0];
+type FetchOptions = Parameters<typeof fetch>[1];
+type StageBody = {id: string; packageName: string; version: string; tag: string; status: string; shasum?: string};
+type Pending = {body: StageBody; bytes: Buffer<ArrayBuffer>};
+type Terminal = {code: number | null; signal: string | null};
+type Caught = NodeJS.ErrnoException & {originalApprovalError?: NodeJS.ErrnoException; originalOwnerFailure?: unknown;
+  originalPublisherFailure?: unknown; originalAttempt?: string};
+
+const registry = 'https://registry.npmjs.org/', hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+let root: string, preparation: string, reviewFile: string, reviewed: Reviewed;
+let reviewRequest: NonNullable<Reviewed['review']>;
 
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'actql-stage-protocol-'));
@@ -31,7 +46,7 @@ before(async () => {
   const cohort = admitCohort({version: 'actql-package-release-cohort/0.1', packageVersion: version,
     registry, access: 'public', tag, packages: ['client-wire', 'sdk', 'local-node', 'node']});
   const license = join(root, 'LICENSE'); await writeFile(license, 'Inert staging fixture license\n');
-  const packages = [], tarballs = {};
+  const packages = [], tarballs: Record<string, string> = {};
   for (const [index, name] of cohort.packages.entries()) {
     const directory = join(root, `original-${name}`); await mkdir(directory);
     await writeFile(join(directory, 'package.json'), JSON.stringify({name: `@actql/${name}`, version: '0.0.0-development',
@@ -55,7 +70,7 @@ before(async () => {
     notes: {summary: 'Inert stage protocol, not a selected product', breakingChanges: [], migration: [], knownLimitations: ['No real stage, runtime or owner approval']}};
   const fixed = await freezeReleaseSet({request, policy: {schemaVersion: 'actql-release-policy/0.1', allowedLines: ['0.0'],
     publicationAuthority: 'external-owner-approval-required'}, cohorts: [{targetId: 'node', kind: 'node-npm', directory: cohortDirectory}], destination: preparation});
-  const inputs = join(root, 'inputs'); await mkdir(inputs); const evidence = [];
+  const inputs = join(root, 'inputs'); await mkdir(inputs); const evidence: NonNullable<Reviewed['review']>['evidence'] = [];
   for (const kind of ['recipe', 'toolchain', 'build']) {
     const bytes = Buffer.from(`Inert original ${kind} evidence\n`), file = `${kind}.txt`; await writeFile(join(inputs, file), bytes);
     evidence.push({id: kind, kind, file, bytes: bytes.length, sha256: hash(bytes)});
@@ -70,18 +85,20 @@ before(async () => {
 });
 after(async () => {if (root) await rm(root, {recursive: true, force: true});});
 
-const uuid = index => `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+const uuid = (index: number) => `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
 
-async function fixture(t, selected = reviewed, originalDirectory = join(root, 'reviewed')) {
+async function fixture(t: TestContext, selected = reviewed, originalDirectory = join(root, 'reviewed')) {
   const own = await mkdtemp(join(root, 'case-')); t.after(() => rm(own, {recursive: true, force: true}));
   const directory = join(own, 'fixed'); await cp(originalDirectory, directory, {recursive: true});
-  const artifacts = selected.manifest.artifacts, originals = new Map();
+  const artifacts = selected.manifest.artifacts, originals = new Map<string, Buffer<ArrayBuffer>>();
   for (const item of artifacts) originals.set(item.name, await readFile(join(directory, item.path)));
-  const pending = new Map(), published = new Map(), calls = [], commands = [], namesAbsent = new Set();
+  const pending = new Map<string, Pending>(), published = new Map<string, Buffer<ArrayBuffer>>();
+  const calls: {role: string; url: FetchInput}[] = [];
+  const commands: {role: string; name: string; args: string[]}[] = [], namesAbsent = new Set<string>();
   const control = {ownerUnavailable: false, ownerAfterSendUnavailable: false, throwAfterSend: false, malformedReply: false, wrongTool: false,
     stageIdSuffix: '', occupiedTag: false};
-  const fetchResponse = async (url, options) => {
-    calls.push({role: 'public', url}); assert.equal(options.method, 'GET'); assert.equal(options.credentials, 'omit');
+  const fetchResponse = async (url: FetchInput, options?: FetchOptions) => {
+    calls.push({role: 'public', url}); assert.equal(options!.method, 'GET'); assert.equal(options!.credentials, 'omit');
     const item = artifacts.find(value => url === `${registry}${encodeURIComponent(value.name)}/${value.version}`);
     if (item) return published.has(item.name) ? Response.json({name: item.name, version: item.version,
       dist: {integrity: item.integrity, tarball: `${registry}${item.name}/-/${item.file}`}}) : new Response('', {status: 404});
@@ -91,26 +108,26 @@ async function fixture(t, selected = reviewed, originalDirectory = join(root, 'r
     return namesAbsent.has(namespace.name) ? new Response('', {status: 404})
       : Response.json({name: namespace.name, versions: {'0.0.0-stage': {}}, 'dist-tags': control.occupiedTag ? {'candidate-synthetic': '0.0.1'} : {}});
   };
-  const fetchStage = async (url, options) => {
-    calls.push({role: 'owner-read', url}); assert.equal(options.method, 'GET');
-    const parsed = new URL(url);
+  const fetchStage = async (url: FetchInput, options?: FetchOptions) => {
+    calls.push({role: 'owner-read', url}); assert.equal(options!.method, 'GET');
+    const parsed = new URL(url as string);
     if (control.ownerUnavailable || (control.ownerAfterSendUnavailable && commands.length)) return new Response('', {status: 403});
     if (parsed.pathname === '/-/stage') {
       assert.equal(parsed.searchParams.get('page'), '0'); assert.equal(parsed.searchParams.get('perPage'), '100');
-      const item = pending.get(parsed.searchParams.get('package'));
+      const item = pending.get(parsed.searchParams.get('package')!);
       return Response.json({total: item ? 1 : 0, items: item ? [item.body] : []});
     }
     const stage = [...pending.values()].find(value => parsed.pathname === `/-/stage/${value.body.id}` || parsed.pathname === `/-/stage/${value.body.id}/tarball`);
     assert(stage, `Missing exact stage request ${url}`);
     return parsed.pathname.endsWith('/tarball') ? new Response(stage.bytes) : Response.json(stage.body);
   };
-  const run = role => async (args, context) => {
+  const run = (role: string) => async (args: readonly string[], context?: StageContext): Promise<Terminal & {stdout: string}> => {
     if (args.length === 1 && args[0] === '--version') return {code: 0, signal: null, stdout: control.wrongTool ? '10.9.4\n' : '11.15.0\n'};
-    const item = artifacts.find(value => value.name === context.artifact.name); assert(item);
+    const item = artifacts.find(value => value.name === context!.artifact.name); assert(item);
     assert.deepEqual(args.slice(0, 2), ['stage', 'publish']);
     assert.deepEqual(args.slice(3), ['--ignore-scripts', '--json', '--registry', registry, '--access', 'public', '--tag', 'candidate-synthetic', '--provenance']);
-    assert(Object.isFrozen(args)); assert.equal(context.manifestSha256, options.expectedSha256);
-    const index = artifacts.indexOf(item), intent = JSON.parse(await readFile(join(dirname(dirname(args[2])), `${index}-intent.json`)));
+    assert(Object.isFrozen(args)); assert.equal(context!.manifestSha256, options.expectedSha256);
+    const index = artifacts.indexOf(item), intent = JSON.parse(await readFile(join(dirname(dirname(args[2])), `${index}-intent.json`), 'utf8'));
     assert.equal(intent.manifestSha256, options.expectedSha256); assert.deepEqual(intent.artifact, item);
     const bytes = await readFile(args[2]); assert.deepEqual(bytes, originals.get(item.name));
     assert.equal((await lstat(args[2])).mode & 0o777, 0o400);
@@ -125,11 +142,11 @@ async function fixture(t, selected = reviewed, originalDirectory = join(root, 'r
   const options = {directory, expectedSha256: selected.sha256, targetId: selected.manifest.request.targets[0].id, receiptsDirectory,
     npmVersion: '11.15.0', runNpm: run('stage-only'), fetchStage, fetchResponse};
   return {own, directory, artifacts, originals, pending, published, calls, commands, namesAbsent, control, options,
-    executeInitialStage: run('initial-owner'), stage: extra => stagePackageRelease({...options, ...extra})};
+    executeInitialStage: run('initial-owner'), stage: (extra?: object) => stagePackageRelease({...options, ...extra})};
 }
 
 test('npm stage: read-only CLI plan is explicit and legacy mutation commands remain unavailable', async t => {
-  const f = await fixture(t), plan = await runRelease(['npm-stage-plan', f.directory, reviewed.sha256, 'node']);
+  const f = await fixture(t), plan = await runRelease(['npm-stage-plan', f.directory, reviewed.sha256, 'node']) as Awaited<ReturnType<typeof npmStagePlan>>;
   assert.equal(plan.manifestSha256, reviewed.sha256); assert.equal(plan.execution, 'unavailable'); assert.equal(plan.packages.length, 4);
   assert(plan.packages.every(item => item.proposedArguments[0] === 'stage' && item.proposedArguments[1] === 'publish'));
   assert.equal(plan.tools.minimumNpm, '11.15.0');
@@ -154,8 +171,8 @@ test('npm stage: complete preflight, private exact copies, immutable intents and
   assert(result.results.every(item => item.state === 'pending')); assert.equal(result.results[0].stageId, uuid(0));
   assert.deepEqual(await readFile(join(f.directory, 'release-set.json')), original);
   assert.equal((await verifyReleaseSet(f.directory, {expectedSha256: reviewed.sha256})).sha256, reviewed.sha256);
-  assert.equal(JSON.parse(await readFile(join(result.receiptDirectory, '0-command.json'))).confirmation, 'unobserved');
-  assert.equal(JSON.parse(await readFile(join(result.receiptDirectory, '0-after.json'))).observations[0].state, 'pending');
+  assert.equal(JSON.parse(await readFile(join(result.receiptDirectory, '0-command.json'), 'utf8')).confirmation, 'unobserved');
+  assert.equal(JSON.parse(await readFile(join(result.receiptDirectory, '0-after.json'), 'utf8')).observations[0].state, 'pending');
   const before = [...f.commands]; await f.stage(); assert.deepEqual(f.commands, before);
 });
 
@@ -165,7 +182,7 @@ test('npm stage: partial lost response preserves Unknown intent and resumes orig
   assert.equal(f.pending.size, 1); assert.equal(f.commands.length, 1);
   const target = join(f.options.receiptsDirectory, reviewed.sha256, 'node'), first = (await readdir(target))[0];
   const intent = join(target, first, '0-intent.json'), before = await readFile(intent), inode = (await lstat(intent)).ino;
-  assert.equal(JSON.parse(await readFile(join(target, first, '0-unknown.json'))).reason, 'runner-threw');
+  assert.equal(JSON.parse(await readFile(join(target, first, '0-unknown.json'), 'utf8')).reason, 'runner-threw');
   const result = await f.stage(); assert(result.results.every(item => item.state === 'pending'));
   assert.deepEqual(f.commands.map(value => value.name), f.artifacts.map(value => value.name));
   assert.deepEqual(await readFile(intent), before); assert.equal((await lstat(intent)).ino, inode);
@@ -175,7 +192,7 @@ test('npm stage: successful command without owner confirmation is retained separ
   const f = await fixture(t); f.control.ownerAfterSendUnavailable = true;
   await assert.rejects(f.stage(), /owner confirmation is unavailable/u);
   const target = join(f.options.receiptsDirectory, reviewed.sha256, 'node'), first = (await readdir(target))[0];
-  const receipt = JSON.parse(await readFile(join(target, first, '0-command.json')));
+  const receipt = JSON.parse(await readFile(join(target, first, '0-command.json'), 'utf8'));
   assert.equal(receipt.commandSucceeded, true); assert.equal(receipt.stageId, uuid(0)); assert.equal(receipt.confirmation, 'unobserved');
   assert.equal(f.commands.length, 1); f.control.ownerAfterSendUnavailable = false;
   await f.stage(); assert.equal(f.commands.length, 4);
@@ -201,19 +218,19 @@ test('npm stage: reader denial, wrong immutable tag, or different pending bytes 
   await assert.rejects(f.stage(), /preflight is unknown or conflicting/u); assert.equal(f.commands.length, 0);
   f.control.ownerUnavailable = false;
   const body = {id: uuid(0), packageName: first.name, version: first.version, tag: 'wrong', status: 'awaiting_approval', actor: 'fixture-owner', approved: true};
-  f.pending.set(first.name, {body, bytes: f.originals.get(first.name)});
+  f.pending.set(first.name, {body, bytes: f.originals.get(first.name)!});
   await assert.rejects(f.stage(), /preflight is unknown or conflicting/u); assert.equal(f.commands.length, 0);
-  body.tag = 'candidate-synthetic'; f.pending.get(first.name).bytes = Buffer.alloc(first.bytes, 65);
+  body.tag = 'candidate-synthetic'; f.pending.get(first.name)!.bytes = Buffer.alloc(first.bytes, 65);
   await assert.rejects(f.stage(), /preflight is unknown or conflicting/u); assert.equal(f.commands.length, 0);
 });
 
 test('npm stage: a newly absent namespace still checks the separate initial owner tool at the actual boundary', async t => {
   const f = await fixture(t), first = f.artifacts[0]; let namespaces = 0, initialProbes = 0;
-  const fetchResponse = async (url, options) => {
+  const fetchResponse = async (url: FetchInput, options?: FetchOptions) => {
     if (url === `${registry}${encodeURIComponent(first.name)}` && ++namespaces === 2) f.namesAbsent.add(first.name);
     return f.options.fetchResponse(url, options);
   };
-  const executeInitialStage = async args => {
+  const executeInitialStage = async (args: readonly string[]) => {
     assert.deepEqual(args, ['--version']); initialProbes++; return {code: 0, signal: null, stdout: '11.16.0\n'};
   };
   await assert.rejects(f.stage({fetchResponse, executeInitialStage}), /Initial-name owner tool differs/u);
@@ -221,7 +238,7 @@ test('npm stage: a newly absent namespace still checks the separate initial owne
 });
 
 test('npm stage: already published exact original versions need no staging or owner-stage lookup', async t => {
-  const f = await fixture(t); for (const item of f.artifacts) f.published.set(item.name, f.originals.get(item.name));
+  const f = await fixture(t); for (const item of f.artifacts) f.published.set(item.name, f.originals.get(item.name)!);
   const result = await f.stage(); assert(result.results.every(item => item.state === 'published'));
   assert.equal(f.commands.length, 0); assert.equal(f.calls.filter(item => item.role === 'owner-read').length, 0);
 });
@@ -235,7 +252,7 @@ test('npm stage: opaque stage ids with a trailing newline remain unknown, never 
   const f = await fixture(t); f.control.stageIdSuffix = '\n';
   await assert.rejects(f.stage(), /outcome unknown/u); assert.equal(f.commands.length, 1);
   f.control.stageIdSuffix = ''; await f.stage(); assert.equal(f.commands.length, 4);
-  f.pending.get(f.artifacts[0].name).body.id += '\n';
+  f.pending.get(f.artifacts[0].name)!.body.id += '\n';
   const result = await observeNpmStageTarget(f.directory, reviewed.sha256, 'node', {...f.options, file: f.artifacts[0].file});
   assert.equal(result.observations[0].state, 'unknown');
 });
@@ -243,11 +260,11 @@ test('npm stage: opaque stage ids with a trailing newline remain unknown, never 
 test('npm stage: complete owner pagination and exact before/after stage tuple are required for pending reuse', async t => {
   const f = await fixture(t), item = f.artifacts[0];
   const selected = {id: uuid(0), packageName: item.name, version: item.version, tag: 'candidate-synthetic', status: 'awaiting_approval'};
-  f.pending.set(item.name, {body: selected, bytes: f.originals.get(item.name)});
+  f.pending.set(item.name, {body: selected, bytes: f.originals.get(item.name)!});
   const history = Array.from({length: 100}, (_, index) => ({id: uuid(index + 20), packageName: item.name, version: `0.0.1-legacy.${index}`}));
-  const pages = []; let changedTotal = false, changedAfter = false, views = 0;
-  const fetchStage = async (url, options) => {
-    const value = new URL(url);
+  const pages: number[] = []; let changedTotal = false, changedAfter = false, views = 0;
+  const fetchStage = async (url: FetchInput, options?: FetchOptions) => {
+    const value = new URL(url as string);
     if (value.pathname === '/-/stage') {
       const page = Number(value.searchParams.get('page')); pages.push(page);
       return Response.json({total: changedTotal && page === 1 ? 102 : 101, items: page === 0 ? history : [selected]});
@@ -282,9 +299,9 @@ test('npm stage: original receipt write refusal stops before any remote stage se
 
 test('npm stage: final stable channels cannot be applied through stage approval instead of the promotion boundary', async t => {
   const f = await fixture(t), base = join(f.own, 'latest-preparation'); await cp(preparation, base, {recursive: true});
-  const childPath = join(base, 'node/release.json'), child = JSON.parse(await readFile(childPath)); child.cohort.tag = 'latest';
+  const childPath = join(base, 'node/release.json'), child = JSON.parse(await readFile(childPath, 'utf8')); child.cohort.tag = 'latest';
   const childBytes = Buffer.from(JSON.stringify(child)); await writeFile(childPath, childBytes);
-  const manifest = JSON.parse(await readFile(join(base, 'release-set.json'))); manifest.request.targets[0].channels = ['latest'];
+  const manifest = JSON.parse(await readFile(join(base, 'release-set.json'), 'utf8')); manifest.request.targets[0].channels = ['latest'];
   Object.assign(manifest.cohorts[0], {bytes: childBytes.length, sha256: hash(childBytes)});
   const bytes = Buffer.from(JSON.stringify(manifest)), sha256 = hash(bytes);
   await writeFile(join(base, 'release-set.json'), bytes); await writeFile(join(base, 'release-set.sha256'), `${sha256}  release-set.json\n`);
@@ -353,8 +370,8 @@ test('npm stage: original Native omitted-private metadata and version-bound arti
 test('npm stage terminal: signalled or unreported main tool probe refuses before any registry read',async t=>{
   for(const signal of ['SIGTERM',undefined]){
     const f=await fixture(t);
-    const runNpm=async(args,context)=>{
-      const reply=await f.options.runNpm(args,context);
+    const runNpm=async (args: readonly string[], context: StageContext)=>{
+      const reply: Partial<Awaited<ReturnType<typeof f.options.runNpm>>>=await f.options.runNpm(args,context);
       if(args[0]==='--version'){if(signal===undefined)delete reply.signal;else reply.signal=signal;}
       return reply;
     };
@@ -366,8 +383,8 @@ test('npm stage terminal: signalled or unreported main tool probe refuses before
 test('npm stage terminal: initial owner probe cannot bypass explicit terminal status',async t=>{
   for(const signal of ['SIGTERM',undefined]){
     const f=await fixture(t);f.artifacts.forEach(item=>f.namesAbsent.add(item.name));let probes=0;
-    const executeInitialStage=async(args,context)=>{
-      const reply=await f.executeInitialStage(args,context);
+    const executeInitialStage=async (args: readonly string[], context: StageContext)=>{
+      const reply: Partial<Awaited<ReturnType<typeof f.executeInitialStage>>>=await f.executeInitialStage(args,context);
       if(args[0]==='--version'){probes++;if(signal===undefined)delete reply.signal;else reply.signal=signal;}
       return reply;
     };
@@ -378,53 +395,53 @@ test('npm stage terminal: initial owner probe cannot bypass explicit terminal st
 
 test('npm stage terminal: signalled original send stops once with raw status and explicit no-resend recovery',async t=>{
   const f=await fixture(t);let afterSendReads=0;
-  const fetchStage=async(url,options)=>{if(f.commands.length)afterSendReads++;return f.options.fetchStage(url,options);};
-  const runNpm=async(args,context)=>{
-    const reply=await f.options.runNpm(args,context);if(args[0]!=='--version')reply.signal='SIGTERM';return reply;
+  const fetchStage=async (url: FetchInput, options?: FetchOptions)=>{if(f.commands.length)afterSendReads++;return f.options.fetchStage(url,options);};
+  const runNpm=async (args: readonly string[], context: StageContext)=>{
+    const reply: Partial<Awaited<ReturnType<typeof f.options.runNpm>>>=await f.options.runNpm(args,context);if(args[0]!=='--version')reply.signal='SIGTERM';return reply;
   };
   await assert.rejects(f.stage({runNpm,fetchStage}),/Original stage outcome unknown/u);
   assert.equal(f.commands.length,1);assert.equal(f.pending.size,1);assert.equal(afterSendReads,0);
   const target=join(f.options.receiptsDirectory,reviewed.sha256,'node'),[attempt]=await readdir(target);
   const original=join(target,attempt),intent=join(original,'0-intent.json');
   const bytes=await readFile(intent),inode=(await lstat(intent)).ino;
-  assert.deepEqual(JSON.parse(await readFile(join(original,'0-terminal.json'))),{code:0,signal:'SIGTERM'});
-  assert.equal(JSON.parse(await readFile(join(original,'0-unknown.json'))).reason,'command-or-original-response-unconfirmed');
+  assert.deepEqual(JSON.parse(await readFile(join(original,'0-terminal.json'), 'utf8')),{code:0,signal:'SIGTERM'});
+  assert.equal(JSON.parse(await readFile(join(original,'0-unknown.json'), 'utf8')).reason,'command-or-original-response-unconfirmed');
   await assert.rejects(readFile(join(original,'0-command.json')),{code:'ENOENT'});
-  assert.equal(JSON.parse(await readFile(join(original,'0-stdout.json')))[f.artifacts[0].name].stageId,uuid(0));
+  assert.equal(JSON.parse(await readFile(join(original,'0-stdout.json'), 'utf8'))[f.artifacts[0].name].stageId,uuid(0));
   const result=await f.stage();assert(result.results.every(item=>item.state==='pending'));
   assert.deepEqual(f.commands.map(item=>item.name),f.artifacts.map(item=>item.name));
   assert.deepEqual(await readFile(intent),bytes);assert.equal((await lstat(intent)).ino,inode);
 });
 
 test('npm stage terminal: missing send status stays Unknown without a successful command receipt',async t=>{
-  for(const field of ['signal','code']){
+  for(const field of ['signal','code'] as const){
     const f=await fixture(t);
-    const runNpm=async(args,context)=>{
-      const reply=await f.options.runNpm(args,context);if(args[0]!=='--version')delete reply[field];return reply;
+    const runNpm=async (args: readonly string[], context: StageContext)=>{
+      const reply: Partial<Awaited<ReturnType<typeof f.options.runNpm>>>=await f.options.runNpm(args,context);if(args[0]!=='--version')delete reply[field];return reply;
     };
     await assert.rejects(f.stage({runNpm}),/Original stage outcome unknown/u);
     assert.equal(f.commands.length,1);assert.equal(f.pending.size,1);
     const target=join(f.options.receiptsDirectory,reviewed.sha256,'node'),[attempt]=await readdir(target);
-    assert.equal(JSON.parse(await readFile(join(target,attempt,'0-unknown.json'))).reason,'command-or-original-response-unconfirmed');
+    assert.equal(JSON.parse(await readFile(join(target,attempt,'0-unknown.json'), 'utf8')).reason,'command-or-original-response-unconfirmed');
     await assert.rejects(readFile(join(target,attempt,'0-command.json')),{code:'ENOENT'});
-    assert.equal(JSON.parse(await readFile(join(target,attempt,'0-stdout.json')))[f.artifacts[0].name].stageId,uuid(0));
+    assert.equal(JSON.parse(await readFile(join(target,attempt,'0-stdout.json'), 'utf8'))[f.artifacts[0].name].stageId,uuid(0));
   }
 });
 
 test('npm stage failure custody: SAME private runner failure reaches caller without receipt or normal error-output leakage',async t=>{
   const f=await fixture(t),original=f.options.runNpm;
   const failure=Object.assign(Error('PRIVATE-INERT-STAGE-RUNNER-MARKER'),{originalCleanup:{inertIdentityOnly:true}});
-  let caught;
-  try{await f.stage({runNpm:async(args,context)=>{
+  let caught: Caught | undefined;
+  try{await f.stage({runNpm:async (args: readonly string[], context: StageContext)=>{
     const reply=await original(args,context);if(args[0]!=='--version')throw failure;return reply;
-  }});}catch(error){caught=error;}
-  assert(caught);assert.equal(caught.originalPublisherFailure,failure);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalPublisherFailure').enumerable,false);
+  }});}catch(error){caught=error as Caught;}
+  assert(caught);assert.equal(caught!.originalPublisherFailure,failure);
+  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalPublisherFailure')!.enumerable,false);
   assert(!String(caught).includes('PRIVATE-INERT'));assert(!inspect(caught).includes('PRIVATE-INERT'));
   assert.equal(f.commands.length,1);assert.equal(f.pending.size,1);
   const target=join(f.options.receiptsDirectory,reviewed.sha256,'node'),[attempt]=await readdir(target);
   const path=join(target,attempt);
-  assert.equal(JSON.parse(await readFile(join(path,'0-unknown.json'))).reason,'runner-threw');
+  assert.equal(JSON.parse(await readFile(join(path,'0-unknown.json'), 'utf8')).reason,'runner-threw');
   for(const file of await readdir(path))if((await lstat(join(path,file))).isFile())
     assert(!(await readFile(join(path,file),'utf8')).includes('PRIVATE-INERT'));
 });
@@ -432,31 +449,31 @@ test('npm stage failure custody: SAME private runner failure reaches caller with
 test('npm stage failure custody: Unknown receipt write refusal retains BOTH original failure and physical write error',async t=>{
   const f=await fixture(t),original=f.options.runNpm;
   const failure=Object.assign(Error('PRIVATE-INERT-STAGE-WRITE-MARKER'),{originalCleanup:{inertIdentityOnly:true}});
-  let attempt,caught;
-  try{await f.stage({runNpm:async(args,context)=>{
+  let attempt: string | undefined,caught: Caught | undefined;
+  try{await f.stage({runNpm:async (args: readonly string[], context: StageContext)=>{
     const reply=await original(args,context);
     if(args[0]!=='--version'){attempt=dirname(dirname(args[2]));await chmod(attempt,0o500);throw failure;}
     return reply;
-  }});}catch(error){caught=error;}
+  }});}catch(error){caught=error as Caught;}
   finally{if(attempt)await chmod(attempt,0o700);}
-  assert(caught);assert.equal(caught.code,'EACCES');assert.notEqual(caught,failure);
-  assert.equal(caught.originalPublisherFailure,failure);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalPublisherFailure').enumerable,false);
+  assert(caught);assert.equal(caught!.code,'EACCES');assert.notEqual(caught,failure);
+  assert.equal(caught!.originalPublisherFailure,failure);
+  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalPublisherFailure')!.enumerable,false);
   assert(!inspect(caught).includes('PRIVATE-INERT'));assert.equal(f.commands.length,1);
-  assert.equal(JSON.parse(await readFile(join(attempt,'0-intent.json'))).outcome,'unknown-until-original-response-and-owner-readback');
-  await assert.rejects(readFile(join(attempt,'0-unknown.json')),{code:'ENOENT'});
+  assert.equal(JSON.parse(await readFile(join(attempt!,'0-intent.json'), 'utf8')).outcome,'unknown-until-original-response-and-owner-readback');
+  await assert.rejects(readFile(join(attempt!,'0-unknown.json')),{code:'ENOENT'});
 });
 
 // Inert existing stage setup, complete real reader, injected owner terminal.
 // No npm approval, session, OTP, real publication or product runtime occurs.
-async function ownerFixture(t) {
+async function ownerFixture(t: TestContext) {
   const f=await fixture(t);await f.stage();
-  const tags=new Map(f.artifacts.map(item=>[item.name,{}]));
-  const commands=[],control={wrongTool:false,throwAfterSend:false,noPublish:false,cancel:false,authOutput:false,wrongTag:false,
-    denyAfterSend:false,ownerUnavailable:false,replaceLater:false,badBytes:false,beforeList:null,listRound:0};
+  const tags=new Map(f.artifacts.map(item=>[item.name,{} as Record<string, string>]));
+  const commands: string[]=[],control={wrongTool:false,throwAfterSend:false,noPublish:false,cancel:false,authOutput:false,wrongTag:false,
+    denyAfterSend:false,ownerUnavailable:false,replaceLater:false,badBytes:false,beforeList:null as ((round: number) => Promise<void> | void) | null,listRound:0};
   const stages=f.artifacts.map((item,index)=>({file:item.file,stageId:uuid(index)}));
-  const fetchStage=async(url,options)=>{
-    const parsed=new URL(url);
+  const fetchStage=async (url: FetchInput, options?: FetchOptions)=>{
+    const parsed=new URL(url as string);
     if(parsed.pathname==='/-/stage'&&parsed.searchParams.get('package')===f.artifacts[0].name){
       control.listRound++;await control.beforeList?.(control.listRound);
     }
@@ -464,41 +481,42 @@ async function ownerFixture(t) {
     return f.options.fetchStage(url,options);
   };
   const receiptsDirectory=join(f.own,'owner-receipts');
-  const fetchResponse=async(url,options)=>{
+  const fetchResponse=async (url: FetchInput, options?: FetchOptions)=>{
     const item=f.artifacts.find(value=>url===`${registry}-/package/${encodeURIComponent(value.name)}/dist-tags`);
     if(item)return Response.json(tags.get(item.name));
     return f.options.fetchResponse(url,options);
   };
-  const runNpmOwner=async(args,context)=>{
+  const runNpmOwner=async (args: readonly string[], context: OwnerContext)=>{
     assert(Object.isFrozen(args));assert(Object.isFrozen(context));assert.equal(context.manifestSha256,reviewed.sha256);
     if(args[0]==='--version')return {code:0,signal:null,stdout:control.wrongTool?'10.9.4\n':'11.15.0\n',stderr:''};
     assert.equal(context.phase,'owner-approval');assert(Object.isFrozen(context.package));assert(Object.isFrozen(context.review));
     const presentation=JSON.parse(context.review.json);assert.equal(presentation.packages.length,4);assert.equal(presentation.acceptance,'unaccepted');
     assert(context.review.markdown.includes('Original staged cohort for owner review'));
-    const item=f.artifacts.find(value=>value.name===context.package.name),index=f.artifacts.indexOf(item);
+    const item=f.artifacts.find(value=>value.name===context.package.name)!,index=f.artifacts.indexOf(item!);
     assert.deepEqual(args,['stage','approve',uuid(index),'--registry',registry]);assert.equal(args.includes('--otp'),false);
     assert.equal(context.package.sha256,item.sha256);assert.equal(context.package.integrity,item.integrity);
     const targetRoot=join(receiptsDirectory,reviewed.sha256,'owner-approval','node');let intent;
     for(const attempt of await readdir(targetRoot)){
-      try{const path=join(targetRoot,attempt,`${index}-intent.json`),body=JSON.parse(await readFile(path));
-        try{await lstat(join(targetRoot,attempt,`${index}-unknown.json`));continue;}catch(failure){if(failure.code!=='ENOENT')throw failure;}
+      try{const path=join(targetRoot,attempt,`${index}-intent.json`),body=JSON.parse(await readFile(path, 'utf8'));
+        try{await lstat(join(targetRoot,attempt,`${index}-unknown.json`));continue;}catch(failure){if((failure as NodeJS.ErrnoException).code!=='ENOENT')throw failure;}
         assert.equal((await lstat(path)).mode&0o777,0o600);intent=body;
-      }catch(failure){if(failure.code!=='ENOENT')throw failure;}
+      }catch(failure){if((failure as NodeJS.ErrnoException).code!=='ENOENT')throw failure;}
     }
     assert(intent);assert.equal(intent.stageId,args[2]);assert.deepEqual(intent.args,args);assert.equal(intent.state,'outcome-unknown');
     commands.push(item.name);
     if(!control.noPublish&&!control.cancel){const pending=f.pending.get(item.name);assert(pending);
       f.published.set(item.name,control.badBytes?Buffer.alloc(pending.bytes.length,88):pending.bytes);f.pending.delete(item.name);
-      tags.get(item.name)['candidate-synthetic']=control.wrongTag?'0.0.1':item.version;}
-    if(control.replaceLater)f.pending.get(f.artifacts[3].name).body.id=uuid(90);
+      tags.get(item.name)!['candidate-synthetic']=control.wrongTag?'0.0.1':item.version;}
+    if(control.replaceLater)f.pending.get(f.artifacts[3].name)!.body.id=uuid(90);
     if(control.throwAfterSend){control.throwAfterSend=false;throw Error('PRIVATE-AUTH-PROMPT-MUST-NOT-BE-RECORDED');}
     if(control.authOutput)return {code:0,signal:null,stdout:'PRIVATE-AUTH-PROMPT-MUST-NOT-BE-RECORDED'};
     return {code:control.cancel?1:0,signal:null};
   };
   const selection={directory:f.directory,expectedSha256:reviewed.sha256,targetId:'node',stages,fetchStage,fetchResponse};
-  const options={...selection,receiptsDirectory,npmVersion:'11.15.0',runNpmOwner};
-  return {...f,commands,control,tags,stages,selection,options,review:extra=>npmStageApprovalPlan({...selection,...extra}),
-    approve:extra=>approveStagedPackageRelease({...options,...extra})};
+  // The terminal-only owner probe deliberately omits stdout on its original reply.
+  const options={...selection,receiptsDirectory,npmVersion:'11.15.0',runNpmOwner:runNpmOwner as ApprovalOptions['runNpmOwner']};
+  return {...f,commands,control,tags,stages,selection,options,review:(extra?: object)=>npmStageApprovalPlan({...selection,...extra}),
+    approve:(extra?: object)=>approveStagedPackageRelease({...options,...extra})};
 }
 
 test('npm owner helper: complete current original stage list and human review do not execute approval',async t=>{
@@ -514,7 +532,7 @@ test('npm owner helper: sequential explicit IDs and numeric terminal retain full
   assert.deepEqual(f.commands,f.artifacts.map(item=>item.name));assert.equal(result.operationCount,4);
   assert.equal(result.state,'original-cohort-public-bytes-observed');assert.equal(f.published.size,4);
   assert(result.results.every(item=>item.state==='original-public-bytes-observed'));
-  const terminal=JSON.parse(await readFile(join(result.receiptDirectory,'0-terminal.json')));assert.deepEqual(terminal,{code:0,signal:null});
+  const terminal=JSON.parse(await readFile(join(result.receiptDirectory,'0-terminal.json'), 'utf8'));assert.deepEqual(terminal,{code:0,signal:null});
   assert.equal((await lstat(result.receiptDirectory)).mode&0o777,0o700);
   assert.equal((await verifyReleaseSet(f.directory,{expectedSha256:reviewed.sha256})).sha256,reviewed.sha256);
 });
@@ -523,7 +541,7 @@ test('npm owner helper: missing conflicting denied or replaced original stage re
   for(const kind of ['missing','bytes','denied','id','duplicate','incomplete']){
     const f=await ownerFixture(t);
     if(kind==='missing')f.pending.delete(f.artifacts[3].name);
-    if(kind==='bytes')f.pending.get(f.artifacts[3].name).bytes=Buffer.from('different actual stage bytes');
+    if(kind==='bytes')f.pending.get(f.artifacts[3].name)!.bytes=Buffer.from('different actual stage bytes');
     if(kind==='denied')f.control.ownerUnavailable=true;
     if(kind==='id')f.stages[3].stageId=uuid(80);
     if(kind==='duplicate')f.stages[3].stageId=f.stages[0].stageId;
@@ -534,7 +552,7 @@ test('npm owner helper: missing conflicting denied or replaced original stage re
 });
 
 test('npm owner helper: stage replacement after displayed review is caught before owner approval',async t=>{
-  const f=await ownerFixture(t);f.control.beforeList=round=>{if(round===2)f.pending.get(f.artifacts[0].name).body.id=uuid(80);};
+  const f=await ownerFixture(t);f.control.beforeList=round=>{if(round===2)f.pending.get(f.artifacts[0].name)!.body.id=uuid(80);};
   await assert.rejects(f.approve(),/stage identity/u);assert.deepEqual(f.commands,[]);
 });
 
@@ -550,7 +568,7 @@ test('npm owner helper: lost response stops once without auth capture and explic
 });
 
 test('npm owner helper: cancellation no publication auth output or unavailable readback never becomes approval or continuation',async t=>{
-  for(const flag of ['cancel','noPublish','authOutput','denyAfterSend','badBytes']){
+  for(const flag of ['cancel','noPublish','authOutput','denyAfterSend','badBytes'] as const){
     const f=await ownerFixture(t);f.control[flag]=true;await assert.rejects(f.approve(),/outcome unknown/u);assert.equal(f.commands.length,1);
     const targetRoot=join(f.options.receiptsDirectory,reviewed.sha256,'owner-approval','node'),[attempt]=await readdir(targetRoot);
     const path=join(targetRoot,attempt),files=await readdir(path);
@@ -563,9 +581,9 @@ test('npm owner helper: full next-stage fence refuses unrelated replacement and 
   const changed=await ownerFixture(t);changed.control.replaceLater=true;
   await assert.rejects(changed.approve(),/outcome unknown/u);assert.equal(changed.commands.length,1);
   const f=await ownerFixture(t),original=f.options.runNpmOwner;
-  const result=await f.approve({runNpmOwner:async(args,context)=>{
+  const result=await f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     if(context.phase==='tool-version')f.stages[0].stageId=uuid(80);
-    if(context.phase==='owner-approval')assert.throws(()=>{context.review.markdown='changed';});
+    if(context.phase==='owner-approval')assert.throws(()=>{(context.review as {markdown: string}).markdown='changed';});
     return original(args,context);
   }});
   assert.equal(result.operationCount,4);
@@ -583,7 +601,7 @@ test('npm owner helper: no terminal or forged authority, wrong tool and frozen-i
 });
 
 test('npm owner helper: staged tag occupancy and post-approval tag drift cannot masquerade as publication',async t=>{
-  const occupied=await ownerFixture(t);occupied.tags.get(occupied.artifacts[3].name)['candidate-synthetic']='0.0.1';
+  const occupied=await ownerFixture(t);occupied.tags.get(occupied.artifacts[3].name)!['candidate-synthetic']='0.0.1';
   await assert.rejects(occupied.approve(),/staging tag/u);assert.deepEqual(occupied.commands,[]);
   const changed=await ownerFixture(t);changed.control.wrongTag=true;
   await assert.rejects(changed.approve(),/outcome unknown/u);assert.equal(changed.commands.length,1);
@@ -592,12 +610,12 @@ test('npm owner helper: staged tag occupancy and post-approval tag drift cannot 
 test('npm owner helper: original private owner failure custody survives without receipt or routine error-output leakage',async t=>{
   const f=await ownerFixture(t),original=f.options.runNpmOwner;
   const privateFailure=Object.assign(Error('PRIVATE-AUTH-PROMPT-MUST-NOT-BE-RECORDED'),{originalCleanup: {inertCustodyIdentity:true}});
-  let caught;
-  try{await f.approve({runNpmOwner:async(args,context)=>{
+  let caught: Caught | undefined;
+  try{await f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     const result=await original(args,context);if(context.phase==='owner-approval')throw privateFailure;return result;
-  }});}catch(failure){caught=failure;}
-  assert(caught);assert.equal(caught.originalOwnerFailure,privateFailure);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalOwnerFailure').enumerable,false);
+  }});}catch(failure){caught=failure as Caught;}
+  assert(caught);assert.equal(caught!.originalOwnerFailure,privateFailure);
+  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalOwnerFailure')!.enumerable,false);
   assert(!String(caught).includes('PRIVATE-AUTH'));assert(!inspect(caught).includes('PRIVATE-AUTH'));
   assert.equal(f.commands.length,1);
   const targetRoot=join(f.options.receiptsDirectory,reviewed.sha256,'owner-approval','node'),[attempt]=await readdir(targetRoot);
@@ -606,91 +624,91 @@ test('npm owner helper: original private owner failure custody survives without 
 
 // Own returned terminal DATA only. Authentication/output getters are spies,
 // never a real prompt, OTP or owner session.
-function ownerTerminalResponse(initial,later=null,failure=null) {
-  const current={...initial},reads={code:0,signal:0},secretReads={stdout:0,otp:0},reply={};let mutated=false;
-  for(const field of Object.keys(reads))Object.defineProperty(reply,field,{enumerable:true,get(){
+function ownerTerminalResponse(initial: Terminal,later: Terminal | null=null,failure: Error | null=null) {
+  const current={...initial},reads={code:0,signal:0},secretReads={stdout:0,otp:0},reply={} as Terminal;let mutated=false;
+  for(const field of (Object.keys(reads) as (keyof Terminal)[]))Object.defineProperty(reply,field,{enumerable:true,get(){
     reads[field]++;
     if(field==='code'&&failure)throw failure;
     if(field==='code'&&reads[field]===1&&later)queueMicrotask(()=>{Object.assign(current,later);mutated=true;});
     return current[field];
   }});
-  for(const field of Object.keys(secretReads))Object.defineProperty(reply,field,{get(){secretReads[field]++;throw Error('INERT forbidden owner output read');}});
+  for(const field of (Object.keys(secretReads) as (keyof typeof secretReads)[]))Object.defineProperty(reply,field,{get(){secretReads[field]++;throw Error('INERT forbidden owner output read');}});
   return {reply,reads,secretReads,mutated:()=>mutated};
 }
 
-for(const [name,code,signal]of [['nonzero',1,null],['signalled',0,'SIGTERM'],['unreported code',null,null]])
+for(const [name,code,signal]of [['nonzero',1,null],['signalled',0,'SIGTERM'],['unreported code',null,null]] as const)
 test(`npm owner terminal custody: original ${name} cannot become approval during receipt IO`,async t=>{
   const f=await ownerFixture(t),original=f.options.runNpmOwner;
   const initial={code,signal},captured=ownerTerminalResponse(initial,{code:0,signal:null});
-  await assert.rejects(f.approve({runNpmOwner:async(args,context)=>{
+  await assert.rejects(f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     const reply=await original(args,context);return context.phase==='owner-approval'&&f.commands.length===1?captured.reply:reply;
-  }}),failure=>{assert.match(failure.message,/outcome unknown/u);
-    assert.match(failure.originalApprovalError.message,/command did not confirm completion/u);
-    assert.equal(Object.getOwnPropertyDescriptor(failure,'originalApprovalError').enumerable,false);return true;});
+  }}),failure=>{const original = failure as Caught; assert.match(original.message,/outcome unknown/u);
+    assert.match(original.originalApprovalError!.message,/command did not confirm completion/u);
+    assert.equal(Object.getOwnPropertyDescriptor(original,'originalApprovalError')!.enumerable,false);return true;});
   assert(captured.mutated());assert.deepEqual(captured.reads,{code:1,signal:1});assert.deepEqual(captured.secretReads,{stdout:0,otp:0});
   const target=join(f.options.receiptsDirectory,reviewed.sha256,'owner-approval','node'),[name]=await readdir(target),attempt=join(target,name);
-  assert.deepEqual(JSON.parse(await readFile(join(attempt,'0-terminal.json'))),initial);
+  assert.deepEqual(JSON.parse(await readFile(join(attempt!,'0-terminal.json'), 'utf8')),initial);
   assert.equal(f.commands.length,1);assert.equal(f.published.size,1);
-  assert.equal(JSON.parse(await readFile(join(attempt,'0-unknown.json'))).reason,'terminal-or-public-readback-unconfirmed');
-  await assert.rejects(lstat(join(attempt,'0-confirmed.json')),{code:'ENOENT'});await assert.rejects(lstat(join(attempt,'summary.json')),{code:'ENOENT'});
+  assert.equal(JSON.parse(await readFile(join(attempt!,'0-unknown.json'), 'utf8')).reason,'terminal-or-public-readback-unconfirmed');
+  await assert.rejects(lstat(join(attempt!,'0-confirmed.json')),{code:'ENOENT'});await assert.rejects(lstat(join(attempt!,'summary.json')),{code:'ENOENT'});
 });
 
 test('npm owner terminal custody: original success survives later mutation and never reads output or OTP',async t=>{
   const f=await ownerFixture(t),original=f.options.runNpmOwner;
   const initial={code:0,signal:null},captured=ownerTerminalResponse(initial,{code:1,signal:'SIGTERM'});
-  const result=await f.approve({runNpmOwner:async(args,context)=>{
+  const result=await f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     const reply=await original(args,context);return context.phase==='owner-approval'&&f.commands.length===1?captured.reply:reply;
   }});
   assert(captured.mutated());assert.deepEqual(captured.reads,{code:1,signal:1});assert.deepEqual(captured.secretReads,{stdout:0,otp:0});
   assert.equal(result.operationCount,4);assert.equal(result.state,'original-cohort-public-bytes-observed');
-  assert.deepEqual(JSON.parse(await readFile(join(result.receiptDirectory,'0-terminal.json'))),initial);
+  assert.deepEqual(JSON.parse(await readFile(join(result.receiptDirectory,'0-terminal.json'), 'utf8')),initial);
   assert.deepEqual(f.commands,f.artifacts.map(item=>item.name));
 });
 
 test('npm owner terminal custody: throwing reply getter stays SAME private failure without cause leakage',async t=>{
   const f=await ownerFixture(t),original=f.options.runNpmOwner;
   const failure=Object.assign(Error('PRIVATE-INERT-OWNER-GETTER'),{originalCleanup:{inertIdentityOnly:true}});
-  const captured=ownerTerminalResponse({code:0,signal:null},null,failure);let caught;
-  try{await f.approve({runNpmOwner:async(args,context)=>{
+  const captured=ownerTerminalResponse({code:0,signal:null},null,failure);let caught: Caught | undefined;
+  try{await f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     const reply=await original(args,context);return context.phase==='owner-approval'?captured.reply:reply;
-  }});}catch(error){caught=error;}
-  assert(caught);assert.equal(caught.originalApprovalError,failure);assert.equal(caught.originalOwnerFailure,undefined);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalApprovalError').enumerable,false);assert.equal(caught.cause,undefined);
+  }});}catch(error){caught=error as Caught;}
+  assert(caught);assert.equal(caught!.originalApprovalError,failure);assert.equal(caught!.originalOwnerFailure,undefined);
+  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalApprovalError')!.enumerable,false);assert.equal(caught!.cause,undefined);
   assert(!String(caught).includes('PRIVATE-INERT'));assert(!inspect(caught).includes('PRIVATE-INERT'));
   assert.deepEqual(captured.reads,{code:1,signal:0});assert.deepEqual(captured.secretReads,{stdout:0,otp:0});assert.equal(f.commands.length,1);
   const target=join(f.options.receiptsDirectory,reviewed.sha256,'owner-approval','node'),[name]=await readdir(target),attempt=join(target,name);
-  assert.equal(JSON.parse(await readFile(join(attempt,'0-unknown.json'))).reason,'terminal-or-public-readback-unconfirmed');
+  assert.equal(JSON.parse(await readFile(join(attempt!,'0-unknown.json'), 'utf8')).reason,'terminal-or-public-readback-unconfirmed');
   for(const file of await readdir(attempt))assert(!(await readFile(join(attempt,file),'utf8')).includes('PRIVATE-INERT'));
 });
 
 test('npm owner terminal custody: Unknown write refusal retains physical error and SAME private getter failure',async t=>{
   const f=await ownerFixture(t),original=f.options.runNpmOwner;
   const failure=Object.assign(Error('PRIVATE-INERT-OWNER-GETTER-WRITE'),{originalCleanup:{inertIdentityOnly:true}});
-  const captured=ownerTerminalResponse({code:0,signal:null},null,failure);let attempt,caught;
-  try{await f.approve({runNpmOwner:async(args,context)=>{
+  const captured=ownerTerminalResponse({code:0,signal:null},null,failure);let attempt: string | undefined,caught: Caught | undefined;
+  try{await f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     const reply=await original(args,context);if(context.phase!=='owner-approval')return reply;
     const target=join(f.options.receiptsDirectory,reviewed.sha256,'owner-approval','node'),[name]=await readdir(target);attempt=await realpath(join(target,name));
     await chmod(attempt,0o500);return captured.reply;
-  }});}catch(error){caught=error;}finally{if(attempt)await chmod(attempt,0o700);}
-  assert.equal(caught.code,'EACCES');assert.notEqual(caught,failure);assert.equal(caught.originalApprovalError,failure);
-  assert.equal(caught.originalAttempt,attempt);assert.equal(Object.getOwnPropertyDescriptor(caught,'originalApprovalError').enumerable,false);
-  assert.equal(caught.cause,undefined);assert(!inspect(caught).includes('PRIVATE-INERT'));assert.equal(f.commands.length,1);
+  }});}catch(error){caught=error as Caught;}finally{if(attempt)await chmod(attempt,0o700);}
+  assert.equal(caught!.code,'EACCES');assert.notEqual(caught,failure);assert.equal(caught!.originalApprovalError,failure);
+  assert.equal(caught!.originalAttempt,attempt);assert.equal(Object.getOwnPropertyDescriptor(caught,'originalApprovalError')!.enumerable,false);
+  assert.equal(caught!.cause,undefined);assert(!inspect(caught).includes('PRIVATE-INERT'));assert.equal(f.commands.length,1);
   assert.deepEqual(captured.secretReads,{stdout:0,otp:0});
-  assert.equal(JSON.parse(await readFile(join(attempt,'0-intent.json'))).state,'outcome-unknown');
-  await assert.rejects(lstat(join(attempt,'0-unknown.json')),{code:'ENOENT'});
+  assert.equal(JSON.parse(await readFile(join(attempt!,'0-intent.json'), 'utf8')).state,'outcome-unknown');
+  await assert.rejects(lstat(join(attempt!,'0-unknown.json')),{code:'ENOENT'});
 });
 
 test('npm owner terminal custody: terminal and Unknown receipt failures retain both original physical errors and attempt',async t=>{
-  const f=await ownerFixture(t),original=f.options.runNpmOwner;let attempt,caught;
-  try{await f.approve({runNpmOwner:async(args,context)=>{
+  const f=await ownerFixture(t),original=f.options.runNpmOwner;let attempt: string | undefined,caught: Caught | undefined;
+  try{await f.approve({runNpmOwner:async (args: readonly string[], context: OwnerContext)=>{
     const reply=await original(args,context);if(context.phase!=='owner-approval')return reply;
     const target=join(f.options.receiptsDirectory,reviewed.sha256,'owner-approval','node'),[name]=await readdir(target);attempt=await realpath(join(target,name));
     await chmod(attempt,0o500);return reply;
-  }});}catch(error){caught=error;}finally{if(attempt)await chmod(attempt,0o700);}
-  assert.equal(caught.code,'EACCES');assert.equal(caught.path,join(attempt,'0-unknown.json'));
-  assert.equal(caught.originalApprovalError.code,'EACCES');assert.equal(caught.originalApprovalError.path,join(attempt,'0-terminal.json'));
-  assert.notEqual(caught,caught.originalApprovalError);assert.equal(caught.originalAttempt,attempt);
-  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalApprovalError').enumerable,false);assert.equal(caught.cause,undefined);
-  assert.equal(f.commands.length,1);assert.equal(JSON.parse(await readFile(join(attempt,'0-intent.json'))).state,'outcome-unknown');
-  await assert.rejects(lstat(join(attempt,'0-terminal.json')),{code:'ENOENT'});await assert.rejects(lstat(join(attempt,'summary.json')),{code:'ENOENT'});
+  }});}catch(error){caught=error as Caught;}finally{if(attempt)await chmod(attempt,0o700);}
+  assert.equal(caught!.code,'EACCES');assert.equal(caught!.path,join(attempt!,'0-unknown.json'));
+  assert.equal(caught!.originalApprovalError!.code,'EACCES');assert.equal(caught!.originalApprovalError!.path,join(attempt!,'0-terminal.json'));
+  assert.notEqual(caught,caught!.originalApprovalError);assert.equal(caught!.originalAttempt,attempt);
+  assert.equal(Object.getOwnPropertyDescriptor(caught,'originalApprovalError')!.enumerable,false);assert.equal(caught!.cause,undefined);
+  assert.equal(f.commands.length,1);assert.equal(JSON.parse(await readFile(join(attempt!,'0-intent.json'), 'utf8')).state,'outcome-unknown');
+  await assert.rejects(lstat(join(attempt!,'0-terminal.json')),{code:'ENOENT'});await assert.rejects(lstat(join(attempt!,'summary.json')),{code:'ENOENT'});
 });
