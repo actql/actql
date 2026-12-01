@@ -8695,3 +8695,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/ordinary-operation-packages.test.d.mts
 /scripts/packed-query-transports.test.mjs
 /scripts/packed-query-transports.test.d.mts
+
+/scripts/graph-public-host.test.mjs
+/scripts/graph-public-host.test.d.mts

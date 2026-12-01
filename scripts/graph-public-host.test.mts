@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
@@ -17,25 +18,43 @@ import {graphShortestSourceSuccesses} from './fixtures/graph-shortest-source-inp
 import {graphMeanSourceOracles} from './fixtures/graph-mean-source-input.mjs';
 import {graphGraftSourceSuccesses} from './fixtures/graph-graft-source-input.mjs';
 
+type SdkModule = typeof import('../packages/sdk/index.mjs');
+type EmbeddedModule = typeof import('../adapters/host-node/embedded-local.mjs');
+type Client = Awaited<ReturnType<SdkModule['connect']>>;
+type Run = Awaited<ReturnType<Client['startSource']>>;
+type SubmissionOutcome = NonNullable<ReturnType<SdkModule['getSubmissionOutcome']>>;
+type RejectedSubmission = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
+type SampleResult = {rows: readonly GraphRow[]; columns: readonly object[]};
+type GraphSample = {name: string; text: string; format: NonNullable<Parameters<Client['startSource']>[1]>['format'];
+  results: Record<string, SampleResult>};
+type GraphProperties = GraphRow & {p?: number | null; weight?: number | null};
+type CheckObservation = {kind?: string; code?: string; report?: {diagnostics?: unknown}};
+type GraphProjection = 'node_rows' | 'edge_rows';
+type GraphRow = Record<string, unknown> & {node_ids?: readonly unknown[]; edge_ids?: readonly unknown[]};
+type FixtureStep = {values: {schema: object; rows: Record<string, unknown>[]}; graph?: object; as?: string};
+type SnapshotObservation = {task: number; cid: string; bytes: number; verifiedReadBytes: number;
+  sourceReleased: boolean; restored: boolean; temporaryBodyReclaimed: boolean};
+type PhysicalObservation = {task: number; work: string|number|bigint; ref: Run['ref'];
+  carrierSnapshots?: readonly SnapshotObservation[]; relationSnapshots?: readonly SnapshotObservation[]; code?: string};
 // The same independent oracle runs against source and repository-external
 // tarballs. The packed branch imports no checkout implementation or toolchain.
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
-const {connect, ClientError, getSubmissionOutcome} = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import(packed
-  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node'))
+const {connect, ClientError, getSubmissionOutcome}: Pick<SdkModule, 'connect'|'ClientError'|'getSubmissionOutcome'> = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: Pick<EmbeddedModule, 'connectEmbeddedLocal'|'openInstalledRemoteHttpHost'> = await import(packed
+  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')) as unknown as string
   : '../adapters/host-node/embedded-local.mjs');
 
 // Refusal is durable intent evidence, never an accepted Run or a missing legacy ID.
-async function assertRejectedSubmission(client, source, submissionRef, code) {
-  let outcome;
+async function assertRejectedSubmission(client: Client, source: string, submissionRef: ReturnType<Client['newSubmission']>, code: string) {
+  let outcome: ReturnType<SdkModule['getSubmissionOutcome']>;
   await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
     assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionNotAccepted');
     outcome = getSubmissionOutcome(error);
-    assert.equal(outcome.kind, 'not_accepted');
-    assert.deepEqual(outcome.submissionRef, submissionRef);
-    assert.equal(outcome.problem.code, code);
-    assert.equal(Object.hasOwn(outcome, 'admission'), false);
+    assert.equal(outcome!.kind, 'not_accepted');
+    assert.deepEqual(outcome!.submissionRef, submissionRef);
+    assert.equal((outcome as RejectedSubmission).problem.code, code);
+    assert.equal(Object.hasOwn(outcome!, 'admission'), false);
     return true;
   });
   assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
@@ -53,30 +72,30 @@ const traversalFixture = JSON.parse(await readFile(new URL('./fixtures/graph-tra
 const coverage = JSON.parse(await readFile(new URL(packed
   ? './local-family-coverage.json'
   : '../docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json', import.meta.url), 'utf8'));
-const unsupported = coverage.operations.filter(entry =>
+const unsupported = coverage.operations.filter((entry: {operation: string; status: string}) =>
   coverage.current_graph_profile.classification[entry.operation] === 'blocked');
-assert(unsupported.every(entry => entry.status === 'blocked'));
+assert(unsupported.every((entry: {status: string}) => entry.status === 'blocked'));
 const scratch = new URL(packed ? './state/' : '../_build/graph-public-host/', import.meta.url);
 await mkdir(scratch, {recursive:true});
 
 test('installed Node preserves both one-hop endpoint occurrences and path controls', {skip: !packed}, async () => {
   const {checkGraphEndpointMatch} = await import('./fixtures/packed-graph-endpoint-match.mjs');
-  const state = await mkdtemp(new URL('./endpoint-match-', scratch));
+  const state = await mkdtemp(new URL('./endpoint-match-', scratch) as unknown as string);
   await checkGraphEndpointMatch(state);
 });
-const cid = value => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 
 // These authored Relation fixtures declare the following identity columns as
 // JSON and the path columns as ARRAY<JSON>. Apply the common JSON cell wire to
 // their independent semantic oracles, including retained Relation bytes. This
 // does not infer types from product rows or change Graph/Delta identity bodies.
-const graphIdentityRowWire = rows => rows.map(row => {
+const graphIdentityRowWire = (rows: readonly GraphRow[]) => rows.map(row => {
   const wire = {...row};
-  for (const name of ['id','src','dst','start_id','end_id','node_id','source_id','target_id']) {
+  for (const name of ['id','src','dst','start_id','end_id','node_id','source_id','target_id'] as const) {
     if (Object.hasOwn(row,name) && row[name] !== null) wire[name] = {$json:row[name]};
   }
-  for (const name of ['node_ids','edge_ids']) {
-    if (Object.hasOwn(row,name)) wire[name] = row[name].map(value => ({$json:value}));
+  for (const name of ['node_ids','edge_ids'] as const) {
+    if (Object.hasOwn(row,name)) wire[name] = row[name as 'node_ids'|'edge_ids']!.map((value: unknown) => ({$json:value}));
   }
   return wire;
 });
@@ -85,15 +104,15 @@ const graphIdentityRowWire = rows => rows.map(row => {
 // input data is an inline VALUES definition here, not a bound Artifact or Run.
 const constructor = structuredClone(fixture.stages[0].steps[2].graph);
 let occurrence = 0;
-for (const family of ['nodes','edges']) for (const element of constructor[family]) {
+for (const family of ['nodes','edges'] as const) for (const element of constructor[family]) {
   delete element.from;
   element.input_occurrence = occurrence++;
 }
 const expectedDomain = cid({constructor,
   producer_definitions:fixture.stages[0].steps.slice(0, 2)
-    .map(step => ({body:{values:step.values},dependencies:[]})),
+    .map((step: FixtureStep) => ({body:{values:step.values},dependencies:[]})),
   version:'actql-graph-definition/0.1'});
-const identity = (definition, key) => ({definition,domain:expectedDomain,
+const identity = (definition: string, key: number) => ({definition,domain:expectedDomain,
   key:['a',key],key_types:[{kind:'string'},{kind:'number'}]});
 // Independent canonical snapshot oracle: the constructor definition fixes
 // the schema/domain; input rows fix two distinct edge identities. No product
@@ -118,10 +137,10 @@ const {contract:presenceContract,identity:presenceIdentity,nodeIdentity,
   graphPresenceOracle(presenceFixture);
 // The source fixture deliberately supplies descending keys. Canonical Graph
 // order must be established, not inherited accidentally from already sorted input.
-assert.deepEqual(presenceFixture.stages[0].steps[0].values.rows.map(row=>row.person_key),[2,1]);
-assert.deepEqual(presenceFixture.stages[0].steps[2].values.rows.map(row=>row.edge_key),[11,10]);
+assert.deepEqual(presenceFixture.stages[0].steps[0].values.rows.map((row: {person_key: number})=>row.person_key),[2,1]);
+assert.deepEqual(presenceFixture.stages[0].steps[2].values.rows.map((row: {edge_key: number})=>row.edge_key),[11,10]);
 
-function presenceFilterScenario(empty, selection = false, companyKey = 3) {
+function presenceFilterScenario(empty: boolean, selection = false, companyKey = 3) {
   const document = structuredClone(presenceFixture);
   document.id = `presence-${selection ? 'selection' : 'filter'}-${empty ? 'empty' : 'values'}`;
   const steps = document.stages[0].steps;
@@ -137,14 +156,14 @@ function presenceFilterScenario(empty, selection = false, companyKey = 3) {
   document.stages[0].results.out.fields = ['id','labels','person_key'];
   const constructor = structuredClone(steps[3].graph);
   let occurrence = 0;
-  for (const family of ['nodes','edges']) for (const element of constructor[family]) {
+  for (const family of ['nodes','edges'] as const) for (const element of constructor[family]) {
     delete element.from;
     element.input_occurrence = occurrence++;
   }
   const domain = cid({constructor,producer_definitions:steps.slice(0,3)
-    .map(step=>({body:{values:step.values},dependencies:[]})),
+    .map((step: FixtureStep)=>({body:{values:step.values},dependencies:[]})),
     version:'actql-graph-definition/0.1'});
-  const identity = (definition,key)=>({definition,domain,key:[key,'a'],
+  const identity = (definition: string,key: number)=>({definition,domain,key:[key,'a'],
     key_types:[{kind:'number'},{kind:'string'}]});
   // Independently authored canonical order and presence states. The fourth
   // row is removed without removing any of omission, explicit NULL or value.
@@ -162,7 +181,7 @@ function presenceFilterScenario(empty, selection = false, companyKey = 3) {
 
 // Authored heterogeneous declarations and expected streams. The second edge
 // uses the same endpoints and raw keys, but remains a distinct definition.
-function definitionScenario(projection, empty, alternate = false) {
+function definitionScenario(projection: GraphProjection, empty: boolean, alternate = false) {
   const document = structuredClone(presenceFixture);
   document.id = `definition-${projection}-${empty ? 'empty' : 'values'}`;
   const steps = document.stages[0].steps;
@@ -186,17 +205,23 @@ function definitionScenario(projection, empty, alternate = false) {
   const ctor = structuredClone(steps[3].graph);
   const producerDefinitions = [];
   let occurrence = 0;
-  for (const family of ['nodes','edges']) for (const element of ctor[family]) {
-    const source = steps.slice(0,3).find(step=>step.as === element.from);
+  for (const family of ['nodes','edges'] as const) for (const element of ctor[family]) {
+    const source = steps.slice(0,3).find((step: FixtureStep)=>step.as === element.from);
     producerDefinitions.push({body:{values:source.values},dependencies:[]});
     delete element.from;
     element.input_occurrence = occurrence++;
   }
   const domain = cid({constructor:ctor,producer_definitions:producerDefinitions,
     version:'actql-graph-definition/0.1'});
-  const identity = (definition,key,kinds) => ({definition,domain,key,key_types:kinds.map(kind=>({kind}))});
-  const node = key=>identity('N',[key,'a'],['number','string']);
-  const contract = structuredClone(presenceContract);
+  const identity = (definition: string,key: readonly (string|number)[],kinds: readonly string[]) => ({definition,domain,key,key_types:kinds.map((kind: string)=>({kind}))});
+  const node = (key: number)=>identity('N',[key,'a'],['number','string']);
+  const contract = structuredClone(presenceContract) as {
+    node_definitions: {name: string;key_columns: string[];key_contracts: readonly object[];
+      labels: Record<string, readonly string[]>;properties: Record<string, object>}[];
+    edge_definitions: {name: string;key_columns: string[];key_contracts: readonly object[];
+      labels: Record<string, readonly string[]>;properties: Record<string, object>;
+      source_definition: string;target_definition: string}[];
+    } & Omit<typeof presenceContract,'node_definitions'|'edge_definitions'>;
   contract.domain = domain;
   Object.assign(contract.node_definitions[0],{labels:{Company:['q']},properties:{q:number}});
   Object.assign(contract.edge_definitions[0],{labels:{Link:['weight']},properties:{weight:number}});
@@ -214,24 +239,24 @@ function definitionScenario(projection, empty, alternate = false) {
       ? [1,2].map(key=>({id:node(key),labels:['Owner','Person'],person_key:key,tenant_key:'a',p:key===1 ? 7 : null}))
       : [10,11].map(key=>({id:identity(selected,[key,'a'],['number','string']),src:node(1),dst:node(2),
         labels:[alternate ? 'Other' : 'Link'],edge_key:key,tenant_key:'a',[property]:alternate ? 2 : 1}));
-  const expected = retained.map(row=>({id:row.id,[key]:row[key],value:row[property]}));
+  const expected = retained.map(row=>({id:row.id,[key]:(row as GraphRow)[key],value:(row as GraphRow)[property]}));
   return {document,retained,expected,snapshot,property,key};
 }
 const traversalProgram = structuredClone(fixture);
-traversalProgram.stages[0].steps[0].values.rows = traversalFixture.node_keys.map(id=>({id,tenant:'a'}));
-traversalProgram.stages[0].steps[1].values.rows = traversalFixture.edges.map(edge=>({...edge,tenant:'a'}));
+traversalProgram.stages[0].steps[0].values.rows = traversalFixture.node_keys.map((id: number)=>({id,tenant:'a'}));
+traversalProgram.stages[0].steps[1].values.rows = traversalFixture.edges.map((edge: {key: number; src: number; dst: number})=>({...edge,tenant:'a'}));
 const traversalDomain = cid({constructor,
   producer_definitions:traversalProgram.stages[0].steps.slice(0,2)
-    .map(step=>({body:{values:step.values},dependencies:[]})),
+    .map((step: FixtureStep)=>({body:{values:step.values},dependencies:[]})),
   version:'actql-graph-definition/0.1'});
-const traversalIdentity = (definition,key)=>({definition,domain:traversalDomain,
+const traversalIdentity = (definition: string,key: number)=>({definition,domain:traversalDomain,
   key:['a',key],key_types:[{kind:'string'},{kind:'number'}]});
 const traversalContract = {...graphContract,domain:traversalDomain};
 // Explicitly canonical expected order, independent of descending source input.
 const traversalSnapshot = canonicalText(['actql-graph-snapshot/0.1',cid(traversalContract),traversalContract,
   [1,2,3].map(id=>({id:traversalIdentity('N',id),key:['a',id],props:{id,tenant:'a'}})),
   [10,11,12,13,14].map(key=>{
-    const edge=traversalFixture.edges.find(edge=>edge.key===key);
+    const edge=traversalFixture.edges.find((edge: {key: number; src: number; dst: number})=>edge.key===key);
     return {id:traversalIdentity('E',key),key:['a',key],props:{...edge,tenant:'a'},
       src:traversalIdentity('N',edge.src),dst:traversalIdentity('N',edge.dst)};
   })]);
@@ -239,7 +264,7 @@ const traversalSnapshot = canonicalText(['actql-graph-snapshot/0.1',cid(traversa
 // Independent label candidate oracle: two definitions declare the label and
 // a third does not. Extra properties/raw aliases remain Conditional, including
 // when no candidate row exists. No captured schema or runtime output is used.
-function labelScenario(projection, empty) {
+function labelScenario(projection: GraphProjection, empty: boolean) {
   const document = structuredClone(presenceFixture);
   document.id = `label-${projection}-${empty ? 'empty' : 'values'}`;
   const steps = document.stages[0].steps;
@@ -273,17 +298,23 @@ function labelScenario(projection, empty) {
   const ctor = structuredClone(steps[3].graph);
   const producerDefinitions = [];
   let occurrence = 0;
-  for (const family of ['nodes','edges']) for (const element of ctor[family]) {
-    const source = steps.slice(0,3).find(step=>step.as===element.from);
+  for (const family of ['nodes','edges'] as const) for (const element of ctor[family]) {
+    const source = steps.slice(0,3).find((step: FixtureStep)=>step.as===element.from);
     producerDefinitions.push({body:{values:source.values},dependencies:[]});
     delete element.from;
     element.input_occurrence = occurrence++;
   }
   const domain = cid({constructor:ctor,producer_definitions:producerDefinitions,
     version:'actql-graph-definition/0.1'});
-  const identity = (definition,key,kinds) => ({definition,domain,key,key_types:kinds.map(kind=>({kind}))});
-  const node = key=>identity('N',[key,'a'],['number','string']);
-  const contract = structuredClone(presenceContract);
+  const identity = (definition: string,key: readonly (string|number)[],kinds: readonly string[]) => ({definition,domain,key,key_types:kinds.map((kind: string)=>({kind}))});
+  const node = (key: number)=>identity('N',[key,'a'],['number','string']);
+  const contract = structuredClone(presenceContract) as {
+    node_definitions: {name: string;key_columns: string[];key_contracts: readonly object[];
+      labels: Record<string, readonly string[]>;properties: Record<string, object>}[];
+    edge_definitions: {name: string;key_columns: string[];key_contracts: readonly object[];
+      labels: Record<string, readonly string[]>;properties: Record<string, object>;
+      source_definition: string;target_definition: string}[];
+    } & Omit<typeof presenceContract,'node_definitions'|'edge_definitions'>;
   contract.domain = domain;
   Object.assign(contract.node_definitions[0],{labels:{Company:['q'],PERSON:['p']},properties:{p:number,q:number}});
   contract.node_definitions.push({...structuredClone(contract.node_definitions[1]),name:'O',labels:{Other:['p']}});
@@ -306,12 +337,12 @@ function labelScenario(projection, empty) {
       id:identity(definition,[key,'a'],['number','string']),src:node(1),dst:node(2),
       labels:definition==='E' ? ['Link'] : ['Extra','LINK'],
       ...(definition==='E' ? {weight:1} : {score:2,weight:2})})));
-  return {document,retained,snapshot,expected:retained.map(row=>({id:row.id,value:row[property]}))};
+  return {document,retained,snapshot,expected:retained.map(row=>({id:row.id,value:(row as GraphRow)[property]}))};
 }
 
 // Reuse each selector's declaration oracle. Required derivation takes place
 // before projection so all unrelated Conditional columns cross the Store.
-function selectorDeriveScenario(selector, projection, empty) {
+function selectorDeriveScenario(selector: string, projection: GraphProjection, empty: boolean) {
   const scenario = selector === 'definition'
     ? definitionScenario(projection,empty) : labelScenario(projection,empty);
   const {document,retained} = scenario;
@@ -323,17 +354,17 @@ function selectorDeriveScenario(selector, projection, empty) {
     {derive:{z:`${property} + 1`},as:'derived'},
     {select:['id','z'],as:'projected'});
   document.stages[0].results.out.fields = ['id','z'];
-  const derived = retained.map(row=>({...row,z:row[property] === null ? null : row[property] + 1}));
+  const derived = retained.map(row=>({...row,z:(row as GraphProperties)[property] === null ? null : (row as GraphProperties)[property]! + 1}));
   return {...scenario,derived,expected:derived.map(row=>({id:row.id,z:row.z}))};
 }
 
 function minimalSelectorDeriveScenario() {
   const document=structuredClone(selectorDeriveFixture);
   const ctor=structuredClone(document.stages[0].steps[2].graph);
-  const producers=document.stages[0].steps.slice(0,2).map(step=>({body:{values:step.values},dependencies:[]}));
+  const producers=document.stages[0].steps.slice(0,2).map((step: FixtureStep)=>({body:{values:step.values},dependencies:[]}));
   for (const [index,node] of ctor.nodes.entries()) { delete node.from; node.input_occurrence=index; }
   const domain=cid({constructor:ctor,producer_definitions:producers,version:'actql-graph-definition/0.1'});
-  const identity=(definition,key)=>({definition,domain,key:[key],key_types:[{kind:'number'}]});
+  const identity=(definition: string,key: number)=>({definition,domain,key:[key],key_types:[{kind:'number'}]});
   const contract={version:'actql-graph-contract/0.1',domain,identity_law_cid:lawCid,value_law_cid:lawCid,
     node_definitions:[
       {name:'Company',key_columns:['company_key'],key_contracts:[number],labels:{Company:['q'],PERSON:['p']},properties:{p:number,q:string}},
@@ -349,7 +380,7 @@ function minimalSelectorDeriveScenario() {
   return {document,retained,derived,snapshot,expected:derived.map(({id,z})=>({id,z}))};
 }
 
-function relationSubgraphScenario(empty, subset = false, external = false) {
+function relationSubgraphScenario(empty: boolean, subset = false, external = false) {
   const document = structuredClone(presenceFixture);
   document.id = `relation-subgraph-${empty ? 'empty' : subset ? 'subset' : 'all'}-${external ? 'external' : 'inline'}`;
   const construction = structuredClone(document.stages[0].steps.slice(0,4));
@@ -371,10 +402,10 @@ function relationSubgraphScenario(empty, subset = false, external = false) {
     // The regression shape has no inline VALUES or later Relation operation
     // to force task segmentation: constructor -> Subgraph -> MATCH reads its
     // selector from another Stage through the ordinary checked task graph.
-    const sources = construction.slice(0,3).map(step=>({id:step.as,inputs:{},
+    const sources = construction.slice(0,3).map((step: FixtureStep)=>({id:step.as,inputs:{},
       steps:[structuredClone(step)],results:{out:{from:step.as,
         fields:Object.keys(step.values.schema)}}}));
-    const inputs = Object.fromEntries(sources.map(stage=>[stage.id,
+    const inputs = Object.fromEntries(sources.map((stage: {id: string;steps: FixtureStep[]})=>[stage.id,
       {result:{stage:stage.id,result:'out'}}]));
     document.stages[0].inputs = structuredClone(inputs);
     document.stages[0].steps.splice(0,3);
@@ -393,14 +424,14 @@ function relationSubgraphScenario(empty, subset = false, external = false) {
   if (empty || external) {
     const constructor = structuredClone(construction[3].graph);
     let occurrence = 0;
-    for (const family of ['nodes','edges']) for (const element of constructor[family]) {
+    for (const family of ['nodes','edges'] as const) for (const element of constructor[family]) {
       delete element.from;
       element.input_occurrence = occurrence++;
     }
     // Retained Results preserve the producer definition and its declared
     // projection. Neither bound data CIDs nor product output form this oracle.
     full[2].domain = cid({constructor,producer_definitions:construction.slice(0,3)
-      .map(step=>{
+      .map((step: FixtureStep)=>{
         const producer={body:{values:step.values},dependencies:[]};
         // Result publication checks the fields array itself as Select's
         // source body, not a newly authored {select: ...} operation wrapper.
@@ -432,7 +463,7 @@ function relationSubgraphScenario(empty, subset = false, external = false) {
     relationTasks:external ? (subset ? [] : [4]) : (subset ? [11] : [4,11])};
 }
 
-function presenceKeyedDistinctScenario(empty) {
+function presenceKeyedDistinctScenario(empty: boolean) {
   const scenario = presenceFilterScenario(empty, false, 1);
   const {document,before} = scenario;
   document.id = `presence-keyed-distinct-${empty ? 'empty' : 'values'}`;
@@ -447,7 +478,7 @@ function presenceKeyedDistinctScenario(empty) {
   return {document,before,expected};
 }
 
-function presenceGroupScenario(empty) {
+function presenceGroupScenario(empty: boolean) {
   const {document,before} = presenceFilterScenario(empty, false, 1);
   document.id = `presence-group-${empty ? 'empty' : 'values'}`;
   document.stages[0].steps.splice(5,document.stages[0].steps.length-5,
@@ -465,7 +496,7 @@ function presenceGroupScenario(empty) {
 }
 
 
-function presenceWholeDistinctScenario(empty) {
+function presenceWholeDistinctScenario(empty: boolean) {
   const {document,before} = presenceKeyedDistinctScenario(empty);
   document.id = `presence-whole-distinct-${empty ? 'empty' : 'values'}`;
   const steps = document.stages[0].steps;
@@ -477,22 +508,22 @@ function presenceWholeDistinctScenario(empty) {
   return {document,before,expected};
 }
 
-function deltaApplicationScenario(projection, failure) {
+function deltaApplicationScenario(projection: GraphProjection, failure?: Parameters<typeof deltaScenario>[2]) {
   return deltaScenario(presenceFixture, projection, failure);
 }
 
 // The shared registration retains scientific names and drives packed selection.
-for (const {mode,profile,name,partition} of graphPublicHostCases) {
+for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (typeof graphPublicHostCases[number] & {mode: 'local'|'remote';partition?: string})[]) {
   test(name, {timeout:60_000}, async t => {
-    const directory = await mkdtemp(new URL(`${mode}-`, scratch));
+    const directory = await mkdtemp(new URL(`${mode}-`, scratch) as unknown as string);
     t.diagnostic(`Retained Host regression evidence: ${directory}`);
-    const snapshots = new Map();
-    const relationSnapshots = new Map();
-    const snapshotWaiters = new Map();
-    const physicalSteps = [];
-    let cancellationTask;
-    let cancellationBarrier;
-    let releaseCancellation;
+    const snapshots = new Map<string, readonly SnapshotObservation[] | undefined>();
+    const relationSnapshots = new Map<string, readonly SnapshotObservation[] | undefined>();
+    const snapshotWaiters = new Map<string, () => void>();
+    const physicalSteps: string[] = [];
+    let cancellationTask: number | undefined;
+    let cancellationBarrier: PromiseWithResolvers<PhysicalObservation> | undefined;
+    let releaseCancellation: PromiseWithResolvers<void> | undefined;
     // Never leave a fixture-held physical execution blocking Host close.
     t.after(() => releaseCancellation?.resolve());
     const keys = generateKeyPairSync('ed25519');
@@ -505,15 +536,15 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       reviewers:[{keyId:'graph-test-reviewer',reviewerId:'graph-test-reviewer',
         principalId:userInfo().username,
         publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
-      observe(name, detail) {
+      observe(name: string, detail: {code?: string}) {
         if (name === 'dispatch_failed') t.diagnostic(`Dispatch failure: ${detail.code}`);
       },
-      async faultInjection(name, detail) {
+      async faultInjection(name: string, detail: PhysicalObservation) {
       physicalSteps.push(name);
       if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
         assert.ok(BigInt(detail.work) > 0n);
-        cancellationBarrier.resolve(detail);
-        await releaseCancellation.promise;
+        cancellationBarrier!.resolve(detail);
+        await releaseCancellation!.promise;
       }
       if (name === 'computed') {
         snapshots.set(detail.ref.runDefinitionCid, detail.carrierSnapshots);
@@ -521,10 +552,10 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         snapshotWaiters.get(detail.ref.runDefinitionCid)?.();
       }
     }};
-    const waitForCompletedSnapshots = async run => {
+    const waitForCompletedSnapshots = async (run: Run) => {
       if (relationSnapshots.has(run.ref.runDefinitionCid)) return;
       const signal = AbortSignal.timeout(5_000);
-      await new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const abort = () => reject(signal.reason);
         signal.addEventListener('abort', abort, {once: true});
         snapshotWaiters.set(run.ref.runDefinitionCid, () => {
@@ -534,30 +565,30 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         });
       });
     };
-    const assertSnapshot = async (run, task = 2, expectedCid = snapshotCid, expectedBytes = expectedSnapshot) => {
+    const assertSnapshot = async (run: Run, task = 2, expectedCid = snapshotCid, expectedBytes = expectedSnapshot) => {
       // This awaited installed fault hook observes the completed physical
       // route, not an SDK-created diagnostic or a new execution authority.
-      if (!snapshots.has(run.ref.runDefinitionCid)) await new Promise(resolve =>
+      if (!snapshots.has(run.ref.runDefinitionCid)) await new Promise<void>(resolve =>
         snapshotWaiters.set(run.ref.runDefinitionCid,resolve));
       assert.deepEqual(snapshots.get(run.ref.runDefinitionCid), [{task,cid:expectedCid,
         bytes:Buffer.byteLength(expectedBytes),verifiedReadBytes:Buffer.byteLength(expectedBytes),
         sourceReleased:true,restored:true,temporaryBodyReclaimed:true}]);
       assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
     };
-    let host, server, client;
+    let host: Awaited<ReturnType<EmbeddedModule['openInstalledRemoteHttpHost']>>, server: Server, client: Client;
     if (mode === 'local') {
-      client = await connectEmbeddedLocal({mode,owner:'local',installation:{directory,authorization}});
+      client = await connectEmbeddedLocal({mode,owner:'local',installation:{directory,authorization}}) as unknown as Client;
     } else {
       host = await openInstalledRemoteHttpHost({directory,authorization,
-        authenticate:header=>header === 'Bearer synthetic-test-token' ? userInfo().username : undefined});
+        authenticate:(header: string | undefined)=>header === 'Bearer synthetic-test-token' ? userInfo().username : undefined});
       t.after(async () => { await host.close(); });
       let material;
       if (packed) {
-        const read = name => readFile(new URL(`./tls/${name}`, import.meta.url));
+        const read = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
         material = {ca:await read('ca.crt'),siteKey:await read('site.key'),siteCertificate:await read('site.crt')};
       } else {
         const {certificates} = await import('../adapters/site-node/https-agent-harness.mjs');
-        const tlsDirectory = await mkdtemp(new URL('tls-', scratch));
+        const tlsDirectory = await mkdtemp(new URL('tls-', scratch) as unknown as string);
         material = await certificates(tlsDirectory);
       }
       const previousCAs = getCACertificates('default');
@@ -565,19 +596,19 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       setDefaultCACertificates([...previousCAs,material.ca.toString('utf8')]);
       t.after(() => setDefaultCACertificates(previousCAs));
       server = createServer({key:material.siteKey,cert:material.siteCertificate},host.handler);
-      await new Promise((resolve,reject) => {server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-      t.after(() => new Promise((resolve,reject) => server.close(error => error ? reject(error) : resolve())));
-      client = await connect({mode,endpoint:`https://127.0.0.1:${server.address().port}/`,token:'synthetic-test-token'});
+      await new Promise<void>((resolve,reject) => {server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+      t.after(() => new Promise<void>((resolve,reject) => server.close(error => error ? reject(error) : resolve())));
+      client = await connect({mode,endpoint:`https://127.0.0.1:${(server.address() as AddressInfo).port}/`,token:'synthetic-test-token'});
     }
     t.after(() => client.close());
-    async function assertOperationCancellation(sample, task) {
+    async function assertOperationCancellation(sample: {text: string;results: object}, task: number) {
       // The existing driver emits this awaited hook only after positive work
       // from an incomplete bounded advance. Cancel the operation task itself,
       // not a preceding VALUES/constructor or already published completion.
       const document = JSON.parse(sample.text);
       document.id += '-cancel-operation';
       const text = JSON.stringify(document);
-      const options = {format: 'json', submissionRef: client.newSubmission({
+      const options = {format: 'json' as const, submissionRef: client.newSubmission({
         nonce: `${document.id}-${mode}`,
       })};
       cancellationTask = task;
@@ -599,8 +630,8 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         assert.equal(starts(), startsBefore + 1);
         await cancelled.cancel();
         const pending = await cancelled.status();
-        assert.equal(pending.control.cancellation_requested, true);
-        assert.notEqual(pending.control.physical_stop, 'confirmed');
+        assert.equal(pending.control!.cancellation_requested, true);
+        assert.notEqual(pending.control!.physical_stop, 'confirmed');
         assert.notEqual(pending.status, 'cancelled');
         assert.equal(completed(), completedBefore);
         assert.equal(snapshots.has(cancelled.ref.runDefinitionCid), false);
@@ -610,7 +641,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       }
       const stopped = await cancelled.wait({signal: AbortSignal.timeout(15_000)});
       assert.equal(stopped.status, 'cancelled', JSON.stringify(stopped));
-      assert.equal(stopped.control.physical_stop, 'confirmed');
+      assert.equal(stopped.control!.physical_stop, 'confirmed');
       for (const name of Object.keys(sample.results)) {
         assert.equal(stopped.result_availability[name].state, 'unavailable');
         await assert.rejects(cancelled.result(name).all());
@@ -629,21 +660,21 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         : profile === 'graph-shortest' ? graphShortestSourceSuccesses
           : partition === 'basic' ? graphMeanSourceOracles.slice(0, 4)
             : graphMeanSourceOracles.slice(4);
-      for (const sample of samples) {
+      for (const sample of samples as readonly GraphSample[]) {
         const submissionRef = client.newSubmission({nonce: `${sample.name}-${mode}`});
         let run;
         try {
           run = await client.startSource(sample.text, {format: sample.format, submissionRef});
         } catch (error) {
-          let checked;
+          let checked: CheckObservation;
           try {
-            checked = await client.check(sample.format === 'json' ? JSON.parse(sample.text) : sample.text,
+            checked = await (client.check as (input: unknown, options: object) => Promise<CheckObservation>)(sample.format === 'json' ? JSON.parse(sample.text) : sample.text,
               {kind: sample.format === 'json' ? 'program' : 'text', scope: 'bound_input',
                 ...(sample.format === 'json' ? {} : {format: sample.format}), parameters: null,
                 signal: AbortSignal.timeout(5_000)});
-          } catch (checkError) { checked = {kind: 'unavailable', code: checkError.code}; }
+          } catch (checkError) { checked = {kind: 'unavailable', code: (checkError as NodeJS.ErrnoException).code}; }
           t.diagnostic(`${sample.name} rejected: ${JSON.stringify({
-            problem: getSubmissionOutcome(error)?.problem, kind: checked.kind,
+            problem: (getSubmissionOutcome(error) as RejectedSubmission | undefined)?.problem, kind: checked.kind,
             diagnostics: checked.report?.diagnostics, code: checked.code,
           })}`);
           throw error;
@@ -702,40 +733,40 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         ['remove-one-node-endpoint-closure','node_rows'],
         ['keep-nodes-remove-one-parallel-edge','edge_rows'],
         ['numeric-strategy-is-addition','node_rows'], ['numeric-strategy-is-addition','edge_rows'],
-      ]) {
+      ] as const) {
         const {document,rightSnapshot,expectedSnapshot,expectedRows,expected,fields} =
           subtractionScenario(presenceFixture,kind,projection);
         const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
         assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          [[3,presenceSnapshot],[5,rightSnapshot],[6,expectedSnapshot]].map(([task,bytes])=>({
+          ([[3,presenceSnapshot],[5,rightSnapshot!],[6,expectedSnapshot!]] as const).map(([task,bytes])=>({
             task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
             bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
             sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
           })));
-        const bytes = canonicalText(graphIdentityRowWire(expectedRows));
-        const rowsStore = relationSnapshots.get(run.ref.runDefinitionCid).find(entry=>entry.task === 7);
+        const bytes = canonicalText(graphIdentityRowWire(expectedRows!));
+        const rowsStore = relationSnapshots.get(run.ref.runDefinitionCid)!.find(entry=>entry.task === 7);
         assert.deepEqual(rowsStore,{
-          task:7,cid:cid(graphIdentityRowWire(expectedRows)),bytes:Buffer.byteLength(bytes),
-          verifiedReadBytes:Buffer.byteLength(bytes),rows:expectedRows.length,
+          task:7,cid:cid(graphIdentityRowWire(expectedRows!)),bytes:Buffer.byteLength(bytes),
+          verifiedReadBytes:Buffer.byteLength(bytes),rows:expectedRows!.length,
           sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
         },`subtraction retained ${kind}/${projection}`);
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
-      for (const kind of ['shared-payload-conflict','shared-null-numeric-rejected','endpoint-conflict-before-induced-closure']) {
+      for (const kind of ['shared-payload-conflict','shared-null-numeric-rejected','endpoint-conflict-before-induced-closure'] as const) {
         const {document} = subtractionScenario(presenceFixture,kind);
         const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'failed',JSON.stringify(state));
-        assert.equal(state.control.physical_stop,'confirmed');
+        assert.equal(state.control!.physical_stop,'confirmed');
         await assert.rejects(run.result('answer').all());
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
-      for (const invalid of [{with:['right']},{with:'right',extra:true}]) {
+      for (const invalid of [{with:['right']},{with:'right',extra:true}] as const) {
         const {document} = subtractionScenario(presenceFixture,'empty-right');
         document.stages[0].steps[6].subtract_graphs = invalid;
         const requestId = `subtraction-invalid-${mode}-${cid(invalid)}`;
@@ -748,16 +779,16 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
     }
     if (profile === 'graph-union' || profile === 'graph-graft') {
       const graft = profile === 'graph-graft';
-      const graftDocument = document => {
+      const graftDocument = (document: {id: string; stages: {steps: Record<string, unknown>[]}[]}) => {
         if (!graft) return;
         document.id = document.id.replace('union-', 'graft-');
         for (const step of document.stages[0].steps) if (step.union_graphs) {
-          if (step.union_graphs.with[0] === 'applied') step.from = 'applied';
-          step.graft_graph = {with: step.union_graphs.with[0] === 'applied' ? 'g' : step.union_graphs.with[0]};
+          if ((step.union_graphs as {with: string[]}).with[0] === 'applied') step.from = 'applied';
+          step.graft_graph = {with: (step.union_graphs as {with: string[]}).with[0] === 'applied' ? 'g' : (step.union_graphs as {with: string[]}).with[0]};
           delete step.union_graphs;
         }
       };
-      for (const projection of ['node_rows','edge_rows']) for (const numeric of [false,true]) for (const empty of [false,true]) {
+      for (const projection of ['node_rows','edge_rows'] as const) for (const numeric of [false,true] as const) for (const empty of [false,true] as const) {
         if (graft && numeric) continue;
         const {document,graphSnapshots,relationSnapshots:expectedStores,fields,expected} =
           unionGraphScenario(presenceFixture,projection,{numeric,empty});
@@ -772,8 +803,8 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         await waitForCompletedSnapshots(run);
         const startsBeforeRead = physicalSteps.filter(step => step === 'physical_start_reserved').length;
         const computesBeforeRead = physicalSteps.filter(step => step === 'computed').length;
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.equal(physicalSteps.filter(step => step === 'physical_start_reserved').length,startsBeforeRead);
         assert.equal(physicalSteps.filter(step => step === 'computed').length,computesBeforeRead);
         assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
@@ -785,7 +816,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         const observed = relationSnapshots.get(run.ref.runDefinitionCid);
         for (const [task,rows] of expectedStores) {
           const bytes = canonicalText(graphIdentityRowWire(rows));
-          assert.deepEqual(observed.find(entry=>entry.task === task),{
+          assert.deepEqual(observed!.find(entry=>entry.task === task),{
             task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
             sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
           },`union retained task ${task}`);
@@ -799,13 +830,13 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       });
       const failure = await rejected.wait();
       assert.equal(failure.status,'failed',JSON.stringify(failure));
-      assert.equal(failure.control.physical_stop,'confirmed');
+      assert.equal(failure.control!.physical_stop,'confirmed');
       await assert.rejects(rejected.result('answer').all());
       await assert.rejects((await client.attach(rejected.ref)).result('answer').all());
       assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       const {document} = unionGraphScenario(presenceFixture,'node_rows');
       graftDocument(document);
-      document.stages[0].steps[6][graft ? 'graft_graph' : 'union_graphs'].extra = true;
+      (document.stages[0].steps[6][graft ? 'graft_graph' : 'union_graphs'] as {extra?: boolean}).extra = true;
       const before = physicalSteps.length;
       const requestId = `union-extra-field-${mode}`;
       const submissionRef = client.newSubmission({nonce: requestId});
@@ -815,18 +846,18 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       return;
     }
     if (profile === 'delta-diff') {
-      for (const projection of ['node_rows','edge_rows']) for (const unchanged of [false,true]) {
+      for (const projection of ['node_rows','edge_rows'] as const) for (const unchanged of [false,true] as const) {
         const {document,delta,target,retained,expected,fields} =
           deltaDiffScenario(presenceFixture,projection,{unchanged});
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
         assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          [[3,presenceSnapshot],[5,target],[7,target]].map(([task,bytes])=>({
+          ([[3,presenceSnapshot],[5,target],[7,target]] as const).map(([task,bytes])=>({
             task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
             bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
             sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
@@ -835,9 +866,9 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         // The generated Delta itself crosses the real Relation Store; final
         // Graph equivalence alone cannot prove its exact actions or custody.
         // Its JSON column wraps the complete independent Delta body once.
-        for (const [task,rows] of [[6,[{delta:{$json:delta}}]],[8,graphIdentityRowWire(retained)]]) {
+        for (const [task,rows] of [[6,[{delta:{$json:delta}}]],[8,graphIdentityRowWire(retained)]] as const) {
           const bytes = canonicalText(rows);
-          assert.deepEqual(observed.find(entry=>entry.task === task),{
+          assert.deepEqual(observed!.find(entry=>entry.task === task),{
             task,cid:cid(rows),bytes:Buffer.byteLength(bytes),
             verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
             sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
@@ -846,7 +877,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
       const {document} = deltaDiffScenario(presenceFixture,'node_rows');
-      document.stages[0].steps[6].graph_diff.extra = true;
+      (document.stages[0].steps[6].graph_diff as {extra?: boolean}).extra = true;
       const requestId = `delta-diff-extra-field-${mode}`;
       const submissionRef = client.newSubmission({nonce: requestId});
       const before = physicalSteps.length;
@@ -858,7 +889,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       for (const [operation,emptyTarget] of [
         ['keyed-distinct',false],['whole-distinct',false],['group',false],['edge-group',false],
         ['group',true],['edge-group',true],
-      ]) {
+      ] as const) {
         const {document,target,retained,derived,output,expected,fields,columns} =
           deltaRelationCompositionScenario(presenceFixture,operation,{emptyTarget});
         if (emptyTarget) {
@@ -875,14 +906,14 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         const observedColumns = (await run.result('answer').describe()).columns;
         assert.deepEqual(observedColumns.map(column=>column.name),fields);
         if (columns) assert.deepEqual(observedColumns,columns);
         else assert.deepEqual(observedColumns[1],{name:'bucket',contract:number});
         assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          [[3,presenceSnapshot],[5,target]].map(([task,bytes])=>({
+          ([[3,presenceSnapshot],[5,target]] as const).map(([task,bytes])=>({
             task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
             bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
             sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
@@ -890,20 +921,20 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         // Do not infer intermediate optional cells from a dense final Result.
         // The real Store revokes each saved output before verified reload.
         const observed = relationSnapshots.get(run.ref.runDefinitionCid);
-        const expectedStores = operation === 'edge-group' ? [[6,retained]]
-          : [[6,retained],[7,derived],[8,output]];
+        const expectedStores: [number, readonly GraphRow[]][] = operation === 'edge-group' ? [[6,retained!]]
+          : [[6,retained!],[7,derived!],[8,output!]];
         for (const [task,rows] of expectedStores) {
           const bytes = canonicalText(graphIdentityRowWire(rows));
-          assert.deepEqual(observed.find(entry=>entry.task === task),{
+          assert.deepEqual(observed!.find(entry=>entry.task === task),{
             task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
-            verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
+            verifiedReadBytes:Buffer.byteLength(bytes),rows:rows!.length,
             sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
           },`${operation} retained task ${task}`);
         }
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
       const {document} = deltaRelationCompositionScenario(presenceFixture,'group');
-      document.stages[0].steps[8].group.aggregates.m.expr = 'if(false, p, bucket)';
+      (document.stages[0].steps[8].group as {aggregates: {m: {expr: string}}}).aggregates.m.expr = 'if(false, p, bucket)';
       const requestId = `delta-conditional-group-${mode}`;
       const submissionRef = client.newSubmission({nonce: requestId});
       const before = physicalSteps.length;
@@ -912,17 +943,17 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       return;
     }
     if (profile === 'delta-application') {
-      for (const projection of ['node_rows','edge_rows']) {
+      for (const projection of ['node_rows','edge_rows'] as const) {
         const {document,target,retained,expected,fields} = deltaApplicationScenario(projection);
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),fields);
         assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),
-          [[3,presenceSnapshot],[5,target]].map(([task,bytes])=>({
+          ([[3,presenceSnapshot],[5,target]] as const).map(([task,bytes])=>({
             task,cid:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
             bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
             sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
@@ -936,7 +967,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         // and revoked before that suffix, without inventing another checkpoint.
         for (const task of projection === 'node_rows' ? [6,7] : [6]) {
           const bytes = canonicalText(graphIdentityRowWire(retained));
-          assert.deepEqual(observed.find(entry=>entry.task === task),{
+          assert.deepEqual(observed!.find(entry=>entry.task === task),{
             task,cid:cid(graphIdentityRowWire(retained)),bytes:Buffer.byteLength(bytes),
             verifiedReadBytes:Buffer.byteLength(bytes),rows:retained.length,
             sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true,
@@ -944,13 +975,13 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         }
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
-      for (const failure of ['malformed','wrong-base','wrong-target']) {
+      for (const failure of ['malformed','wrong-base','wrong-target'] as const) {
         const {document} = deltaApplicationScenario('node_rows',failure);
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'failed',JSON.stringify(state));
-        assert.equal(state.control.physical_stop,'confirmed');
+        assert.equal(state.control!.physical_stop,'confirmed');
         await assert.rejects(run.result('answer').all());
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
@@ -958,20 +989,20 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
     }
     if (profile === 'relation-subgraph') {
       for (const [empty,subset,external] of [[false,false],[true,false],[false,true],
-        [false,false,true],[true,false,true],[false,true,true]]) {
+        [false,false,true],[true,false,true],[false,true,true]] as const) {
         const {document,retained,expected,full,snapshot,columns,graphTasks,relationTasks} = relationSubgraphScenario(empty,subset,external);
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),columns);
-        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),[[graphTasks[0],full],[graphTasks[1],full],[graphTasks[2],snapshot]].map(([task,bytes])=>({
+        assert.deepEqual(snapshots.get(run.ref.runDefinitionCid),([[graphTasks[0],full],[graphTasks[1],full],[graphTasks[2],snapshot]] as const).map(([task,bytes])=>({
           task,cid:cid(JSON.parse(bytes)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
           sourceReleased:true,restored:true,temporaryBodyReclaimed:true,
         })));
-        const streams = relationTasks.map(task=>[task,retained]);
+        const streams = relationTasks.map(task=>[task,retained] as const);
         assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),streams.map(([task,rows])=>{
           const bytes=canonicalText(graphIdentityRowWire(rows));
           return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),verifiedReadBytes:Buffer.byteLength(bytes),
@@ -982,19 +1013,19 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       return;
     }
     if (profile === 'presence-group') {
-      for (const empty of [false,true]) {
+      for (const empty of [false,true] as const) {
         const {document,before,expected} = presenceGroupScenario(empty);
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns,
           [{name:'person_key',contract:number},
             {name:'m',contract:{type:'number',nullable:true}},{name:'n',contract:number}]);
         assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
-          [[4,before],[5,expected]].map(([task,rows])=>{
+          ([[4,before],[5,expected]] as const).map(([task,rows])=>{
             const bytes = canonicalText(graphIdentityRowWire(rows));
             return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
               verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
@@ -1004,13 +1035,13 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       }
       // Check all authored reference lanes, even unused/dead branches. An
       // empty Relation cannot turn a Conditional property into a Required one.
-      for (const empty of [false,true]) for (const group of [
+      for (const empty of [false,true] as const) for (const group of [
         {by:['p'],aggregates:{n:{fn:'count'}}},
         {by:['person_key'],aggregates:{n:{fn:'count',field:'p'}}},
         {by:['person_key'],aggregates:{n:{fn:'max',expr:'if(false, p, person_key)'}}},
         {by:['person_key'],aggregates:{n:{fn:'count',filter:'false AND p IS NOT NULL'}}},
         {by:['person_key'],aggregates:{n:{fn:'first',field:'person_key',order_by:[{p:'asc'}]}}},
-      ]) {
+      ] as const) {
         const {document} = presenceGroupScenario(empty);
         document.stages[0].steps[5].group = group;
         const requestId = `conditional-group-${mode}-${empty}-${cid(group)}`;
@@ -1023,19 +1054,19 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
     }
     if (profile === 'presence-keyed-distinct' || profile === 'presence-whole-distinct') {
       const whole = profile === 'presence-whole-distinct';
-      for (const empty of [false,true]) {
+      for (const empty of [false,true] as const) {
         const {document,before,expected} = whole
           ? presenceWholeDistinctScenario(empty) : presenceKeyedDistinctScenario(empty);
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns,
           [{name:'person_key',contract:number}]);
         assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),
-          [[4,before],[5,whole ? before : expected]].map(([task,rows])=>{
+          ([[4,before],[5,whole ? before : expected]] as const).map(([task,rows])=>{
             const bytes = canonicalText(graphIdentityRowWire(rows));
             return {task,cid:cid(graphIdentityRowWire(rows)),bytes:Buffer.byteLength(bytes),
               verifiedReadBytes:Buffer.byteLength(bytes),rows:rows.length,
@@ -1043,7 +1074,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
           }));
         assert.deepEqual(await readdir(`${directory}/carrier-snapshots`),[]);
       }
-      for (const distinct of [['p']]) {
+      for (const distinct of [['p']] as const) {
         const {document} = presenceKeyedDistinctScenario(false);
         document.stages[0].steps[5].distinct = distinct;
         const requestId = `conditional-distinct-${mode}-${String(distinct)}`;
@@ -1053,7 +1084,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         assert.deepEqual(physicalSteps.slice(before),[]);
       }
       if (whole) for (const operation of [{select:['p']},{filter:'p IS NOT NULL'},
-        {filter:'true OR p > 0'}]) {
+        {filter:'true OR p > 0'}] as const) {
         const {document} = presenceWholeDistinctScenario(false);
         document.stages[0].steps[6] = operation;
         const requestId = `whole-conditional-ref-${mode}-${Object.keys(operation)[0]}-${Object.values(operation)[0]}`;
@@ -1069,20 +1100,20 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         ['definition','node_rows',false], ['definition','edge_rows',false], ['definition','edge_rows',true],
         ['label','node_rows',true], ['label','node_rows',false], ['label','edge_rows',false],
         ['fixture','node_rows',false],
-      ]) {
+      ] as const) {
         const {document,retained,derived,expected,snapshot} = selector === 'fixture'
           ? minimalSelectorDeriveScenario() : selectorDeriveScenario(selector,projection,empty);
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         const columns = (await run.result('answer').describe()).columns;
         assert.deepEqual(columns.map(column=>column.name),['id','z']);
         assert.equal(columns[1].contract.nullable,projection === 'node_rows');
         await assertSnapshot(run,selector === 'fixture' ? 2 : 3,'sha256:'+createHash('sha256').update(snapshot).digest('hex'),snapshot);
-        const stages = selector === 'label' ? [[4,retained],[5,retained],[6,derived]]
+        const stages: [number, readonly GraphRow[]][] = selector === 'label' ? [[4,retained],[5,retained],[6,derived]]
           : selector === 'fixture' ? [[3,retained],[4,retained],[5,derived]]
           : [[4,retained],[6,derived]];
         assert.deepEqual(relationSnapshots.get(run.ref.runDefinitionCid),stages.map(([task,rows])=>{
@@ -1093,7 +1124,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       }
       // A common label cannot prove a property belonging to just one candidate,
       // not even when no rows exist or the branch would never be evaluated.
-      for (const empty of [false,true]) {
+      for (const empty of [false,true] as const) {
         const {document} = selectorDeriveScenario('label','node_rows',empty);
         document.stages[0].steps[6].derive.z = 'if(false, q, 0)';
         const requestId=`conditional-derive-${mode}-${empty}`;
@@ -1105,14 +1136,14 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       return;
     }
     if (profile === 'presence-filter' || profile === 'presence-selection') {
-      for (const empty of [false,true]) {
+      for (const empty of [false,true] as const) {
         const {document,snapshots:expectedSnapshots,expected} = presenceFilterScenario(empty, profile === 'presence-selection');
         const run = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         assert.deepEqual((await run.result('answer').describe()).columns.map(column=>column.name),
           ['id','labels','person_key']);
         // Save each sparse intermediate through the real Relation Store,
@@ -1130,7 +1161,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
     if (profile === 'graph') {
       // Both public transports must refuse before durable Run acceptance,
       // acquisition I/O or dispatch. A checker-only verdict is not enough.
-      for (const entry of unsupported) for (const externalInput of [false,true]) {
+      for (const entry of unsupported) for (const externalInput of [false,true] as const) {
         const requestId = `unsupported-${entry.operation}-${mode}-${externalInput}`;
         const submissionRef = client.newSubmission({nonce: requestId});
         const rejected = structuredClone(fixture);
@@ -1181,7 +1212,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
     if (profile === 'graph-projections') {
       // Definitions, not sample values or IS NOT NULL, determine row presence.
       // Refusal precedes durable Run acceptance and every physical step.
-      for (const selector of ['select','filter','dead-filter']) {
+      for (const selector of ['select','filter','dead-filter'] as const) {
         const rejected = structuredClone(presenceFixture);
         const requestId = `conditional-property-${selector}-${mode}`;
         const submissionRef = client.newSubmission({nonce: requestId});
@@ -1193,7 +1224,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         await assertRejectedSubmission(client, canonicalText(rejected), submissionRef, 'ClientProgramInvalidInput');
         assert.deepEqual(physicalSteps.slice(before),[]);
       }
-      for (const projection of ['node_rows','edge_rows']) {
+      for (const projection of ['node_rows','edge_rows'] as const) {
         const document = structuredClone(presenceFixture);
         document.id = `property-${projection}`;
         document.stages[0].steps[4] = {from:'g',[projection]:true,as:'rows'};
@@ -1208,7 +1239,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
           : [10,11].map(key=>({id:presenceIdentity('E',[key,'a'],['number','string']),labels:['Link']}));
         // node_rows/edge_rows preserve canonical Graph identity order. Compare
         // the ordered oracle directly; sorting would hide a transport regression.
-        assert.deepEqual(actual,graphIdentityRowWire(expected));
+        assert.deepEqual(actual,graphIdentityRowWire(expected!));
         assert.deepEqual((await projected.result('answer').describe()).columns.map(column=>column.name),['id','labels']);
         // The installed route saves the Graph, revokes its source, reloads it,
         // and feeds ordinary Relation projection before public publication.
@@ -1222,18 +1253,18 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
             verifiedReadBytes:Buffer.byteLength(stream),rows:presenceRows[projection].length,
             sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
         ]);
-        assert.deepEqual(await (await client.attach(projected.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await (await client.attach(projected.ref)).result('answer').all(),graphIdentityRowWire(expected!));
       }
       return;
     }
     if (profile === 'graph-definitions') {
-      for (const projection of ['node_rows','edge_rows']) for (const [empty,alternate] of [[false,false],[true,false],[false,true]]) {
+      for (const projection of ['node_rows','edge_rows'] as const) for (const [empty,alternate] of [[false,false],[true,false],[false,true]] as const) {
         const {document,retained,expected,snapshot,key} = definitionScenario(projection,empty,alternate);
         const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${alternate}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         const columns = (await run.result('answer').describe()).columns;
         assert.deepEqual(columns.map(column=>column.name),['id',key,'value']);
         assert.deepEqual(columns[2].contract,projection==='node_rows' && !alternate ? {type:'number',nullable:true} : number);
@@ -1244,7 +1275,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
             rows:retained.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
         ]);
       }
-      for (const body of [{definition:'Unknown'},{definition:'E'},{definition:'N',label:'Person'},{}]) {
+      for (const body of [{definition:'Unknown'},{definition:'E'},{definition:'N',label:'Person'},{}] as const) {
         const {document} = definitionScenario('node_rows',false);
         document.stages[0].steps[4].node_rows = body;
         const requestId = `invalid-definition-${JSON.stringify(body)}-${mode}`;
@@ -1253,7 +1284,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         await assertRejectedSubmission(client, canonicalText(document), submissionRef, 'ClientProgramInvalidInput');
         assert.deepEqual(physicalSteps.slice(before),[]);
       }
-      for (const collision of ['id','person_key']) {
+      for (const collision of ['id','person_key'] as const) {
         const {document} = definitionScenario('node_rows',false);
         for (const label of document.stages[0].steps[3].graph.nodes[0].labels)
           label.properties.columns[0].to = collision;
@@ -1273,13 +1304,13 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       return;
     }
     if (profile === 'graph-labels') {
-      for (const projection of ['node_rows','edge_rows']) for (const empty of [false,true]) {
+      for (const projection of ['node_rows','edge_rows'] as const) for (const empty of [false,true] as const) {
         const {document,retained,snapshot,expected} = labelScenario(projection,empty);
         const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
-        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected));
-        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected));
+        assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
+        assert.deepEqual(await (await client.attach(run.ref)).result('answer').all(),graphIdentityRowWire(expected!));
         const columns = (await run.result('answer').describe()).columns;
         assert.deepEqual(columns.map(column=>column.name),['id','value']);
         assert.deepEqual(columns[1].contract,projection==='node_rows' ? {type:'number',nullable:true} : number);
@@ -1290,7 +1321,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
             rows:retained.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
         ]);
       }
-      for (const projection of ['node_rows','edge_rows']) {
+      for (const projection of ['node_rows','edge_rows'] as const) {
         const invalid = [{label:'Unknown'},
           {label:projection==='node_rows' ? 'Link' : 'Person'},
           {label:'Person',definition:'N'}, {label:'Person',extra:true}, {label:7}];
@@ -1305,7 +1336,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         }
         // Actual non-NULL sample data cannot prove Conditional presence. Both
         // populated and empty selection must reject before Run/I/O/dispatch.
-        for (const empty of [false,true]) for (const reference of ['projection','predicate']) {
+        for (const empty of [false,true] as const) for (const reference of ['projection','predicate'] as const) {
           const {document} = labelScenario(projection,empty);
           const field = projection==='node_rows' ? 'q' : 'score';
           document.stages[0].steps[5] = reference==='projection'
@@ -1334,7 +1365,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
       const document = structuredClone(traversalProgram);
       document.id = `property-traverse-nodes-${index}`;
       const start = scenario.relation_start ? {from:'seeds',id:'element'}
-        : {ids:scenario.start_keys.map(key=>traversalIdentity('N',key))};
+        : {ids:scenario.start_keys.map((key: number)=>traversalIdentity('N',key))};
       const body = scenario.hops ? {hops:scenario.hops}
         : {direction:'out',min_hops:scenario.min_hops,max_hops:scenario.max_hops,...scenario.conditions};
       document.stages[0].steps[3] = {from:'g',traverse:{start,...body,path_mode:scenario.path_mode,emit:'nodes'},as:'visited'};
@@ -1348,17 +1379,17 @@ for (const {mode,profile,name,partition} of graphPublicHostCases) {
         traversed = await client.startSource(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`traverse-nodes-${index}-${mode}`})});
       } catch (cause) {
-        throw new Error(`Traversal submission failed: ${scenario.name}; ${String(cause.cause?.cause ?? cause.code)}`,{cause});
+        throw new Error(`Traversal submission failed: ${scenario.name}; ${String((cause as {cause?: {cause?: unknown};code?: string}).cause?.cause ?? (cause as NodeJS.ErrnoException).code)}`,{cause});
       }
       const state = await traversed.wait();
       assert.equal(state.status,'succeeded',JSON.stringify(state));
-      const expected = scenario.rows.map(({start_key,node_key,depth})=>({
+      const expected = scenario.rows.map(({start_key,node_key,depth}: {start_key: number;node_key: number;depth: number})=>({
         start_id:traversalIdentity('N',start_key),node_id:traversalIdentity('N',node_key),depth}));
       assert.deepEqual(await traversed.result('answer').all(),graphIdentityRowWire(expected),scenario.name);
       assert.deepEqual((await traversed.result('answer').describe()).columns.map(column=>column.name),
         ['start_id','node_id','depth']);
       await assertSnapshot(traversed,2,cid(JSON.parse(traversalSnapshot)),traversalSnapshot);
-      const stream=canonicalText(graphIdentityRowWire(expected));
+      const stream=canonicalText(graphIdentityRowWire(expected!));
       assert.deepEqual(relationSnapshots.get(traversed.ref.runDefinitionCid),[
         {task:scenario.relation_start ? 4 : 3,cid:cid(graphIdentityRowWire(expected)),bytes:Buffer.byteLength(stream),verifiedReadBytes:Buffer.byteLength(stream),
           rows:expected.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true},
