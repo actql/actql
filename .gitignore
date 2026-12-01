@@ -7630,3 +7630,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/bounded-session/evidence.mjs
 /proofs/bounded-session/evidence.d.mts
+
+/proofs/ci-evidence/costs.mjs
+/proofs/ci-evidence/costs.d.mts

@@ -3,27 +3,53 @@
 import assert from 'node:assert/strict';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {hash} from './inputs.mjs';
-import {canonicalReceipt} from './receipts.mjs';
+import {canonicalReceipt, type CostReceipt} from './receipts.mjs';
+import type {Action} from './actions.mjs';
+import type {acquisitionPlan} from './acquisition.mjs';
 
-const exact = (value, fields) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort(), 'Missing/extra cost field');
-const duration = value => {
+type Producer = {runId: number; runAttempt: number; jobId: number};
+type ComparisonCosts = {checkpointMilliseconds: number; transferMilliseconds: number;
+  inspectionMilliseconds: number; totalMilliseconds: number};
+type IsolatedCosts = {preparationMilliseconds: number; buildMilliseconds: number;
+  executionMilliseconds: number; inspectionMilliseconds: number;
+  closeMilliseconds: number; inputInspectionMilliseconds: number};
+type Collection = {
+  runtimeObservation: {milliseconds: number; entries: number; bytes: number; inputDigest: string};
+  isolatedPreparationMilliseconds: number;
+  stagedSourceBytes: number;
+  comparison: ComparisonCosts;
+  acquisitionMilliseconds: number;
+};
+export type CostObservationInput<Context extends object> = {
+  collectionBytes: Buffer;
+  certificate: {context: Context; collectionCostsDigest: string; milliseconds: number};
+  state: {context: Context; origin: Producer; runtime: unknown};
+  catalog: {actions: readonly Action[]};
+  acquisition: Pick<Awaited<ReturnType<typeof acquisitionPlan<Context>>>, 'context' | 'actions' | 'milliseconds'>;
+  comparison: {context: Context; costs: ComparisonCosts};
+  receipts: readonly CostReceipt[];
+  isolatedExecution?: {owner: string; costs: IsolatedCosts} | null;
+};
+
+const exact = (value: unknown, fields: readonly string[]) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort(), 'Missing/extra cost field');
+const duration = (value: number) => {
   assert(Number.isSafeInteger(value) && value >= 0, 'Invalid cost observation');
   return value;
 };
-const sum = values => {
+const sum = (values: readonly number[]) => {
   const total = values.reduce((n, value) => n + duration(value), 0);
   return duration(total);
 };
 export const costVersion = 'actql-verification-family-costs/0.1';
 
-export function checkCostObservation({collectionBytes, certificate, state, catalog, acquisition,
-  comparison, receipts, isolatedExecution = null}) {
+export function checkCostObservation<Context extends object>({collectionBytes, certificate, state, catalog, acquisition,
+  comparison, receipts, isolatedExecution = null}: CostObservationInput<Context>) {
   assert.equal(hash(collectionBytes), certificate.collectionCostsDigest, 'Changed collection cost bytes');
-  const collection = JSON.parse(collectionBytes);
+  const collection = JSON.parse(collectionBytes.toString('utf8')) as Collection;
   assert.equal(collectionBytes.toString('utf8'), `${encode(collection)}\n`, 'Noncanonical cost observation');
   exact(collection, ['runtimeObservation', 'isolatedPreparationMilliseconds', 'stagedSourceBytes', 'comparison', 'acquisitionMilliseconds']);
   exact(collection.runtimeObservation, ['milliseconds', 'entries', 'bytes', 'inputDigest']);
-  for (const field of ['milliseconds', 'entries', 'bytes']) duration(collection.runtimeObservation[field]);
+  for (const field of ['milliseconds', 'entries', 'bytes'] as const) duration(collection.runtimeObservation[field]);
   assert.equal(collection.runtimeObservation.inputDigest, hash(encode(state.runtime)), 'Wrong observed runtime cost owner');
   duration(collection.isolatedPreparationMilliseconds); duration(collection.stagedSourceBytes);
   duration(collection.acquisitionMilliseconds); duration(certificate.milliseconds);
@@ -63,14 +89,14 @@ export function checkCostObservation({collectionBytes, certificate, state, catal
       }
     } else {
       assert.equal(entry.acquisition, 'reused'); assert.equal(action.id, 'mutations-js', 'Unreviewed reused cost action');
-      assert.equal(digest, entry.origin.receiptDigest, 'Wrong reused cost original');
-      assert.equal(receipt.origin.testedRevision, entry.origin.revision);
-      assert.equal(receipt.origin.runId, entry.origin.runId); assert.equal(receipt.origin.runAttempt, entry.origin.runAttempt);
-      assert.equal(receipt.inputs.key, entry.origin.actionKey, 'Wrong reused cost input');
+      assert.equal(digest, entry.origin!.receiptDigest, 'Wrong reused cost original');
+      assert.equal(receipt.origin.testedRevision, entry.origin!.revision);
+      assert.equal(receipt.origin.runId, entry.origin!.runId); assert.equal(receipt.origin.runAttempt, entry.origin!.runAttempt);
+      assert.equal(receipt.inputs.key, entry.origin!.actionKey, 'Wrong reused cost input');
       assert.equal(isolatedExecution, null, 'Reused action cannot have current isolated execution costs');
     }
     return {actionId: action.id, acquisition: entry.acquisition,
-      observation: entry.acquisition === 'fresh' ? 'executed' : 'reused-not-executed',
+      observation: entry.acquisition === 'fresh' ? 'executed' as const : 'reused-not-executed' as const,
       currentUnits, currentMilliseconds, exclusiveMilliseconds,
       originRevision: receipt.origin.testedRevision, originRunId: receipt.origin.runId,
       originRunAttempt: receipt.origin.runAttempt, originReceiptDigest: digest,
@@ -89,7 +115,7 @@ export function checkCostObservation({collectionBytes, certificate, state, catal
     stagedSourceBytes: collection.stagedSourceBytes, producerPhases,
     comparisonSubphases: {...collection.comparison}, actions,
     knownProducerMilliseconds: sum([...Object.values(producerPhases),
-      ...actions.filter(entry => entry.acquisition === 'fresh').map(entry => entry.exclusiveMilliseconds)]),
+      ...actions.filter(entry => entry.acquisition === 'fresh').map(entry => entry.exclusiveMilliseconds!)]),
     netRunnerSavingsMilliseconds: null,
     residual: ['partial producer phases: source/input construction, receipt hashing/writes and precollection verification are not timed here',
       'producer/final enclosing job spans and archive uploads/downloads are needed for total runner measurement',
