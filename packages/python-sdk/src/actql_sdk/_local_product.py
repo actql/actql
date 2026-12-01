@@ -3727,6 +3727,16 @@ class InstalledLocalHost:
                 configuration.handle, source, kind, cleanup=lambda: True))
             self._projections.append(output)
             self._append_sources[output.ticket] = source
+            binding = installation.binding
+            project = self._project_configuration
+            mock = project is not None and project._mock_inputs is not None
+
+            def inspect(consume: Callable[[_Output], object], *, closed: bool = False) -> None:
+                if mock:
+                    binding.inspect_publication(lambda current, _reader: consume(current))
+                else:
+                    binding.inspect(consume, _sample_stamp=closed, _closed_read=closed)
+
             if kind == 5:
                 admission: list[bytes] = []
                 def attach(current: _Output) -> None:
@@ -3735,8 +3745,7 @@ class InstalledLocalHost:
                         # The saved admission and live File claim share this original Store snapshot.
                         self._runs.observe_sdk_file_start(file_start)
                     admission.append(raw)
-                closed = file_start is None and installation.binding._store._ordinary
-                installation.binding.inspect(attach, _sample_stamp=closed, _closed_read=closed)
+                inspect(attach, closed=file_start is None and binding._store._ordinary)
                 if not self._close_projection(output):
                     raise LocalProductCleanupPending(self)
                 return admission[0]
@@ -3744,7 +3753,7 @@ class InstalledLocalHost:
             def observe(current: _Output) -> None:
                 raw = self._core.produce_and_read_submission_lookup(output, current)
                 captured.append(_object(raw, output.limit))
-            installation.binding.inspect(observe)
+            inspect(observe)
             original = captured[0]
             action = None
             expected_identity = None

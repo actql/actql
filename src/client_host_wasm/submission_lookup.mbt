@@ -423,6 +423,9 @@ fn observe_submission_lookup(
     }
   }
   let read = (table, key) => read_bounded(table, key, 262144L)
+  let read_publication = (table, key) => {
+    read_sdk_publication_observation_row(current, check, table, key)
+  }
   let cancellation = () => submission_cancellation_inventory(scan, read)
   // Saved readers require only their own head. Writers and explicit
   // cancellation lookup retain the complete operation census.
@@ -453,29 +456,34 @@ fn observe_submission_lookup(
     if effect_read_fences is Some(fences) &&
       configuration.mock_project is Some(_) &&
       row.revision >= 9L {
-      let selected = Ref(None)
-      inspect_saved_effect_checkpoint_candidate(
-        value,
-        record,
-        configuration,
-        current,
-        row,
+      fn retain_fences(
+        inspect : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+      ) {
         (table, key) => {
-          read(table, key).map(original => {
+          inspect(table, key).map(original => {
             if original is Some(actual) &&
               !fences.any(item => item.0 == table && item.1 == key) {
               fences.push((table, key, actual.revision, actual.body))
             }
             original
           })
-        },
-        selected,
+        }
+      }
+      inspect_saved_effect_checkpoint_candidate(
+        value,
+        record,
+        configuration,
+        current,
+        row,
+        retain_fences(read),
+        retain_fences(read_publication),
+        Ref(None),
       )
     } else if effect_state is Some(state) &&
       configuration.mock_project is Some(_) &&
       (record.kind == 4 || record.kind == 5 || record.kind == 7) {
       inspect_saved_effect_checkpoint_candidate(
-        value, record, configuration, current, row, read, state,
+        value, record, configuration, current, row, read, read_publication, state,
       )
     } else {
       submission_run_inspection_with_identity(row, identity)

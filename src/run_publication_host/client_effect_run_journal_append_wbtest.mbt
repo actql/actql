@@ -488,6 +488,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       row,
       decided_run,
       (table, id) => inventory_read(rows, table, id),
+      (_, _) => Err("unexpected publication read"),
       "custody",
       fund,
     )

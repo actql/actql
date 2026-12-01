@@ -2881,7 +2881,7 @@ pub fn[E] observe_client_accepted_cancellation_head(ClientAcceptedCancellationHe
 
 pub fn observe_client_authoring_collection_geometry(PreparedClientProgram, Int64) -> (Result[ClientAuthoringCollectionGeometry, ClientAuthoringContextIssue], Int64)
 
-pub fn[E] observe_client_decided_effect_checkpoint(String, String, String, ClientJournalPhysicalRow, ClientRunJournalEncoding, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int, Int, Int) -> Result[Unit, E], completed? : Bool) -> Result[(ClientRunJournalInspection, String), E]
+pub fn[E] observe_client_decided_effect_checkpoint(String, String, String, ClientJournalPhysicalRow, ClientRunJournalEncoding, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int, Int, Int) -> Result[Unit, E], completed? : Bool) -> Result[(ClientRunJournalInspection, String), E]
 
 pub fn observe_client_keyed_request_attempt(ClientKeyedRequest, Int64, Int64) -> Result[Unit, ClientKeyedRequestIssue]
 

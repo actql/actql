@@ -5,6 +5,7 @@ from unittest.mock import patch
 import unittest
 from dataclasses import replace
 from threading import Thread
+from types import SimpleNamespace
 
 from actql_sdk._local_journal_port import _JournalCallbacks
 from actql_sdk._local_core import LocalCoreError
@@ -908,6 +909,38 @@ class SnapshotTransportTests(unittest.TestCase):
             self.assertEqual(counts, {'produce': 1, 'validate': 0})
             self.assertFalse(host._run_loans)
             self.assertFalse(host._physical_work)
+            self.assertTrue(host.close())
+
+    def test_mock_saved_attachment_lends_the_distinct_publication_reader(self):
+        import json
+        fixture = lookup_fixture.LocalSubmissionLookupTests()
+        self.addCleanup(fixture.doCleanups)
+        reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
+                     'runDefinitionCid': 'sha256:' + 'd' * 64}
+        admission = {'ref': reference, 'durability': 'durable', 'revision': 7}
+        with TemporaryDirectory(prefix='actql-mock-saved-readers-') as directory:
+            host, core, _, counts, _ = fixture.fixture(directory, {
+                'kind': 'ready', 'intentCid': 'sha256:' + 'e' * 64,
+                'admission': json.dumps(admission)}, run_reference=reference)
+            binding = host._installation.binding
+            original = core.read_saved_submission_admission
+
+            def read(output, current):
+                physical = core._inputs[current.ticket]
+                journal = core._journal_callbacks(current.ticket)
+                publication = core._journal_callbacks(physical.publication_ticket)
+                self.assertIs(journal.reader.owner, binding._store)
+                self.assertIs(publication.reader.owner, binding._publication)
+                self.assertTrue(binding._store._connection.in_transaction)
+                self.assertTrue(binding._publication._connection.in_transaction)
+                return original(output, current)
+
+            with (patch.object(host, '_project_configuration', SimpleNamespace(_mock_inputs=object())),
+                  patch.object(core, 'read_saved_submission_admission', side_effect=read)):
+                self.assertEqual(json.loads(host._read_original_reference(reference, kind=5)), admission)
+            self.assertFalse(binding._store._connection.in_transaction)
+            self.assertFalse(binding._publication._connection.in_transaction)
+            self.assertEqual(counts, {'produce': 1, 'validate': 0})
             self.assertTrue(host.close())
 
 
