@@ -8001,3 +8001,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/isolated-pipeline-results.d.mts
 /proofs/ci-evidence/isolated-runtime.test.mjs
 /proofs/ci-evidence/isolated-runtime.test.d.mts
+
+/proofs/relation-capacity/evidence.mjs
+/proofs/relation-capacity/evidence.d.mts
+/proofs/relation-capacity/evidence.test.mjs
+/proofs/relation-capacity/evidence.test.d.mts
+/proofs/relation-chain/evidence.mjs
+/proofs/relation-chain/evidence.d.mts
+/proofs/relation-chain/evidence.test.mjs
+/proofs/relation-chain/evidence.test.d.mts

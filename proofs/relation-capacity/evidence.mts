@@ -1,32 +1,44 @@
-import { createHash } from 'node:crypto';
+import { createHash, type BinaryLike } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import * as chain from '../relation-chain/evidence.mjs';
-export const { targets, artifacts } = chain;
-export const modelExecution = Object.freeze({target: 'model', count: 14,
+type CapacityScope = Pick<ReturnType<typeof chain.bindings>[number],'operation' | 'variant' | 'profile' | 'length'>;
+type CapacityBinding = CapacityScope & {premises: readonly string[]; unresolved: readonly string[]; guarantee: string};
+type ObservedScope = CapacityScope & {provider: string; children: string[]; observation: string};
+type ObservedBinding = ObservedScope & {premises: string[]; unresolved: string[]; guarantee: string};
+type ModelExecution = Readonly<{target: string; count: number; command: readonly string[]; summary: string}>;
+type Source = ReturnType<typeof chain.snapshot>;
+type Run = {passed: boolean; exit: number | null; sourceDigest: string; command: readonly string[]; count: number;
+  target: string; artifacts?: Record<string,string>};
+type Report = {target: string; source: Source; coverage: unknown; runs: Record<string,Run>};
+type Inventory = {included: {id: string; status: string; source: string; symbols: string[]; additionalSources?: string[]}[]};
+
+export const targets: typeof chain.targets = chain.targets;
+export const artifacts: typeof chain.artifacts = chain.artifacts;
+export const modelExecution: ModelExecution = Object.freeze({target: 'model', count: 14,
   command: Object.freeze([process.execPath, 'proofs/relation-capacity/check.mjs']),
   summary: 'Checked 14 capacity theorems, expected types and axiom dependencies; child/parent bounds are premises'});
-export const modelObservationUnits = (output, exit) => chain.modelObservationUnits(output, exit, modelExecution);
+export const modelObservationUnits = (output: string, exit: number | null): number => chain.modelObservationUnits(output, exit, modelExecution);
 export const fixture = 'src/query_integration/relation_chain_capacity_wbtest.mbt';
 export const identityFixture = 'src/execution_relation/relation_capacity_identity_wbtest.mbt';
 const inventoryPath = 'proofs/relation-capacity/allocations.json';
 export const inventoryDigest = '4cae7f2fbe916af6602c90f9b5bd13530e8f8a5e4a06511fc1b4fa623c7c5be6';
-const clone = x => JSON.parse(JSON.stringify(x));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const reviewed = Object.freeze(chain.bindings().map(b => Object.freeze({
   operation: b.operation, variant: b.variant, profile: b.profile, length: b.length,
   provider: b.provider, entrypoint: 'bounded_relation_chain_capacity',
   children: clone(b.children),
   inventory: inventoryPath, observation: 'inventoried live allocation bytes with explicit bounds',
 })));
-export const premises = Object.freeze([
+export const premises: readonly string[] = Object.freeze([
   'complete unique physical allocation registry with stable nonnegative byte sizes',
   'all live allocations are covered by the frozen base/child/parent inventory',
   'base retained allocation bytes fit base.retained_bytes',
   'each child live allocation bytes fit child.retained_bytes + child.execution_bytes',
   'parent-control and uncovered edge allocation bytes fit count * 256 (UNPROVED)',
 ]);
-export const unresolved = Object.freeze([
+export const unresolved: readonly string[] = Object.freeze([
   'individual child/base allocation upper bounds are assumed, not proved by composition',
   '256-byte parent allowance has no enumerated target-specific sizing derivation',
   'no production allocation census establishes exhaustive byte/identity correspondence',
@@ -34,17 +46,17 @@ export const unresolved = Object.freeze([
   'GC/allocator overhead and process heap/RSS are outside this capacity unit',
 ]);
 export const guarantee = 'conditional live-allocation upper bound under every declared premise';
-export const coverage = () => ({ fixture, identityFixture, scopes: clone(reviewed) });
-export const bindings = () => reviewed.map(scope => ({ ...clone(scope), premises: [...premises], unresolved: [...unresolved], guarantee }));
-export function checkBindings(root, requested, {read = path => readFileSync(join(root, path))} = {}) {
+export const coverage = (): {fixture: string; identityFixture: string; scopes: readonly ObservedScope[]} => ({ fixture, identityFixture, scopes: clone(reviewed) });
+export const bindings = (): ObservedBinding[] => reviewed.map(scope => ({ ...clone(scope), premises: [...premises], unresolved: [...unresolved], guarantee }));
+export function checkBindings(root: string, requested: readonly CapacityBinding[], {read = path => readFileSync(join(root, path))}: {read?: (path: string) => Buffer | string} = {}): void {
   if (!requested.length) throw new Error('Missing capacity bindings');
   for (const b of requested) {
-    if (!reviewed.some(scope => Object.keys(scope).every(k => same(b[k], scope[k]))) ||
+    if (!reviewed.some(scope => (Object.keys(scope) as (keyof CapacityScope)[]).every(k => same(b[k], scope[k]))) ||
         !same(b.premises, premises) || !same(b.unresolved, unresolved) || b.guarantee !== guarantee) throw new Error('Unverified or overstated capacity scope');
   }
   const raw = read(inventoryPath);
   if (hash(raw) !== inventoryDigest) throw new Error('Frozen allocation inventory changed; explicit review required');
-  const inventory = JSON.parse(raw);
+  const inventory: Inventory = JSON.parse(raw as unknown as string);
   if (!inventory.included.some(x => x.id === 'parent-control' && x.status.startsWith('UNPROVED'))) throw new Error('Missing parent allowance obligation');
   for (const entry of inventory.included) {
     const source = read(entry.source).toString('utf8');
@@ -104,13 +116,13 @@ export function checkBindings(root, requested, {read = path => readFileSync(join
     'whilecleanup_index.val>=0{matchcleanup_managed_provider(state.children[cleanup_index.val]){Ok(true)=>cleanup_index.val-=1Ok(false)=>returnOk(false)Err(issue)=>returnErr(issue)}}state.current=Noneifstate.input_preparationisSome(cursor){cancel_relation_chain_inputs(cursor)}state.input_preparation=Nonestate.completed=[]state.children=[]reclaimed.val=true',
   ]) if (!source.includes(route)) throw new Error('Missing current capacity/cleanup custody connection');
 }
-const hash = b => createHash('sha256').update(b).digest('hex');
-const files = path => readdirSync(path, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(path, e.name)) : e.isFile() ? [join(path, e.name)] : []);
-export function snapshot(root) {
+const hash = (b: BinaryLike) => createHash('sha256').update(b).digest('hex');
+const files = (path: string): string[] => readdirSync(path, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(path, e.name)) : e.isFile() ? [join(path, e.name)] : []);
+export function snapshot(root: string): Source {
   const sources = { ...chain.snapshot(root).sources, ...Object.fromEntries(files(join(root, 'proofs/relation-capacity')).sort().map(path => [relative(root, path), hash(readFileSync(path))])) };
   return { digest: hash(JSON.stringify(sources)), sources };
 }
-export function validate(requested, report, current, target) {
+export function validate(requested: readonly CapacityBinding[], report: Report, current: Source, target: string): (CapacityBinding & {kind: string; target: string})[] {
   if (!targets.includes(target) || report.target !== target || report.source.digest !== current.digest) throw new Error('Stale source or target');
   if (!requested.length || report.source.digest !== hash(JSON.stringify(report.source.sources)) ||
       report.source.sources[inventoryPath] !== inventoryDigest || current.sources[inventoryPath] !== inventoryDigest) throw new Error('Invalid source or frozen inventory receipt');
@@ -130,7 +142,7 @@ export function validate(requested, report, current, target) {
       throw new Error('Invalid model target or theorem count');
     if (id !== 'lean') {
       if (run.target !== target || run.count < (id.startsWith('capacity') ? 3 : 1) || !Object.keys(run.artifacts ?? {}).length) throw new Error('Unexecuted correspondence fixture');
-      for (const [path, digest] of Object.entries(run.artifacts)) if (current.builtArtifacts?.[path] !== digest) throw new Error('Stale artifact');
+      for (const [path, digest] of Object.entries(run.artifacts!)) if (current.builtArtifacts?.[path] !== digest) throw new Error('Stale artifact');
     }
   }
   return requested.map(b => ({ kind: 'derived', target, ...clone(b) }));

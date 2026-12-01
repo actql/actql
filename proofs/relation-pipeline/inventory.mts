@@ -130,6 +130,10 @@ const snapshotTypeScriptStems = [
   'proofs/relation-chain/proof-check.test',
   'proofs/relation-chain/retirement-proof-check.test',
   'proofs/relation-chain/retirement-evidence',
+  'proofs/relation-chain/evidence',
+  'proofs/relation-capacity/evidence',
+  'proofs/relation-chain/evidence.test',
+  'proofs/relation-capacity/evidence.test',
   ...proofRunnerFiles.filter(path => path.startsWith('proofs/relation-chain/')).map(path => path.slice(0, -4)),
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {

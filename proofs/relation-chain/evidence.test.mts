@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { modelExecution, modelObservationUnits, bindings, pauseBindings, pauseFixture, pausePremises, pauseGuarantees, executedPauseCoverage, stopBindings, stopFixture, stopPremises, stopGuarantees, executedStopCoverage, checkBindings, executedCoverage, fixture, graph, premises, snapshot, validate } from './evidence.mjs';
+type Fixture = ReturnType<typeof evidence>;
+type ReceiptRun = Parameters<typeof validate>[1]['runs'][string];
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const clone = value => structuredClone(value);
-function replaceReviewed(source, from, to, message) {
+const clone = <T,>(value: T): T => structuredClone(value);
+function replaceReviewed(source: string, from: string | RegExp, to: string, message: string) {
   const matches = typeof from === 'string' ? source.split(from).length - 1
     : [...source.matchAll(new RegExp(from.source, 'gu'))].length;
   assert.equal(matches, 1, message);
@@ -14,7 +17,7 @@ function replaceReviewed(source, from, to, message) {
 }
 function evidence(target = 'js') {
   const source = snapshot(root), artifact = { 'test.js': 'digest' };
-  const runs = { lean: { command: [process.execPath, 'proofs/relation-chain/check.mjs'],
+  const runs: Record<string,ReceiptRun> = { lean: { command: [process.execPath, 'proofs/relation-chain/check.mjs'],
     passed: true, exit: 0, target: 'model', count: 54, sourceDigest: source.digest } };
   for (const [id, suite] of [['session', 'src/bounded_execution'], ['connection', fixture]]) {
     runs[`${id}-${target}`] = { command: ['moon', 'test', suite, '--target', target, '--deny-warn'],
@@ -37,7 +40,7 @@ for (const [label, from, to] of [
   ['completion selection replaced', 'cursor.completed.get(position)', 'cursor.completed.get(0)'],
   ['producer match bypassed', 'step_index_at(cursor.sequence, position) ==\n        Some(producer) {',
     'step_index_at(cursor.sequence, position) ==\n        Some(0) {'],
-]) test(`current metadata binding refuses ${label}`, () => {
+] as const) test(`current metadata binding refuses ${label}`, () => {
   const path = 'src/connectors/local/relation_chain_input_preparation.mbt';
   const source = readFileSync(root + path, 'utf8');
   assert.equal(source.split(from).length, 2, 'Missing unique binding witness');
@@ -54,7 +57,7 @@ for (const name of ['advance_relation_chain_inputs', 'relation_chain_inputs_are_
     ['caller name allowance', '@execution.producer_read_demand_name_bytes(demand)', 'cursor.max_value_bytes'],
     ['swapped demand quantity', '@execution.producer_read_demand_entries(demand)', '@execution.producer_read_demand_name_bytes(demand)'],
     ['unproven demand fallback', 'is Some(demand) else {', 'is Some(demand) || true else {'],
-  ]) test(`current metadata binding refuses ${name}: ${label}`, () => {
+  ] as const) test(`current metadata binding refuses ${name}: ${label}`, () => {
     const path = 'src/connectors/local/relation_chain_input_preparation.mbt';
     const source = readFileSync(root + path, 'utf8');
     const marker = `fn ${name}(`, start = source.indexOf(marker);
@@ -102,34 +105,34 @@ test('scoped delayed-stop evidence composes with the existing graph without weak
   for (const target of ['js', 'wasm', 'native']) {
     const e = stoppingEvidence(target);
     assert.equal(validate(e.nodes, e.report, e.current, target).length, 4);
-    const derived = e.nodes.at(-1);
+    const derived = e.nodes.at(-1)!;
     assert.deepEqual(derived.dependencies, ['model', `${derived.id}:connection`]);
     assert.deepEqual(derived.guarantees, stopGuarantees);
   }
 });
 for (const [label, change] of [
-  ['ordinary prompt-stop fixture substituted', e => { e.report.runs['stop-connection-js'].command[2] = fixture; }],
-  ['unexecuted stop case', e => { e.report.runs['stop-connection-js'].count = 5; }],
-  ['invented stopping profile', e => { e.nodes.at(-1).scope.stopContract = 'eventual-stop'; }],
-  ['missing stop prerequisite', e => { e.nodes.at(-1).premises = stopPremises.slice(1); }],
-  ['productive and reported budgets conflated', e => { e.nodes.at(-1).guarantees.push('all reported work below max_work'); }],
-  ['missing stop model', e => { e.nodes.at(-1).dependencies.shift(); }],
-  ['missing actual stop coverage', e => { delete e.report.runs['stop-connection-js'].coverage; }],
-  ['stop scope widened on both sides', e => {
-    e.nodes.at(-1).scope.profile = '*';
-    e.report.runs['stop-connection-js'].coverage.scopes[0].profile = '*';
+  ['ordinary prompt-stop fixture substituted', (e: Fixture) => { (e.report.runs['stop-connection-js'].command as string[])[2] = fixture; }],
+  ['unexecuted stop case', (e: Fixture) => { e.report.runs['stop-connection-js'].count = 5; }],
+  ['invented stopping profile', (e: Fixture) => { e.nodes.at(-1)!.scope.stopContract = 'eventual-stop'; }],
+  ['missing stop prerequisite', (e: Fixture) => { e.nodes.at(-1)!.premises = stopPremises.slice(1); }],
+  ['productive and reported budgets conflated', (e: Fixture) => { (e.nodes.at(-1)!.guarantees as string[]).push('all reported work below max_work'); }],
+  ['missing stop model', (e: Fixture) => { e.nodes.at(-1)!.dependencies.shift(); }],
+  ['missing actual stop coverage', (e: Fixture) => { delete e.report.runs['stop-connection-js'].coverage; }],
+  ['stop scope widened on both sides', (e: Fixture) => {
+    e.nodes.at(-1)!.scope.profile = '*';
+    e.report.runs['stop-connection-js'].coverage!.scopes[0].profile = '*';
   }],
-]) test(`refuse delayed-stop evidence: ${label}`, () => {
+] as const) test(`refuse delayed-stop evidence: ${label}`, () => {
   const e = stoppingEvidence(); change(e);
   assert.throws(() => validate(e.nodes, e.report, e.current, 'js'));
 });
 for (const [label, change] of [
-  ['profile', b => { b.profile = 'UNCHECKED rows with arbitrary field types'; }],
-  ['provider', b => { b.children[0] = 'unverified/provider.mbt'; }],
-  ['stop premise', b => { b.stopContract = 'eventual-stop'; }],
-  ['length', b => { b.length = 100; }],
-  ['operation', b => { b.operation = 'time_series/distinct'; }],
-]) test(`same-source both-sided ${label} relabeling cannot reuse execution`, () => {
+  ['profile', (b: ReturnType<typeof bindings>[number]) => { (b as {profile: string}).profile = 'UNCHECKED rows with arbitrary field types'; }],
+  ['provider', (b: ReturnType<typeof bindings>[number]) => { b.children[0] = 'unverified/provider.mbt'; }],
+  ['stop premise', (b: ReturnType<typeof bindings>[number]) => { (b as {stopContract: string}).stopContract = 'eventual-stop'; }],
+  ['length', (b: ReturnType<typeof bindings>[number]) => { b.length = 100; }],
+  ['operation', (b: ReturnType<typeof bindings>[number]) => { b.operation = 'time_series/distinct'; }],
+] as const) test(`same-source both-sided ${label} relabeling cannot reuse execution`, () => {
   const e = evidence(), requested = bindings();
   change(requested[0]);
   assert.throws(() => checkBindings(root, requested));
@@ -137,18 +140,18 @@ for (const [label, change] of [
   assert.throws(() => validate(graph(requested, 'js'), e.report, e.current, 'js'));
 });
 for (const [label, corrupt] of [
-  ['missing child premise', e => { e.nodes.at(-1).premises = premises.slice(1); }],
-  ['missing connection', e => { e.nodes.at(-1).dependencies.pop(); }],
-  ['stale source', e => { e.current.digest = 'changed'; }],
-  ['stale artifact', e => { e.current.builtArtifacts['test.js'] = 'changed'; }],
-  ['unexecuted fixture', e => { e.report.runs['connection-js'].count = 0; }],
-  ['target substitution', e => { e.report.runs['connection-js'].target = 'native'; }],
-  ['fixture substitution', e => { e.report.runs['connection-js'].command[2] = 'src/other'; }],
-  ['coverage widened in record', e => { e.report.runs['connection-js'].coverage.scopes[0].profile = '*'; }],
-  ['forged formal connection', e => { const n = e.nodes.find(n => n.id.endsWith(':connection')); n.kind = 'formal-model'; n.scope.target = 'model'; n.run = 'lean'; }],
-  ['cycle', e => { e.nodes[0].dependencies = [e.nodes.at(-1).id]; }],
-  ['capacity guarantee', e => { e.nodes.at(-1).guarantees.push('all memory bounded'); }],
-]) test(`reject ${label}`, () => {
+  ['missing child premise', (e: Fixture) => { e.nodes.at(-1)!.premises = premises.slice(1); }],
+  ['missing connection', (e: Fixture) => { e.nodes.at(-1)!.dependencies.pop(); }],
+  ['stale source', (e: Fixture) => { e.current.digest = 'changed'; }],
+  ['stale artifact', (e: Fixture) => { e.current.builtArtifacts['test.js'] = 'changed'; }],
+  ['unexecuted fixture', (e: Fixture) => { e.report.runs['connection-js'].count = 0; }],
+  ['target substitution', (e: Fixture) => { e.report.runs['connection-js'].target = 'native'; }],
+  ['fixture substitution', (e: Fixture) => { (e.report.runs['connection-js'].command as string[])[2] = 'src/other'; }],
+  ['coverage widened in record', (e: Fixture) => { e.report.runs['connection-js'].coverage!.scopes[0].profile = '*'; }],
+  ['forged formal connection', (e: Fixture) => { const n = e.nodes.find(n => n.id.endsWith(':connection'))!; n.kind = 'formal-model'; n.scope.target = 'model'; n.run = 'lean'; }],
+  ['cycle', (e: Fixture) => { e.nodes[0].dependencies = [e.nodes.at(-1)!.id]; }],
+  ['capacity guarantee', (e: Fixture) => { (e.nodes.at(-1)!.guarantees as string[]).push('all memory bounded'); }],
+] as const) test(`reject ${label}`, () => {
   const e = evidence(); corrupt(e);
   assert.throws(() => validate(e.nodes, e.report, e.current, 'js'));
 });
@@ -166,22 +169,22 @@ test('pause claim inherits common stop laws with its own independently executed 
   for (const target of ['js', 'wasm', 'native']) {
     const e = pauseEvidence(target);
     assert.equal(validate(e.nodes, e.report, e.current, target).length, 5);
-    assert.deepEqual(e.nodes.at(-1).guarantees, pauseGuarantees);
-    assert.deepEqual(e.nodes.at(-1).dependencies, ['model', 'registered-child/stop-pause:connection']);
+    assert.deepEqual(e.nodes.at(-1)!.guarantees, pauseGuarantees);
+    assert.deepEqual(e.nodes.at(-1)!.dependencies, ['model', 'registered-child/stop-pause:connection']);
   }
 });
 for (const [label, change] of [
-  ['old six-case connection substituted', e => {e.report.runs['pause-connection-js'].command[2] = stopFixture;}],
-  ['only one stop trigger executed', e => {e.report.runs['pause-connection-js'].count = 1;}],
-  ['pause custody premise absent', e => {e.nodes.at(-1).premises = pausePremises.slice(0, -1);} ],
-  ['missing independent pause coverage', e => {delete e.report.runs['pause-connection-js'].coverage;}],
-  ['slot broadened on both sides', e => {
-    e.nodes.at(-1).scope.profile = 'arbitrary Model slots';
-    e.report.runs['pause-connection-js'].coverage.scopes[0].profile = 'arbitrary Model slots';
+  ['old six-case connection substituted', (e: Fixture) => {(e.report.runs['pause-connection-js'].command as string[])[2] = stopFixture;}],
+  ['only one stop trigger executed', (e: Fixture) => {e.report.runs['pause-connection-js'].count = 1;}],
+  ['pause custody premise absent', (e: Fixture) => {e.nodes.at(-1)!.premises = pausePremises.slice(0, -1);} ],
+  ['missing independent pause coverage', (e: Fixture) => {delete e.report.runs['pause-connection-js'].coverage;}],
+  ['slot broadened on both sides', (e: Fixture) => {
+    e.nodes.at(-1)!.scope.profile = 'arbitrary Model slots';
+    e.report.runs['pause-connection-js'].coverage!.scopes[0].profile = 'arbitrary Model slots';
   }],
-  ['pause classified as formal implementation proof', e => {e.nodes.at(-2).kind = 'formal-model';}],
-  ['pause treated as stop confirmation', e => {e.nodes.at(-1).guarantees.push('Waiting confirms physical stop');}],
-]) test(`refuse pause evidence: ${label}`, () => {
+  ['pause classified as formal implementation proof', (e: Fixture) => {e.nodes.at(-2)!.kind = 'formal-model';}],
+  ['pause treated as stop confirmation', (e: Fixture) => {(e.nodes.at(-1)!.guarantees as string[]).push('Waiting confirms physical stop');}],
+] as const) test(`refuse pause evidence: ${label}`, () => {
   const e = pauseEvidence(); change(e);
   assert.throws(() => validate(e.nodes, e.report, e.current, 'js'));
 });
@@ -196,53 +199,53 @@ test('actual pause forwarding and distinct zero-work acceptance remain mandatory
 });
 
 for (const [label, transform] of [
-  ['unrelated nonempty text', _ => ['no remaining obligations']],
-  ['all obligations embedded in one string', values => [values.join('; ')]],
-  ['string instead of list', values => values.join('; ')],
-  ['duplicate obligation', values => [...values, values[0]]],
-]) test(`all chain scopes preserve independent residual obligations: ${label}`, () => {
-  for (const [b, make] of [[bindings()[0], evidence], [stopBindings()[0], stoppingEvidence], [pauseBindings()[0], pauseEvidence]]) {
-    const changed = transform(b.residual);
+  ['unrelated nonempty text', (_: readonly string[]) => ['no remaining obligations']],
+  ['all obligations embedded in one string', (values: readonly string[]) => [values.join('; ')]],
+  ['string instead of list', (values: readonly string[]) => values.join('; ')],
+  ['duplicate obligation', (values: readonly string[]) => [...values, values[0]]],
+] as const) test(`all chain scopes preserve independent residual obligations: ${label}`, () => {
+  for (const [b, make] of [[bindings()[0], evidence], [stopBindings()[0], stoppingEvidence], [pauseBindings()[0], pauseEvidence]] as const) {
+    const changed = transform(b.residual) as readonly string[];
     assert.throws(() => checkBindings(root, [{...b, residual: changed}]), /Missing chain residual/);
     const e = make();
-    const claim = e.nodes.find(node => node.kind === 'derived' && node.scope.operation === b.operation);
+    const claim = e.nodes.find(node => node.kind === 'derived' && node.scope.operation === b.operation)!;
     claim.residual = changed;
     assert.throws(() => validate(e.nodes, e.report, e.current, 'js'), /Missing or unsupported obligations/);
   }
 });
 test('each prompt, stop and pause residual is individually required while additional local obligations remain allowed', () => {
-  for (const [b, make] of [[bindings()[0], evidence], [stopBindings()[0], stoppingEvidence], [pauseBindings()[0], pauseEvidence]]) {
+  for (const [b, make] of [[bindings()[0], evidence], [stopBindings()[0], stoppingEvidence], [pauseBindings()[0], pauseEvidence]] as const) {
     for (const omitted of b.residual) {
       const remaining = b.residual.filter(value => value !== omitted);
       assert.throws(() => checkBindings(root, [{...b, residual: remaining}]), /Missing chain residual/);
       const e = make();
-      e.nodes.find(node => node.kind === 'derived' && node.scope.operation === b.operation).residual = remaining;
+      e.nodes.find(node => node.kind === 'derived' && node.scope.operation === b.operation)!.residual = remaining;
       assert.throws(() => validate(e.nodes, e.report, e.current, 'js'), /Missing or unsupported obligations/);
     }
     const expanded = {...b, residual: [...b.residual].reverse().concat('additional explicitly retained local obligation')};
     checkBindings(root, [expanded]);
     const e = make();
-    e.nodes.find(node => node.kind === 'derived' && node.scope.operation === b.operation).residual = expanded.residual;
+    e.nodes.find(node => node.kind === 'derived' && node.scope.operation === b.operation)!.residual = expanded.residual;
     assert(validate(e.nodes, e.report, e.current, 'js').some(node => node.scope.operation === b.operation));
   }
 });
 test('chain common premises cannot be satisfied by a concatenated string', () => {
   const b = bindings()[0];
-  assert.throws(() => checkBindings(root, [{...b, premises: b.premises.join('; ')}]), /Missing child premise/);
-  const e = evidence(); e.nodes.find(node => node.kind === 'derived').premises = b.premises.join('; ');
+  assert.throws(() => checkBindings(root, [{...b, premises: b.premises.join('; ') as unknown as readonly string[]}]), /Missing child premise/);
+  const e = evidence(); e.nodes.find(node => node.kind === 'derived')!.premises = b.premises.join('; ') as unknown as readonly string[];
   assert.throws(() => validate(e.nodes, e.report, e.current, 'js'), /Missing or unsupported obligations/);
 });
 
 for (const [label, change] of [
-  ['zero laws', r => { r.count = 0; }],
-  ['missing count', r => { delete r.count; }],
-  ['null count', r => { r.count = null; }],
-  ['partial legacy inventory', r => { r.count = 36; }],
-  ['extra laws', r => { r.count = 55; }],
-  ['string count', r => { r.count = '54'; }],
-  ['runtime target', r => { r.target = 'js'; }],
-  ['missing target', r => { delete r.target; }],
-]) test(`chain refuses ${label} across prompt, delayed-stop and pause scopes`, () => {
+  ['zero laws', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { r.count = 0; }],
+  ['missing count', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { delete r.count; }],
+  ['null count', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { r.count = null; }],
+  ['partial legacy inventory', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { r.count = 36; }],
+  ['extra laws', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { r.count = 55; }],
+  ['string count', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { r.count = '54'; }],
+  ['runtime target', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { r.target = 'js'; }],
+  ['missing target', (r: Partial<Omit<ReceiptRun,'count'>> & {count?: unknown}) => { delete r.target; }],
+] as const) test(`chain refuses ${label} across prompt, delayed-stop and pause scopes`, () => {
   for (const make of [evidence, stoppingEvidence, pauseEvidence]) {
     const e = make(); change(e.report.runs.lean);
     assert.throws(() => validate(e.nodes, e.report, e.current, 'js'), /model target or theorem count/);
@@ -256,7 +259,7 @@ test('chain model count comes from one complete observed typed/axiom summary', (
     ['', 0], [summary.replace('54', '36'), 0], [summary.replace('54', '55'), 0],
     [summary, 1], [summary, null], [`quoted: ${summary}`, 0],
     [`${summary}\n${summary}`, 0], [`sorryAx\n${summary}`, 0],
-  ]) assert.throws(() => modelObservationUnits(output, exit), /typed model observation/);
+  ]) assert.throws(() => modelObservationUnits(output as string, exit as number | null), /typed model observation/);
   assert.equal(modelExecution.count, 54);
 });
 
@@ -276,26 +279,26 @@ test('existing lifetime scope composes the additional model without widening pro
   for (const target of ['js', 'wasm', 'native']) {
     const e = retirementEvidence(target);
     assert.equal(validate(e.nodes, e.report, e.current, target).length, 4);
-    assert.deepEqual(e.nodes.at(-1).dependencies,
+    assert.deepEqual(e.nodes.at(-1)!.dependencies,
       ['session', 'retirement-model', 'builtin-chain/early-retirement:connection']);
   }
 });
 for (const [label, change] of [
-  ['original model substituted', e => { e.report.runs['retirement-lean'] = clone(e.report.runs.lean); }],
-  ['missing additional model', e => { delete e.report.runs['retirement-lean']; }],
-  ['required case absent', e => { e.report.runs['retirement-connection-js'].count = 7; }],
-  ['string count', e => { e.report.runs['retirement-connection-js'].count = '8'; }],
-  ['ordinary fixture substituted', e => { e.report.runs['retirement-connection-js'].command[2] = fixture; }],
-  ['missing execution coverage', e => { delete e.report.runs['retirement-connection-js'].coverage; }],
-  ['missing cleanup premise', e => { e.nodes.at(-1).premises.splice(1, 1); }],
-  ['missing capacity residual', e => { e.nodes.at(-1).residual.splice(1, 1); }],
-  ['physical memory claim added', e => { e.nodes.at(-1).guarantees.push('peak physical memory bounded by maximum child'); }],
-  ['missing model dependency', e => { e.nodes.at(-1).dependencies.splice(1, 1); }],
-  ['scope widened on both sides', e => {
-    e.nodes.at(-1).scope.profile = '*';
-    e.report.runs['retirement-connection-js'].coverage.scopes[0].profile = '*';
+  ['original model substituted', (e: Fixture) => { e.report.runs['retirement-lean'] = clone(e.report.runs.lean); }],
+  ['missing additional model', (e: Fixture) => { delete e.report.runs['retirement-lean']; }],
+  ['required case absent', (e: Fixture) => { e.report.runs['retirement-connection-js'].count = 7; }],
+  ['string count', (e: Fixture) => { (e.report.runs['retirement-connection-js'] as {count: unknown}).count = '8'; }],
+  ['ordinary fixture substituted', (e: Fixture) => { (e.report.runs['retirement-connection-js'].command as string[])[2] = fixture; }],
+  ['missing execution coverage', (e: Fixture) => { delete e.report.runs['retirement-connection-js'].coverage; }],
+  ['missing cleanup premise', (e: Fixture) => { (e.nodes.at(-1)!.premises as string[]).splice(1, 1); }],
+  ['missing capacity residual', (e: Fixture) => { (e.nodes.at(-1)!.residual as string[]).splice(1, 1); }],
+  ['physical memory claim added', (e: Fixture) => { (e.nodes.at(-1)!.guarantees as string[]).push('peak physical memory bounded by maximum child'); }],
+  ['missing model dependency', (e: Fixture) => { e.nodes.at(-1)!.dependencies.splice(1, 1); }],
+  ['scope widened on both sides', (e: Fixture) => {
+    e.nodes.at(-1)!.scope.profile = '*';
+    e.report.runs['retirement-connection-js'].coverage!.scopes[0].profile = '*';
   }],
-]) test(`controlled retirement admission rejects ${label}`, () => {
+] as const) test(`controlled retirement admission rejects ${label}`, () => {
   const e = retirementEvidence(); change(e);
   assert.throws(() => validate(e.nodes, e.report, e.current, 'js'));
 });
@@ -316,7 +319,7 @@ for (const [label, from, to] of [
   ['unconfirmed cleanup reports a successful ACK', 'result => result\n  }', 'result => Ok(true)\n  }'],
   ['family suffix discards retained child executions', '} else {\n              state.current = None\n            }\n            if work >', '} else {\n              state.current = None\n              state.children = []\n            }\n            if work >'],
   ['successor is not retained for parent cleanup', 'state.children.push(next)\n    state.current = Some(next)', 'state.current = Some(next)'],
-]) test(`reviewed retirement source rejects ${label}`, () => {
+] as const) test(`reviewed retirement source rejects ${label}`, () => {
   const requested = retirementBindings(), path = requested[0].provider;
   const source = readFileSync(root + path, 'utf8');
   const changed = replaceReviewed(source, from, to, 'Missing uniquely reviewed route');
@@ -331,7 +334,7 @@ for (const [label, from, to] of [
   ['conservative suffix execution dropped', 'assert_eq(state.children.length(), count - 1)', 'assert_eq(state.children.length(), 0)'],
   ['parent cleanup success ACK omitted', 'assert_true(cleanup_managed_provider(active).unwrap())', 'assert_false(cleanup_managed_provider(active).unwrap())'],
   ['original completed output lost after cleanup', 'assert_true(@execution.completed_output_available(source))', 'assert_false(@execution.completed_output_available(source))'],
-]) test(`retirement counterexample refuses ${label}`, () => {
+] as const) test(`retirement counterexample refuses ${label}`, () => {
   const requested = retirementBindings(), path = retirementFixture;
   const source = readFileSync(root + path, 'utf8');
   const start = source.indexOf('test "audited prefix releases scratch before conservative child custody"');
@@ -354,7 +357,7 @@ for (const [label, from, to] of [
   ['name bytes from another demand', 'producer_read_demand_name_bytes(demand)', 'producer_read_demand_name_bytes(other_demand)'],
   ['unrelated cursor entry ceiling', '@execution.producer_read_demand_entries(demand)', 'cursor.max_entries'],
   ['unrelated cursor value ceiling', '@execution.producer_read_demand_name_bytes(demand)', 'cursor.max_value_bytes'],
-]) test(`checked producer-read demand refuses ${label}`, () => {
+] as const) test(`checked producer-read demand refuses ${label}`, () => {
   const path = 'src/connectors/local/relation_chain_input_preparation.mbt';
   const source = readFileSync(root + path, 'utf8');
   const start = source.indexOf('@execution.bind_completed_operation_input(');
