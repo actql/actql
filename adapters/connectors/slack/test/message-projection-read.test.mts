@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as provider from '../../../../_build/js/release/build/connectors/slack/host_node/host_node.js';
+import * as providerExports from '../../../../_build/js/release/build/connectors/slack/host_node/host_node.js';
 import {messageProjectionFixture,messageProjectionLimits} from './message-projection-read.fixture.mjs';
 import {coalesceSlackMessageReaders,SlackMessageProjectionFailure,
   SLACK_MESSAGE_HISTORY_OPERATION} from '../site/message-history-read.mjs';
+
+type Provider = NonNullable<NonNullable<Parameters<typeof messageProjectionFixture>[1]>['moon']>;
+type ProjectionName = 'slackCoalesceMessageOriginals' | 'slackMessageProjectionRowCount' | 'slackMessageProjectionRowsWire';
+type FailureCause = {code: string};
+const provider = providerExports as typeof providerExports & Provider;
 
 // These cases execute the actual Catalog and actual Common/Account/Credential/
 // SQLite/TLS. Explicit tickets/issuer/material remain component fixtures.
@@ -48,7 +53,7 @@ test('Slack projection refuses actual child incorporation beside derived history
 
 test('Slack projection rejects foreign copied pending and failed reader originals before Common work',async t=>{
   let work=0;
-  const moon={...provider,slackCoalesceMessageOriginals(...args){work++;return provider.slackCoalesceMessageOriginals(...args);}};
+  const moon={...provider,slackCoalesceMessageOriginals(...args: Parameters<Provider['slackCoalesceMessageOriginals']>){work++;return provider.slackCoalesceMessageOriginals(...args);}};
   const f=await messageProjectionFixture(t,{moon}),foreign=await messageProjectionFixture(t);
   for(const override of [{historyReader:{...f.history}},{replyReaders:[{...f.replies}]},
     {replyReaders:[foreign.replies]}])await assert.rejects(f.project(override));
@@ -63,31 +68,31 @@ test('Slack projection rejects foreign copied pending and failed reader original
 
 test('Slack projection current refusal and stop after await prevent any new Common projection',async t=>{
   let work=0;
-  const moon={...provider,slackCoalesceMessageOriginals(...args){work++;return provider.slackCoalesceMessageOriginals(...args);}};
+  const moon={...provider,slackCoalesceMessageOriginals(...args: Parameters<Provider['slackCoalesceMessageOriginals']>){work++;return provider.slackCoalesceMessageOriginals(...args);}};
   const f=await messageProjectionFixture(t,{moon});
   f.mode.current=async()=>{throw Object.assign(new Error('revoked'),{code:'ProjectionRevoked'});};
-  await assert.rejects(f.project(),error=>error instanceof SlackMessageProjectionFailure&&error.cause.code==='ProjectionRevoked');
+  await assert.rejects(f.project(),error=>error instanceof SlackMessageProjectionFailure&&(error.cause as FailureCause).code==='ProjectionRevoked');
   f.mode.current=async operation=>{if(operation===SLACK_MESSAGE_HISTORY_OPERATION)f.replies.requestStop(new Error('stop original reply'));};
   await assert.rejects(f.project(),SlackMessageProjectionFailure);
   assert.equal(work,0);assert.equal(f.state.requests.length,3);f.assertNoPending();
 });
 
 test('Slack projection captures provider receivers and selection bounds before awaited current',async t=>{
-  const calls=[];let moon;
-  moon={...provider};
-  for(const name of ['slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire']){
-    moon[name]=function(...args){assert.equal(this,moon);calls.push(name);return Reflect.apply(provider[name],provider,args);};
+  const calls: ProjectionName[]=[];let moon: {-readonly [Name in keyof Provider]: Provider[Name]};
+  moon={...provider} as typeof moon;
+  for(const name of ['slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire'] as const){
+    (moon as Record<ProjectionName, (...args: unknown[]) => unknown>)[name]=function(this: typeof moon,...args: unknown[]){assert.equal(this,moon);calls.push(name);return Reflect.apply(provider[name],provider,args);};
   }
   const f=await messageProjectionFixture(t,{moon});
-  for(const name of ['slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire']){
+  for(const name of ['slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire'] as const){
     moon[name]=()=>assert.fail('reloaded replacement callback');
   }
-  const names=['id','user'],limits={...messageProjectionLimits},selected=[f.replies];
+  const names=['id','user'],limits={...messageProjectionLimits},selected: object[]=[f.replies];
   f.mode.current=async()=>{names[0]='foreign';limits.maxRows=1;selected[0]={...f.replies};};
   const result=await f.project({names,limits,replyReaders:selected});
   assert.equal(result.rowCount,2);assert.deepEqual(Object.keys(result.rows[0]),['id','user']);
   assert.equal(result.rows[0].user,null);
-  assert.deepEqual(calls,['slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire']);
+  assert.deepEqual(calls,['slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire'] as const);
 });
 
 test('Slack projection bounded work output and own-data configuration remain fail closed',async t=>{
@@ -109,7 +114,7 @@ test('Slack projection bounded work output and own-data configuration remain fai
 
 test('Slack projection missing partial private bridge group refuses before dependent IO',async t=>{
   const f=await messageProjectionFixture(t);
-  const moon={...provider};delete moon.slackMessageProjectionRowCount;
+  const moon={...provider};delete (moon as {slackMessageProjectionRowCount?: unknown}).slackMessageProjectionRowCount;
   assert.throws(()=>f.create({moon}),{code:'SlackMessageOriginalRuntimeUnavailable'});
   assert.equal(f.state.requests.length,3);
   const inherited=Object.create({historyReader:f.history});

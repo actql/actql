@@ -7824,3 +7824,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/initial-control-release-metadata.test.d.mts
 /scripts/union-budget-failure-retention.test.mjs
 /scripts/union-budget-failure-retention.test.d.mts
+
+/adapters/connectors/slack/test/message-projection-read.fixture.mjs
+/adapters/connectors/slack/test/message-projection-read.fixture.d.mts
+/adapters/connectors/slack/test/message-projection-read.test.mjs
+/adapters/connectors/slack/test/message-projection-read.test.d.mts

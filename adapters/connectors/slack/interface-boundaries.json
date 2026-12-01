@@ -2446,43 +2446,43 @@
                 "anchor": "test('Slack replies cannot select an unconsumed page or a failed history original'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection uses original completed history replies and retains first checked output'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection actual prefix refuses null and changed established fields without another send'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection retains original nested reaction absence and refuses explicit null contradiction'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection refuses actual child incorporation beside derived history zero'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection rejects foreign copied pending and failed reader originals before Common work'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection current refusal and stop after await prevent any new Common projection'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection captures provider receivers and selection bounds before awaited current'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection bounded work output and own-data configuration remain fail closed'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection missing partial private bridge group refuses before dependent IO'"
               },
               {
-                "path": "adapters/connectors/slack/test/message-projection-read.test.mjs",
+                "path": "adapters/connectors/slack/test/message-projection-read.test.mts",
                 "anchor": "test('Slack projection preserves the original current callback receiver across completed reader reuse'"
               },
               {
