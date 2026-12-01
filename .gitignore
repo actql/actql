@@ -8602,3 +8602,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/model-resume-public-process.mjs
 /scripts/fixtures/model-resume-public-process.d.mts
+
+/scripts/packed-provider-ai-sdk.test.mjs
+/scripts/packed-provider-ai-sdk.test.d.mts

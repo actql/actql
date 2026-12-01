@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {access, lstat, mkdtemp, mkdir, writeFile, readFile, copyFile, cp, rm, glob} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -12,10 +12,21 @@ import {runPackedProviderAI, checkPackedProviderObservation,
 
 import {observeEnteredCancellation} from './fixtures/normal-provider-diagnostics.fixture.mjs';
 
+type Observation = Parameters<typeof checkPackedProviderObservation>[0]['observation'];
+type ProviderOptions = NonNullable<Parameters<typeof runPackedProviderAI>[1]>;
+type ProviderCommand = NonNullable<ProviderOptions['command']>;
+type ProviderReport = Awaited<ReturnType<typeof runPackedProviderAI>>;
+type FixtureProfile = {usage: string | null; timeout: string | null};
+type PhaseCall = {case: string; phase: string; profile: FixtureProfile; cwd: string; raw?: string; modulesInode: number; pid: number};
+type WorkflowStep = {id?: string; run?: string; uses?: string; if?: string; with?: Record<string, string>; 'continue-on-error'?: boolean};
+type WorkflowJob = {steps: WorkflowStep[]; needs: string[]; strategy?: unknown; if?: string; 'timeout-minutes'?: number};
+type Workflow = {jobs: Record<string, WorkflowJob>};
+type FailureVariant = readonly [pid: number, observation: Observation];
+
 test('entered Model cancellation starts the concurrent wait only after original peer entry', async () => {
-  const entered = Promise.withResolvers();
+  const entered = Promise.withResolvers<void>();
   const observed = Promise.withResolvers();
-  const steps = [];
+  const steps: string[] = [];
   const terminal = {status: 'needs_reconciliation'};
   const result = observeEnteredCancellation({
     awaitEntry: () => entered.promise,
@@ -37,7 +48,7 @@ test('entered Model cancellation starts the concurrent wait only after original 
 
 test('missing Model peer entry does not start wait or issue cancellation', async () => {
   const failure = new Error('OriginalEnteredRequestUnavailable');
-  const steps = [];
+  const steps: string[] = [];
   await assert.rejects(observeEnteredCancellation({
     awaitEntry: async () => { throw failure; },
     wait: () => assert.fail('Unexpected wait'),
@@ -50,7 +61,7 @@ test('missing Model peer entry does not start wait or issue cancellation', async
 test('entered Model cancellation retains the first failure while its other operation settles', async () => {
   const waitFailed = Object.assign(new Error('WaitTimeout'), {code: 'WaitTimeout'});
   const cancelFailed = new Error('CancelObservationFailed');
-  const waitOnlySteps = [];
+  const waitOnlySteps: string[] = [];
   await assert.rejects(observeEnteredCancellation({
     awaitEntry: async () => {},
     wait: async () => { throw waitFailed; },
@@ -61,7 +72,7 @@ test('entered Model cancellation retains the first failure while its other opera
 
   for (const waitFirst of [true, false]) {
     const observed = Promise.withResolvers();
-    const steps = [];
+    const steps: string[] = [];
     const result = observeEnteredCancellation({
       awaitEntry: async () => {},
       wait: () => observed.promise,
@@ -84,8 +95,8 @@ test('entered Model cancellation retains the first failure while its other opera
   }
 });
 
-function httpFailureObservation(status, pid, sends) {
-  const cid = digit => 'sha256:' + digit.repeat(64);
+function httpFailureObservation(status: number, pid: number, sends: number) {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const evidence = Object.fromEntries(['model_attempt_accounting', 'model_attempt_outcome',
     'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']
     .map((role, index) => [role, {cid: cid(String(index)), holdingCid: cid('a')}]));
@@ -97,7 +108,7 @@ function httpFailureObservation(status, pid, sends) {
     }};
 }
 
-async function withFixtureGitHubSource(source, action) {
+async function withFixtureGitHubSource<T>(source: string, action: () => Promise<T>) {
   const original = process.env.GITHUB_SHA;
   process.env.GITHUB_SHA = source;
   try {return await action();}
@@ -109,7 +120,7 @@ async function withFixtureGitHubSource(source, action) {
 
 // Real Git/tar/inventory acquisition; installs and business processes below are
 // explicit command ports, not a Common, normal Host or provider acceptance run.
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-optional-provider-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const repository = join(root, 'source'), retained = join(root, 'original'), archives = join(root, 'archives');
@@ -133,45 +144,46 @@ async function fixture(t) {
   await mkdir(join(repository, 'adapters/host-node/fixtures'), {recursive: true});
   await copyFile(new URL('../adapters/host-node/fixtures/work-observation.fixture.mjs', import.meta.url),
     join(repository, 'adapters/host-node/fixtures/work-observation.fixture.mjs'));
-  const git = args => execFileSync('git', args, {cwd: repository, encoding: 'utf8'}).trim();
+  const git = (args: string[]) => execFileSync('git', args, {cwd: repository, encoding: 'utf8'}).trim();
   git(['init', '-q']); git(['add', '.']);
   git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture']);
   const source = {sha: git(['rev-parse', 'HEAD']), dirty: false};
-  const pack = destination => name => copyFile(join(archives, 'actql-' + name + '-0.0.0-development.tgz'),
+  const pack = (destination: string) => (name: string) => copyFile(join(archives, 'actql-' + name + '-0.0.0-development.tgz'),
     join(destination, 'actql-' + name + '-0.0.0-development.tgz'));
   await packClientPackages({repository, destination: retained, pack: pack(retained)});
   const optional = join(retained, 'optional-provider');
   await packClientPackages({repository, destination: optional, names: ['provider-ai-sdk'], pack: pack(optional)});
-  const phases = [], installs = [], preparations = [], phaseCalls = [];
-  const command = async (cmd, args, options) => {
+  const phases: string[] = [], installs: (readonly string[])[] = [];
+  const preparations: {cwd: string; raw?: string}[] = [], phaseCalls: PhaseCall[] = [];
+  const command = (async (cmd: string, args: readonly string[], options?: Parameters<ProviderCommand>[2]) => {
     // Exercise the same exclusive output rule as execute(), so reusing one
     // install-node raw filename across preparations is an actual fixture error.
-    if (options.raw) await writeFile(join(options.raw, options.name + '.stdout'), '', {flag: 'wx'});
+    if (options!.raw) await writeFile(join(options!.raw, options!.name! + '.stdout'), '', {flag: 'wx'});
     if (cmd === 'npm') {
       installs.push(args);
-      preparations.push({cwd: options.cwd, raw: options.raw});
+      preparations.push({cwd: options!.cwd!, raw: options!.raw});
       for (const name of [...CLIENT_PACKAGES, 'provider-ai-sdk']) {
-        await cp(join(archives, name, 'package'), join(options.cwd, 'node_modules/@actql', name), {recursive: true});
+        await cp(join(archives, name, 'package'), join(options!.cwd!, 'node_modules/@actql', name), {recursive: true});
       }
       return {stdout: '', pid: 70000};
     }
-    const phase = args[1], caseId = basename(dirname(options.cwd)); phases.push(phase);
-    assert(!Object.hasOwn(options.env, 'OPENAI_API_KEY'), 'Fixture must not inherit the operator credential');
-    const modules = await lstat(join(options.cwd, 'node_modules'));
+    const phase = args[1], caseId = basename(dirname(options!.cwd!)); phases.push(phase);
+    assert(!Object.hasOwn(options!.env!, 'OPENAI_API_KEY'), 'Fixture must not inherit the operator credential');
+    const modules = await lstat(join(options!.cwd!, 'node_modules'));
     assert(modules.isDirectory() && !modules.isSymbolicLink());
-    const profilePath = join(options.cwd, 'case-profile.fixture.json');
-    let profile;
+    const profilePath = join(options!.cwd!, 'case-profile.fixture.json');
+    let profile: FixtureProfile;
     if (phase === 'cold') {
-      await access(join(options.cwd, '.state'));
-      profile = JSON.parse(await readFile(profilePath, 'utf8'));
+      await access(join(options!.cwd!, '.state'));
+      profile = JSON.parse(await readFile(profilePath, 'utf8')) as FixtureProfile;
     } else {
-      await assert.rejects(access(join(options.cwd, '.state')), {code: 'ENOENT'}); await mkdir(join(options.cwd, '.state'));
+      await assert.rejects(access(join(options!.cwd!, '.state')), {code: 'ENOENT'}); await mkdir(join(options!.cwd!, '.state'));
       profile = {usage: phase === 'project-key' ? 'reported' : phase.startsWith('usage-') ? phase.slice(6) : null,
         timeout: phase.startsWith('timeout-') ? phase.slice(8) : null};
       await writeFile(profilePath, JSON.stringify(profile), {flag: 'wx'});
     }
     const pid = 70001 + phaseCalls.length;
-    phaseCalls.push({case: caseId, phase, profile, cwd: options.cwd, raw: options.raw, modulesInode: modules.ino, pid});
+    phaseCalls.push({case: caseId, phase, profile, cwd: options!.cwd!, raw: options!.raw, modulesInode: modules.ino, pid});
     const sends = ['cold', 'missing-key'].includes(phase) ? 0 : phase === 'warm' ? 2 : 1;
     return {pid, stdout: JSON.stringify({phase,
       firstCloseReturned: true, aliveScopedFD0: true,
@@ -184,7 +196,7 @@ async function fixture(t) {
         : {tasks: 1, requests: 1, ...(profile.usage === null ? {} : {usageMode: profile.usage, usageCaptures: 1})}),
       ...(profile.timeout === null ? {} : {timeoutMode: profile.timeout, preserveOriginalState: true}),
       ...(phase === 'timeout-call' ? {continuousWrites: 3, responseClosedBeforeFirstClose: true} : {})})};
-  };
+  }) as ProviderCommand;
   return {root, repository, retained, optional, source, command, phases, installs, preparations, phaseCalls};
 }
 
@@ -194,10 +206,10 @@ test('optional normal pack reuses lifecycle producer without changing required f
   // Exercise the actual default npm callback on a tiny authored package only.
   const extra = join(f.root, 'actual-optional');
   await packClientPackages({repository: f.repository, destination: extra, names: ['provider-ai-sdk']});
-  const original = JSON.parse(await readFile(join(extra, 'packed-client-packages.json')));
+  const original = JSON.parse(await readFile(join(extra, 'packed-client-packages.json'), 'utf8')) as {tarballs: Record<string, string>; revision: string};
   assert.deepEqual(Object.keys(original.tarballs), ['provider-ai-sdk']);
   assert.equal(original.revision, f.source.sha);
-  assert.deepEqual(Object.keys(JSON.parse(required).tarballs), CLIENT_PACKAGES);
+  assert.deepEqual(Object.keys(JSON.parse(required.toString()).tarballs), CLIENT_PACKAGES);
   assert.deepEqual(await readFile(join(f.retained, 'packed-client-packages.json')), required);
 });
 
@@ -217,7 +229,7 @@ test('optional usage consumers retain separate fresh installations and warm shar
   assert.notEqual(oneCall.pid, savedOneCall.pid);
   for (const value of usage) {
     assert.notEqual(value.cwd, warm.cwd); assert.notEqual(value.modulesInode, warm.modulesInode);
-    const mode = value.phase.slice(6), actual = result.phases.find(row => row.case === value.case && row.phase === value.phase).actual;
+    const mode = value.phase.slice(6), actual = result.phases.find(row => row.case === value.case && row.phase === value.phase)!.actual!;
     assert.equal(actual.usageMode, mode); assert.equal(actual.usageCaptures, 1);
   }
   assert.equal(new Set(usage.map(row => row.cwd)).size, 3);
@@ -230,7 +242,7 @@ test('optional usage consumers retain separate fresh installations and warm shar
   assert.equal(result.preparations.length, f.preparations.length);
 });
 
-function directObservation(caseId, phase) {
+function directObservation(caseId: string, phase: string) {
   const cold = phase === 'cold';
   const lost = caseId === 'direct-response-loss';
   const partial = caseId === 'direct-partial-raw';
@@ -276,17 +288,18 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
   const f = await fixture(t);
   await rm(f.optional, {recursive: true});
   const cases = ['direct-project', 'direct-response-loss', 'direct-partial-raw'];
-  const installed = [], child = [];
-  let replacedScope, replacedAttempt, replacedDependencyClosure, replacedRaw;
-  const command = async (cmd, args, options) => {
+  const installed: string[] = [], child: {caseId: string; phase: string; pid: number; cwd: string}[] = [];
+  let replacedScope: string | undefined, replacedAttempt: string | undefined;
+  let replacedDependencyClosure: string | undefined, replacedRaw: string | undefined;
+  const command = (async (cmd: string, args: readonly string[], options?: Parameters<ProviderCommand>[2]) => {
     if (cmd === 'npm') {
       assert(args.includes('--offline') && args.includes('--ignore-scripts=false'));
       assert.equal(args.filter(x => x.endsWith('.tgz')).length, CLIENT_PACKAGES.length);
       assert(!args.some(x => x.includes('provider-ai-sdk')));
-      installed.push(options.cwd);
+      installed.push(options!.cwd!);
       for (const tar of args.filter(x => x.endsWith('.tgz'))) {
         const packageName = basename(tar).slice('actql-'.length, -'-0.0.0-development.tgz'.length);
-        const destination = join(options.cwd, 'node_modules/@actql', packageName);
+        const destination = join(options!.cwd!, 'node_modules/@actql', packageName);
         await mkdir(destination, {recursive: true});
         execFileSync('tar', ['-xzf', tar, '--strip-components', '1', '-C', destination]);
       }
@@ -294,16 +307,16 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     }
     assert.equal(cmd, process.execPath);
     assert.equal(args[0], 'fixture.mjs');
-    const phase = args[1], caseId = basename(dirname(options.cwd)), pid = 70001 + child.length;
+    const phase = args[1], caseId = basename(dirname(options!.cwd!)), pid = 70001 + child.length;
     const observation = directObservation(caseId, phase);
     if (phase === 'cold' && caseId === replacedScope) observation.originalAuthorityScopeCid = 'sha256:' + '5'.repeat(64);
     if (phase === 'cold' && caseId === replacedAttempt) observation.directJournal.attemptCid = 'sha256:' + 'a'.repeat(64);
     if (phase === 'cold' && caseId === replacedDependencyClosure) observation.directDependencyClosure.sha256 = 'c'.repeat(64);
-    if (phase === 'cold' && caseId === replacedRaw) observation.directRaw.descriptorCid = 'sha256:' + 'f'.repeat(64);
-    child.push({caseId, phase, pid, cwd: options.cwd});
+    if (phase === 'cold' && caseId === replacedRaw) observation.directRaw!.descriptorCid = 'sha256:' + 'f'.repeat(64);
+    child.push({caseId, phase, pid, cwd: options!.cwd!});
     return {pid, stdout: JSON.stringify(observation)};
-  };
-  const execute = root => withFixtureGitHubSource(f.source.sha, () =>
+  }) as ProviderCommand;
+  const execute = (root: string) => withFixtureGitHubSource(f.source.sha, () =>
     runPackedProviderAI(join(f.root, root), {...f, cases, command}));
   const result = await execute('direct');
   assert.equal(result.complete, true);
@@ -315,27 +328,27 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
   }
   replacedScope = 'direct-response-loss';
   await assert.rejects(execute('replaced-scope'));
-  const refused = JSON.parse(await readFile(join(f.root, 'replaced-scope/summary.json')));
+  const refused = JSON.parse(await readFile(join(f.root, 'replaced-scope/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(refused.complete, false);
-  assert.equal(refused.phases.find(row => row.case === replacedScope && row.phase === 'cold').status, 'failed');
+  assert.equal(refused.phases.find(row => row.case === replacedScope && row.phase === 'cold')!.status, 'failed');
   replacedScope = undefined;
   replacedAttempt = 'direct-response-loss';
   await assert.rejects(execute('replaced-attempt'));
-  const substituted = JSON.parse(await readFile(join(f.root, 'replaced-attempt/summary.json')));
+  const substituted = JSON.parse(await readFile(join(f.root, 'replaced-attempt/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(substituted.complete, false);
-  assert.equal(substituted.phases.find(row => row.case === replacedAttempt && row.phase === 'cold').status, 'failed');
+  assert.equal(substituted.phases.find(row => row.case === replacedAttempt && row.phase === 'cold')!.status, 'failed');
   replacedAttempt = undefined;
   replacedDependencyClosure = 'direct-project';
   await assert.rejects(execute('replaced-dependency-closure'));
-  const changed = JSON.parse(await readFile(join(f.root, 'replaced-dependency-closure/summary.json')));
+  const changed = JSON.parse(await readFile(join(f.root, 'replaced-dependency-closure/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(changed.complete, false);
-  assert.equal(changed.phases.find(row => row.case === replacedDependencyClosure && row.phase === 'cold').status, 'failed');
+  assert.equal(changed.phases.find(row => row.case === replacedDependencyClosure && row.phase === 'cold')!.status, 'failed');
   replacedDependencyClosure = undefined;
   replacedRaw = 'direct-partial-raw';
   await assert.rejects(execute('replaced-raw'));
-  const foreign = JSON.parse(await readFile(join(f.root, 'replaced-raw/summary.json')));
+  const foreign = JSON.parse(await readFile(join(f.root, 'replaced-raw/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(foreign.complete, false);
-  assert.equal(foreign.phases.find(row => row.case === replacedRaw && row.phase === 'cold').status, 'failed');
+  assert.equal(foreign.phases.find(row => row.case === replacedRaw && row.phase === 'cold')!.status, 'failed');
 });
 
 test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials and the wrong terminal state', () => {
@@ -350,11 +363,11 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
     ['direct-project', 'cold', {modelCredentialReads: 1}],
     ['direct-project', 'cold', {directDnsStarted: 1}],
     ['direct-project', 'cold', {directResult: undefined}],
-    ['direct-project', 'cold', {directResult: {...directObservation('direct-project', 'cold').directResult,
+    ['direct-project', 'cold', {directResult: {...(directObservation('direct-project', 'cold') as {directResult: object}).directResult,
       rows: [{id: 'original-text', outcome: 'ok', value: {answer: 'true'}}]}}],
-    ['direct-project', 'cold', {directResult: {...directObservation('direct-project', 'cold').directResult,
-      columns: directObservation('direct-project', 'cold').directResult.columns.toReversed()}}],
-    ['direct-response-loss', 'cold', {directResult: directObservation('direct-project', 'cold').directResult}],
+    ['direct-project', 'cold', {directResult: {...(directObservation('direct-project', 'cold') as {directResult: object}).directResult,
+      columns: (directObservation('direct-project', 'cold') as {directResult: {columns: object[]}}).directResult.columns.toReversed()}}],
+    ['direct-response-loss', 'cold', {directResult: (directObservation('direct-project', 'cold') as {directResult: object}).directResult}],
     ['direct-response-loss', 'direct-response-loss', {directDnsStarted: 1}],
     ['direct-response-loss', 'cold', {calls: 1}],
     ['direct-response-loss', 'cold', {originalTerminalStatus: 'succeeded'}],
@@ -368,7 +381,7 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
     ['direct-partial-raw', 'direct-partial-raw', {directPeerClosedBeforeFirstClose: undefined}],
     ['direct-partial-raw', 'cold', {directRaw: directObservation('direct-project', 'cold').directRaw}],
     ['direct-partial-raw', 'cold', {directRaw: undefined}],
-  ]) {
+  ] satisfies readonly (readonly [string, string, Observation])[]) {
     const observation = directObservation(caseId, phase);
     const selected = {caseId, phase, originalPid: 1, pid: 2};
     checkPackedProviderObservation({...selected, observation});
@@ -384,7 +397,7 @@ test('optional timeout originals retain independent installations and same-profi
     ['usage-reported', ['usage-reported', 'cold']],
     ['usage-zero', ['usage-zero']], ['usage-absent', ['usage-absent']],
     ['timeout-headers', ['timeout-headers', 'cold']], ['timeout-body', ['timeout-body', 'cold']],
-    ['timeout-call', ['timeout-call', 'cold']]];
+    ['timeout-call', ['timeout-call', 'cold']]] as const;
   assert.deepEqual(result.phases.map(row => `${row.case}/${row.phase}`).sort(),
     required.flatMap(([id, phases]) => phases.map(phase => `${id}/${phase}`)).sort());
   assert.equal(result.complete, true);assert(result.phases.every(row => row.status === 'passed'));
@@ -409,14 +422,14 @@ test('optional timeout originals retain independent installations and same-profi
     assert.equal(calls[0].modulesInode, calls[1].modulesInode);assert.notEqual(calls[0].pid, calls[1].pid);
     assert.deepEqual(calls[0].profile, {usage: null, timeout: mode});assert.deepEqual(calls[1].profile, calls[0].profile);
     const cold = result.phases.find(row => row.case === id && row.phase === 'cold');
-    assert.equal(cold.actual.timeoutMode, mode);assert.equal(cold.actual.preserveOriginalState, true);
-    assert.equal(cold.actual.originalUnknown, true);assert.equal(cold.actual.zeroResend, true);
-    assert.equal(cold.actual.calls, 0);assert.equal(cold.actual.egressChecks, 0);
-    assert.equal(cold.actual.originalSavedFirst, undefined);
+    assert.equal(cold!.actual!.timeoutMode, mode);assert.equal(cold!.actual!.preserveOriginalState, true);
+    assert.equal(cold!.actual!.originalUnknown, true);assert.equal(cold!.actual!.zeroResend, true);
+    assert.equal(cold!.actual!.calls, 0);assert.equal(cold!.actual!.egressChecks, 0);
+    assert.equal(cold!.actual!.originalSavedFirst, undefined);
     if (mode === 'call') {
       const original = result.phases.find(row => row.case === id && row.phase === id);
-      assert.equal(original.actual.continuousWrites, 3);
-      assert.equal(original.actual.responseClosedBeforeFirstClose, true);
+      assert.equal(original!.actual!.continuousWrites, 3);
+      assert.equal(original!.actual!.responseClosedBeforeFirstClose, true);
     }
   }
 });
@@ -447,7 +460,7 @@ test('whole-call timeout observation requires continuous body writes and peer cl
 
 test('optional timeout cold completion refuses mismatched Unknown, resend, profile, process and close evidence', async t => {
   const originalPid = 70001, pid = 70002;
-  const observation = mode => ({phase: 'cold', calls: 0, egressChecks: 0, firstCloseReturned: true,
+  const observation = (mode: string) => ({phase: 'cold', calls: 0, egressChecks: 0, firstCloseReturned: true,
     aliveScopedFD0: true, registeredSdk: true, projectCredential: true, projectTlsConnects: 0,
     timeoutMode: mode, preserveOriginalState: true, originalUnknown: true, zeroResend: true});
   for (const mode of ['headers', 'body', 'call'])
@@ -459,19 +472,19 @@ test('optional timeout cold completion refuses mismatched Unknown, resend, profi
     ['headers', {calls: 1}], ['body', {egressChecks: 1}], ['headers', {timeoutMode: 'body'}],
     ['body', {preserveOriginalState: false}], ['headers', {firstCloseReturned: false}],
     ['body', {aliveScopedFD0: false}], ['headers', {}, true],
-  ]) {
+  ] satisfies readonly (readonly [string, Observation, boolean?])[]) {
     assert.throws(() => checkPackedProviderObservation({caseId: 'timeout-' + mode, phase: 'cold',
       pid: samePid ? originalPid : pid, originalPid, observation: {...observation(mode), ...change}}));
   }
   const f = await fixture(t), root = join(f.root, 'invalid'), id = 'timeout-body';
   await assert.rejects(withFixtureGitHubSource(f.source.sha, () => runPackedProviderAI(root, {...f, command: async (cmd, args, options) => {
     const result = await f.command(cmd, args, options);
-    return args[1] === 'cold' && basename(dirname(options.cwd)) === id
+    return args[1] === 'cold' && basename(dirname(options!.cwd!)) === id
       ? {...result, stdout: JSON.stringify({...JSON.parse(result.stdout), zeroResend: false})} : result;
   }})));
-  const report = JSON.parse(await readFile(join(root, 'summary.json')));
+  const report = JSON.parse(await readFile(join(root, 'summary.json'), 'utf8')) as ProviderReport;
   assert.equal(report.complete, false);
-  assert.equal(report.phases.find(row => row.case === id && row.phase === 'cold').status, 'failed');
+  assert.equal(report.phases.find(row => row.case === id && row.phase === 'cold')!.status, 'failed');
   assert(report.phases.filter(row => row.case !== id).every(row => row.status === 'passed'));
 });
 
@@ -481,10 +494,10 @@ test('failed timeout original retains primary and cannot start a replacement col
     if (cmd !== 'npm' && args[1] === 'timeout-headers') throw primary;
     return f.command(cmd, args, options);
   }})), actual => actual === primary);
-  const report = JSON.parse(await readFile(join(root, 'summary.json')));
+  const report = JSON.parse(await readFile(join(root, 'summary.json'), 'utf8')) as ProviderReport;
   assert.equal(report.complete, false);
-  assert.equal(report.phases.find(row => row.case === 'timeout-headers' && row.phase === 'timeout-headers').status, 'failed');
-  assert.equal(report.phases.find(row => row.case === 'timeout-headers' && row.phase === 'cold').status, 'unexecuted');
+  assert.equal(report.phases.find(row => row.case === 'timeout-headers' && row.phase === 'timeout-headers')!.status, 'failed');
+  assert.equal(report.phases.find(row => row.case === 'timeout-headers' && row.phase === 'cold')!.status, 'unexecuted');
   assert(!f.phaseCalls.some(row => row.case === 'timeout-headers' && row.phase === 'cold'));
   assert(report.phases.filter(row => row.case !== 'timeout-headers').every(row => row.status === 'passed'));
 });
@@ -495,18 +508,18 @@ test('optional timeout completion rechecks every independent installed package i
   await assert.rejects(withFixtureGitHubSource(f.source.sha, () => runPackedProviderAI(root, {...f, command: async (cmd, args, options) => {
     const result = await f.command(cmd, args, options);
     if (args[1] === 'cold' || ['missing-key', 'usage-zero', 'usage-absent'].includes(args[1])) {
-      const index = f.preparations.findIndex(prepared => prepared.cwd === options.cwd);
-      assert(index >= 0); assert(!consumers.has(options.cwd)); consumers.add(options.cwd);
+      const index = f.preparations.findIndex(prepared => prepared.cwd === options!.cwd!);
+      assert(index >= 0); assert(!consumers.has(options!.cwd!)); consumers.add(options!.cwd!);
       const name = packages[index % packages.length]; changed.add(name);
-      await writeFile(join(options.cwd, 'node_modules/@actql', name, 'index.mjs'), 'changed original package\n');
+      await writeFile(join(options!.cwd!, 'node_modules/@actql', name, 'index.mjs'), 'changed original package\n');
     }
     return result;
   }})), /OptionalProviderSoftwareChanged/u);
   assert.deepEqual([...changed].sort(), packages.sort(), 'Exercise every original package type across the independent installations');
   assert.deepEqual([...consumers].sort(), f.preparations.map(value => value.cwd).sort());
-  const report = JSON.parse(await readFile(join(root, 'summary.json')));
+  const report = JSON.parse(await readFile(join(root, 'summary.json'), 'utf8')) as ProviderReport;
   assert.equal(report.complete, false);assert(report.phases.every(row => row.status === 'passed'));
-  assert.equal(report.cleanup.length, f.preparations.length);
+  assert.equal(report.cleanup!.length, f.preparations.length);
 });
 
 test('required-five consumers remain offline and never discover optional siblings', async t => {
@@ -521,7 +534,7 @@ test('required-five consumers remain offline and never discover optional sibling
 test('optional source, selection and changed archive refuse before any install', async t => {
   for (const mode of ['source', 'extra', 'bytes']) {
     const f = await fixture(t), file = join(f.optional, 'packed-client-packages.json');
-    const manifest = JSON.parse(await readFile(file));
+    const manifest = JSON.parse(await readFile(file, 'utf8')) as {revision: string; tarballs: Record<string, string>};
     if (mode === 'source') manifest.revision = 'f'.repeat(40);
     if (mode === 'extra') manifest.tarballs.sdk = 'a'.repeat(64);
     await writeFile(file, JSON.stringify(manifest));
@@ -536,7 +549,8 @@ test('optional consumer refuses a foreign hosted SHA before output or installati
   const f = await fixture(t), original = process.env.GITHUB_SHA, destination = join(f.root, 'foreign-source');
   const foreign = (f.source.sha[0] === '0' ? '1' : '0') + f.source.sha.slice(1);
   await withFixtureGitHubSource(foreign, () => assert.rejects(runPackedProviderAI(destination, f),
-    error => error.code === 'ERR_ASSERTION' && error.actual === f.source.sha && error.expected === foreign));
+    (error): boolean => (error as assert.AssertionError).code === 'ERR_ASSERTION' &&
+      (error as assert.AssertionError).actual === f.source.sha && (error as assert.AssertionError).expected === foreign));
   assert.equal(process.env.GITHUB_SHA, original);
   assert.deepEqual(f.installs, []); assert.deepEqual(f.phases, []);
   await assert.rejects(access(destination), {code: 'ENOENT'});
@@ -552,10 +566,10 @@ test('warm failure preserves primary and cannot start a cold replacement port', 
     }})), actual => actual === primary);
   assert.equal(process.env.GITHUB_SHA, original);
   assert(!f.phaseCalls.some(row => row.case === 'warm' && row.phase === 'cold'));
-  const report = JSON.parse(await readFile(join(f.root, 'failed/summary.json')));
+  const report = JSON.parse(await readFile(join(f.root, 'failed/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(report.complete, false);
-  assert.equal(report.phases.find(row => row.case === 'warm' && row.phase === 'warm').status, 'failed');
-  assert.equal(report.phases.find(row => row.case === 'warm' && row.phase === 'cold').status, 'unexecuted');
+  assert.equal(report.phases.find(row => row.case === 'warm' && row.phase === 'warm')!.status, 'failed');
+  assert.equal(report.phases.find(row => row.case === 'warm' && row.phase === 'cold')!.status, 'unexecuted');
   assert(report.phases.filter(row => row.phase.startsWith('usage-')).every(row => row.status === 'passed'));
 });
 
@@ -567,10 +581,10 @@ test('optional usage completion refuses mismatched evidence and retained close o
       const result = await f.command(cmd, args, options);
       return args[1] === 'usage-zero' ? {...result, stdout: JSON.stringify({...JSON.parse(result.stdout), ...change})} : result;
     }})));
-    const report = JSON.parse(await readFile(join(root, 'summary.json')));
+    const report = JSON.parse(await readFile(join(root, 'summary.json'), 'utf8')) as ProviderReport;
     assert.equal(report.complete, false);
-    assert.equal(report.phases.find(row => row.case === 'usage-zero' && row.phase === 'usage-zero').status, 'failed');
-    assert.equal(report.phases.find(row => row.case === 'usage-absent' && row.phase === 'usage-absent').status, 'passed');
+    assert.equal(report.phases.find(row => row.case === 'usage-zero' && row.phase === 'usage-zero')!.status, 'failed');
+    assert.equal(report.phases.find(row => row.case === 'usage-absent' && row.phase === 'usage-absent')!.status, 'passed');
   }
 });
 
@@ -586,7 +600,7 @@ test('Project acceptance requires the original environment credential path and n
     [{...original, projectCredential: false}, 1, undefined],
     [{...original, projectTlsConnects: 0}, 1, undefined],
     [{...saved, projectTlsConnects: 1}, 2, 1],
-  ]) {
+  ] satisfies readonly (readonly [Observation & {phase: string}, number, number?])[]) {
     assert.throws(() => checkPackedProviderObservation({
       caseId: 'project-key', phase: observation.phase, pid, originalPid, observation,
     }));
@@ -598,7 +612,7 @@ test('a registered Responses Task over its Host ceiling must refuse before any M
   const observation = {phase, rejected: 'MoonBitHostFailure', credentialReads: 0,
     tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0, modelAttempts: 0,
     aliveScopedFD0: true, usageCaptures: 0};
-  const verify = value => checkPackedProviderObservation({caseId: phase, phase, pid: 70001, observation: value});
+  const verify = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 70001, observation: value});
   assert.doesNotThrow(() => verify(observation));
   for (const [key, value] of Object.entries({rejected: 'OtherRefusal', credentialReads: 1,
     tlsAttempts: 1, peerConnections: 1, calls: 1, modelStarts: 1, modelScopes: 1, modelAttempts: 1,
@@ -623,7 +637,7 @@ test('registered terminal failures require original Saved in a distinct zero-egr
     checkPackedProviderObservation({caseId, phase: 'cold', pid: 2, originalPid: 1, observation: cold});
     for (const [pid, observation] of [[1, cold], [2, {...cold, originalSavedFirst: false}],
       [2, {...cold, originalModelStarts: 1}], [2, {...cold, egressChecks: 1}],
-      [2, {...cold, terminalFailure: 'schema_invalid'}]]) {
+      [2, {...cold, terminalFailure: 'schema_invalid'}]] satisfies readonly FailureVariant[]) {
       assert.throws(() => checkPackedProviderObservation({caseId, phase: 'cold', pid, originalPid: 1, observation}));
     }
   }
@@ -645,7 +659,7 @@ test('external duplicate fetch refuses before transport and keeps the same faile
     assert.throws(() => checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation}));
   }
   for (const [pid, observation] of [[1, cold], [2, {...cold, originalFailureObserved: false}],
-    [2, {...cold, calls: 1}], [2, {...cold, usageCaptures: 1}]]) {
+    [2, {...cold, calls: 1}], [2, {...cold, usageCaptures: 1}]] satisfies readonly FailureVariant[]) {
     assert.throws(() => checkPackedProviderObservation({caseId, phase: 'cold', pid, originalPid: 1, observation}));
   }
 });
@@ -653,10 +667,10 @@ test('external duplicate fetch refuses before transport and keeps the same faile
 test('optional diagnostic selection retains nested inventories and bounded usage evidence without keys or state', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-provider-diagnostic-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
   const upload = ci.jobs['client-model-packed'].steps.find(step => step.with?.path?.includes('/optional-provider/summary.json'));
   const prefix = '${{ runner.temp }}/client-model-packed/optional-provider/';
-  const patterns = upload.with.path.split('\n').filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length));
+  const patterns = upload!.with!.path.split('\n').filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length));
   const expected = ['summary.json'];
   const privateFiles = [];
   for (const name of ['warm', 'missing-key', 'project-key', 'rate-limit', 'usage-reported', 'usage-zero', 'usage-absent',
@@ -688,51 +702,51 @@ test('required Node Model consumers share one producer and retain the original a
     'registered-checkpoint-missing-binding', 'registered-checkpoint-stale-lease',
     'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   ]);
-  const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
   const producer = ci.jobs['client-packages'];
   const optional = producer.steps.filter(step => step.run?.includes("names: ['provider-ai-sdk']"));
   assert.equal(optional.length, 1);
   const upload = producer.steps.find(step => step.id === 'packages');
-  assert(producer.steps.indexOf(optional[0]) < producer.steps.indexOf(upload));
+  assert(producer.steps.indexOf(optional[0]) < producer.steps.indexOf(upload!));
   const model = ci.jobs['client-model-packed'];
   assert.deepEqual(model.needs, ['select-targets', 'client-packages']);
   assert(ci.jobs.client.needs.includes('client-model-packed'));
   assert.deepEqual(model.strategy, {'fail-fast': false, matrix: {node: ['22.22.0', '24']}});
   const setup = model.steps.find(step => step.uses?.startsWith('actions/setup-node@'));
-  assert.equal(setup.with['node-version'], "${{ matrix.node == '24' && '24.21.0' || matrix.node }}");
+  assert.equal(setup!.with!['node-version'], "${{ matrix.node == '24' && '24.21.0' || matrix.node }}");
   const input = model.steps.find(step => step.id === 'client-inputs');
-  assert.equal(input.uses, './.github/actions/download-client-packages');
-  assert.equal(input.with['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
+  assert.equal(input!.uses, './.github/actions/download-client-packages');
+  assert.equal(input!.with!['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
   const cases = model.steps.filter(step => step.run?.includes('node scripts/test-packed-provider-ai-sdk.mjs '));
-  assert.deepEqual(cases.map(step => step.run.trim().split('\n').at(-1)), [
+  assert.deepEqual(cases.map(step => step.run!.trim().split('\n').at(-1)), [
     'node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/client-model-packed/optional-provider"',
     'node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/client-model-packed/registered-provider" --registered-only',
     'node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/client-model-packed/model-authority" --registered-authority-only',
   ]);
   for (const step of cases) {
-    assert(model.steps.indexOf(input) < model.steps.indexOf(step));
+    assert(model.steps.indexOf(input!) < model.steps.indexOf(step));
     assert.equal(step.if, "${{ !cancelled() && steps.client-inputs.outcome == 'success' }}");
     assert.equal(step['continue-on-error'], undefined);
   }
-  assert(cases[0].run.indexOf('command -v lsof') < cases[0].run.indexOf('node scripts/'));
+  assert(cases[0].run!.indexOf('command -v lsof') < cases[0].run!.indexOf('node scripts/'));
   assert(!model.steps.some(step => /npm pack|moon build|test-packed-readme/u.test(step.run ?? '')));
   assert(!ci.jobs['client-readme-packed'].steps.some(step => step.run?.includes('test-packed-provider-ai-sdk')));
   const diagnostics = model.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
-  assert.equal(diagnostics.if, 'always()');
-  assert.equal(diagnostics.with['if-no-files-found'], 'error');
-  assert(diagnostics.with.path.includes('/model-authority/summary.json'));
-  assert(diagnostics.with.path.includes('/model-authority/raw/*/*'));
+  assert.equal(diagnostics!.if, 'always()');
+  assert.equal(diagnostics!.with!['if-no-files-found'], 'error');
+  assert(diagnostics!.with!.path.includes('/model-authority/summary.json'));
+  assert(diagnostics!.with!.path.includes('/model-authority/raw/*/*'));
   const guard = ci.jobs.lint.steps.filter(step => step.run?.includes('scripts/packed-provider-ai-sdk.test.mjs'));
   assert.equal(guard.length, 1);
   const direct = ci.jobs['client-direct-model'];
   assert.deepEqual(direct.needs, ['select-targets', 'client-packages']);
   assert.deepEqual(direct.strategy, {'fail-fast': false, matrix: {node: ['22.22.0', '24.21.0']}});
-  assert(direct.if.includes("needs.select-targets.outputs.profile == 'full'"));
-  assert(direct.if.includes('!inputs.performance_matrix') && direct.if.includes('!inputs.packed_query_evidence_probe'));
+  assert(direct.if!.includes("needs.select-targets.outputs.profile == 'full'"));
+  assert(direct.if!.includes('!inputs.performance_matrix') && direct.if!.includes('!inputs.packed_query_evidence_probe'));
   assert(ci.jobs.check.needs.includes('client-direct-model'));
   const downloader = direct.steps.filter(step => step.uses === './.github/actions/download-client-packages');
   assert.equal(downloader.length, 1);
-  assert.equal(downloader[0].with['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
+  assert.equal(downloader[0].with!['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
   const directStep = direct.steps.find(step => step.run?.includes('--direct-only'));
   assert(directStep);
   assert(direct.steps.indexOf(downloader[0]) < direct.steps.indexOf(directStep));
@@ -740,15 +754,15 @@ test('required Node Model consumers share one producer and retain the original a
   assert(!ci.jobs['client-readme-packed'].steps.some(step => step.run?.includes('--direct-only')));
   assert(!direct.steps.some(step => /npm (?:pack|run build)|packClientPackages/u.test(step.run ?? '')));
   const receipt = direct.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
-  assert(receipt.if.includes('always()'));
+  assert(receipt!.if!.includes('always()'));
   for (const original of ['/summary.json', '/raw/*/*', '/consumer/terminal-0.json',
     '/direct-project/consumer/usage-original.json', '/direct-project/consumer/usage-receipt.json']) {
-    assert(receipt.with.path.includes(original));
+    assert(receipt!.with!.path.includes(original));
   }
 });
 
 test('registered Checkpoint acceptance binds one approval send and requires a fresh process to read Saved', () => {
-  const cid = digit => 'sha256:' + digit.repeat(64);
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const caseId = 'registered-checkpoint';
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('4')};
   const settlement = {slotCid: cid('2'), attemptCid: cid('3')};
@@ -767,7 +781,7 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
     tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1,
     attempts: [{attempt_cid: settlement.attemptCid, state: 'SavedSuccess'}],
     typedResult: [{id: 'original-text', outcome: 'ok', value: {answer: true}}]};
-  const check = (phase, pid, observation) =>
+  const check = (phase: string, pid: number, observation: Observation) =>
     checkPackedProviderObservation({caseId, phase, pid, originalPid: 41, observation});
   check('approve', 42, approved);
   const saved = {...approved, phase: 'cold', pid: 43, approval: undefined,
@@ -784,7 +798,7 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
 });
 
 test('registered interruptions distinguish response loss from accepted cancellation and require the original cold Unknown', () => {
-  const cid = digit => 'sha256:' + digit.repeat(64);
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   for (const [caseId, interruption] of [['registered-response-loss', 'response-loss'],
     ['registered-entered-cancel', 'entered-cancel']]) {
     const cancelled = interruption === 'entered-cancel';
@@ -802,7 +816,7 @@ test('registered interruptions distinguish response loss from accepted cancellat
     const cold = {...warm, phase: 'cold', pid: 16, calls: 0, projectTlsConnects: 0, originalModelStarts: 0,
       interruptionCredentialReads: 0, originalUnknown: true, zeroResend: true, egressChecks: 0,
       responseClosedBeforeFirstClose: undefined};
-    const checkCold = observation => checkPackedProviderObservation({caseId, phase: 'cold', pid: 16,
+    const checkCold = (observation: Observation) => checkPackedProviderObservation({caseId, phase: 'cold', pid: 16,
       originalPid: 15, observation});
     checkCold(cold);
     for (const altered of [{projectTlsConnects: 1}, {interruptionCredentialReads: 1}, {originalSavedFirst: true},
@@ -821,9 +835,9 @@ test('registered binding startup refuses before credentials, original entry or t
   for (const [phase, failure] of [
     ['registered-foreign-model', {rejected: 'MoonBitHostFailure', bindingIssue: 'ForeignConfiguration'}],
     ['registered-missing-routes', {rejected: 'InvalidInstalledModelSdkInstallation'}],
-  ]) {
+  ] satisfies readonly (readonly [string, Observation])[]) {
     const observation = {...evidence, ...failure, phase};
-    const check = value => checkPackedProviderObservation({caseId: phase, phase, pid: 21, observation: value});
+    const check = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 21, observation: value});
     check(observation);
     for (const wrong of [{pid: 22}, {bindingProjections: 0}, {credentialReads: 1}, {modelAttempts: 1},
       {peerConnections: 1}, {calls: 1}, {aliveScopedFD0: false}, {rejected: 'UnrelatedRefusal'}]) {
@@ -833,7 +847,7 @@ test('registered binding startup refuses before credentials, original entry or t
 });
 
 test('registered checkpoint without a selected binding cannot resume the original attempt', () => {
-  const cid = digit => 'sha256:' + digit.repeat(64);
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const caseId = 'registered-checkpoint-missing-binding';
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
   const approval = {runDefinitionCid: reference.runDefinitionCid};
@@ -842,7 +856,7 @@ test('registered checkpoint without a selected binding cannot resume the origina
     reference, approval, taskCid: cid('5'), terminalCause: 'ClientModelProviderSelectionUnavailable',
     tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
     usageCounts: {authorize: 0, capture: 0, record: 0}, missingBindingEvidence};
-  const check = value => checkPackedProviderObservation({
+  const check = (value: Observation) => checkPackedProviderObservation({
     caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   check(observation);
@@ -855,7 +869,7 @@ test('registered checkpoint without a selected binding cannot resume the origina
 });
 
 test('retained original without a selected binding remains readable and refuses execution replay', () => {
-  const cid = digit => 'sha256:' + digit.repeat(64);
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const observation = {phase: 'retained-unbound', firstCloseReturned: true, aliveScopedFD0: true,
     projectCredential: true, registeredSdk: true, capabilityRoutes: ['fixture-chat', 'fixture-unsupported'],
     originalRunDefinitionCid: cid('1'), capabilityJournal: {supported: {
@@ -864,7 +878,7 @@ test('retained original without a selected binding remains readable and refuses 
     deniedCredentialReads: 0, historicalSavedAfterChange: true, changedIssue: 'SubmissionRefused',
     changedReason: 'model_provider_selection_unavailable', savedEgressChecks: 0, egressChecks: 1,
     missingBindingEvidence: {originalSha256: cid('6'), admittedSha256: cid('7')}};
-  const check = (value, pid = 22) => checkPackedProviderObservation({caseId: 'registered-capabilities',
+  const check = (value: Observation, pid = 22) => checkPackedProviderObservation({caseId: 'registered-capabilities',
     phase: 'retained-unbound', pid, originalPid: 21, observation: value});
   check(observation);
   for (const wrong of [{historicalSavedAfterChange: false}, {changedIssue: 'SubmissionConflict'}, {changedReason: 'model_provider_selection'},
@@ -876,14 +890,14 @@ test('retained original without a selected binding remains readable and refuses 
 });
 
 test('registered HTTP failures preserve the selected status and settled original in a separate Saved process', () => {
-  for (const [caseId, status] of [['registered-http-401', 401], ['rate-limit', 429], ['registered-http-503', 503]]) {
+  for (const [caseId, status] of [['registered-http-401', 401], ['rate-limit', 429], ['registered-http-503', 503]] as const) {
     const common = {firstCloseReturned: true, aliveScopedFD0: true, registeredSdk: true, projectCredential: true};
     const warm = {...common, ...httpFailureObservation(status, 21, 1),
       phase: caseId, calls: 1, projectTlsConnects: 1, tasks: 1, requests: 1};
     checkPackedProviderObservation({caseId, phase: caseId, pid: 21, observation: warm});
     const cold = {...common, ...httpFailureObservation(status, 22, 0),
       phase: 'cold', calls: 0, projectTlsConnects: 0, originalSavedFirst: true, egressChecks: 0};
-    const checkCold = observation => checkPackedProviderObservation({
+    const checkCold = (observation: Observation) => checkPackedProviderObservation({
       caseId, phase: 'cold', pid: 22, originalPid: 21, observation,
     });
     checkCold(cold);
