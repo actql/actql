@@ -5,18 +5,34 @@ import https from 'node:https';
 import childProcess from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
 
-export function tableWorkerSpawnObserver({spawn, entry, forbidden = false}) {
+// The adapters forward the original receiver and arguments, including native overloads.
+type OriginalFunction = (...args: never[]) => unknown;
+type Manifest = {bucket: string; prefix: string; limits: {
+  maxDurationMs: number; maxRequests: number; maxResponseBytes: number}};
+type RequestOptions = {protocol: string; hostname: string; method: string; path: string};
+type Response = {on(event: 'data', listen: (chunk: Uint8Array) => void): unknown};
+type PhysicalRequest = {destroy(error: Error): unknown; once(event: 'close', listen: () => void): unknown};
+type GcsObservationOptions<Request> = {request: Request; manifest: Manifest;
+  now?: () => number; forbidden?: boolean; signal?: AbortSignal};
+type DuckDbConnection = {extractStatements(sql: string): Promise<DuckDbExtraction>};
+type DuckDbExtraction = {prepare(index: number): Promise<DuckDbStatement>};
+type DuckDbStatement = {stream(...args: never[]): unknown};
+type DuckDbModule = {DuckDBConnection: {prototype: DuckDbConnection};
+  DuckDBExtractedStatements: {prototype: DuckDbExtraction}; DuckDBPreparedStatement: {prototype: DuckDbStatement}};
+
+export function tableWorkerSpawnObserver<Spawn extends OriginalFunction>({spawn, entry, forbidden = false}:
+  {spawn: Spawn; entry: string; forbidden?: boolean}) {
   let workerStarts = 0;
-  return Object.freeze({spawn: function(executable, args) {
+  return Object.freeze({spawn: function(this: unknown, executable: string, args?: readonly string[]) {
     if (args?.[0] === entry) {
       workerStarts++;
       assert(!forbidden, 'Terminal attachment must not restart the physical Table worker');
     }
     return Reflect.apply(spawn, this, arguments);
-  }, observation: () => ({workerStarts})});
+  } as unknown as Spawn, observation: () => ({workerStarts})});
 }
 
-export function observeInstalledTableWorkers(entry, {forbidden = false} = {}) {
+export function observeInstalledTableWorkers(entry: string, {forbidden = false} = {}) {
   const original = childProcess.spawn;
   const observer = tableWorkerSpawnObserver({spawn: original, entry, forbidden});
   childProcess.spawn = observer.spawn;
@@ -28,11 +44,12 @@ export function observeInstalledTableWorkers(entry, {forbidden = false} = {}) {
   }};
 }
 
-export function gcsMetadataRequestObserver({request, manifest, now = Date.now, forbidden = false, signal}) {
+export function gcsMetadataRequestObserver<Request extends OriginalFunction>({request, manifest, now = Date.now,
+  forbidden = false, signal}: GcsObservationOptions<Request>) {
   let requests = 0, responses = 0, responseBytes = 0;
   const started = now();
-  const active = new Set();
-  const observed = function(options, callback) {
+  const active = new Set<PhysicalRequest>();
+  const observed = function(this: unknown, options: RequestOptions, callback: (response: Response) => void) {
     if (options?.hostname !== 'storage.googleapis.com') return Reflect.apply(request, this, arguments);
     assert(!forbidden, 'Restoration must not reopen GCS');
     signal?.throwIfAborted();
@@ -46,7 +63,7 @@ export function gcsMetadataRequestObserver({request, manifest, now = Date.now, f
     assert(now() - started < manifest.limits.maxDurationMs);
     assert(requests < manifest.limits.maxRequests);
     requests++;
-    const physical = Reflect.apply(request, this, [options, function(response) {
+    const physical: PhysicalRequest = Reflect.apply(request, this, [options, function(this: unknown, response: Response) {
       responses++;
       response.on('data', chunk => { responseBytes += chunk.byteLength; });
       return Reflect.apply(callback, this, arguments);
@@ -63,7 +80,7 @@ export function gcsMetadataRequestObserver({request, manifest, now = Date.now, f
     }
     return physical;
   };
-  return Object.freeze({request: observed,
+  return Object.freeze({request: observed as unknown as Request,
     observation: () => Object.freeze({requests, responses, responseBytes}),
     assertClosed() { assert.equal(active.size, 0, 'Original GCS request custody remains active'); },
     assertBounds() { assert(requests <= manifest.limits.maxRequests);
@@ -71,7 +88,8 @@ export function gcsMetadataRequestObserver({request, manifest, now = Date.now, f
   });
 }
 
-export function observeInstalledGcsMetadata(manifest, {forbidden = false, signal} = {}) {
+export function observeInstalledGcsMetadata(manifest: Manifest, {forbidden = false, signal}:
+  {forbidden?: boolean; signal?: AbortSignal} = {}) {
   const original = https.request;
   const observer = gcsMetadataRequestObserver({request: original, manifest, forbidden, signal});
   https.request = observer.request;
@@ -84,26 +102,28 @@ export function observeInstalledGcsMetadata(manifest, {forbidden = false, signal
   }});
 }
 
-export function observeInstalledDuckDbReads(duckdb, {forbidden = false} = {}) {
+export function observeInstalledDuckDbReads(duckdb: DuckDbModule, {forbidden = false} = {}) {
   const {DuckDBConnection, DuckDBExtractedStatements, DuckDBPreparedStatement} = duckdb;
-  const owners = new WeakMap(), prepared = new WeakMap(), sessions = new WeakSet();
+  type Owner = {sql: string; connection: DuckDbConnection};
+  const owners = new WeakMap<DuckDbExtraction, Owner>(), prepared = new WeakMap<DuckDbStatement, Owner | undefined>(),
+    sessions = new WeakSet<DuckDbConnection>();
   const original = {extract: DuckDBConnection.prototype.extractStatements,
     prepare: DuckDBExtractedStatements.prototype.prepare, stream: DuckDBPreparedStatement.prototype.stream};
   let sourceReadSessions = 0, sourceReadStatements = 0;
-  const extract = async function(sql) {
+  const extract = async function(this: DuckDbConnection, sql: string) {
     const value = await Reflect.apply(original.extract, this, [sql]);
     owners.set(value, {sql, connection: this}); return value;
   };
-  const prepare = async function(index) {
+  const prepare = async function(this: DuckDbExtraction, index: number) {
     const value = await Reflect.apply(original.prepare, this, [index]);
     prepared.set(value, owners.get(this)); return value;
   };
-  const stream = function(...args) {
+  const stream = function(this: DuckDbStatement, ...args: never[]) {
     const entry = prepared.get(this);
     if (/\bFROM\s+(?:"main"\.)?"records"(?=\s|$)/iu.test(entry?.sql ?? '')) {
       assert(!forbidden, 'Restoration must not reacquire DuckDB');
       sourceReadStatements++;
-      if (!sessions.has(entry.connection)) { sessions.add(entry.connection); sourceReadSessions++; }
+      if (!sessions.has(entry!.connection)) { sessions.add(entry!.connection); sourceReadSessions++; }
     }
     return Reflect.apply(original.stream, this, args);
   };

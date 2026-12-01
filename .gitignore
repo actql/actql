@@ -7790,3 +7790,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/packed-files-content-acceptance.d.mts
 /scripts/packed-files-content-acceptance.test.mjs
 /scripts/packed-files-content-acceptance.test.d.mts
+
+/scripts/fixtures/real-cross-connector-observation.mjs
+/scripts/fixtures/real-cross-connector-observation.d.mts
+/scripts/real-cross-connector-observation.test.mjs
+/scripts/real-cross-connector-observation.test.d.mts
