@@ -31,10 +31,14 @@ export interface DuckDBConnection {
   }>;
   prepare(sql: string): Promise<DuckDBPreparedStatement>;
   createAppender(table: string, schema?: string | null, catalog?: string | null): Promise<DuckDBAppender>;
-  extractStatements(sql: string): Promise<{
-    readonly count: number;
-    prepare(index: number): Promise<DuckDBPreparedStatement>;
-  }>;
+  extractStatements(sql: string): Promise<DuckDBExtractedStatements>;
+}
+
+export declare const DuckDBExtractedStatements: Readonly<{prototype: DuckDBExtractedStatements}>;
+
+export interface DuckDBExtractedStatements {
+  readonly count: number;
+  prepare(index: number): Promise<DuckDBPreparedStatement>;
 }
 
 export declare const DuckDBAppender: Readonly<{prototype: DuckDBAppender}>;

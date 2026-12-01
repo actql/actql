@@ -5,9 +5,11 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
-import {connect} from '@actql/node';
+import {connect, type EmbeddedLocalOptions, type NodeConnectionOptions, type RunReference} from '@actql/node';
+import type {SubmissionReference} from '@actql/sdk';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import * as duckdb from '@duckdb/node-api';
 import {canonical, observeTwoSourceProvider, readTwoSourceJournal} from './two-source-public-query.mjs';
@@ -19,17 +21,29 @@ const readme = await readFile(resolve(example, 'README.md'), 'utf8');
 const commands = [...readme.matchAll(/```bash\n([\s\S]*?)\n```/gu)].map(match => match[1]);
 assert.equal(commands.length, 2);
 assert.equal(commands[1], 'node two-source-example/setup-example.mjs\nnode two-source-example/run-example.mjs\ncat joined.jsonl');
-const report = {status: 'running', entryPoint: '@actql/node', cases: [], commands: []};
+type DocumentedMode = 'local' | 'https';
+type ExampleReport = {
+  status: 'running' | 'passed' | 'failed';
+  entryPoint: string;
+  cases: {mode: DocumentedMode; rows: unknown[]; columns: unknown; ref: RunReference;
+    submissionRef: SubmissionReference; acceptedRuns: number; sourceInventory: unknown}[];
+  commands: {command: string; args: string[]}[];
+  provider?: ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>;
+};
+type LocalOptions = EmbeddedLocalOptions & {
+  installation: NonNullable<EmbeddedLocalOptions['installation']> & {directory: string};
+};
+const report: ExampleReport = {status: 'running', entryPoint: '@actql/node', cases: [], commands: []};
 const persist = () => writeFile('two-source-example-report.json', JSON.stringify(report, null, 2) + '\n');
-async function run(command, args) {
+async function run(command: string, args: string[]) {
   report.commands.push({command, args});
   await persist();
   const result = await execute(command, args, {timeout: 120_000, maxBuffer: 1024 * 1024});
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
 }
-async function verify(mode, options, directory, submissionPath) {
-  const rows = (await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(JSON.parse);
+async function verify(mode: DocumentedMode, options: NodeConnectionOptions, directory: string, submissionPath: string) {
+  const rows = (await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
   const description = JSON.parse(await readFile('joined.schema.json', 'utf8'));
   const ref = JSON.parse(await readFile('joined.run.json', 'utf8'));
   const submission = JSON.parse(await readFile(submissionPath, 'utf8'));
@@ -39,7 +53,7 @@ async function verify(mode, options, directory, submissionPath) {
   const before = readTwoSourceJournal(directory);
   assert.equal(before.length, 1);
   assert.equal(before[0].physical_start_reserved, 1);
-  const inventory = JSON.parse(JSON.parse(before[0].run_admission_evidence_json).sourceInventory);
+  const inventory = JSON.parse(JSON.parse(before[0]!.run_admission_evidence_json as string).sourceInventory);
   assert.equal(inventory.acquisitions.length, 2);
   assert.notEqual(inventory.acquisitions[0].checkedSource.sourceRef,
     inventory.acquisitions[1].checkedSource.sourceRef);
@@ -70,13 +84,13 @@ async function verify(mode, options, directory, submissionPath) {
 await persist();
 try {
   await run('bash', ['-eu', '-c', commands[1]]);
-  const localOptions = JSON.parse(await readFile('two-source-example-data/connection.json', 'utf8'));
+  const localOptions: LocalOptions = JSON.parse(await readFile('two-source-example-data/connection.json', 'utf8'));
   const firstRef = JSON.parse(await readFile('joined.run.json', 'utf8'));
   const localSubmissionPath = 'two-source-example-data/connection.json.submission.json';
   const originalSubmission = await readFile(localSubmissionPath, 'utf8');
   // Reexecute the exact public script without running setup twice.
   await run(process.execPath, ['two-source-example/run-example.mjs']);
-  assert.deepEqual((await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(JSON.parse), expected.rows);
+  assert.deepEqual((await readFile('joined.jsonl', 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line)), expected.rows);
   assert.deepEqual(JSON.parse(await readFile('joined.run.json', 'utf8')), firstRef);
   assert.equal(await readFile(localSubmissionPath, 'utf8'), originalSubmission);
   await verify('local', localOptions, localOptions.installation.directory, localSubmissionPath);
@@ -85,7 +99,8 @@ try {
     left: resolve('two-source-example-data/left.duckdb'),
     right: resolve('two-source-example-data/right.duckdb'),
   });
-  let host, server;
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined,
+    server: Server | undefined;
   try {
     host = await openInstalledRemoteHttpHost({directory,
       sourceProfilePaths: localOptions.installation.sourceProfilePaths,
@@ -101,9 +116,9 @@ try {
       })},
       authenticate: header => header === 'Bearer example-fixture' ? userInfo().username : undefined});
     server = createServer({key: await readFile('remote.key'), cert: await readFile('remote.crt')}, host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const options = {mode: 'remote', durability: 'durable', token: 'example-fixture',
-      endpoint: `https://127.0.0.1:${server.address().port}/`};
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`} satisfies NodeConnectionOptions;
     await writeFile('example-http-connection.json', JSON.stringify(options) + '\n');
     await run(process.execPath, ['two-source-example/run-example.mjs', 'example-http-connection.json']);
     const afterExecution = provider.snapshot();
@@ -119,7 +134,7 @@ try {
     assert.deepEqual(provider.snapshot(), afterExecution, 'retained access and resubmission do not reopen sources');
     report.provider = afterExecution;
   } finally {
-    if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+    if (server) { server.closeAllConnections(); await new Promise<Error | undefined>(resolve => server!.close(resolve)); }
     await host?.close();
     provider.restore();
   }

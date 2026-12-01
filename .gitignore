@@ -8021,3 +8021,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/applications.d.mts
 /proofs/ci-evidence/applications.test.mjs
 /proofs/ci-evidence/applications.test.d.mts
+/scripts/fixtures/packed-two-source-example.mjs
+/scripts/fixtures/packed-two-source-example.d.mts
