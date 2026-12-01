@@ -103,6 +103,7 @@ function capture(value: unknown, limits: AnswerLimits): Captured {
         if (length > limits.maxNodes - nodes) refuse('Encoding');
         const result: Captured[] = [];
         for (let index = 0; index < length; index++) {
+          if (!Object.hasOwn(value, index)) refuse('InvalidWire');
           if (index) add(1);
           result.push(visit(value[index], depth + 1));
         }

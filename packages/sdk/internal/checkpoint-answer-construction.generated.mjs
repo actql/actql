@@ -922,6 +922,8 @@ function capture(value, limits) {
                     refuse('Encoding');
                 const result = [];
                 for (let index = 0; index < length; index++) {
+                    if (!Object.hasOwn(value, index))
+                        refuse('InvalidWire');
                     if (index)
                         add(1);
                     result.push(visit(value[index], depth + 1));

@@ -228,7 +228,7 @@
     {
       "path": "packages/sdk/internal/checkpoint-answer-construction.generated.mjs",
       "mode": "100644",
-      "object": "bce1f26611035f562f131015f24bcb7383a4974c",
+      "object": "5274d8626a680ebb61696272221e87259ded9d28",
       "role": "generated",
       "owner": "scripts/generate-client-host-wire.mts",
       "reason": "Client Host wire and Checkpoint answer runtime interfaces generated from the current protocol registry."

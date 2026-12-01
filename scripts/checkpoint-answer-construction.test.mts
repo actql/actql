@@ -114,6 +114,25 @@ test('identity domains reject noncanonical originals while display data and year
   }
 });
 
+test('candidate refuses inherited array entries before reading them', async () => {
+  const value = corpus.vectors[0];
+  const original = value.summary.requirements;
+  assert.ok(Array.isArray(original) && original.length > 0);
+  const requirements = original.slice();
+  delete requirements[0];
+  let inheritedReads = 0;
+  const parent: object = Object.create(Array.prototype);
+  Object.defineProperty(parent, '0', {get() {
+    inheritedReads++;
+    return original[0];
+  }});
+  Object.setPrototypeOf(requirements, parent);
+  const selected = codec();
+  await assert.rejects(selected.prepareAnswerCandidate({...value.summary, requirements},
+    value.decision, actor(value), value.decidedAt, limits), cause => issueCode(cause) === 'InvalidWire');
+  assert.equal(inheritedReads, 0);
+});
+
 test('candidate refuses missing signatures, profile substitutions and exact output overflow without partial evidence', async () => {
   const value = corpus.vectors[0], selected = codec();
   const prepared = await selected.prepareAnswerCandidate(value.summary, value.decision, actor(value), value.decidedAt, limits);
