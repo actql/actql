@@ -7920,3 +7920,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/resident-effect-source-environment.test.d.mts
 /scripts/fixtures/structured-program-diagnostic-identities.mjs
 /scripts/fixtures/structured-program-diagnostic-identities.d.mts
+/scripts/fixtures/packed-connector-table.mjs
+/scripts/fixtures/packed-connector-table.d.mts

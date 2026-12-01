@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {connect} from '@actql/node';
 import {createInstalledConnectorTable} from '@actql/local-node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import {runInstalledConnectorTableAcceptance} from './connector-table-acceptance.mjs';
+import {runInstalledConnectorTableAcceptance} from './installed-connector-table-acceptance.mjs';
 
 assert.throws(() => createRequire(import.meta.url).resolve('@duckdb/node-api'),
   {code: 'MODULE_NOT_FOUND'});

@@ -113,7 +113,7 @@ const effectOutput = run(process.execPath, ['effect-inventory.mjs'], application
 assert.match(effectOutput, /PACKED_EFFECT_INVENTORY/);
 console.log(effectOutput.trim());
 for (const [source, target] of [
-  ['scripts/fixtures/installed-connector-table-acceptance.mjs', 'connector-table-acceptance.mjs'],
+  ['scripts/fixtures/installed-connector-table-acceptance.mjs', 'installed-connector-table-acceptance.mjs'],
   ['scripts/fixtures/packed-connector-table.mjs', 'connector-table.mjs'],
   ['packages/sdk/fixtures/values.json', 'table-values.json'],
 ]) await copyFile(join(repository, source), join(application, target));
