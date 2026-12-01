@@ -1,13 +1,62 @@
 import {once} from 'node:events';
 import {createServer, request as httpsRequest} from 'node:https';
+import type {ClientRequest, IncomingMessage, OutgoingHttpHeaders, ServerResponse} from 'node:http';
+import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
+import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
+import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
+import type {openSqliteTransferStoreJournal} from './sqlite-transfer-store-journal.mjs';
 
-const fail = (code, cause, details = {}) => {
+type Control = ReturnType<typeof remoteTransferControl>;
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Peer = Readonly<{siteKey: string; siteGeneration: number}>;
+type Tls = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>>;
+type ClientOptions = Tls & {
+  origin: string; servername?: string; control: Control; request: unknown;
+  signal?: AbortSignal; maxResponseBytes?: number;
+};
+type UploadSource = Readonly<{
+  cid: string; bytes: number | bigint | string;
+  consume(accept: (frame: Uint8Array) => void | Promise<void>, signal?: AbortSignal): Promise<unknown>;
+}>;
+
+type StoreOptions = Tls & {
+  host?: string; port?: number; peerAuthorities: Map<string, Peer>; control: Control;
+  store: Store; useJournal: ReturnType<typeof openSqliteTransferStoreJournal>;
+  authorize(operation: Readonly<{request: unknown; phase: string; peer: Peer; useId?: string}>): boolean | Promise<boolean>;
+  observe?(event: Readonly<{kind: 'upload-commit-replied'; requestCid: string}>): void | Promise<void>;
+  clock?: () => number | bigint;
+  maxControlBytes?: number; maxManifestBytes?: number; maxChunks?: number;
+  maxReferencedBytes?: bigint; maxFrameBytes?: number;
+};
+type StoreServer = Readonly<{origin: string; port: number; close(): Promise<boolean>}>;
+type Writer = ReturnType<Store['createPreparedObjectWriter']>;
+type Prepared = Awaited<ReturnType<Writer['seal']>>;
+type Holding = NonNullable<Awaited<ReturnType<Store['inspectPhysicalHolding']>>>;
+type Chunk = ReturnType<Control['chunks']>[number];
+type Upload = {request: unknown; peer: Peer; chunks: readonly Chunk[]; writers: Writer[];
+  prepared: Prepared[]; nextChunk: number; busy: boolean; useId?: string};
+type Download = {request: unknown; peer: Peer; useId: string; holding: Holding; storeUse: unknown;
+  useRecord: unknown; complete: boolean; receipt: unknown; busy: boolean};
+type ObjectState = {holding: Holding | undefined; committed: ReturnType<Control['commitTransition']> | undefined};
+type Waiter = {resolve(value: unknown): void; reject(error: unknown): void};
+type ObjectEntry = ObjectState & {request: unknown; holdingWaiters: Set<Waiter>; completionWaiters: Set<Waiter>};
+type WireResponse = {error?: unknown};
+type WireRequest = Tls & {origin: string; servername: string; method: string; path: string; headers: OutgoingHttpHeaders;
+  signal?: AbortSignal; maxResponseBytes: number; write(request: ClientRequest): void | Promise<void>};
+type DownloadOptions = ClientOptions & {useId: string; journal: ReturnType<typeof openSqliteTransferJournal>;
+  destinationStore: Store};
+type DownloadReply = Readonly<{request: unknown; record: ReturnType<Control['admitReplyJson']>;
+  receipt: ReturnType<Control['prepareDestinationReceipt']>; holding: Holding}>;
+
+
+const fail: (code: string, cause?: unknown, details?: object) => never = (code, cause, details = {}) => {
   throw Object.assign(new Error(code, {cause}), {code, ...details});
 };
-const text = value => typeof value === 'string' && value.length > 0;
-const count = value => Number.isSafeInteger(value) && value >= 0;
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
-function siteBinding(value) {
+function siteBinding(value: Peer) {
   if (value === null || typeof value !== 'object' ||
       !text(value.siteKey) || !count(value.siteGeneration)) {
     fail('InvalidTransferObjectStoreConfiguration');
@@ -18,7 +67,7 @@ function siteBinding(value) {
   });
 }
 
-function reply(response, status, body) {
+function reply(response: ServerResponse, status: number, body: unknown) {
   const bytes = Buffer.from(JSON.stringify(body), 'utf8');
   response.writeHead(status, {
     'content-type': 'application/json',
@@ -28,7 +77,7 @@ function reply(response, status, body) {
   response.end(bytes);
 }
 
-function replyCanonical(response, status, body) {
+function replyCanonical(response: ServerResponse, status: number, body: string) {
   const bytes = Buffer.from(body, 'utf8');
   response.writeHead(status, {
     'content-type': 'application/json',
@@ -38,16 +87,16 @@ function replyCanonical(response, status, body) {
   response.end(bytes);
 }
 
-async function readBoundedBody(request, maxBytes) {
+async function readBoundedBody(request: IncomingMessage, maxBytes: number) {
   const announced = request.headers['content-length'];
   if (announced !== undefined &&
       (!/^(0|[1-9][0-9]*)$/.test(announced) ||
       Number(announced) > maxBytes)) {
     fail('RemoteTransferControlBodyTooLarge');
   }
-  const chunks = [];
+  const chunks: Buffer[] = [];
   let length = 0;
-  for await (const chunk of request) {
+  for await (const chunk of request as AsyncIterable<Buffer>) {
     length += chunk.byteLength;
     if (length > maxBytes) fail('RemoteTransferControlBodyTooLarge');
     chunks.push(chunk);
@@ -55,21 +104,21 @@ async function readBoundedBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-function now(clock) {
+function now(clock: NonNullable<StoreOptions['clock']>) {
   const value = clock();
   if (typeof value === 'bigint' && value >= 0n) return value;
   if (count(value)) return BigInt(value);
   fail('InvalidRemoteTransferClock');
 }
 
-function physicalHolding(control, request) {
+function physicalHolding(control: Control, request: unknown) {
   const projection = control.requestProjection(request);
   const chunks = control.chunks(request);
   if (chunks.some(chunk => chunk.byteLength > BigInt(Number.MAX_SAFE_INTEGER))) {
     fail('RemoteTransferCapacityUnsupported');
   }
   return Object.freeze({
-    version: 'actql-local-physical-holding/0.1',
+    version: 'actql-local-physical-holding/0.1' as const,
     namespace: 'remote-transfer',
     holding_cid: control.identity(request),
     manifest_cid: projection[7],
@@ -80,7 +129,8 @@ function physicalHolding(control, request) {
   });
 }
 
-async function authorizeUse(entry, authorize, control, clock, phase, peer) {
+async function authorizeUse(entry: {request: unknown; useId?: string}, authorize: StoreOptions['authorize'],
+  control: Control, clock: NonNullable<StoreOptions['clock']>, phase: string, peer: Peer) {
   if (!control.activeAt(entry.request, now(clock))) {
     fail('RemoteTransferExpired');
   }
@@ -97,12 +147,12 @@ async function authorizeUse(entry, authorize, control, clock, phase, peer) {
   }
 }
 
-async function releasePrepared(entry) {
+async function releasePrepared(entry: Upload) {
   const failures = [];
   for (let index = entry.writers.length - 1; index >= 0; index--) {
     const prepared = entry.prepared[index]?.prepared;
     try {
-      if (prepared === undefined) await entry.writers[index].cancel();
+      if (prepared === undefined) await entry.writers[index]!.cancel();
       else await prepared.retry();
     }
     catch (error) { failures.push(error); }
@@ -130,7 +180,7 @@ export async function startHttpsTransferObjectStore({
   maxChunks = 4096,
   maxReferencedBytes = 9_007_199_254_740_991n,
   maxFrameBytes = 1024 * 1024,
-} = {}) {
+}: StoreOptions = {} as StoreOptions): Promise<StoreServer> {
   if (!text(host) || !count(port) || key === undefined || cert === undefined ||
       ca === undefined || !(peerAuthorities instanceof Map) ||
       control === null || typeof control !== 'object' ||
@@ -171,9 +221,9 @@ export async function startHttpsTransferObjectStore({
     fail('InvalidTransferObjectStoreConfiguration');
   }
   const base = '/v1/transfer-store';
-  const uploads = new Map();
-  const downloads = new Map();
-  const objects = new Map();
+  const uploads = new Map<string, Upload>();
+  const downloads = new Map<string, Download>();
+  const objects = new Map<string, ObjectEntry>();
   let admissionClosed = false;
   let listenerClosed = false;
   let closed = false;
@@ -182,7 +232,7 @@ export async function startHttpsTransferObjectStore({
     fail('MissingRemoteTransferStoreControl');
   }
 
-  const committedRecord = request => {
+  const committedRecord = (request: unknown) => {
     let record = control.open(request);
     record = control.commitTransition(control.prepareStart(record), true);
     record = control.commitTransition(
@@ -194,7 +244,7 @@ export async function startHttpsTransferObjectStore({
       true,
     );
   };
-  const objectFor = request => {
+  const objectFor = (request: unknown): ObjectEntry => {
     const requestCid = control.identity(request);
     let entry = objects.get(requestCid);
     if (entry === undefined) {
@@ -209,7 +259,7 @@ export async function startHttpsTransferObjectStore({
     }
     return entry;
   };
-  const publish = (entry, name, value) => {
+  const publish = <Key extends keyof ObjectState>(entry: ObjectEntry, name: Key, value: ObjectEntry[Key]) => {
     entry[name] = value;
     const waiters = name === 'holding'
       ? entry.holdingWaiters
@@ -217,13 +267,14 @@ export async function startHttpsTransferObjectStore({
     for (const waiter of waiters) waiter.resolve(value);
     waiters.clear();
   };
-  const waitFor = (entry, name, request) => {
-    if (entry[name] !== undefined) return Promise.resolve(entry[name]);
+  const waitFor = <Key extends keyof ObjectState>(entry: ObjectEntry, name: Key, request: IncomingMessage):
+    Promise<NonNullable<ObjectState[Key]>> => {
+    if (entry[name] !== undefined) return Promise.resolve(entry[name] as NonNullable<ObjectState[Key]>);
     const waiters = name === 'holding'
       ? entry.holdingWaiters
       : entry.completionWaiters;
-    return new Promise((resolve, reject) => {
-      const waiter = {resolve, reject};
+    return new Promise<NonNullable<ObjectState[Key]>>((resolve, reject) => {
+      const waiter = {resolve, reject} as Waiter;
       const aborted = () => {
         waiters.delete(waiter);
         reject(Object.assign(new Error('RemoteTransferUnavailable'), {
@@ -232,7 +283,7 @@ export async function startHttpsTransferObjectStore({
       };
       waiter.resolve = value => {
         request.off('aborted', aborted);
-        resolve(value);
+        resolve(value as NonNullable<ObjectState[Key]>);
       };
       waiter.reject = error => {
         request.off('aborted', aborted);
@@ -243,15 +294,15 @@ export async function startHttpsTransferObjectStore({
     });
   };
 
-  const peerFor = request => {
-    const certificate = request.socket.getPeerCertificate();
+  const peerFor = (request: IncomingMessage) => {
+    const certificate = (request.socket as TLSSocket).getPeerCertificate() as PeerCertificate;
     const configured = peerAuthorities.get(certificate.fingerprint256);
-    if (!request.socket.authorized || configured === undefined) {
+    if (!(request.socket as TLSSocket).authorized || configured === undefined) {
       fail('RemoteTransferUnauthorized');
     }
     return siteBinding(configured);
   };
-  const admit = async (request, peer, phase, useId) => {
+  const admit = async (request: IncomingMessage, peer: Peer, phase: 'upload' | 'download', useId?: string) => {
     if (admissionClosed || request.headers['content-type'] !==
         'application/json') {
       fail('RemoteTransferUnavailable');
@@ -438,7 +489,7 @@ export async function startHttpsTransferObjectStore({
         fail('RemoteTransferUnavailable');
       }
       const operation = parts[2];
-      const requestCid = decodeURIComponent(parts[3]);
+      const requestCid = decodeURIComponent(parts[3]!);
       if (operation === 'uploads') {
         if (request.method === 'POST' && parts.length === 5 &&
             parts[4] === 'completion') {
@@ -483,7 +534,7 @@ export async function startHttpsTransferObjectStore({
           await authorizeUse(
             entry, authorize, control, clock, 'upload:write', peer,
           );
-          const expected = entry.chunks[index];
+          const expected = entry.chunks[index]!;
           const announced = request.headers['content-length'];
           if (!text(announced) || !/^(0|[1-9][0-9]*)$/.test(announced) ||
               BigInt(announced) !== expected.byteLength) {
@@ -492,14 +543,14 @@ export async function startHttpsTransferObjectStore({
           entry.busy = true;
           let received = 0n;
           try {
-            for await (const frame of request) {
+            for await (const frame of request as AsyncIterable<Buffer>) {
               received += BigInt(frame.byteLength);
               if (received > expected.byteLength) {
                 fail('RemoteTransferChunkLengthMismatch');
               }
               for (let offset = 0; offset < frame.byteLength;
                 offset += maxFrameBytes) {
-                await entry.writers[index].append(
+                await entry.writers[index]!.append(
                   frame.subarray(offset, offset + maxFrameBytes),
                 );
               }
@@ -507,7 +558,7 @@ export async function startHttpsTransferObjectStore({
             if (received !== expected.byteLength) {
               fail('RemoteTransferChunkLengthMismatch');
             }
-            entry.prepared[index] = await entry.writers[index].seal(
+            entry.prepared[index] = await entry.writers[index]!.seal(
               expected.cid,
             );
             entry.nextChunk++;
@@ -566,7 +617,7 @@ export async function startHttpsTransferObjectStore({
       }
 
       if (operation === 'downloads' && parts.length >= 6) {
-        const useId = decodeURIComponent(parts[4]);
+        const useId = decodeURIComponent(parts[4]!);
         const entry = downloads.get(`${requestCid}\n${useId}`);
         if (entry === undefined || entry.peer.siteKey !== peer.siteKey ||
             entry.peer.siteGeneration !== peer.siteGeneration) {
@@ -582,7 +633,7 @@ export async function startHttpsTransferObjectStore({
           await authorizeUse(
             entry, authorize, control, clock, 'download:read', peer,
           );
-          const object = entry.holding.objects[index];
+          const object = entry.holding.objects[index]!;
           const state = storeUseControl.recordProjection(entry.useRecord);
           const confirmedChunks = Number(state[3]);
           const confirmedBytes = BigInt(state[4]);
@@ -713,19 +764,19 @@ export async function startHttpsTransferObjectStore({
       fail('RemoteTransferUnavailable');
     } catch (error) {
       if (!response.headersSent) {
-        const hidden = error?.code === 'RemoteTransferUnauthorized' ||
-          error?.code === 'RemoteTransferUnavailable';
+        const hidden = (error as {code?: unknown} | undefined)?.code === 'RemoteTransferUnauthorized' ||
+          (error as {code?: unknown} | undefined)?.code === 'RemoteTransferUnavailable';
         reply(response, hidden ? 404 : 409, {
           error: hidden ? 'not_found' : 'transfer_rejected',
         });
       } else {
-        response.destroy(error);
+        response.destroy(error as Error | undefined);
       }
     }
   });
   server.on('clientError', (_error, socket) => socket.destroy());
   server.once('close', () => { listenerClosed = true; });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
       server.off('error', reject);
@@ -753,7 +804,7 @@ export async function startHttpsTransferObjectStore({
         object.completionWaiters.clear();
       }
       if (!listenerClosed) {
-        await new Promise((resolve, reject) => server.close(error => {
+        await new Promise<void>((resolve, reject) => server.close(error => {
           if (error) reject(error);
           else resolve();
         }));
@@ -785,10 +836,10 @@ export async function startHttpsTransferObjectStore({
   });
 }
 
-async function responseJson(response, maxBytes) {
+async function responseJson(response: IncomingMessage, maxBytes: number) {
   const bytes = await readBoundedBody(response, maxBytes);
   const wire = bytes.toString('utf8');
-  let value;
+  let value: WireResponse;
   try { value = JSON.parse(wire); }
   catch (error) { fail('InvalidRemoteTransferResponse', error); }
   if (response.statusCode !== 200 && response.statusCode !== 201) {
@@ -801,7 +852,7 @@ async function responseJson(response, maxBytes) {
   return value;
 }
 
-const responseWires = new WeakMap();
+const responseWires = new WeakMap<object, string>();
 
 async function send({
   origin,
@@ -815,8 +866,8 @@ async function send({
   signal,
   write,
   maxResponseBytes,
-}) {
-  return await new Promise((resolve, reject) => {
+}: WireRequest) {
+  return await new Promise<WireResponse>((resolve, reject) => {
     let writing = Promise.resolve();
     const outgoing = httpsRequest(new URL(path, origin), {
       method, ca, cert, key, servername, minVersion: 'TLSv1.3', signal, headers,
@@ -829,15 +880,15 @@ async function send({
       () => reject(error),
     ));
     writing = Promise.resolve().then(() => write(outgoing));
-    writing.catch(error => outgoing.destroy(error));
+    writing.catch(error => outgoing.destroy(error as Error | undefined));
   });
 }
 
-function envelope(control, request) {
+function envelope(control: Control, request: unknown) {
   return Buffer.from(control.admissionEnvelopeJson(request), 'utf8');
 }
 
-function commonHeaders(control, request, bytes) {
+function commonHeaders(control: Control, request: unknown, bytes: Uint8Array) {
   return {
     'content-type': 'application/json',
     'content-length': String(bytes.byteLength),
@@ -857,7 +908,7 @@ export async function uploadHttpsTransferObject({
   sourceBodies,
   signal,
   maxResponseBytes = 16_384,
-} = {}) {
+}: ClientOptions & {sourceBodies: readonly UploadSource[]} = {} as ClientOptions & {sourceBodies: readonly UploadSource[]}): Promise<unknown> {
   if (!text(origin) || ca === undefined || cert === undefined ||
       key === undefined || !text(servername) ||
       control === null || typeof control !== 'object' ||
@@ -878,11 +929,11 @@ export async function uploadHttpsTransferObject({
     fail('RemoteTransferSourceMismatch');
   }
   for (let index = 0; index < chunks.length; index++) {
-    const source = sourceBodies[index];
+    const source = sourceBodies[index]!;
     if (source === null || typeof source !== 'object' ||
         typeof source.consume !== 'function' ||
-        source.cid !== chunks[index].cid ||
-        BigInt(source.bytes) !== chunks[index].byteLength) {
+        source.cid !== chunks[index]!.cid ||
+        BigInt(source.bytes) !== chunks[index]!.byteLength) {
       fail('RemoteTransferSourceMismatch');
     }
   }
@@ -897,7 +948,7 @@ export async function uploadHttpsTransferObject({
     write(outgoing) { outgoing.end(body); },
   });
   const admittedReply = control.admitStoreUploadReplyJson(
-    responseWires.get(admitted),
+    responseWires.get(admitted)!,
     request,
     'admission',
   );
@@ -905,7 +956,7 @@ export async function uploadHttpsTransferObject({
   if (admittedState[2] === '1') return admitted;
   const requestCid = control.identity(request);
   for (let index = Number(admittedState[1]); index < chunks.length; index++) {
-    const source = sourceBodies[index];
+    const source = sourceBodies[index]!;
     const uploaded = await send({
       ...common,
       path: `/v1/transfer-store/uploads/${encodeURIComponent(requestCid)}` +
@@ -913,10 +964,10 @@ export async function uploadHttpsTransferObject({
       method: 'PUT',
       headers: {
         'content-type': 'application/octet-stream',
-        'content-length': chunks[index].byteLength.toString(),
+        'content-length': chunks[index]!.byteLength.toString(),
       },
       async write(outgoing) {
-        await source.consume(async frame => {
+        await source.consume(async (frame: Uint8Array) => {
           const owned = Buffer.from(frame);
           if (!outgoing.write(owned)) await once(outgoing, 'drain');
         }, signal);
@@ -924,7 +975,7 @@ export async function uploadHttpsTransferObject({
       },
     });
     control.admitStoreUploadReplyJson(
-      responseWires.get(uploaded),
+      responseWires.get(uploaded)!,
       request,
       'chunk',
     );
@@ -938,7 +989,7 @@ export async function uploadHttpsTransferObject({
     write(outgoing) { outgoing.end(); },
   });
   control.admitStoreUploadReplyJson(
-    responseWires.get(committed),
+    responseWires.get(committed)!,
     request,
     'commit',
   );
@@ -955,7 +1006,7 @@ export async function waitForHttpsTransferDestinationCommit({
   request,
   signal,
   maxResponseBytes = 16_384,
-} = {}) {
+}: ClientOptions = {} as ClientOptions): Promise<ReturnType<Control['admitReplyJson']>> {
   if (!text(origin) || ca === undefined || cert === undefined ||
       key === undefined || !text(servername) ||
       control === null || typeof control !== 'object' ||
@@ -985,7 +1036,7 @@ export async function waitForHttpsTransferDestinationCommit({
     write(outgoing) { outgoing.end(body); },
   });
   const record = control.admitReplyJson(
-    responseWires.get(response),
+    responseWires.get(response)!,
     request,
   );
   if (!control.recordIsDestinationCommitted(record)) {
@@ -994,8 +1045,10 @@ export async function waitForHttpsTransferDestinationCommit({
   return record;
 }
 
-async function downloadChunk({common, path, writer, expected, signal}) {
-  await new Promise((resolve, reject) => {
+async function downloadChunk({common, path, writer, expected, signal}: {
+  common: Tls & {origin: string; servername: string}; path: string; writer: Writer; expected: Chunk; signal?: AbortSignal;
+}) {
+  await new Promise<void>((resolve, reject) => {
     let received = 0n;
     let consuming = Promise.resolve();
     const outgoing = httpsRequest(new URL(path, common.origin), {
@@ -1017,7 +1070,7 @@ async function downloadChunk({common, path, writer, expected, signal}) {
         }));
         return;
       }
-      response.on('data', frame => {
+      response.on('data', (frame: Buffer) => {
         response.pause();
         received += BigInt(frame.byteLength);
         consuming = consuming.then(() => writer.append(frame));
@@ -1049,7 +1102,7 @@ export async function receiveHttpsTransferObject({
   destinationStore,
   signal,
   maxResponseBytes = 16_384,
-} = {}) {
+}: DownloadOptions = {} as DownloadOptions): Promise<DownloadReply> {
   if (!text(origin) || ca === undefined || cert === undefined ||
       key === undefined || !text(servername) || !text(useId) ||
       control === null || typeof control !== 'object' ||
@@ -1094,7 +1147,7 @@ export async function receiveHttpsTransferObject({
     write(outgoing) { outgoing.end(admission); },
   });
   control.admitStoreUseReplyJson(
-    responseWires.get(admittedUse),
+    responseWires.get(admittedUse)!,
     request,
     useId,
     'admission',
@@ -1112,7 +1165,7 @@ export async function receiveHttpsTransferObject({
       const chunks = control.chunks(request);
       for (let index = 0; index < chunks.length; index++) {
         const writer = destinationStore.createPreparedObjectWriter(
-          Number(chunks[index].byteLength),
+          Number(chunks[index]!.byteLength),
         );
         writers.push(writer);
         await downloadChunk({
@@ -1121,10 +1174,10 @@ export async function receiveHttpsTransferObject({
             requestCid,
           )}/${encodeURIComponent(useId)}/chunks/${index}`,
           writer,
-          expected: chunks[index],
+          expected: chunks[index]!,
           signal,
         });
-        prepared.push(await writer.seal(chunks[index].cid));
+        prepared.push(await writer.seal(chunks[index]!.cid));
       }
       await destinationStore.commitPhysicalHolding(
         destinationHolding,
@@ -1135,8 +1188,8 @@ export async function receiveHttpsTransferObject({
       const failures = [];
       for (let index = writers.length - 1; index >= 0; index--) {
         try {
-          if (prepared[index] === undefined) await writers[index].cancel();
-          else await prepared[index].prepared.retry();
+          if (prepared[index] === undefined) await writers[index]!.cancel();
+          else await prepared[index]!.prepared.retry();
         }
         catch (cleanupError) { failures.push(cleanupError); }
       }
@@ -1152,7 +1205,7 @@ export async function receiveHttpsTransferObject({
           write(outgoing) { outgoing.end(); },
         });
         control.admitStoreUseCancellationReplyJson(
-          responseWires.get(cancelledUse),
+          responseWires.get(cancelledUse)!,
           request,
           useId,
         );
@@ -1191,7 +1244,7 @@ export async function receiveHttpsTransferObject({
     write(outgoing) { outgoing.end(receiptJson); },
   });
   control.admitStoreUseReplyJson(
-    responseWires.get(completedUse),
+    responseWires.get(completedUse)!,
     request,
     useId,
     'completion',
@@ -1202,5 +1255,5 @@ export async function receiveHttpsTransferObject({
       control,
     );
   }
-  return Object.freeze({request, record, receipt, holding: installed});
+  return Object.freeze({request, record, receipt, holding: installed!});
 }

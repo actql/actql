@@ -2,18 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeIsBoxedSome, runtimeIsBoxedNone, runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import * as google from '../../_build/js/release/build/connectors/google_service_account/host_node/host_node.js';
+const google = await import(new URL(
+  '../../_build/js/release/build/connectors/google_service_account/host_node/host_node.js', import.meta.url).href) as Readonly<{
+    googleServiceAccountReadTokenResponse(status: number, body: Uint8Array, bytes: number, nodes: number,
+      depth: number, token: number, lifetime: number, scopes: number, scopeBytes: number): unknown;
+    googleServiceAccountTokenResponseAccessToken(original: unknown): string;
+    googleServiceAccountTokenResponseLifetimeSeconds(original: unknown): number;
+    googleServiceAccountTokenResponseScopes(original: unknown): unknown;
+  }>;
+type Limits = Partial<Record<'status' | 'bytes' | 'nodes' | 'depth' | 'token' | 'lifetime' | 'scopes' | 'scopeBytes', number>>;
 
 // Independent fake response material. No key, secret resolver, token endpoint,
 // Credential issuer, journal, current authority or transport is substituted.
 const valid = '{"access_token":"fixture-token/+._~=","token_type":"Bearer","expires_in":3600}';
-const read = (body, {status = 200, bytes = 4096, nodes = 64, depth = 8,
-  token = 256, lifetime = 3600, scopes = 4, scopeBytes = 256} = {}) =>
+const read = (body: string | Uint8Array, {status = 200, bytes = 4096, nodes = 64, depth = 8,
+  token = 256, lifetime = 3600, scopes = 4, scopeBytes = 256}: Limits = {}) =>
   checked(google.googleServiceAccountReadTokenResponse(status,
     typeof body === 'string' ? Buffer.from(body) : body,
     bytes, nodes, depth, token, lifetime, scopes, scopeBytes));
-const refusal = (body, limits) => {
-  assert.throws(() => read(body, limits), error => {
+const refusal = (body: string | Uint8Array, limits?: Limits) => {
+  assert.throws(() => read(body, limits), value => {
+    assert.ok(value instanceof Error);
+    const error = value as Error & {code?: unknown};
     assert.equal(error.code, 'MoonBitHostFailure');
     assert.equal(error.message, 'MoonBitHostFailure');
     assert.equal(JSON.stringify(error).includes('PRIVATE_TOKEN'), false);
@@ -39,6 +49,7 @@ test('actual private Google Node scope export preserves observed presence order 
   assert.equal(runtimeIsBoxedSome(observed), true);
   const values = runtimeField(observed, 0);
   assert.deepEqual(values, ['b', 'a', 'a']);
+  assert.ok(Array.isArray(values));
   values[0] = 'foreign';
   assert.deepEqual(runtimeField(google.googleServiceAccountTokenResponseScopes(response), 0), ['b', 'a', 'a']);
 });

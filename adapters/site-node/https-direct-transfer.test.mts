@@ -5,11 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash, X509Certificate} from 'node:crypto';
 import {request as httpsRequest} from 'node:https';
-import test from 'node:test';
+import type {OutgoingHttpHeaders} from 'node:http';
+import test, {type TestContext} from 'node:test';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {createLocalRetainedStore} from '../store-local/files.mjs';
+import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import {
   sendHttpsDirectTransfer,
   startHttpsDirectTransferReceiver,
@@ -19,14 +20,14 @@ import {createRemoteStandardDirectExecution} from
 import {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
 
 const control = runtimeCore(moon).remoteTransferControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+const digest = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
-function openssl(root, ...arguments_) {
+function openssl(root: string, ...arguments_: string[]) {
   execFileSync('openssl', arguments_, {cwd: root, stdio: 'ignore'});
 }
 
-function issueCertificate(root, name, subject, extensionFile) {
+function issueCertificate(root: string, name: string, subject: string, extensionFile?: string) {
   openssl(root, 'genrsa', '-out', `${name}.key`, '2048');
   openssl(
     root,
@@ -50,7 +51,7 @@ function issueCertificate(root, name, subject, extensionFile) {
   );
 }
 
-async function certificates(root) {
+async function certificates(root: string) {
   openssl(root, 'genrsa', '-out', 'ca.key', '2048');
   openssl(
     root,
@@ -74,7 +75,7 @@ async function certificates(root) {
   );
   issueCertificate(root, 'source', '/CN=source-a');
   issueCertificate(root, 'foreign', '/CN=foreign-source');
-  const read = name => readFile(join(root, name));
+  const read = (name: string) => readFile(join(root, name));
   const sourceCertificate = await read('source.crt');
   return Object.freeze({
     ca: await read('ca.crt'),
@@ -88,7 +89,18 @@ async function certificates(root) {
   });
 }
 
-async function body(store, value) {
+type ReceiverOptions = NonNullable<Parameters<typeof startHttpsDirectTransferReceiver>[0]>;
+type Receiver = Awaited<ReturnType<typeof startHttpsDirectTransferReceiver>>;
+type Journal = ReturnType<typeof openSqliteTransferJournal>;
+type Material = Awaited<ReturnType<typeof certificates>>;
+type ReceiverRequest = {path: string; method?: string; headers: OutgoingHttpHeaders; body?: Buffer};
+type FixtureOptions = {
+  authorize?: ReceiverOptions['authorize'];
+  decorateJournal?: (journal: Journal) => Journal;
+  sourceSiteGeneration?: number;
+};
+
+async function body(store: LocalRetainedStore, value: string) {
   const bytes = Buffer.from(value, 'utf8');
   const writer = store.reserve(bytes.byteLength);
   await writer.start();
@@ -98,14 +110,17 @@ async function body(store, value) {
   return await writer.sealPhysical();
 }
 
-async function contents(retained) {
-  const chunks = [];
+async function contents(retained: ReturnType<Receiver['claim']>['bodies'][number]) {
+  const chunks: Buffer[] = [];
   await retained.consume(frame => { chunks.push(Buffer.from(frame)); });
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function receiverRequest(setup, {path, method = 'POST', headers, body}) {
-  return await new Promise((resolve, reject) => {
+async function receiverRequest(
+  setup: {material: Material; receiver: Receiver},
+  {path, method = 'POST', headers, body}: ReceiverRequest,
+) {
+  return await new Promise<Readonly<{status: number | undefined; body: string}>>((resolve, reject) => {
     const target = new URL(path, setup.receiver.origin);
     const request = httpsRequest(target, {
       method,
@@ -115,7 +130,7 @@ async function receiverRequest(setup, {path, method = 'POST', headers, body}) {
       servername: 'localhost',
       headers,
     }, response => {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       response.on('data', chunk => chunks.push(chunk));
       response.on('end', () => resolve(Object.freeze({
         status: response.statusCode,
@@ -127,7 +142,7 @@ async function receiverRequest(setup, {path, method = 'POST', headers, body}) {
   });
 }
 
-async function postCancel(setup, requestCid) {
+async function postCancel(setup: Parameters<typeof receiverRequest>[0], requestCid: string) {
   return await receiverRequest(setup, {
     path: `/v1/sites/destination-b/generations/2/transfers/` +
       `${encodeURIComponent(requestCid)}/cancel`,
@@ -136,10 +151,10 @@ async function postCancel(setup, requestCid) {
 }
 
 async function startReceiver(
-  material,
-  destinationStore,
-  journal,
-  authorize,
+  material: Material,
+  destinationStore: LocalRetainedStore,
+  journal: Journal,
+  authorize?: ReceiverOptions['authorize'],
   sourceSiteGeneration = 1,
 ) {
   return await startHttpsDirectTransferReceiver({
@@ -169,8 +184,8 @@ async function startReceiver(
 }
 
 async function fixture(
-  t,
-  {authorize, decorateJournal, sourceSiteGeneration = 1} = {},
+  t: TestContext,
+  {authorize, decorateJournal, sourceSiteGeneration = 1}: FixtureOptions = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'actql-direct-transfer-'));
   const material = await certificates(root);
@@ -207,7 +222,7 @@ async function fixture(
   t.after(async () => {
     try { await receiver.close(); }
     catch (error) {
-      if (error.code !== 'RemoteTransferCleanupPending') throw error;
+      if ((error as {code?: unknown}).code !== 'RemoteTransferCleanupPending') throw error;
     }
     journal.close();
     sourceStore.close();
@@ -226,7 +241,7 @@ async function fixture(
   });
 }
 
-function transferRequest(values, expiresAtMilliseconds) {
+function transferRequest(values: readonly string[], expiresAtMilliseconds: bigint) {
   return control.prepare(Object.freeze({
     coordinatorAuthority: 'coordinator-a',
     transferAttemptId: 'transfer-direct-a',
@@ -299,20 +314,20 @@ test('mTLS direct Transfer preserves ordered chunks without a bulk relay',
       () => false,
       async () => assert.fail('unauthorized consumer received bytes'),
     ), {code: 'RemoteTransferUnauthorized'});
-    const streamed = [[], []];
+    const streamed: Buffer[][] = [[], []];
     const consumed = await setup.receiver.consume(
       control.identity(request),
       value => value.destinationReceiptCid ===
         claimed.destinationReceiptCid,
-      async (index, frame) => streamed[index].push(Buffer.from(frame)),
+      async (index, frame) => { streamed[index].push(Buffer.from(frame)); },
     );
     assert.equal(consumed.destinationReceiptCid,
       claimed.destinationReceiptCid);
     assert.deepEqual(streamed.map(chunks => Buffer.concat(chunks).toString()),
       ['alpha', '日本語']);
-    const taskFrames = [[], []];
-    let directAvailable;
-    let releaseDirect;
+    const taskFrames: Buffer[][] = [[], []];
+    let directAvailable: () => boolean;
+    let releaseDirect: () => boolean;
     const directOutput = Object.freeze({kind: 'standard-output'});
     const executeDirect = createRemoteStandardDirectExecution({
       receiver: setup.receiver,
@@ -357,7 +372,7 @@ test('mTLS direct Transfer preserves ordered chunks without a bulk relay',
     assert.equal(await setup.receiver.release(control.identity(request)), true);
     assert.equal(setup.destinationStore.status().reservedBytes, 0);
     assert.deepEqual(
-      setup.journal.inspect(request, control).state,
+      setup.journal.inspect(request, control)!.state,
       [4, 2, 0, 1, 1, 1, 1, 1, 1],
     );
     for (const source of sourceBodies) source.close();
@@ -471,7 +486,7 @@ test('direct commit resumes after durable source settlement', async t => {
     decorateJournal: journal => Object.freeze({
       ...journal,
       advance(transition, transferControl) {
-        const [before, after] = transferControl.transitionProjection(transition);
+        const [before, after] = transferControl.transitionProjection(transition)!;
         if (destinationCommitFailures > 0 && before[1] === 1 &&
             before[5] === 1 && after[1] === 2) {
           destinationCommitFailures--;
@@ -500,7 +515,7 @@ test('direct commit resumes after durable source settlement', async t => {
     }),
     {code: 'RemoteTransferRejected'},
   );
-  assert.deepEqual(setup.journal.inspect(request, control).state,
+  assert.deepEqual(setup.journal.inspect(request, control)!.state,
     [2, 1, 0, 1, 0, 1, 0, 1, 0]);
   const requestCid = control.identity(request);
   const commitPath = `/v1/sites/destination-b/generations/2/transfers/` +
@@ -567,10 +582,10 @@ test('cancel after direct commit preserves destination material', async t => {
 
 test('cancel authorization rechecks a concurrently committed destination',
   async t => {
-    let enterCancel;
-    let resumeCancel;
-    const cancelEntered = new Promise(resolve => { enterCancel = resolve; });
-    const cancelResume = new Promise(resolve => { resumeCancel = resolve; });
+    let enterCancel!: () => void;
+    let resumeCancel!: () => void;
+    const cancelEntered = new Promise<void>(resolve => { enterCancel = resolve; });
+    const cancelResume = new Promise<void>(resolve => { resumeCancel = resolve; });
     const setup = await fixture(t, {
       async authorize({request, peer, phase}) {
         if (phase === 'cancel') {
@@ -699,7 +714,7 @@ test('fresh direct receiver does not recreate an unfinished Transfer',
         sourceBodies: [Object.freeze({
           cid: digest('alpha'),
           bytes: 5,
-          async consume(emit) {
+          async consume(emit: (frame: Buffer) => unknown) {
             reads++;
             await emit(Buffer.from('alpha', 'utf8'));
           },
@@ -723,7 +738,7 @@ test('direct Transfer returns durable cleanup without retransmitting bytes',
     const wrongSource = Object.freeze({
       cid: digest('alpha'),
       bytes: 5,
-      async consume(emit) { await emit(Buffer.from('omega', 'utf8')); },
+      async consume(emit: (frame: Buffer) => unknown) { await emit(Buffer.from('omega', 'utf8')); },
     });
     await assert.rejects(
       sendHttpsDirectTransfer({
@@ -741,7 +756,7 @@ test('direct Transfer returns durable cleanup without retransmitting bytes',
     const durable = setup.journal.inspect(request, control);
     assert.equal(
       control.directCleanupConfirmed(
-        control.restore(request, durable.state),
+        control.restore(request, durable!.state),
       ),
       true,
     );

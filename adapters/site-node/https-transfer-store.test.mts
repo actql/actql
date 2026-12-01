@@ -4,13 +4,13 @@ import {createHash, X509Certificate} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
-import {createLocalRetainedStore} from '../store-local/files.mjs';
+import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import {openLocalPublicationStore} from
   '../store-local/publication-store.mjs';
 import {
@@ -25,15 +25,15 @@ import {openSqliteTransferStoreJournal} from
 
 const control = runtimeCore(moon).remoteTransferControl;
 const contractControl = createPublicationContractControlFixture();
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const digest = value => `sha256:${createHash('sha256')
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+const digest = (value: string) => `sha256:${createHash('sha256')
   .update(value).digest('hex')}`;
 
-function openssl(root, ...arguments_) {
+function openssl(root: string, ...arguments_: string[]) {
   execFileSync('openssl', arguments_, {cwd: root, stdio: 'ignore'});
 }
 
-function issueCertificate(root, name, subject, extensionFile) {
+function issueCertificate(root: string, name: string, subject: string, extensionFile?: string) {
   openssl(root, 'genrsa', '-out', `${name}.key`, '2048');
   openssl(
     root,
@@ -57,7 +57,7 @@ function issueCertificate(root, name, subject, extensionFile) {
   );
 }
 
-async function certificates(root) {
+async function certificates(root: string) {
   openssl(root, 'genrsa', '-out', 'ca.key', '2048');
   openssl(
     root,
@@ -76,7 +76,7 @@ async function certificates(root) {
   issueCertificate(root, 'store', '/CN=localhost', 'store.ext');
   issueCertificate(root, 'source', '/CN=source-a');
   issueCertificate(root, 'destination', '/CN=destination-b');
-  const read = name => readFile(join(root, name));
+  const read = (name: string) => readFile(join(root, name));
   const sourceCertificate = await read('source.crt');
   const destinationCertificate = await read('destination.crt');
   return Object.freeze({
@@ -94,7 +94,7 @@ async function certificates(root) {
   });
 }
 
-async function retainedBody(store, value) {
+async function retainedBody(store: LocalRetainedStore, value: string) {
   const bytes = Buffer.from(value, 'utf8');
   const writer = store.reserve(bytes.byteLength);
   await writer.start();
@@ -105,8 +105,8 @@ async function retainedBody(store, value) {
 }
 
 function publicationConfiguration(
-  directory,
-  authority,
+  directory: string,
+  authority: string,
   capacityBytes = 1024 * 1024,
 ) {
   return Object.freeze({
@@ -120,7 +120,7 @@ function publicationConfiguration(
   });
 }
 
-function transferRequest(values) {
+function transferRequest(values: readonly string[]) {
   return control.prepare(Object.freeze({
     coordinatorAuthority: 'coordinator-a',
     transferAttemptId: 'transfer-store-a',
@@ -156,12 +156,12 @@ function transferRequest(values) {
 }
 
 async function fixture(
-  t,
+  t: TestContext,
   {
     destinationCapacityBytes,
     sourceSiteGeneration = 1,
     destinationSiteGeneration = 2,
-  } = {},
+  }: {destinationCapacityBytes?: number; sourceSiteGeneration?: number; destinationSiteGeneration?: number} = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'actql-transfer-store-'));
   const sourceRoot = join(root, 'source');
@@ -203,7 +203,8 @@ async function fixture(
       maxReferencedBytes: 1024n,
     },
   );
-  const authorize = ({request, phase, peer, useId}) => {
+  const authorize: NonNullable<Parameters<typeof startHttpsTransferObjectStore>[0]>['authorize'] =
+    ({request, phase, peer, useId}) => {
       const projection = control.requestProjection(request);
       if (phase.startsWith('upload:')) {
         return peer.siteKey === 'source-a' && projection[10] === cid('4');
@@ -217,7 +218,7 @@ async function fixture(
     key: material.storeKey,
     cert: material.storeCertificate,
     ca: material.ca,
-    peerAuthorities: new Map([
+    peerAuthorities: new Map<string, {siteKey: string; siteGeneration: number}>([
       [material.sourceFingerprint, Object.freeze({
         siteKey: 'source-a',
         siteGeneration: sourceSiteGeneration,
@@ -240,7 +241,7 @@ async function fixture(
   t.after(async () => {
     try { await service.close(); }
     catch (error) {
-      if (error.code !== 'RemoteTransferCleanupPending') throw error;
+      if ((error as {code?: unknown}).code !== 'RemoteTransferCleanupPending') throw error;
     }
     journal.close();
     useJournal.close();
@@ -266,12 +267,12 @@ async function fixture(
 test('outbound Store Transfer persists exact destination evidence', async t => {
   const setup = await fixture(t);
   const values = ['alpha', '日本語'];
-  const sources = [];
+  const sources: Awaited<ReturnType<typeof retainedBody>>[] = [];
   for (const value of values) {
     sources.push(await retainedBody(setup.sourceStore, value));
   }
   const transfer = transferRequest(values);
-  assert.equal((await uploadHttpsTransferObject({
+  const upload: unknown = await uploadHttpsTransferObject({
     origin: setup.service.origin,
     ca: setup.material.ca,
     cert: setup.material.sourceCertificate,
@@ -279,7 +280,8 @@ test('outbound Store Transfer persists exact destination evidence', async t => {
     control,
     request: transfer,
     sourceBodies: sources,
-  })).sealed, true);
+  });
+  assert.equal((upload as {sealed?: unknown}).sealed, true);
   assert.equal(setup.sourceStore.status().activeReaders, 0);
 
   const completion = waitForHttpsTransferDestinationCommit({
@@ -316,7 +318,7 @@ test('outbound Store Transfer persists exact destination evidence', async t => {
   );
   const contents = [];
   for (let index = 0; index < values.length; index++) {
-    const frames = [];
+    const frames: Buffer[] = [];
     await setup.destinationStore.consumePhysicalHolding(
       control.identity(transfer),
       index,
@@ -355,7 +357,7 @@ test('sealed Store object is reused without reading source again', async t => {
     bytes: source.bytes,
     async consume() { reusedReads++; },
   });
-  assert.equal((await uploadHttpsTransferObject({
+  const upload: unknown = await uploadHttpsTransferObject({
     origin: setup.service.origin,
     ca: setup.material.ca,
     cert: setup.material.sourceCertificate,
@@ -363,7 +365,8 @@ test('sealed Store object is reused without reading source again', async t => {
     control,
     request: transfer,
     sourceBodies: [reused],
-  })).sealed, true);
+  });
+  assert.equal((upload as {sealed?: unknown}).sealed, true);
   assert.equal(reusedReads, 0);
   await receiveHttpsTransferObject({
     origin: setup.service.origin,

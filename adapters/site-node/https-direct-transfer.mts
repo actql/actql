@@ -1,14 +1,88 @@
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {createServer, request as httpsRequest} from 'node:https';
+import type {ClientRequest, IncomingMessage, OutgoingHttpHeaders, ServerResponse} from 'node:http';
+import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
+import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
+import type {LocalRetainedStore} from '../store-local/files.mjs';
+import type {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
 
-const fail = (code, cause, details = {}) => {
+type TransferControl = ReturnType<typeof remoteTransferControl>;
+type TransferTls = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>>;
+type Writer = ReturnType<LocalRetainedStore['reserve']>;
+type SealedBody = Awaited<ReturnType<Writer['sealPhysical']>>;
+type TransferPeer = Readonly<{sourceSite: string; sourceSiteGeneration: number}>;
+type TransferAuthorization = Readonly<{
+  request: unknown;
+  phase: 'admit' | 'write' | 'commit' | 'cancel' | 'consume';
+  peer: TransferPeer;
+}>;
+type TransferClaim = Readonly<{
+  request: unknown;
+  bodies: readonly SealedBody[];
+  materialGeneration: string;
+  destinationReceipt: unknown;
+  destinationReceiptCid: string;
+}>;
+
+type ReceiverOptions = TransferTls & {
+  host?: string;
+  port?: number;
+  sourceAuthorities: Map<string, {siteKey: string; siteGeneration: number}>;
+  destinationSiteKey: string;
+  destinationSiteGeneration: number;
+  control: TransferControl;
+  journal: ReturnType<typeof openSqliteTransferJournal>;
+  store: LocalRetainedStore;
+  authorize: (operation: TransferAuthorization) => boolean | Promise<boolean>;
+  clock?: () => number;
+  maxControlBytes?: number;
+  maxManifestBytes?: number;
+  maxChunks?: number;
+  maxReferencedBytes?: bigint;
+  maxFrameBytes?: number;
+};
+
+type TransferReceiver = Readonly<{
+  origin: string;
+  port: number;
+  claim(requestCid: string): TransferClaim;
+  consume(requestCid: string, authorizeConsumer: (claim: TransferClaim) => boolean | Promise<boolean>,
+    accept: (index: number, frame: Uint8Array) => unknown, signal?: AbortSignal): Promise<TransferClaim>;
+  release(requestCid: string): Promise<boolean>;
+  retryCleanup(requestCid: string, options?: {sourceStopped?: boolean}): Promise<boolean>;
+  close(): Promise<boolean>;
+}>;
+
+type SenderOptions = TransferTls & {
+  origin: string; servername?: string; control: TransferControl; request: unknown;
+  sourceBodies: ReadonlyArray<Pick<SealedBody, 'cid' | 'bytes'> & {
+    consume(accept: Parameters<SealedBody['consume']>[0], signal?: AbortSignal): Promise<unknown>;
+  }>;
+  signal?: AbortSignal; maxResponseBytes?: number;
+};
+type TransferReply = Readonly<{
+  requestCid: string;
+  state: Readonly<ReturnType<TransferControl['recordProjection']>>;
+}>;
+type Request = TransferTls & {origin: string; path: string; method: string; servername: string;
+  headers: OutgoingHttpHeaders; signal?: AbortSignal; write(request: ClientRequest): void | Promise<void>;
+  maxResponseBytes: number};
+type Entry = TransferPeer & {
+  request: unknown; record: unknown; chunks: ReturnType<TransferControl['chunks']>;
+  writers: Writer[]; bodies: SealedBody[]; nextChunk: number; operationInFlight: boolean;
+  cleanupInFlight: Promise<boolean> | undefined; cleanupError: unknown; materialGeneration: string;
+  receipt: ReturnType<TransferControl['prepareDestinationReceipt']> | undefined;
+};
+type Clock = () => number | bigint;
+
+const fail: (code: string, cause?: unknown, details?: object) => never = (code, cause, details = {}) => {
   throw Object.assign(new Error(code, {cause}), {code, ...details});
 };
-const text = value => typeof value === 'string' && value.length > 0;
-const integer = value => Number.isSafeInteger(value) && value >= 0;
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const integer = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
-function siteBinding(value) {
+function siteBinding(value: {siteKey: string; siteGeneration: number}) {
   if (value === null || typeof value !== 'object' ||
       !text(value.siteKey) || !integer(value.siteGeneration)) {
     fail('InvalidDirectTransferReceiverConfiguration');
@@ -19,7 +93,7 @@ function siteBinding(value) {
   });
 }
 
-function reply(response, status, body) {
+function reply(response: ServerResponse, status: number, body: unknown) {
   const bytes = Buffer.from(JSON.stringify(body), 'utf8');
   response.writeHead(status, {
     'content-type': 'application/json',
@@ -29,7 +103,7 @@ function reply(response, status, body) {
   response.end(bytes);
 }
 
-function replyCanonical(response, status, body) {
+function replyCanonical(response: ServerResponse, status: number, body: string) {
   const bytes = Buffer.from(body, 'utf8');
   response.writeHead(status, {
     'content-type': 'application/json',
@@ -39,16 +113,16 @@ function replyCanonical(response, status, body) {
   response.end(bytes);
 }
 
-async function readControlBody(request, maxBytes) {
+async function readControlBody(request: IncomingMessage, maxBytes: number) {
   const announced = request.headers['content-length'];
   if (announced !== undefined &&
       (!/^(0|[1-9][0-9]*)$/.test(announced) ||
       Number(announced) > maxBytes)) {
     fail('RemoteTransferControlBodyTooLarge');
   }
-  const chunks = [];
+  const chunks: Buffer[] = [];
   let length = 0;
-  for await (const chunk of request) {
+  for await (const chunk of request as AsyncIterable<Buffer>) {
     length += chunk.byteLength;
     if (length > maxBytes) fail('RemoteTransferControlBodyTooLarge');
     chunks.push(chunk);
@@ -58,20 +132,20 @@ async function readControlBody(request, maxBytes) {
   );
 }
 
-function currentTime(clock) {
+function currentTime(clock: Clock) {
   const value = clock();
   if (typeof value === 'bigint' && value >= 0n) return value;
   if (integer(value)) return BigInt(value);
   fail('InvalidRemoteTransferClock');
 }
 
-async function cleanupPhysical(entry) {
+async function cleanupPhysical(entry: Entry) {
   if (entry.cleanupInFlight !== undefined) return await entry.cleanupInFlight;
   const attempt = (async () => {
     const errors = [];
     for (let index = entry.writers.length - 1; index >= 0; index--) {
       const body = entry.bodies[index];
-      const writer = entry.writers[index];
+      const writer = entry.writers[index]!;
       try { body?.close(); }
       catch (error) { errors.push(error); }
       if (body === undefined) {
@@ -97,12 +171,12 @@ async function cleanupPhysical(entry) {
 }
 
 async function authorizeUse(
-  entry,
-  authorize,
-  control,
-  clock,
-  phase,
-  peer,
+  entry: Pick<Entry, 'request'>,
+  authorize: ReceiverOptions['authorize'],
+  control: TransferControl,
+  clock: Clock,
+  phase: TransferAuthorization['phase'],
+  peer: TransferPeer,
   requireActive = true,
 ) {
   if (requireActive && !control.activeAt(entry.request, currentTime(clock))) {
@@ -139,7 +213,7 @@ export async function startHttpsDirectTransferReceiver({
   maxChunks = 4096,
   maxReferencedBytes = 9_007_199_254_740_991n,
   maxFrameBytes = 1024 * 1024,
-} = {}) {
+}: ReceiverOptions = {} as ReceiverOptions): Promise<TransferReceiver> {
   if (!text(host) || !integer(port) || key === undefined ||
       cert === undefined || ca === undefined ||
       !(sourceAuthorities instanceof Map) ||
@@ -178,17 +252,17 @@ export async function startHttpsDirectTransferReceiver({
   }
   const base = `/v1/sites/${encodeURIComponent(destinationSiteKey)}/` +
     `generations/${destinationSiteGeneration}/transfers`;
-  const entries = new Map();
+  const entries = new Map<string, Entry>();
   let admissionClosed = false;
   let listenerClosed = false;
   let fullyClosed = false;
-  let closeInFlight;
+  let closeInFlight: Promise<boolean> | undefined;
 
-  const stateReply = entry => control.replyJson(entry.record);
-  const peerFor = request => {
-    const certificate = request.socket.getPeerCertificate();
+  const stateReply = (entry: Entry) => control.replyJson(entry.record);
+  const peerFor = (request: IncomingMessage) => {
+    const certificate = (request.socket as TLSSocket).getPeerCertificate() as PeerCertificate;
     const source = sourceAuthorities.get(certificate.fingerprint256);
-    if (!request.socket.authorized || source === undefined) {
+    if (!(request.socket as TLSSocket).authorized || source === undefined) {
       fail('RemoteTransferUnauthorized');
     }
     const binding = siteBinding(source);
@@ -197,7 +271,7 @@ export async function startHttpsDirectTransferReceiver({
       sourceSiteGeneration: binding.siteGeneration,
     });
   };
-  const entryFor = (requestCid, peer) => {
+  const entryFor = (requestCid: string, peer: TransferPeer) => {
     const entry = entries.get(requestCid);
     if (entry === undefined || entry.sourceSite !== peer.sourceSite ||
         entry.sourceSiteGeneration !== peer.sourceSiteGeneration) {
@@ -206,7 +280,7 @@ export async function startHttpsDirectTransferReceiver({
     return entry;
   };
   const persistFailure = async (
-    entry,
+    entry: Entry,
     {cancelled = false, sourceStopped = false} = {},
   ) => {
     if (control.recordIsDestinationCommitted(entry.record)) return false;
@@ -289,7 +363,7 @@ export async function startHttpsDirectTransferReceiver({
           }
           fail('RemoteTransferReconciliationRequired');
         }
-        const entry = {
+        const entry: Entry = {
           request: accepted.request,
           record: accepted.record,
           sourceSite: peer.sourceSite,
@@ -346,17 +420,17 @@ export async function startHttpsDirectTransferReceiver({
         }
         if (entry.operationInFlight) fail('RemoteTransferBusy');
         if (index !== entry.nextChunk) fail('RemoteTransferChunkOrder');
-        const expected = entry.chunks[index];
+        const expected = entry.chunks[index]!;
         const announced = request.headers['content-length'];
         if (!text(announced) || !/^(0|[1-9][0-9]*)$/.test(announced) ||
             BigInt(announced) !== expected.byteLength) {
           fail('RemoteTransferChunkLengthMismatch');
         }
-        const writer = entry.writers[index];
+        const writer = entry.writers[index]!;
         let received = 0n;
         entry.operationInFlight = true;
         try {
-          for await (const frame of request) {
+          for await (const frame of request as AsyncIterable<Buffer>) {
             received += BigInt(frame.byteLength);
             if (received > expected.byteLength) {
               fail('RemoteTransferChunkLengthMismatch');
@@ -447,19 +521,19 @@ export async function startHttpsDirectTransferReceiver({
       fail('RemoteTransferUnavailable');
     } catch (error) {
       if (!response.headersSent) {
-        const hidden = error?.code === 'RemoteTransferUnauthorized' ||
-          error?.code === 'RemoteTransferUnavailable';
+        const hidden = (error as {code?: unknown} | undefined)?.code === 'RemoteTransferUnauthorized' ||
+          (error as {code?: unknown} | undefined)?.code === 'RemoteTransferUnavailable';
         reply(response, hidden ? 404 : 409, {
           error: hidden ? 'not_found' : 'transfer_rejected',
         });
       } else {
-        response.destroy(error);
+        response.destroy(error as Error | undefined);
       }
     }
   });
   server.on('clientError', (_error, socket) => socket.destroy());
   server.once('close', () => { listenerClosed = true; });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
       server.off('error', reject);
@@ -472,7 +546,7 @@ export async function startHttpsDirectTransferReceiver({
     fail('DirectTransferReceiverAddressUnavailable');
   }
 
-  const claim = requestCid => {
+  const claim = (requestCid: string): TransferClaim => {
     const entry = entries.get(requestCid);
     if (entry === undefined ||
         control.recordProjection(entry.record)[1] !== 2 ||
@@ -513,7 +587,7 @@ export async function startHttpsDirectTransferReceiver({
       }
       for (let index = 0; index < claimed.bodies.length; index++) {
         signal?.throwIfAborted();
-        await claimed.bodies[index].consume(async frame => {
+        await claimed.bodies[index]!.consume(async frame => {
           signal?.throwIfAborted();
           await accept(index, frame);
         }, signal);
@@ -556,7 +630,7 @@ export async function startHttpsDirectTransferReceiver({
       if (closeInFlight !== undefined) return await closeInFlight;
       const attempt = (async () => {
         if (!listenerClosed) {
-          await new Promise((resolve, reject) => server.close(error => {
+          await new Promise<void>((resolve, reject) => server.close(error => {
             if (error) reject(error);
             else resolve();
           }));
@@ -575,17 +649,17 @@ export async function startHttpsDirectTransferReceiver({
   });
 }
 
-async function responseBody(response, maxBytes) {
-  const chunks = [];
+async function responseBody(response: IncomingMessage, maxBytes: number) {
+  const chunks: Buffer[] = [];
   let length = 0;
-  for await (const chunk of response) {
+  for await (const chunk of response as AsyncIterable<Buffer>) {
     length += chunk.byteLength;
     if (length > maxBytes) fail('RemoteTransferResponseTooLarge');
     chunks.push(chunk);
   }
   const body = Buffer.concat(chunks, length).toString('utf8');
   if (response.statusCode !== 200 && response.statusCode !== 201) {
-    let value;
+    let value: {error?: unknown} | undefined;
     try { value = JSON.parse(body); } catch {}
     fail('RemoteTransferRejected', undefined, {
       remoteError: value?.error,
@@ -607,8 +681,8 @@ async function sendRequest({
   signal,
   write,
   maxResponseBytes,
-}) {
-  return await new Promise((resolve, reject) => {
+}: Request) {
+  return await new Promise<string>((resolve, reject) => {
     let writing = Promise.resolve();
     const request = httpsRequest(new URL(path, origin), {
       method,
@@ -633,7 +707,7 @@ async function sendRequest({
     });
     writing = Promise.resolve().then(() => write(request));
     writing.catch(error => {
-      request.destroy(error);
+      request.destroy(error as Error | undefined);
     });
   });
 }
@@ -649,7 +723,7 @@ export async function sendHttpsDirectTransfer({
   sourceBodies,
   signal,
   maxResponseBytes = 16_384,
-} = {}) {
+}: SenderOptions = {} as SenderOptions): Promise<TransferReply> {
   if (!text(origin) || ca === undefined || cert === undefined ||
       key === undefined || !text(servername) ||
       control === null || typeof control !== 'object' ||
@@ -676,8 +750,8 @@ export async function sendHttpsDirectTransfer({
   for (let index = 0; index < chunks.length; index++) {
     const body = sourceBodies[index];
     if (body === null || typeof body !== 'object' ||
-        typeof body.consume !== 'function' || body.cid !== chunks[index].cid ||
-        BigInt(body.bytes) !== chunks[index].byteLength) {
+        typeof body.consume !== 'function' || body.cid !== chunks[index]!.cid ||
+        BigInt(body.bytes) !== chunks[index]!.byteLength) {
       fail('RemoteTransferSourceMismatch');
     }
   }
@@ -726,11 +800,11 @@ export async function sendHttpsDirectTransfer({
         method: 'PUT',
         headers: {
           'content-type': 'application/octet-stream',
-          'content-length': chunks[index].byteLength.toString(),
+          'content-length': chunks[index]!.byteLength.toString(),
         },
         async write(outgoing) {
           try {
-            await sourceBodies[index].consume(async frame => {
+            await sourceBodies[index]!.consume(async (frame: Uint8Array) => {
               const owned = Buffer.from(frame);
               if (!outgoing.write(owned)) await once(outgoing, 'drain');
             }, signal);

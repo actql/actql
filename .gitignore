@@ -8733,3 +8733,17 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/client-values-run-materials-vector.test.mjs
 /scripts/client-values-run-materials-vector.test.d.mts
+/adapters/site-node/credential-authentication-exchange.test.mjs
+/adapters/site-node/credential-authentication-exchange.test.d.mts
+/adapters/site-node/google-service-account-response.test.mjs
+/adapters/site-node/google-service-account-response.test.d.mts
+/adapters/site-node/https-direct-transfer.mjs
+/adapters/site-node/https-direct-transfer.d.mts
+/adapters/site-node/https-direct-transfer.test.mjs
+/adapters/site-node/https-direct-transfer.test.d.mts
+/adapters/site-node/https-transfer-store.mjs
+/adapters/site-node/https-transfer-store.d.mts
+/adapters/site-node/https-transfer-store.test.mjs
+/adapters/site-node/https-transfer-store.test.d.mts
+/adapters/site-node/installation-metadata-https.integration.test.mjs
+/adapters/site-node/installation-metadata-https.integration.test.d.mts

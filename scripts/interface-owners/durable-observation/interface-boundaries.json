@@ -1861,7 +1861,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               },
               {
@@ -2057,7 +2057,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               }
             ]
@@ -7496,11 +7496,11 @@
                 "anchor": "### Original authentication exchange and token custody"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "lost outcome COMMIT reply publishes no token and never repeats the confirmed SQLite write"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "failed outcome recording keeps original current failure and its same pending cleanup receiver"
               },
               {
@@ -7516,7 +7516,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               },
               {
@@ -8290,11 +8290,11 @@
                 "anchor": "### Original authentication exchange and token custody"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "lost outcome COMMIT reply publishes no token and never repeats the confirmed SQLite write"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "failed outcome recording keeps original current failure and its same pending cleanup receiver"
               },
               {
@@ -8310,7 +8310,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               },
               {
