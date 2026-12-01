@@ -4593,3 +4593,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/native-stub-header-inputs.test.mjs
 /scripts/native-stub-header-inputs.test.d.mts
+
+/scripts/fixtures/ordinary-acquired-serialize-regression.mjs
+/scripts/fixtures/ordinary-acquired-serialize-regression.d.mts
