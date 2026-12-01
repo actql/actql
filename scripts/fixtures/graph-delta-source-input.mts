@@ -2,17 +2,19 @@
 // Source cases below supply a typed identity as malformed JSON, intentionally:
 // passing Check must not bypass the application's semantic Delta admission.
 import {readFile} from 'node:fs/promises';
+import type {GraphPresenceProgram} from './graph-delta-application.mjs';
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
 
 const json = {type: 'json', nullable: false};
 const number = {type: 'number', nullable: false};
 const labels = {type: 'array', nullable: false, items: {type: 'string', nullable: false}};
-export async function graphDeltaSourceControls(fixtureRoot = new URL('./', import.meta.url)) {
-  const {graphDeltaJsonSuccesses} = await import(new URL('graph-delta-json-source.mjs', fixtureRoot));
-  const {deltaApplicationScenario} = await import(new URL('graph-delta-application.mjs', fixtureRoot));
-  const presence = JSON.parse(await readFile(new URL('graph-presence.program.json', fixtureRoot), 'utf8'));
-  const controls = ['node_rows', 'edge_rows'].map(projection => {
+export async function graphDeltaSourceControls(fixtureRoot = new URL('./', import.meta.url)): Promise<PublicQuerySuccess[]> {
+  const {graphDeltaJsonSuccesses} = await import(new URL('graph-delta-json-source.mjs', fixtureRoot).href) as typeof import('./graph-delta-json-source.mjs');
+  const {deltaApplicationScenario} = await import(new URL('graph-delta-application.mjs', fixtureRoot).href) as typeof import('./graph-delta-application.mjs');
+  const presence = JSON.parse(await readFile(new URL('graph-presence.program.json', fixtureRoot), 'utf8')) as GraphPresenceProgram;
+  const controls = (['node_rows', 'edge_rows'] as const).map<PublicQuerySuccess>(projection => {
     const {document, expected, fields} = deltaApplicationScenario(presence, projection);
-    const contracts = {id: json, src: json, dst: json, labels,
+    const contracts: Record<string, Readonly<Record<string, unknown>>> = {id: json, src: json, dst: json, labels,
       edge_key: number, tenant_key: {type: 'string', nullable: false}};
     return {name: 'graph-delta-independent-json-' + projection, format: 'json',
       text: JSON.stringify(document), sourceReadCount: 0,
@@ -33,7 +35,7 @@ export const graphDeltaSourceExecutionFailures = [
     + 'FROM GRAPH applied |> MATCH WALK (a:Person) |> SELECT a.p AS p |> RESULT answer'],
 ].map(([name, tail]) => ({name: 'graph-delta-' + name, format: 'aql-text',
   text: prefix + tail, resultNames: ['answer'], sourceReadSessionCount: 0}));
-export const graphDeltaSourceRefusals = [
+export const graphDeltaSourceRefusals: FixtureRefusal[] = [
   ['unknown-producer', 'apply_graph_delta(with: missing, field: `delta`)'],
   ['graph-as-relation', 'apply_graph_delta(with: g, field: `delta`)'],
   ['string-producer', 'apply_graph_delta(with: "changes", field: `delta`)'],

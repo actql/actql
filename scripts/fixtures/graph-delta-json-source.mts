@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
 import {canonicalText} from '../check-canonical-json.mjs';
+import type {PublicQuerySuccess} from './public-query-input.mjs';
 
 // Independently authored producer, contract and snapshots. Expected identities
 // use the admitted definition preimage, never a compiler or runtime response.
-const cid = value => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 const seed = {schema: {aql_source_free_unit: {type: 'boolean', nullable: false}},
   rows: [{aql_source_free_unit: true}]};
 const derive = {aql_query_expr_0: {literal: 1}, aql_query_expr_1: {literal: 7}};
@@ -11,7 +12,8 @@ const select = [{node_key: 'aql_query_expr_0'}, {p: 'aql_query_expr_1'}];
 const constructor = {version: 'actql-graph-constructor/0.1',
   nodes: [{name: 'N', from: 'aql_data_0', key: ['node_key'], labels: [{name: 'Person',
     properties: {mode: 'columns', columns: [{from: 'p', to: 'p'}]}}]}], edges: []};
-const mapping = structuredClone(constructor);
+type DefinitionNode = Omit<typeof constructor.nodes[number], 'from'> & {from?: string; input_occurrence?: number};
+const mapping: Omit<typeof constructor, 'nodes'> & {nodes: DefinitionNode[]} = structuredClone(constructor);
 delete mapping.nodes[0].from;
 mapping.nodes[0].input_occurrence = 0;
 const domain = cid({constructor: mapping, producer_definitions: [{body: {select},
@@ -27,7 +29,7 @@ const contractCid = cid(contract);
 const id = {definition: 'N', domain, key: [1], key_types: [{kind: 'number'}]};
 const before = {id, key: [1], props: {p: 7}};
 const after = {id, key: [1], props: {p: 8}};
-const snapshot = node => ['actql-graph-snapshot/0.1', contractCid, contract, [node], []];
+const snapshot = (node: typeof before) => ['actql-graph-snapshot/0.1', contractCid, contract, [node], []];
 const delta = {version: 'actql-graph-delta/0.1', graph_contract_cid: contractCid,
   base_graph_cid: cid(snapshot(before)), target_graph_cid: cid(snapshot(after)),
   nodes: {add: [], remove: [], update: [{before, after}]}, edges: {add: [], remove: [], update: []}};
@@ -56,7 +58,7 @@ results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 
 const expected = [{p: 8, node_key: 1}];
 const columns = ['p', 'node_key'].map(name => ({name, contract: number}));
-export const graphDeltaJsonSuccesses = [
+export const graphDeltaJsonSuccesses: PublicQuerySuccess[] = [
   {name: 'graph-delta-authored-json-source', format: 'aql-text', text: graphDeltaJsonSource,
     expected, columns, sourceReadCount: 0},
   {name: 'graph-delta-authored-json-program', format: 'json', text: JSON.stringify(graphDeltaJsonProgram),
