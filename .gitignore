@@ -7809,3 +7809,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/operation-performance-native-control.test.mjs
 /scripts/operation-performance-native-control.test.d.mts
+/adapters/connectors/gmail/test/gmail-thread-sequence.test.mjs
+/adapters/connectors/gmail/test/gmail-thread-sequence.test.d.mts

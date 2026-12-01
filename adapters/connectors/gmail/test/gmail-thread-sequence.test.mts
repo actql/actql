@@ -3,13 +3,23 @@ import test from 'node:test';
 // CI consumes the installed Gmail provider built by the normal Source inventory. A focused component can
 // select an explicitly qualified build of the unchanged Gmail provider only.
 const originalProvider = await import(process.env.ACTQL_TEST_GMAIL_PROVIDER_MODULE ??
-  new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js', import.meta.url).href);
+  new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js', import.meta.url).href) as Provider;
 import {prepareGmailThreadReadSequence} from '../site/gmail-thread-read.mjs';
 import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding,callHttpsCredentialResource}
   from '../../../site-node/https-credential-resource.mjs';
 
+type Sequence = ReturnType<typeof prepareGmailThreadReadSequence>;
+type SequenceContext = Parameters<Sequence['read']>[0];
+type Provider = Parameters<typeof prepareGmailThreadReadSequence>[0]['moon'];
+type Projection = Parameters<typeof prepareGmailThreadReadSequence>[1];
+type SequenceRequest = ReturnType<Parameters<SequenceContext['readChild']>[0]['prepare']>['request'];
+type SequenceFixture = {afterObservation?: (revoke: () => void) => unknown; malformed?: boolean};
+type CredentialBinding = Parameters<typeof openHttpsCredentialBinding>[0];
+type Credential = Readonly<{binding: ReturnType<typeof openHttpsCredentialBinding>; control: unknown;
+  journal: unknown; resolveSecret: () => Promise<string>; ca: string | Buffer;
+  currentBeforeSend: () => unknown}>;
 // Actual unchanged compiled Gmail parser/nominal control and changed protocol;
 // current, IO and accounting are explicit ports, not an ordinary Host/Run.
 const limits=Object.freeze({maxResponseBytes:16384,maxTotalResponseBytes:131072,maxNodes:2048,maxDepth:16,
@@ -19,28 +29,28 @@ const limits=Object.freeze({maxResponseBytes:16384,maxTotalResponseBytes:131072,
 const row={id:'t/+',labels:[],last_message_date:'1969-12-31T23:59:59.999Z',message_count:'1',subject:null};
 const responses=()=>[{nextPageToken:'opaque/+ ='},{threads:[{id:'t/+'}],nextPageToken:'last'},
   {id:'t/+',messages:[{id:'m',threadId:'t/+',internalDate:'-1',payload:{}}]},{}];
-function fixture({afterObservation,malformed=false}={}) {
-  const events=[],requests=[],rows=[];let pendingCharge=false,current=true,nextCalls=0,closeCalls=0;
+function fixture({afterObservation,malformed=false}: SequenceFixture={}) {
+  const events: string[]=[],requests: SequenceRequest[]=[],rows: unknown[]=[];let pendingCharge=false,current=true,nextCalls=0,closeCalls=0;
   const provider={...originalProvider,
-    gmailNextThreadRequest(...args){nextCalls++;return Reflect.apply(originalProvider.gmailNextThreadRequest,originalProvider,args);},
-    gmailCloseThreadRead(...args){closeCalls++;return Reflect.apply(originalProvider.gmailCloseThreadRead,originalProvider,args);}};
+    gmailNextThreadRequest(...args: Parameters<Provider['gmailNextThreadRequest']>){nextCalls++;return Reflect.apply(originalProvider.gmailNextThreadRequest,originalProvider,args);},
+    gmailCloseThreadRead(...args: Parameters<Provider['gmailCloseThreadRead']>){closeCalls++;return Reflect.apply(originalProvider.gmailCloseThreadRead,originalProvider,args);}};
   const values=responses();if(malformed)values[2]={id:'foreign',messages:[]};
   const sequence=prepareGmailThreadReadSequence({moon:provider,mailbox:'support+box@example.test',names:['id'],limits},
     (method,receiver,args)=>Reflect.apply(method,receiver,args));
   const verify=()=>{if(!current)throw new Error('original-current-refusal');};
-  const context={project(method,receiver,args){verify();assert.equal(pendingCharge,false);
-      const value=Reflect.apply(method,receiver,args);verify();return value;},
+  const context: SequenceContext={project<T>(method: () => T,receiver: undefined,args: []){verify();assert.equal(pendingCharge,false);
+      const value=Reflect.apply(method,receiver,args) as T;verify();return value;},
     async readChild(input){verify();assert.equal(pendingCharge,false);const prepared=input.prepare();
       assert.equal(typeof prepared.original,'object');
       const selected=JSON.parse(originalProvider.gmailThreadRequestJson(prepared.original));
       assert.equal(selected.ordinal,requests.length);assert.equal(selected.mailbox,'support+box@example.test');
       assert.equal(input.operation,selected.isList?'gmail:threads:list':'gmail:threads:get');
       requests.push(prepared.request);events.push(input.operation);pendingCharge=true;
-      return prepared.project({accepted:true,statusCode:200,body:Buffer.from(JSON.stringify(values[requests.length-1]))});
+      return prepared.project({accepted:true,statusCode:200,body:Buffer.from(JSON.stringify(values[requests.length-1]))} as Parameters<typeof prepared.project>[0]);
     },async consumeObservation(){verify();assert.equal(pendingCharge,true);events.push('consume-observation');
       pendingCharge=false;await afterObservation?.(()=>{current=false;});verify();},
     async consumePage(value){verify();assert.equal(pendingCharge,true);events.push('consume-row');
-      rows.push(...value);pendingCharge=false;},
+      rows.push(...value as readonly unknown[]);pendingCharge=false;},
   };
   return{sequence,events,requests,rows,context,counts:()=>({nextCalls,closeCalls,pendingCharge}),
     read:()=>sequence.read(context)};
@@ -53,7 +63,7 @@ test('same compiled Gmail control consumes every empty list and dependent get be
   assert.equal(f.requests[2].path,'/gmail/v1/users/support%2Bbox%40example.test/threads/t%2F%2B');
   assert.deepEqual(f.requests[2].query,[['format','metadata'],['metadataHeaders','Subject'],['metadataHeaders','Date'],
     ['fields','id,messages(id,threadId,labelIds,internalDate,payload(headers(name,value)))']]);
-  assert.equal(f.requests[1].query.at(-1)[1],'opaque/+ =');
+  assert.equal(f.requests[1].query.at(-1)![1],'opaque/+ =');
   assert.equal(f.sequence.retire(),true);assert.equal(f.sequence.retire(),true);assert.equal(f.counts().closeCalls,1);
   await assert.rejects(f.read(),{code:'GmailThreadReaderAlreadyStarted'});
 });
@@ -73,7 +83,7 @@ test('malformed original get keeps its outstanding charge and cannot retry or re
 });
 
 test('same Gmail sequence cannot retire its control while an original observation consumer is pending',async()=>{
-  let enter,release;const entered=new Promise(resolve=>{enter=resolve;}),wait=new Promise(resolve=>{release=resolve;});
+  let enter!: () => void,release!: () => void;const entered=new Promise<void>(resolve=>{enter=resolve;}),wait=new Promise<void>(resolve=>{release=resolve;});
   const f=fixture({afterObservation:async()=>{enter();await wait;}});const original=f.read();await entered;
   assert.equal(f.sequence.retire(),false);assert.equal(f.counts().closeCalls,0);assert.equal(f.requests.length,1);
   release();await original;assert.equal(f.sequence.retire(),true);assert.equal(f.counts().closeCalls,1);
@@ -88,36 +98,39 @@ test('shared Gmail reader retains separate original operation grants responses a
     siteKey:'gmail',siteGeneration:1,runtimeBundleCid:'runtime',connectorRegistration:'gmail',connectorRevision:'gmail/0.1',
     resourceOrigin:server.origin,runInvocationCid:'run',taskAttempt:1,dispatchRequestCid:'dispatch',operation:'gmail:threads:list'});
   const list=Object.freeze({grant:{},scope}),get=Object.freeze({grant:{},scope:Object.freeze({...scope,operation:'gmail:threads:get'})});
-  const control={identity:grant=>grant===list.grant?'list-grant':'get-grant'};
-  const journal={claim(identity){const grant=identity==='list-grant'?list.grant:get.grant;
+  const control={identity:(grant: unknown)=>grant===list.grant?'list-grant':'get-grant'};
+  const journal={claim(identity: string){const grant=identity==='list-grant'?list.grant:get.grant;
       return {replayed:false,grant,use:{},record:{useCid:'use',grantCid:identity}};},
     authorize(){},finish(){}};
-  let credential,closeCalls=0,retireReady=false,protocolCloses=0,charges=0,observations=0;const rows=[];
+  let credential: Credential,closeCalls=0,retireReady=false,protocolCloses=0,charges=0,observations=0;const rows: unknown[]=[];
   const originalSite={site:{},referenceCurrent:()=>true,
-    authorizationPurpose(original){assert.equal(original,list);return {kind:'read'};},
-    bindRunAcquisition(original,callbacks){assert.equal(original,list);callbacks.assertCurrent();
+    authorizationPurpose(original: unknown){assert.equal(original,list);return {kind:'read'};},
+    bindRunAcquisition(original: unknown,callbacks: Readonly<{
+      assertCurrent: () => unknown; observeCurrent: () => unknown;
+    }>){assert.equal(original,list);callbacks.assertCurrent();
       const resolveSecret=async()=> 'fixture-secret';
-      const binding=openHttpsCredentialBinding({scope,control,journal,resolveSecret,maxSecretBytes:128,
+      const binding=openHttpsCredentialBinding({scope,control: control as Extract<CredentialBinding['control'], {kind: string}>,
+        journal: journal as unknown as CredentialBinding['journal'],resolveSecret,maxSecretBytes:128,
         assertCurrent:callbacks.assertCurrent});
       credential=Object.freeze({binding,control,journal,resolveSecret,ca:server.ca,currentBeforeSend:callbacks.observeCurrent});
       return Object.freeze({credential,close(){closeCalls++;return closeHttpsCredentialBinding(binding);},
         retire(){return retireReady;}});
-    },readChildCredential(acquisition,original){assert.equal(acquisition.credential,credential);
+    },readChildCredential(acquisition: {credential: unknown},original: unknown){assert.equal(acquisition.credential,credential);
       assert(original===list||original===get);return credential;},callResource:callHttpsCredentialResource};
-  const provider={...originalProvider,gmailCloseThreadRead(...args){protocolCloses++;
+  const provider={...originalProvider,gmailCloseThreadRead(...args: Parameters<Provider['gmailCloseThreadRead']>){protocolCloses++;
     return Reflect.apply(originalProvider.gmailCloseThreadRead,originalProvider,args);}};
   const factory=createInstalledCredentialSourceReader({capacity:{},originalSite,assertCurrent(){},maxResponses:13,
     maxResponseBytes:limits.maxResponseBytes,maxTotalResponseBytes:limits.maxTotalResponseBytes,
-    prepareReadSequence({columns},apply){return prepareGmailThreadReadSequence({moon:provider,
+    prepareReadSequence({columns}: {columns: readonly string[]},apply: Projection){return prepareGmailThreadReadSequence({moon:provider,
       mailbox:'support+box@example.test',names:columns,limits},apply);}});
   const originals=new WeakSet();
   const reader=factory.prepare({resource:'threads',columns:['id'],originalAuthorization:list,verifyRead(){},
     authorizationFor(index){assert.equal(index,0);return {...list,useId:'list-0'};},
-    authorizeReadChild(operation,index,original){assert.equal(originals.has(original),false);originals.add(original);
+    authorizeReadChild(operation: string,index: number,original: object){assert.equal(originals.has(original),false);originals.add(original);
       const selected=operation==='gmail:threads:list'?list:get;
       return {originalAuthorization:selected,authorization:{...selected,useId:'request-'+index}};},
     chargePage(){charges++;return {ordinal:charges};},consumeObservation(){observations++;},
-    consumePage(value){rows.push(...value);}});
+    consumePage(value: unknown){rows.push(...value as readonly unknown[]);}});
   try{
     assert.deepEqual(await reader.read(),{pages:2,rowCount:1});assert.deepEqual(rows,[row]);
     assert.equal(charges,2);assert.equal(observations,1);assert.equal(server.seen().length,2);
