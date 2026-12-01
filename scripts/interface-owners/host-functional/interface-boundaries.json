@@ -58589,13 +58589,14 @@
     {
       "module": "adapters/host-node/host-root-format.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "1bafe780e0c8238ceddb2dfafcb5890979a296220f71c32df30cabf0e788ea1d",
+      "sha256": "d15fbb928415c91c74ee137a9fdca0398ccf661aac8ede5487c7e249637860b9",
       "role": "physical-io",
       "owner": "Existing installed Host lifecycle/Connector registration Owners; no caller-selected runtime",
       "exports": [
         "admitHostRootFormat",
         "adoptHostRootAccount",
-        "readHostRootAccountAdoption"
+        "readHostRootAccountAdoption",
+        "rejectLegacyHostControlRoot"
       ],
       "operations": [
         {
@@ -58702,6 +58703,13 @@
           "async": true
         },
         {
+          "name": "rejectLegacyHostControlRoot",
+          "parameters": [
+            "root"
+          ],
+          "async": true
+        },
+        {
           "name": "validAccountAdoption/validAccountAdoption",
           "parameters": [
             "text"
@@ -58718,10 +58726,12 @@
             "admitHostRootFormat/admitHostRootFormat#3",
             "admitHostRootFormat/admitHostRootFormat#4",
             "firstEntry/firstEntry",
-            "firstEntry/firstEntry#2"
+            "firstEntry/firstEntry#2",
+            "rejectLegacyHostControlRoot"
           ],
           "exports": [
-            "admitHostRootFormat"
+            "admitHostRootFormat",
+            "rejectLegacyHostControlRoot"
           ],
           "attributes": {
             "responsibility": [
@@ -58740,6 +58750,10 @@
               {
                 "path": "docs/design/reference-host.md",
                 "anchor": "## Ordinary Host initialization and preparation"
+              },
+              {
+                "path": "adapters/host-node/host-root-format.mts",
+                "anchor": "export async function rejectLegacyHostControlRoot(root: string)"
               }
             ],
             "inputsOutputs": [
@@ -58802,6 +58816,10 @@
               {
                 "path": "docs/design/reference-host.md",
                 "anchor": "## Ordinary Host initialization and preparation"
+              },
+              {
+                "path": "adapters/host-node/ordinary-host-journal.mts",
+                "anchor": "await rejectLegacyHostControlRoot(root);"
               }
             ],
             "synchronization": [
@@ -58922,6 +58940,10 @@
               {
                 "path": "adapters/host-node/host-root-format-native.test.mjs",
                 "anchor": "selected emptiness does not decode unrelated name bytes before marker precedence"
+              },
+              {
+                "path": "adapters/host-node/embedded-installation.test.mjs",
+                "anchor": "test('public Host entrypoints reject an old root before modifying it'"
               }
             ]
           }
