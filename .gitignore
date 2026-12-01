@@ -8056,3 +8056,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/ci-evidence/cli.mjs
 /proofs/ci-evidence/cli.d.mts
+/scripts/packed-salesforce-model-materials.test.mjs
+/scripts/packed-salesforce-model-materials.test.d.mts
