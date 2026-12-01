@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdir, open, readFile, readdir, writeFile} from 'node:fs/promises';
+import type {FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -23,21 +24,24 @@ async function fixture() {
     maxContractNodes: 100, maxContractDepth: 10};
   return {scratch, directory, configuration, control: createPublicationContractControlFixture()};
 }
-const adopt = (f, original, configuration = f.configuration) =>
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+const adopt = (f: Fixture, original: object, configuration = f.configuration) =>
   openLocalPublicationStore(configuration, f.control, undefined, undefined, original);
 
 // Explicit directory operations test nominal forwarding/custody, not a native
 // close ACK or an operational facility. The Root diagnostic separately uses
 // the retained matching Darwin native artifact.
-function selectedDirectory({names = [], outcome = 'closed', maxInspections = 8} = {}) {
+function selectedDirectory({names = [], outcome = 'closed', maxInspections = 8}: {
+  names?: string[]; outcome?: 'closed' | 'unknown'; maxInspections?: number;
+} = {}) {
   let opens = 0, closes = 0, next = 0;
   const handle = {};
   const native = {
     open() { opens++; next = 0; return handle; },
-    next(original) { assert.strictEqual(original, handle);
+    next(original: object) { assert.strictEqual(original, handle);
       return next === names.length ? null : Buffer.from(names[next++]); },
-    current(original) { assert.strictEqual(original, handle); },
-    close(original) { assert.strictEqual(original, handle); closes++; return {outcome}; },
+    current(original: object) { assert.strictEqual(original, handle); },
+    close(original: object) { assert.strictEqual(original, handle); closes++; return {outcome}; },
   };
   return {inspect: createHostJournalDirectoryInspector(native,
     {maxEntries: 64, maxNameBytes: 1024, maxWork: 65536, maxInspections}, () => {}),
@@ -71,10 +75,23 @@ test('Store adoption retains the prepared native reader and does not refill its 
 
 test('Store preparation propagates the same native consumed-close Unknown without reopening or retrying close', async () => {
   const f = await fixture(), selected = selectedDirectory({outcome: 'unknown'});
-  let failure;
+  const observed: {retry?: () => unknown} = {};
   await assert.rejects(prepareLocalPublicationStoreOwnership(f.directory, bounds, undefined, selected.inspect),
-    error => {failure = error; return error.code === 'HostJournalDirectoryCleanupPending';});
-  for (let index = 0; index < 2; index++) assert.equal(failure.cleanupHandle.retry().pending, true);
+    error => {
+      assert.ok(error instanceof Error && 'code' in error && 'cleanupHandle' in error);
+      const handle = error.cleanupHandle;
+      assert.ok(handle && typeof handle === 'object' &&
+        'retry' in handle && typeof handle.retry === 'function');
+      const retry = handle.retry;
+      observed.retry = () => Reflect.apply(retry, handle, []);
+      return error.code === 'HostJournalDirectoryCleanupPending';
+    });
+  assert.ok(observed.retry);
+  for (let index = 0; index < 2; index++) {
+    const result: unknown = observed.retry();
+    assert.ok(result && typeof result === 'object' && 'pending' in result);
+    assert.equal(result.pending, true);
+  }
   assert.deepEqual(selected.counts(), {opens: 1, closes: 1});
   assert.deepEqual(await readdir(f.directory), []);
   f.scratch.passed();
@@ -116,7 +133,8 @@ test('shared prepared exclusion survives Store cleanup until the same native Jou
 test('prepared dependency keeps its captured receiver and refuses ambiguous or failed close observations', async () => {
   const f = await fixture();
   const cause = new Error('OriginalDependencyObservationUnknown');
-  let observation, failure = true, calls = 0;
+  let observation: unknown;
+  let failure = true, calls = 0;
   const dependency = {status() {
     assert.strictEqual(this, dependency);
     calls++;
@@ -164,13 +182,13 @@ test('same original fresh owner is adopted once and only Store close releases it
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
   const owner = await readFile(join(f.directory, 'owner', 'owner.json'));
   const store = await adopt(f, original);
-  const adoptedOwner = JSON.parse(await readFile(join(f.directory, 'owner', 'owner.json')));
-  assert.deepEqual({...adoptedOwner, leaseAnchor: undefined}, {...JSON.parse(owner), leaseAnchor: undefined});
+  const adoptedOwner = JSON.parse(await readFile(join(f.directory, 'owner', 'owner.json'), 'utf8'));
+  assert.deepEqual({...adoptedOwner, leaseAnchor: undefined}, {...JSON.parse(owner.toString('utf8')), leaseAnchor: undefined});
   const receipt = captureOriginalLocalExecutionOwner(original);
   assert.deepEqual(adoptedOwner.leaseAnchor, receipt?.anchor, 'unsupported delivery never invents an execution receipt');
   await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
-  assert.deepEqual(JSON.parse(await readFile(join(f.directory, 'owner', 'owner.json'))), adoptedOwner);
+  assert.deepEqual(JSON.parse(await readFile(join(f.directory, 'owner', 'owner.json'), 'utf8')), adoptedOwner);
   assert.equal(await store.close(), true);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
   await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
@@ -220,7 +238,7 @@ test('changed owner refuses before format construction and original cleanup alon
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
   const path = join(f.directory, 'owner', 'owner.json');
   const wire = await readFile(path);
-  await writeFile(path, JSON.stringify({...JSON.parse(wire), token: 'changed-original'}));
+  await writeFile(path, JSON.stringify({...JSON.parse(wire.toString('utf8')), token: 'changed-original'}));
   await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
   await assert.rejects(readFile(join(f.directory, 'store.json')), {code: 'ENOENT'});
   await assert.rejects(closePreparedLocalPublicationStoreOwnership(original), {code: 'PublicationStoreOwnershipLost'});
@@ -236,10 +254,11 @@ test('old pending durability retry never reads or removes a successor owner', as
   const f = await fixture();
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
   const probe = await open(f.directory, 'r');
-  const prototype = Object.getPrototypeOf(probe), sync = prototype.sync;
+  const prototype: Pick<FileHandle, 'sync'> = Object.getPrototypeOf(probe);
+  const {sync} = prototype;
   await probe.close();
   let injected = false;
-  prototype.sync = async function(...args) {
+  prototype.sync = async function(this: FileHandle, ...args: Parameters<typeof sync>) {
     // No other operation is in flight: this first sync is the original
     // release's root-directory durability stage after owner removal.
     if (!injected) {
@@ -263,19 +282,20 @@ test('metadata sync failure before prepare returns drains its same writer before
   const f = await fixture();
   await mkdir(f.directory, {recursive: true});
   const probe = await open(f.directory, 'r');
-  const prototype = Object.getPrototypeOf(probe), sync = prototype.sync;
+  const prototype: Pick<FileHandle, 'sync'> = Object.getPrototypeOf(probe);
+  const {sync} = prototype;
   await probe.close();
   const cause = new Error('OriginalOwnerMetadataSyncFailed');
-  let writer;
-  prototype.sync = async function(...args) {
-    if (writer === undefined) {writer = this; throw cause;}
+  const captured: {writer?: FileHandle} = {};
+  prototype.sync = async function(this: FileHandle, ...args: Parameters<typeof sync>) {
+    if (captured.writer === undefined) {captured.writer = this; throw cause;}
     return Reflect.apply(sync, this, args);
   };
   try { await assert.rejects(prepareLocalPublicationStoreOwnership(f.directory, bounds),
     error => error === cause); }
   finally { prototype.sync = sync; }
-  assert.notEqual(writer, undefined);
-  assert.equal(writer.fd, -1);
+  assert.ok(captured.writer);
+  assert.equal(captured.writer.fd, -1);
   assert.deepEqual(await readdir(f.directory), []);
   f.scratch.passed();
 });

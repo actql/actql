@@ -1,39 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, open, readdir, rm} from 'node:fs/promises';
+import {mkdtemp, open, readdir, rm, type FileHandle} from 'node:fs/promises';
 import fsPromises from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {join, sep} from 'node:path';
+import type {Stats, PathLike} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type PendingPublication = Error & {
+  cleanupPending?: boolean;
+  cleanupHandle: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>};
+};
+const recovery = fileURLToPath(new URL('./semantic-publication-recovery.fixture.mjs', import.meta.url));
 const control = createPublicationContractControlFixture();
-const cid = text => `sha256:${createHash('sha256').update(text).digest('hex')}`;
-const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
+const cid = (text: BinaryLike) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
 const contract = control.seal('run_invocation', JSON.stringify({
   version: 'actql-run-invocation/0.1', invocation_template_cid: cid('template'),
   observation_set_cid: cid('observations'),
-}), limits);
-const configuration = directory => ({directory, storeAuthorityCid: cid('authority'),
+}));
+const configuration = (directory: string) => ({directory, storeAuthorityCid: cid('authority'),
   capacityBytes: 1048576, maxObjectBytes: 65536, maxObjects: 100,
   maxContractNodes: 4096, maxContractDepth: 64});
-async function actualSync(path) {
+async function actualSync(path: string) {
   const handle = await open(path, 'r');
   try { await handle.sync(); } finally { await handle.close(); }
 }
 
 test('semantic metadata shares one acknowledged dirty and sealed quota lifetime across durable preparations', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-lifetime-'));
-  let store,armed=false,header;
-  const acknowledgedHeaders=[];
+  let store: Store | undefined, header: string | undefined;
+  let armed=false;
+  const acknowledgedHeaders: string[]=[];
   t.after(async()=>{armed=false;await store?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql,...args){
-    const result=Reflect.apply(exec,this,[sql,...args]);
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
+    const result=exec.call(this,sql);
     if(armed){
       if(sql==='BEGIN IMMEDIATE'||sql==='ROLLBACK')header=undefined;
       if(sql==='PRAGMA user_version=1'||sql==='PRAGMA user_version=0'){
@@ -53,7 +61,7 @@ test('semantic metadata shares one acknowledged dirty and sealed quota lifetime 
   const originals=[];
   for(let i=0;i<3;i++){
     const value=control.seal('run_invocation',JSON.stringify({version:'actql-run-invocation/0.1',
-      invocation_template_cid:cid('template-'+i),observation_set_cid:cid('observations-'+i)}),limits);
+      invocation_template_cid:cid('template-'+i),observation_set_cid:cid('observations-'+i)}));
     originals.push(value);await store.putPublicationContract(value.name,value.wire);
   }
   assert.deepEqual(acknowledgedHeaders,['PRAGMA user_version=1'],
@@ -66,13 +74,13 @@ test('semantic metadata shares one acknowledged dirty and sealed quota lifetime 
   armed=false;
   const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'),{readOnly:true});
   try{
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version,0);
-    assert.equal(database.prepare('SELECT objects FROM physical_object_usage').get().objects,3);
-    assert.equal(database.prepare('SELECT count(*) AS n FROM physical_objects').get().n,3);
+    assert.equal(database.prepare('PRAGMA user_version').get()?.user_version,0);
+    assert.equal(database.prepare('SELECT objects FROM physical_object_usage').get()?.objects,3);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM physical_objects').get()?.n,3);
   }finally{database.close();}
   store=await openLocalPublicationStore(configuration(directory),control);
   armed=true;
-  for(const value of originals)assert.equal((await store.readPublicationContract(value.identity,value.name)).wire,value.wire);
+  for(const value of originals)assert.equal((await store.readPublicationContract(value.identity,value.name))?.wire,value.wire);
   assert.equal(store.status().objectCount,3);
   await store.close();
   assert.deepEqual(acknowledgedHeaders,['PRAGMA user_version=1','PRAGMA user_version=0'],
@@ -81,36 +89,26 @@ test('semantic metadata shares one acknowledged dirty and sealed quota lifetime 
 
 test('only an actually unsealed physical quota lifetime audits its bounded objects on reopen', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-semantic-quota-unclean-'));
-  let store;
+  let store: Store | undefined;
   t.after(async()=>{await store?.close();await rm(directory,{recursive:true});});
   const selected={...configuration(directory),maxObjects:3};
-  const source=`
-    import {openLocalPublicationStore} from ${JSON.stringify(new URL('./publication-store.mjs',import.meta.url).href)};
-    import {createPublicationContractControlFixture} from ${JSON.stringify(new URL('../host-common/publication-contract-control.fixture.mjs',import.meta.url).href)};
-    const control=createPublicationContractControlFixture();
-    const store=await openLocalPublicationStore(${JSON.stringify(selected)},control);
-    for(let i=0;i<3;i++){
-      const value=control.seal('run_invocation',JSON.stringify({version:'actql-run-invocation/0.1',
-        invocation_template_cid:'sha256:'+String(i+1).repeat(64),observation_set_cid:'sha256:'+'4'.repeat(64)}),${JSON.stringify(limits)});
-      await store.putPublicationContract(value.name,value.wire);
-    }
-    process.stdout.write(JSON.stringify(store.status()));
-    process.exit(0); // Dedicated interruption fixture; no product close/ACK.
-  `;
-  const child=spawnSync(process.execPath,['--input-type=module','-e',source],{encoding:'utf8',timeout:10000,maxBuffer:65536});
+  const child=spawnSync(process.execPath,[recovery,JSON.stringify({cut:'unsealed-quota',selection:selected})],
+    {encoding:'utf8',timeout:10000,maxBuffer:65536});
   assert.equal(child.status,0,child.stderr);const original=JSON.parse(child.stdout);
   const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'),{readOnly:true});
   try{
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version,1);
-    assert.equal(database.prepare('SELECT objects FROM physical_object_usage').get().objects,0,
+    assert.equal(database.prepare('PRAGMA user_version').get()?.user_version,1);
+    assert.equal(database.prepare('SELECT objects FROM physical_object_usage').get()?.objects,0,
       'the unsealed derived snapshot is not a fresh quota grant');
   }finally{database.close();}
   await assert.rejects(openLocalPublicationStore({...selected,maxObjects:2},control),{code:'PublicationStoreObjectLimit'});
   const originalLstat=fsPromises.lstat;let observed=0;
-  fsPromises.lstat=async function(path,...args){
+  fsPromises.lstat=(async function(this: typeof fsPromises, ...args: Parameters<typeof fsPromises.lstat>){
+    const [path] = args;
     if(String(path).startsWith(join(directory,'objects')+sep))observed++;
-    return Reflect.apply(originalLstat,this,[path,...args]);
-  };syncBuiltinESMExports();
+    return Reflect.apply(originalLstat,this,args);
+  }) as typeof fsPromises.lstat;
+  syncBuiltinESMExports();
   try{
     store=await openLocalPublicationStore(selected,control);
     assert.equal(observed,3,'only explicit unclean recovery audits physical extents');
@@ -123,16 +121,17 @@ test('only an actually unsealed physical quota lifetime audits its bounded objec
 
 test('semantic metadata commits its payload and final names without intermediate custody persistence', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-commit-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => { await store?.close(); await rm(directory, {recursive: true}); });
-  const synced = [];
+  const synced: string[] = [];
   store = await openLocalPublicationStore(configuration(directory), control, {
-    async syncDirectory(path) { synced.push(path); await actualSync(path); },
+    async syncDirectory(path: string) { synced.push(path); await actualSync(path); },
   });
   const originalOpen = fsPromises.open;
   let fileSyncs = 0, fileCloses = 0;
-  fsPromises.open = async function(path, ...args) {
-    const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
+  fsPromises.open = async function(...args) {
+    const [path] = args;
+    const handle = await originalOpen(...args);
     if (String(path).startsWith(join(directory, 'staging') + sep)) {
       const sync = handle.sync, close = handle.close;
       handle.sync = function() { fileSyncs++; return Reflect.apply(sync, this, []); };
@@ -153,7 +152,7 @@ test('semantic metadata commits its payload and final names without intermediate
     assert.deepEqual(await readdir(join(directory, 'staging')), []);
     assert.equal(store.status().objectCount, 1);
     assert.equal(store.status().reservedObjects, 0);
-    assert.equal((await store.readPublicationContract(contract.identity, contract.name)).wire,
+    assert.equal((await store.readPublicationContract(contract.identity, contract.name))?.wire,
       contract.wire);
   } finally {
     fsPromises.open = originalOpen;
@@ -163,7 +162,8 @@ test('semantic metadata commits its payload and final names without intermediate
 
 test('semantic metadata retains the same failed native close before publication or capacity retirement', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-close-'));
-  let store, retained, originalFailure, refuse = true;
+  let store: Store | undefined, retained: FileHandle | undefined, originalFailure: PendingPublication | undefined;
+  let refuse = true;
   t.after(async () => {
     refuse = false;
     await originalFailure?.cleanupHandle.retry();
@@ -173,22 +173,27 @@ test('semantic metadata retains the same failed native close before publication 
   store = await openLocalPublicationStore(configuration(directory), control);
   const originalOpen = fsPromises.open;
   let acquisitions = 0;
-  fsPromises.open = async function(path, ...args) {
-    const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
+  fsPromises.open = async function(...args) {
+    const [path] = args;
+    const handle = await originalOpen(...args);
     if (String(path).startsWith(join(directory, 'staging') + sep)) {
       acquisitions++;
       retained = handle;
       const close = handle.close;
-      handle.close = function() { return refuse ? Promise.resolve(false) : Reflect.apply(close, this, []); };
+      // A false completion is the deliberate invalid close response.
+      handle.close = (function(this: FileHandle) {
+        return refuse ? Promise.resolve(false) : close.call(this);
+      }) as FileHandle['close'];
     }
     return handle;
   };
   syncBuiltinESMExports();
   try {
     await assert.rejects(store.putPublicationContract(contract.name, contract.wire), error => {
-      originalFailure = error;
-      return error.cleanupPending === true && error.cleanupHandle.status().pending === true;
+      originalFailure = error as PendingPublication;
+      return originalFailure.cleanupPending === true && originalFailure.cleanupHandle.status().pending === true;
     });
+    assert(retained && originalFailure);
     assert.ok(retained.fd >= 0);
     assert.equal(store.status().reservedObjects, 1);
     assert.equal(store.status().objectCount, 0);
@@ -207,10 +212,11 @@ test('semantic metadata retains the same failed native close before publication 
 
 test('a lost original object-link reply retires only its same generation after actual unlink acknowledgement', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-link-reply-'));
-  let store, selectedObject, originalState, retirementAcked = false;
-  const retirement = [];
+  let store: Store, selectedObject: PathLike | undefined, originalState: Stats | undefined;
+  let retirementAcked = false;
+  const retirement: string[] = [];
   store = await openLocalPublicationStore({...configuration(directory), maxObjects: 1}, control, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       const retiring = path === join(directory, 'objects') && retirement.includes('unlink-returned') && !retirementAcked;
       if (retiring) assert.equal(store.status().objectCount, 1, 'unlink alone cannot release the original quota');
       await actualSync(path);
@@ -222,7 +228,7 @@ test('a lost original object-link reply retires only its same generation after a
   const primary = Object.assign(new Error('lost original link reply'), {code: 'EIO'});
   let lost = false;
   fsPromises.link = async function(from, to) {
-    const result = await Reflect.apply(originalLink, this, [from, to]);
+    const result = await originalLink(from, to);
     if (!lost && String(to).startsWith(join(directory, 'objects') + sep)) {
       lost = true;
       selectedObject = to;
@@ -231,14 +237,15 @@ test('a lost original object-link reply retires only its same generation after a
     }
     return result;
   };
-  fsPromises.unlink = async function(path, ...args) {
+  fsPromises.unlink = async function(path) {
     if (path === selectedObject) {
       const state = await fsPromises.lstat(path);
+      assert(originalState);
       assert.equal(state.dev, originalState.dev);
       assert.equal(state.ino, originalState.ino);
       retirement.push('same-generation-unlink');
     }
-    const result = await Reflect.apply(originalUnlink, this, [path, ...args]);
+    const result = await originalUnlink(path);
     if (path === selectedObject) retirement.push('unlink-returned');
     return result;
   };
@@ -253,6 +260,7 @@ test('a lost original object-link reply retires only its same generation after a
     assert.deepEqual(await readdir(join(directory, 'objects')), []);
     assert.deepEqual(await readdir(join(directory, 'contracts')), []);
     const stored = await store.putPublicationContract(contract.name, contract.wire);
+    assert('physical' in stored);
     assert.equal(stored.physical.created, true, 'a completed reclamation is not an existing adopted allocation');
     assert.equal(store.status().objectCount, 1);
   } finally {
@@ -264,30 +272,12 @@ test('a lost original object-link reply retires only its same generation after a
 
 test('cold recovery reclaims only the acknowledged unpublished original before new admission', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-cold-'));
-  let store;
+  let store: Store | undefined;
   t.after(async () => { await store?.close(); await rm(directory, {recursive: true}); });
   const selected = {...configuration(directory), maxObjects: 1};
-  const source = `
-    import {openLocalPublicationStore} from ${JSON.stringify(new URL('./publication-store.mjs', import.meta.url).href)};
-    import {createPublicationContractControlFixture} from ${JSON.stringify(new URL('../host-common/publication-contract-control.fixture.mjs', import.meta.url).href)};
-    import {open} from 'node:fs/promises';
-    import {join} from 'node:path';
-    let armed = false;
-    const store = await openLocalPublicationStore(${JSON.stringify(selected)},
-      createPublicationContractControlFixture(), {async syncDirectory(path) {
-        const fd = await open(path, 'r');
-        try { await fd.sync(); } finally { await fd.close(); }
-        if (armed && path === join(${JSON.stringify(directory)}, 'objects')) {
-          process.stdout.write('ORIGINAL_OBJECT_DURABLE');
-          process.exit(0);
-        }
-      }});
-    armed = true;
-    await store.putPublicationContract(${JSON.stringify(contract.name)}, ${JSON.stringify(contract.wire)});
-    throw Error('missing selected crash point');
-  `;
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source],
-    {encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
+  const child = spawnSync(process.execPath, [recovery, JSON.stringify({
+    cut: 'before-publish', selection: selected, name: contract.name, wire: contract.wire,
+  })], {encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
   assert.equal(child.status, 0, child.stderr);
   assert.equal(child.signal, null);
   assert.equal(child.stdout, 'ORIGINAL_OBJECT_DURABLE');
@@ -295,23 +285,23 @@ test('cold recovery reclaims only the acknowledged unpublished original before n
   const originalObject = join(directory, 'objects', cid(contract.wire).slice(7));
   const originalState = await fsPromises.lstat(originalObject);
   assert.deepEqual(await fsPromises.readFile(originalObject), Buffer.from(contract.wire));
-  const originalUnlink = fsPromises.unlink, retirement = [];
+  const originalUnlink = fsPromises.unlink, retirement: string[] = [];
   let retirementAcked = false;
-  fsPromises.unlink = async function(path, ...args) {
+  fsPromises.unlink = async function(path) {
     if (path === originalObject) {
       const state = await fsPromises.lstat(path);
       assert.equal(state.dev, originalState.dev);
       assert.equal(state.ino, originalState.ino);
       retirement.push('same-generation-unlink');
     }
-    const result = await Reflect.apply(originalUnlink, this, [path, ...args]);
+    const result = await originalUnlink(path);
     if (path === originalObject) retirement.push('unlink-returned');
     return result;
   };
   syncBuiltinESMExports();
   try {
     store = await openLocalPublicationStore(selected, control, {
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         await actualSync(path);
         if (path === join(directory, 'objects') && retirement.includes('unlink-returned') && !retirementAcked) {
           retirement.push('objects-directory-ack'); retirementAcked = true;
@@ -327,6 +317,7 @@ test('cold recovery reclaims only the acknowledged unpublished original before n
   assert.deepEqual(await readdir(join(directory, 'objects')), []);
   assert.deepEqual(await readdir(join(directory, 'staging')), []);
   const stored = await store.putPublicationContract(contract.name, contract.wire);
+  assert('physical' in stored);
   assert.equal(stored.physical.created, true);
   assert.equal(store.status().objectCount, 1);
 });

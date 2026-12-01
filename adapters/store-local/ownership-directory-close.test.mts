@@ -1,14 +1,16 @@
 // Fresh real Store and directory FD; no historical namespace or Run is opened.
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
+import fs, {type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
-async function fixture(t, mode, failSync = false) {
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+
+async function fixture(t: TestContext, mode: 'false' | 'reject', failSync = false) {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'ownership-directory-close-', label: 'same Store retirement directory FD'});
   const directory = join(scratch.path, 'store');
@@ -18,42 +20,46 @@ async function fixture(t, mode, failSync = false) {
     maxContractNodes: 256, maxContractDepth: 32};
   const control = createPublicationContractControlFixture();
   const from = Buffer.from;
-  let ownedKey;
-  Buffer.from = function(value, ...args) {
-    const copy = Reflect.apply(from, this, [value, ...args]);
-    if (value === configuration.privateEvidenceKey) ownedKey = copy;
+  let ownedKey: Buffer | undefined;
+  Buffer.from = function(...args: unknown[]) {
+    const copy: Buffer<ArrayBuffer> = Reflect.apply(from, Buffer, args);
+    if (args[0] === configuration.privateEvidenceKey) ownedKey = copy;
     return copy;
   };
   let store;
   try { store = await openLocalPublicationStore(configuration, control); }
   finally { Buffer.from = from; }
-  const qualified = JSON.parse(await fs.readFile(join(directory, 'owner', 'owner.json'))).leaseAnchor !== undefined;
+  const qualified = JSON.parse(await fs.readFile(join(directory, 'owner', 'owner.json'), 'utf8')).leaseAnchor !== undefined;
   const open = fs.open;
   const closeFailure = Object.freeze(new Error('OriginalRetirementDirectoryCloseFailure'));
   const syncFailure = Object.freeze(new Error('OriginalRetirementDirectorySyncFailure'));
-  let original, closeOriginal, next, displaced, allowClose = false;
+  let original: FileHandle | undefined, closeOriginal: FileHandle['close'] | undefined;
+  let next: Store | undefined, displaced: string | undefined;
+  let allowClose = false;
   let opens = 0, syncs = 0, closes = 0;
   fs.open = async (...args) => {
-    const handle = await Reflect.apply(open, fs, args);
+    const handle = await open(...args);
     if (args[0] !== directory) return handle;
     opens++;
     if (original !== undefined) return handle;
     original = handle;
     const sync = handle.sync.bind(handle);
-    closeOriginal = handle.close.bind(handle);
+    const close = handle.close.bind(handle);
+    closeOriginal = close;
     handle.sync = async () => {
       syncs++;
       if (failSync) throw syncFailure;
       return sync();
     };
-    handle.close = async () => {
+    // Inject an invalid close ACK into the real FileHandle.
+    handle.close = (async () => {
       closes++;
       if (!allowClose) {
         if (mode === 'false') return false;
         throw closeFailure;
       }
-      return closeOriginal();
-    };
+      return close();
+    }) as unknown as FileHandle['close'];
     return handle;
   };
   syncBuiltinESMExports();
@@ -61,7 +67,7 @@ async function fixture(t, mode, failSync = false) {
     allowClose = true;
     fs.open = open;
     syncBuiltinESMExports();
-    if (original !== undefined) await closeOriginal();
+    if (closeOriginal !== undefined) await closeOriginal();
     if (next !== undefined && !next.status().closed) await next.close();
     if (displaced !== undefined) {
       if (next !== undefined) await fs.rm(directory, {recursive: true, force: false});
@@ -71,9 +77,9 @@ async function fixture(t, mode, failSync = false) {
     scratch.passed();
   });
   return {scratch, directory, store, qualified, ownedKey, closeFailure, syncFailure,
-    original: () => original, counts: () => ({opens, syncs, closes}),
+    original: () => { assert(original); return original; }, counts: () => ({opens, syncs, closes}),
     allowClose: () => { allowClose = true; },
-    relocate: async replacement => {
+    relocate: async (replacement: boolean) => {
       displaced = join(scratch.path, 'original-root');
       await fs.rename(directory, displaced);
       if (replacement) next = await openLocalPublicationStore(configuration, control);
@@ -82,13 +88,13 @@ async function fixture(t, mode, failSync = false) {
     successor: async () => { next = await openLocalPublicationStore(configuration, control); return next; }};
 }
 
-for (const mode of ['false', 'reject']) {
+for (const mode of ['false', 'reject'] as const) {
   test(`retirement ${mode} directory close retains the same FD and original key`, async t => {
     const f = await fixture(t, mode);
     const first = f.store.close();
     assert.equal(first, f.store.close());
     await assert.rejects(first, error => mode === 'false'
-      ? error.code === 'PublicationStoreCleanupPending' : error === f.closeFailure);
+      ? error instanceof Error && 'code' in error && error.code === 'PublicationStoreCleanupPending' : error === f.closeFailure);
     assert.equal(f.store.status().closed, false);
     assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
     await f.original().stat();
@@ -108,10 +114,14 @@ for (const mode of ['false', 'reject']) {
   test(`failed sync plus ${mode} close retains both causes until original FD retires`, async t => {
     const f = await fixture(t, mode, true);
     await assert.rejects(f.store.close(), error => {
+      assert(error instanceof Error && 'primaryFailure' in error && 'cleanupError' in error);
       assert.equal(error.primaryFailure, f.syncFailure);
       assert.equal(error.cause, f.syncFailure);
       if (mode === 'reject') assert.equal(error.cleanupError, f.closeFailure);
-      if (mode === 'false') assert.equal(error.cleanupError.code, 'PublicationStoreCleanupPending');
+      if (mode === 'false') {
+        assert(error.cleanupError instanceof Error && 'code' in error.cleanupError);
+        assert.equal(error.cleanupError.code, 'PublicationStoreCleanupPending');
+      }
       return true;
     });
     await f.original().stat();
@@ -148,7 +158,7 @@ test('pending old retirement directory close cannot remove a healthy successor',
   f.scratch.passed();
 });
 
-for (const mode of ['false', 'reject']) {
+for (const mode of ['false', 'reject'] as const) {
   for (const replacement of [false, true]) {
     test(`pending ${mode} FD drains before ${replacement ? 'foreign' : 'missing'} root refusal`, async t => {
       const f = await fixture(t, mode);
@@ -180,7 +190,8 @@ for (const mode of ['false', 'reject']) {
 
   test(`failed sync and pending ${mode} FD drain without acquiring a missing root`, async t => {
     const f = await fixture(t, mode, true);
-    await assert.rejects(f.store.close(), error => error.primaryFailure === f.syncFailure);
+    await assert.rejects(f.store.close(), error =>
+      error instanceof Error && 'primaryFailure' in error && error.primaryFailure === f.syncFailure);
     await f.relocate(false);
     f.allowClose();
     await assert.rejects(f.store.close(), {code: 'PublicationStoreOwnershipLost'});

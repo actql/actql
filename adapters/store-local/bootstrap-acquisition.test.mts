@@ -2,9 +2,10 @@
 // restored Ledger or Model permission. Expectations are independent constants.
 import assert from 'node:assert/strict';
 import {lstat, mkdir, mkdtemp, opendir, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import type {Dir} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
@@ -18,8 +19,12 @@ const rootEntries = Object.freeze([
 ]);
 const nativeLease = 'owner-lease';
 const migrationFiles = ['delivery-attempts-index.json', 'delivery-attempts.sqlite3'];
+type PendingBootstrap = Error & {
+  code?: string;
+  cleanupHandle: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>};
+};
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-store-bootstrap-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const configuration = {directory, storeAuthorityCid: 'sha256:' + 'a'.repeat(64),
@@ -38,7 +43,7 @@ async function fixture(t) {
     maxWireBytes: expectedNames.reduce((total, name) => total + Buffer.byteLength(name), 0) +
       2 * Buffer.byteLength(independentContract)};
   return {directory, configuration, control, bounds,
-    open: limits => openLocalPublicationStore(configuration, control, undefined, limits)};
+    open: (limits: unknown) => openLocalPublicationStore(configuration, control, undefined, limits)};
 }
 
 test('Store bootstrap exact raw footprint and one-short are independent of maxObjects', async t => {
@@ -49,11 +54,11 @@ test('Store bootstrap exact raw footprint and one-short are independent of maxOb
   await assert.rejects(f.open({...f.bounds, maxDirectoryEntries: f.bounds.maxDirectoryEntries - 1}),
     {code: 'PublicationStoreBootstrapEntriesLimit'});
   await assert.rejects(f.open({...f.bounds, maxWireBytes: f.bounds.maxWireBytes - 1}),
-    error => error.code === 'InvalidPublicationStoreObject' ||
-      error.code === 'UnknownPublicationStoreFormat');
+    error => typeof error === 'object' && error !== null && 'code' in error &&
+      (error.code === 'InvalidPublicationStoreObject' || error.code === 'UnknownPublicationStoreFormat'));
   await assert.rejects(lstat(join(f.directory, 'owner')), {code: 'ENOENT'});
   // Neither role mutates the persisted Store contract or object quota.
-  assert.equal(JSON.parse(await readFile(join(f.directory, 'store.json'))).version,
+  assert.equal(JSON.parse(await readFile(join(f.directory, 'store.json'), 'utf8')).version,
     'actql-local-publication-store/0.1');
 });
 
@@ -121,23 +126,24 @@ test('Store bootstrap false Dir close is pending rather than confirmed physical 
   const probe = await opendir(path);
   const prototype = Object.getPrototypeOf(probe), close = prototype.close;
   await probe.close();
-  let rejectClose = true, failure, original;
+  let rejectClose = true, failure: PendingBootstrap | undefined, original: Dir | undefined;
   t.after(async () => {
     rejectClose = false;
     prototype.close = close;
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
-    else if (original) await Reflect.apply(close, original, []).catch(() => {});
+    else if (original) await (Reflect.apply(close, original, []) as Promise<void>).catch(() => {});
   });
-  prototype.close = function(...args) {
+  prototype.close = function(this: Dir, ...args: unknown[]) {
     if (typeof args[0] === 'function' || this.path !== path) return Reflect.apply(close, this, args);
     original = this;
     if (rejectClose) return Promise.resolve(false);
     return Reflect.apply(close, this, args);
   };
   await assert.rejects(f.open(f.bounds), error => {
-    failure = error;
-    return error.code === 'PublicationStoreBootstrapCleanupPending';
+    failure = error as PendingBootstrap;
+    return failure.code === 'PublicationStoreBootstrapCleanupPending';
   });
+  assert(failure);
   assert.equal(failure.cleanupHandle.status().pending, true);
   await assert.rejects(failure.cleanupHandle.retry(), {code: 'PublicationStoreBootstrapCleanupPending'});
   assert.equal(failure.cleanupHandle.status().pending, true);
@@ -152,19 +158,20 @@ test('Store bootstrap post-owner failed Dir close retains the same Dir and origi
   const prototype = Object.getPrototypeOf(probe), close = prototype.close, read = prototype.read;
   await probe.close();
   const blocked = Object.assign(new Error('OriginalBootstrapDirClosePending'), {code: 'EIO'});
-  let original, failure, rejectClose = true, reads = 0, closes = 0;
+  let original: Dir | undefined, failure: PendingBootstrap | undefined;
+  let rejectClose = true, reads = 0, closes = 0;
   t.after(async () => {
     prototype.close = close;
     prototype.read = read;
     rejectClose = false;
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
-    else if (original) await Reflect.apply(close, original, []).catch(() => {});
+    else if (original) await (Reflect.apply(close, original, []) as Promise<void>).catch(() => {});
   });
-  prototype.read = function(...args) {
+  prototype.read = function(this: Dir, ...args: unknown[]) {
     if (this.path === path) { original = this; reads++; }
     return Reflect.apply(read, this, args);
   };
-  prototype.close = function(...args) {
+  prototype.close = function(this: Dir, ...args: unknown[]) {
     if (typeof args[0] === 'function' || this.path !== path) return Reflect.apply(close, this, args);
     assert.strictEqual(this, original);
     closes++;
@@ -172,11 +179,12 @@ test('Store bootstrap post-owner failed Dir close retains the same Dir and origi
     return Reflect.apply(close, this, args);
   };
   await assert.rejects(f.open(f.bounds), error => {
-    failure = error;
-    return error.cause === blocked;
+    failure = error as PendingBootstrap;
+    return failure.cause === blocked;
   });
   const owner = await readFile(join(f.directory, 'owner', 'owner.json'));
-  assert.equal(JSON.parse(owner).pid, process.pid);
+  assert.equal(JSON.parse(owner.toString('utf8')).pid, process.pid);
+  assert(failure);
   assert.equal(failure.cleanupHandle.status().pending, true);
   assert.equal(reads, 1);
   assert.equal(closes, 2); // Initial close and same-Dir opening cleanup attempt.

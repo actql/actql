@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {mkdtemp, open, readdir, rm} from 'node:fs/promises';
+import test, {type TestContext} from 'node:test';
+import {mkdtemp, open, readdir, rm, type FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
@@ -16,11 +16,19 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);
-const cid = value => `sha256:${value.repeat(64)}`;
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Control = ReturnType<typeof runtimeCore>['publicationControl'];
+type RecordFacts = Parameters<Control['issueDeliveryRecord']>[2];
+type Delivery = Parameters<typeof deliverPublishedResult>[0];
+type Mutable<Type> = {-readonly [Field in keyof Type]: Type[Field]};
+type Failure = Error & {code?: string; cleanupPending?: boolean;
+  cleanupHandle: {retry(): Promise<{pending: boolean}>; status(): {pending: boolean}}};
+
+const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
 const at = '2026-09-18T01:00:00.000Z';
 
-function originals(control) {
+function originals(control: Control) {
   const artifact = control.seal('result_artifact', JSON.stringify({
     version: 'actql-result-artifact/0.1', result_definition_cid: cid('1'),
     invocation_cid: cid('2'), logical_result_cid: cid('3'),
@@ -50,7 +58,7 @@ function originals(control) {
   const attempt = control.issueDeliveryAttempt(index, manifest, grant, {
     resultName: 'answer', format: 'json', attemptId: 'completion', requestedAt: at,
   }, limits);
-  const update = (state, extra = {}) => ({state, confirmedByteCount: 0,
+  const update = (state: RecordFacts['state'], extra: Partial<RecordFacts> = {}): RecordFacts => ({state, confirmedByteCount: 0,
     exposure: 'exact', possibleUnconfirmedMaxBytes: undefined,
     deliveredSha256: undefined, receipt: undefined, failureCid: undefined,
     observedAt: at, cleanupOwnerCids: [], ...extra});
@@ -64,23 +72,24 @@ function originals(control) {
   return {index, manifest, grant, attempt, streaming, receipt, succeeded};
 }
 
-async function fixture(t, beforeSync = () => {}, prepare = true) {
+async function fixture(t: TestContext,
+  beforeSync: (path: string, phase: 'before' | 'after') => unknown = () => {}, prepare = true) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-completion-'));
   const originalControl = runtimeCore(moon).publicationControl;
-  const admissions = [];
-  const control = {...originalControl, admit(...args) {
+  const admissions: string[] = [];
+  const control = {...originalControl, admit(...args: Parameters<Control['admit']>) {
     const value = originalControl.admit(...args);
     admissions.push(value.identity);
     return value;
   }};
-  const root = originals(control), syncs = [];
+  const root = originals(control), syncs: string[] = [];
   const configuration = {directory, storeAuthorityCid: cid('a'),
     capacityBytes: 1048576, maxObjectBytes: 65536, maxObjects: 100,
     maxContractNodes: 4096, maxContractDepth: 64};
-  const stores = [];
+  const stores: Store[] = [];
   const reopen = async () => {
     const store = await openLocalPublicationStore(configuration, control, {
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         syncs.push(path);
         await beforeSync(path, 'before');
         const handle = await open(path, 'r');
@@ -126,15 +135,15 @@ test('delivery END shares semantic directory ACKs for its real receipt and recor
   assert.equal(admissions.filter(identity => identity === root.streaming.identity).length, 1,
     'the distinct stored predecessor is admitted once');
   assert.deepEqual(await readdir(join(directory, 'prepared-custody')), []);
-  assert.equal((await store.latestDeliveryRecord(root.attempt.identity)).state, 'succeeded');
+  assert.equal((await store.latestDeliveryRecord(root.attempt.identity))?.state, 'succeeded');
   assert.equal((await store.readPublicationContract(root.receipt.identity,
-    root.receipt.name)).wire, root.receipt.wire);
+    root.receipt.name))?.wire, root.receipt.wire);
   await store.close();
   const reopened = await reopen();
-  assert.equal((await reopened.latestDeliveryRecord(root.attempt.identity)).state,
+  assert.equal((await reopened.latestDeliveryRecord(root.attempt.identity))?.state,
     'succeeded');
   assert.equal((await reopened.readPublicationContract(root.receipt.identity,
-    root.receipt.name)).wire, root.receipt.wire);
+    root.receipt.name))?.wire, root.receipt.wire);
 });
 
 test('delivery END rejects copied originals and non-success records before writing', async t => {
@@ -148,7 +157,7 @@ test('delivery END rejects copied originals and non-success records before writi
       {code: 'InvalidDeliverySuccessEvidence'});
   }
   assert.deepEqual(syncs, []);
-  assert.equal((await store.latestDeliveryRecord(root.attempt.identity)).state, 'streaming');
+  assert.equal((await store.latestDeliveryRecord(root.attempt.identity))?.state, 'streaming');
 });
 
 test('native START retains the first subsequent record directory ACK after a lost reply',async t=>{
@@ -168,46 +177,52 @@ test('native START retains the first subsequent record directory ACK after a los
   },limits);
   armed=true;
   await assert.rejects(f.store.appendDeliveryRecord(failed.wire),{code:'EIO'});
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state,'streaming');
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'streaming');
   await f.store.appendDeliveryRecord(failed.wire);
   assert.equal(parentAcks,2,'the same visible directory is not a durability ACK');
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state,'failed');
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'failed');
 });
 
-function deliveryOptions(f, sink, overrides = {}) {
+function deliveryOptions(f: Awaited<ReturnType<typeof fixture>>, sink: Delivery['sink'],
+  overrides: Partial<Delivery> = {}) {
   const {store, root, control} = f;
   // Physical END persistence uses the real Store/Common. Publication lookup
   // and the single materialized input row are explicit authorized ports here,
   // not a complete installed Host/Account or funded Source fixture.
-  const facade = {...store,
+  const facade: Mutable<Delivery['store']> = {...store,
     async confirmCommittedIndex() { return JSON.parse(root.index.wire); },
     async readPublicationContract(cid, name) {
       if (name === root.index.name && cid === root.index.identity) return root.index;
       if (name === root.manifest.name && cid === root.manifest.identity) return root.manifest;
       return store.readPublicationContract(cid, name);
     },
-    async withCommittedResultRows(_key, definition, authorize, _bounds, use) {
-      assert.equal(authorize({resultDefinitionCid: definition}), true);
+    async withCommittedResultRows(key, definition, authorize, _bounds, use) {
+      assert.equal(authorize({...key, resultDefinitionCid: definition}), true);
+      const wire = '{"value":7}';
+      const bytes = Buffer.byteLength(wire);
       return use({durableResultBindingCid: cid('d'), logicalResultCid: cid('3'),
-        resultSchemaCid: cid('4'), rowCount: 1, payloadBytes: 11,
+        resultSchemaCid: cid('4'), rowCount: 1, payloadBytes: bytes,
         resultSchemaWire: '{"value":{"nullable":false,"type":"number"}}',
-        resultFields: ['value']}, async row => { await row('{"value":7}'); });
+        resultFields: ['value']}, async accept => {
+          await accept(wire, 0);
+          return {bytes, rows: 1};
+        });
     },
   };
-  const options = {store: facade, control,
+  const options: Mutable<Delivery> = {store: facade, control,
     indexKey: {namespaceId: 'namespace', authorityScopeCid: cid('a'),
       runDefinitionCid: cid('9')}, grant: root.grant, resultName: 'answer',
     format: 'json', attemptId: 'completion', limits,
     frameLimits: {maxRowBytes: 4096, maxDepth: 32, maxFrameBytes: 4096},
     now: () => at, sink, createDigest() {
       const hash = createHash('sha256');
-      return {update: bytes => hash.update(bytes), finish: () => hash.digest('hex')};
+      return {update: (bytes: Uint8Array) => hash.update(bytes), finish: () => hash.digest('hex')};
     }, authorize: () => true, signal: undefined, ...overrides};
   return {options, facade};
 }
 
 test('actual delivery caller retains joint END originals through partial ACK cleanup without resend', async t => {
-  let armed = false, selectedDirectory;
+  let armed = false, selectedDirectory: string | undefined;
   const f = await fixture(t, path => {
     if (armed && path === selectedDirectory) {
       throw Object.assign(new Error('END directory ACK'), {code: 'EIO'});
@@ -226,14 +241,14 @@ test('actual delivery caller retains joint END originals through partial ACK cle
     issuedReceipts++;
     return f.control.prepareResultDeliverySuccess(...args);
   }};
-  let retainedReceipt, retainedRecord;
+  let retainedReceipt: typeof f.root.receipt | undefined, retainedRecord: unknown;
   const originalCompletion = f.store.appendDeliveryCompletion;
   facade.appendDeliveryCompletion = function(attempt, receipt, record) {
     assert.equal(this, facade);
-    assert.equal(attempt.wire, f.root.attempt.wire);
+    assert.equal((attempt as typeof f.root.attempt).wire, f.root.attempt.wire);
     completionCalls++;
     if (retainedReceipt === undefined) {
-      retainedReceipt = receipt;
+      retainedReceipt = receipt as typeof f.root.receipt;
       retainedRecord = record;
     } else {
       assert.equal(receipt, retainedReceipt);
@@ -247,15 +262,16 @@ test('actual delivery caller retains joint END originals through partial ACK cle
     };
     return true;
   };
-  let failure;
+  let failure: Failure | undefined;
   await assert.rejects(deliverPublishedResult(options), error => {
-    failure = error;
-    return error.code === 'ResultDeliveryDurabilityPending' && error.cleanupPending;
+    failure = error as Failure;
+    return failure.code === 'ResultDeliveryDurabilityPending' && failure.cleanupPending === true;
   });
   assert.equal(finishes, 1);
   assert.equal(issuedReceipts, 1);
   assert.equal(completionCalls, 1);
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state, 'streaming');
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'streaming');
+  assert(failure);
   const previousWrites = writes;
   armed = false;
   const first = failure.cleanupHandle.retry();
@@ -266,9 +282,10 @@ test('actual delivery caller retains joint END originals through partial ACK cle
   assert.equal(finishes, 1);
   assert.equal(issuedReceipts, 1);
   assert.equal(completionCalls, 2);
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state, 'succeeded');
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'succeeded');
+  assert(retainedReceipt);
   assert.equal((await f.store.readPublicationContract(retainedReceipt.identity,
-    retainedReceipt.name)).wire, retainedReceipt.wire);
+    retainedReceipt.name))?.wire, retainedReceipt.wire);
 });
 
 test('delivery without joint operations retains the existing receipt then record path', async t => {
@@ -279,12 +296,13 @@ test('delivery without joint operations retains the existing receipt then record
   });
   delete facade.appendDeliveryCompletion;
   delete facade.beginDeliveryAttempt;
-  const order = [];
+  const order: string[] = [];
   facade.putPublicationContract = async (...args) => {
     order.push('receipt');
     return f.store.putPublicationContract(...args);
   };
   facade.appendDeliveryRecord = async wire => {
+    if (typeof wire !== 'string') assert.fail('Expected a delivery record wire');
     order.push(JSON.parse(wire).state);
     return f.store.appendDeliveryRecord(wire);
   };
@@ -300,7 +318,7 @@ test('native START metadata commits without duplicate contract files or director
   const handle=await open('/dev/null','r'), prototype=Object.getPrototypeOf(handle);
   const sync=prototype.sync;
   await handle.close();
-  t.mock.method(prototype,'sync',async function() {
+  t.mock.method(prototype,'sync',async function(this: FileHandle) {
     if((await this.stat()).isFile()) fileSyncs++;
     return Reflect.apply(sync,this,[]);
   });
@@ -311,8 +329,8 @@ test('native START metadata commits without duplicate contract files or director
     assert.deepEqual(await readdir(join(f.directory,name)),[]);
   }
   for(const contract of [f.root.attempt,f.root.grant,f.root.streaming]) {
-    assert.equal((await f.store.readPublicationContract(contract.identity,contract.name)).wire,contract.wire);
-    assert.equal((await f.store.readSemanticBytes(contract.identity)).toString('utf8'),contract.wire);
+    assert.equal((await f.store.readPublicationContract(contract.identity,contract.name))?.wire,contract.wire);
+    assert.equal((await f.store.readSemanticBytes(contract.identity))?.toString('utf8'),contract.wire);
   }
   await f.store.close();
   const reopened=await f.reopen();
@@ -320,26 +338,26 @@ test('native START metadata commits without duplicate contract files or director
   fileSyncs=0;
   const parse=JSON.parse;
   let initialParses=0;
-  t.mock.method(JSON,'parse',function(wire,...rest) {
+  t.mock.method(JSON,'parse',function(this: typeof JSON, wire: string, ...rest: unknown[]) {
     if(wire===f.root.streaming.wire) initialParses++;
     return Reflect.apply(parse,this,[wire,...rest]);
   });
   assert.equal((await reopened.lookupDeliveryAttempt({indexKey:{namespaceId:'namespace',
     authorityScopeCid:cid('a'),runDefinitionCid:cid('9')},principalId:'principal',
-  purpose:'download',resultName:'answer',attemptId:'completion'})).record.state,'streaming');
+  purpose:'download',resultName:'answer',attemptId:'completion'}))?.record?.state,'streaming');
   assert.equal(initialParses,1,'same selected native birth is parsed once in this operation');
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity)).state,'streaming');
+  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'streaming');
   assert.equal((await reopened.beginDeliveryAttempt(original,f.root.streaming)).created,false);
   assert.deepEqual(f.syncs,[],'targeted native reads do not recreate obsolete aliases');
   await reopened.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
   assert.equal(fileSyncs,0,'native END metadata retains no duplicate contract files');
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity)).state,'succeeded');
+  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
 });
 
 test('native record confirmation retains initial-record compatibility and one real reopened ACK',async t=>{
   const exec=DatabaseSync.prototype.exec;
   let armed=false,commits=0;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
     if(armed && sql==='COMMIT') commits++;
     return Reflect.apply(exec,this,[sql]);
   });
@@ -348,27 +366,27 @@ test('native record confirmation retains initial-record compatibility and one re
     f.root.manifest,f.root.grant,limits);
   await f.store.beginDeliveryAttempt(original,f.root.streaming);
   armed=true;
-  assert.equal((await f.store.confirmDeliveryRecord(f.root.streaming.wire)).state,'streaming');
+  assert.equal((await f.store.confirmDeliveryRecord(f.root.streaming.wire))?.state,'streaming');
   assert.equal(commits,0,'the same confirmed claim already owns its real ACK');
   await f.store.close();
   armed=false;
   const reopened=await f.reopen();
   f.syncs.length=0;
   armed=true;
-  assert.equal((await reopened.confirmDeliveryRecord(f.root.streaming.wire)).state,'streaming');
+  assert.equal((await reopened.confirmDeliveryRecord(f.root.streaming.wire))?.state,'streaming');
   assert.equal(commits,1,'a fresh Store confirms through the same native database');
   await reopened.confirmDeliveryRecord(f.root.streaming.wire);
   assert.equal(commits,1,'unchanged same-Store confirmation does not repeat the ACK');
   assert.deepEqual(f.syncs,[],'native originals do not require absent alias directories');
   await reopened.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
-  assert.equal((await reopened.confirmDeliveryRecord(f.root.streaming.wire)).state,'streaming',
+  assert.equal((await reopened.confirmDeliveryRecord(f.root.streaming.wire))?.state,'streaming',
     'the retained initial original remains confirmable after its terminal successor');
 });
 
 test('native END metadata shares one real completion transaction without shadow contract files',async t=>{
   const exec=DatabaseSync.prototype.exec;
   let armed=false, commits=0;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
     if(armed && sql==='COMMIT') commits++;
     return Reflect.apply(exec,this,[sql]);
   });
@@ -380,7 +398,7 @@ test('native END metadata shares one real completion transaction without shadow 
   const sync=prototype.sync;
   await nullHandle.close();
   let fileSyncs=0;
-  t.mock.method(prototype,'sync',async function() {
+  t.mock.method(prototype,'sync',async function(this: FileHandle) {
     if((await this.stat()).isFile()) fileSyncs++;
     return Reflect.apply(sync,this,[]);
   });
@@ -390,19 +408,19 @@ test('native END metadata shares one real completion transaction without shadow 
   assert.equal(fileSyncs,0,'native immutable completion metadata needs no duplicate contract files');
   assert.deepEqual(f.syncs,[]);
   assert.equal(commits,1,'receipt, record and exact head CAS share the actual durable commit');
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state,'succeeded');
-  assert.equal((await f.store.readPublicationContract(f.root.receipt.identity,f.root.receipt.name)).wire,f.root.receipt.wire);
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
+  assert.equal((await f.store.readPublicationContract(f.root.receipt.identity,f.root.receipt.name))?.wire,f.root.receipt.wire);
   await f.store.close();
   const reopened=await f.reopen();
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity)).state,'succeeded');
-  assert.equal((await reopened.readPublicationContract(f.root.receipt.identity,f.root.receipt.name)).wire,f.root.receipt.wire);
+  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
+  assert.equal((await reopened.readPublicationContract(f.root.receipt.identity,f.root.receipt.name))?.wire,f.root.receipt.wire);
 });
 
 for(const afterCommit of [false,true]) {
   test(`native END metadata retains original completion across ${afterCommit?'after':'before'} COMMIT reply loss`,async t=>{
     const exec=DatabaseSync.prototype.exec;
     let armed=false,lost=false;
-    t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+    t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
       if(armed && !lost && sql==='COMMIT') {
         lost=true;
         if(afterCommit) Reflect.apply(exec,this,[sql]);
@@ -419,23 +437,25 @@ for(const afterCommit of [false,true]) {
     options.control={...f.control,prepareResultDeliverySuccess(...args) {
       receipts++;return f.control.prepareResultDeliverySuccess(...args);
     }};
-    let failure;
+    let failure: Failure | undefined;
     await assert.rejects(deliverPublishedResult(options),error=>{
-      failure=error;return error.code==='ResultDeliveryDurabilityPending' && error.cleanupPending===true;
+      failure = error as Failure;
+      return failure.code === 'ResultDeliveryDurabilityPending' && failure.cleanupPending === true;
     });
     assert.equal(lost,true);
     assert.equal(finishes,1);assert.equal(receipts,1);
+    assert(failure);
     const beforeWrites=writes;
     const first=failure.cleanupHandle.retry(),second=failure.cleanupHandle.retry();
     assert.equal(first,second);
     assert.equal((await first).pending,false);
     assert.equal(writes,beforeWrites);assert.equal(finishes,1);assert.equal(receipts,1);
-    assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state,'succeeded');
+    assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
     const db=new DatabaseSync(join(f.directory,'delivery-attempts.sqlite3'),{readOnly:true});
     try {
-      assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get().n,1);
-      assert.equal(db.prepare('SELECT ack_revision FROM completions').get().ack_revision,afterCommit?2:1);
-      assert.equal(db.prepare('SELECT uses FROM grant_uses').get().uses,1);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get()?.n,1);
+      assert.equal(db.prepare('SELECT ack_revision FROM completions').get()?.ack_revision,afterCommit?2:1);
+      assert.equal(db.prepare('SELECT uses FROM grant_uses').get()?.uses,1);
     } finally {db.close();}
     await f.store.close();
     const reopened=await f.reopen();
@@ -478,7 +498,7 @@ test('delivery START uses native metadata durability before any row exposure', a
   const prototype = Object.getPrototypeOf(nullHandle), originalSync = prototype.sync;
   await nullHandle.close();
   let fileSyncs = 0;
-  t.mock.method(prototype, 'sync', async function() {
+  t.mock.method(prototype, 'sync', async function(this: FileHandle) {
     if ((await this.stat()).isFile()) fileSyncs++;
     return Reflect.apply(originalSync, this, []);
   });
@@ -505,10 +525,10 @@ test('delivery START uses native metadata durability before any row exposure', a
   for (const contract of [root.grant, root.attempt, root.streaming]) {
     assert.equal(admissions.filter(identity => identity === contract.identity).length, 0);
   }
-  assert.equal((await store.latestDeliveryRecord(root.attempt.identity)).state, 'streaming');
+  assert.equal((await store.latestDeliveryRecord(root.attempt.identity))?.state, 'streaming');
   await store.close();
   const reopened = await f.reopen();
-  assert.equal((await reopened.latestDeliveryRecord(root.attempt.identity)).state, 'streaming');
+  assert.equal((await reopened.latestDeliveryRecord(root.attempt.identity))?.state, 'streaming');
   assert.equal((await reopened.beginDeliveryAttempt(original, root.streaming)).created, false);
   const next = control.issueDeliveryAttempt(root.index, root.manifest, root.grant,
     {resultName: 'answer', format: 'json', attemptId: 'another', requestedAt: at}, limits);
@@ -525,7 +545,8 @@ test('delivery START refuses copied or foreign originals and a mismatched initia
   const f = await fixture(t, undefined, false);
   const {store, root, control, syncs} = f;
   const original = control.captureIssuedDeliveryAttempt(root.attempt, root.index, root.manifest, root.grant, limits);
-  assert.equal(control.readIssuedDeliveryAttempt(original).attempt, root.attempt);
+  assert(original);
+  assert.equal(control.readIssuedDeliveryAttempt(original)?.attempt, root.attempt);
   assert.equal(control.captureIssuedDeliveryAttempt(root.attempt, root.index, root.manifest, root.grant,
     {...limits, maxNodes: limits.maxNodes + 1}), undefined);
   assert.equal(control.captureIssuedDeliveryAttempt(control.admit(root.attempt.name, root.attempt.wire, limits),
@@ -541,7 +562,7 @@ test('delivery START refuses copied or foreign originals and a mismatched initia
     receipt: undefined, failureCid: undefined, observedAt: at, cleanupOwnerCids: [],
   }, limits);
   for (const [candidate, record] of [[{...original}, root.streaming], [foreign, root.streaming],
-    [original, {...root.streaming}], [original, root.succeeded], [original, wrongRecord]]) {
+    [original, {...root.streaming}], [original, root.succeeded], [original, wrongRecord]] as const) {
     await assert.rejects(async () => store.beginDeliveryAttempt(candidate, record), {code: 'InvalidDeliveryStartEvidence'});
   }
   assert.equal(reads, 0);
@@ -577,12 +598,13 @@ test('actual delivery caller captures START and does not append another initial 
   const {options, facade} = deliveryOptions(f, {
     async write(bytes) {
       writes++;
-      assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state, 'streaming');
+      assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'streaming');
       return {confirmedBytes: bytes.byteLength};
     },
     async finish() {return {confirmed: true};},
   });
   const original = facade.beginDeliveryAttempt;
+  assert(original);
   facade.beginDeliveryAttempt = function(...args) {
     assert.equal(this, facade);
     beginCalls++;
@@ -611,12 +633,14 @@ test('delivery START without issuer capture keeps the old path and malformed opt
   let initialRecords = 0;
   const append = f.store.appendDeliveryRecord;
   facade.appendDeliveryRecord = wire => {
+    if (typeof wire !== 'string') assert.fail('Expected a delivery record wire');
     if (JSON.parse(wire).state === 'streaming') initialRecords++;
     return Reflect.apply(append, f.store, [wire]);
   };
   assert.equal((await deliverPublishedResult(options)).idempotent, false);
   assert.equal(initialRecords, 1);
-  facade.beginDeliveryAttempt = false;
+  // Exercise the runtime's refusal of an invalid optional Store port.
+  facade.beginDeliveryAttempt = false as unknown as typeof facade.beginDeliveryAttempt;
   await assert.rejects(deliverPublishedResult(options), {code: 'InvalidResultDeliveryStore'});
 });
 
@@ -630,7 +654,7 @@ test('current Deny after joint START still prevents the first protected row expo
   options.authorize = facts => facts.stage !== 'read';
   await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
   assert.equal(writes, 0);
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state, 'failed');
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'failed');
 });
 
 test('native START does not invoke obsolete file representation ACK callbacks', async t => {
@@ -648,11 +672,11 @@ test('native START does not invoke obsolete file representation ACK callbacks', 
   armed = false;
   await f.store.close();
   const recovered = await f.reopen();
-  assert.equal((await recovered.latestDeliveryRecord(f.root.attempt.identity)).state, 'streaming');
+  assert.equal((await recovered.latestDeliveryRecord(f.root.attempt.identity))?.state, 'streaming');
 });
 
 test('joint END retains a lost final ACK reply without reissuing receipt or payload', async t => {
-  let armed = false, directory;
+  let armed = false, directory: string | undefined;
   const f = await fixture(t, (path, phase) => {
     if (armed && phase === 'after' && path === directory) {
       throw Object.assign(new Error('lost END ACK reply'), {code: 'EIO'});
@@ -669,12 +693,13 @@ test('joint END retains a lost final ACK reply without reissuing receipt or payl
     issuances++;
     return f.control.prepareResultDeliverySuccess(...args);
   }};
-  let failure;
+  let failure: Failure | undefined;
   await assert.rejects(deliverPublishedResult(options), error => {
-    failure = error;
-    return error.code === 'ResultDeliveryDurabilityPending';
+    failure = error as Failure;
+    return failure.code === 'ResultDeliveryDurabilityPending';
   });
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity)).state, 'succeeded');
+  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'succeeded');
+  assert(failure);
   assert.equal(failure.cleanupHandle.status().pending, true,
     'visible succeeded bytes do not supply the missing original reply');
   const count = writes;
@@ -688,7 +713,7 @@ test('joint END retains a lost final ACK reply without reissuing receipt or payl
 test('actual joint START uses one native claim COMMIT and restores only its selected original', async t => {
   const originalExec = DatabaseSync.prototype.exec;
   let armed = false, commits = 0;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(originalExec,this,[sql]);
   });
@@ -715,16 +740,16 @@ test('actual joint START uses one native claim COMMIT and restores only its sele
   const selected = await reopened.lookupDeliveryAttempt({indexKey: {
     namespaceId:'namespace',authorityScopeCid:cid('a'),runDefinitionCid:cid('9')},
     principalId:'principal',purpose:'download',resultName:'answer',attemptId:'completion'});
-  assert.equal(selected.record.state,'streaming');
+  assert.equal(selected?.record?.state,'streaming');
   assert.equal(commits,0,'target recovery has real file ACKs but no progress-only native COMMIT');
   await reopened.appendDeliveryCompletion(f.root.attempt,f.root.receipt,f.root.succeeded);
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity)).state,'succeeded');
+  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'succeeded');
 });
 
 test('lost joint claim COMMIT reply preserves quota and initial streaming without sending', async t => {
   const originalExec = DatabaseSync.prototype.exec;
   let armed = false, lost = false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
     const value = Reflect.apply(originalExec,this,[sql]);
     if (armed && !lost && sql === 'COMMIT') {
       lost = true;
@@ -734,7 +759,7 @@ test('lost joint claim COMMIT reply preserves quota and initial streaming withou
   });
   const f = await fixture(t,undefined,false);
   let writes = 0;
-  const sink = {async write(bytes) {writes++; return {confirmedBytes:bytes.byteLength};},
+  const sink: Delivery['sink'] = {async write(bytes) {writes++; return {confirmedBytes:bytes.byteLength};},
     async finish() {return {confirmed:true};}};
   armed = true;
   await assert.rejects(deliverPublishedResult(deliveryOptions(f,sink).options),
@@ -747,7 +772,7 @@ test('lost joint claim COMMIT reply preserves quota and initial streaming withou
   await assert.rejects(deliverPublishedResult(deliveryOptions({...f,store:reopened},sink).options),
     {code:'ResultDeliveryAttemptUnresolved'});
   assert.equal(writes,0);
-  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity)).state,'streaming');
+  assert.equal((await reopened.latestDeliveryRecord(f.root.attempt.identity))?.state,'streaming');
   const next = f.control.issueDeliveryAttempt(f.root.index,f.root.manifest,f.root.grant,
     {resultName:'answer',format:'json',attemptId:'replacement',requestedAt:at},limits);
   await assert.rejects(reopened.createDeliveryAttempt(next.wire,f.root.grant.wire),
@@ -773,13 +798,14 @@ test('targeted joint START recovery rejects a mismatched retained initial record
 });
 
 test('legacy joint START cold recovery owns one file preparation through reentry', async t => {
-  let reopened, armed = false, entries = 0;
+  let reopened: Store | undefined, armed = false, entries = 0;
   const query = {indexKey: {namespaceId:'namespace',authorityScopeCid:cid('a'),
     runDefinitionCid:cid('9')},principalId:'principal',purpose:'download',
     resultName:'answer',attemptId:'completion'};
   const f = await fixture(t,async (path,phase) => {
     if (armed && phase === 'before' && path === join(f.directory,'contracts')) {
       entries++;
+      assert(reopened);
       await assert.rejects(reopened.lookupDeliveryAttempt(query),
         {code:'ResultDeliveryAttemptUnresolved'});
     }
@@ -794,6 +820,6 @@ test('legacy joint START cold recovery owns one file preparation through reentry
   finally {database.close();}
   reopened = await f.reopen();
   armed = true;
-  assert.equal((await reopened.lookupDeliveryAttempt(query)).record.state,'streaming');
+  assert.equal((await reopened.lookupDeliveryAttempt(query))?.record?.state,'streaming');
   assert.equal(entries,1);
 });
