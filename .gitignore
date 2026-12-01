@@ -8027,3 +8027,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/dbt-compat-judge.test.d.mts
 /scripts/fixtures/dbt-compat-judge.mjs
 /scripts/fixtures/dbt-compat-judge.d.mts
+/scripts/signed64-contract.test.mjs
+/scripts/signed64-contract.test.d.mts

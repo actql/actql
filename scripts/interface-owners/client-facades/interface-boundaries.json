@@ -5186,7 +5186,7 @@
                 "anchor": "actual generated structural type validator keeps enum shape"
               },
               {
-                "path": "scripts/signed64-contract.test.mjs",
+                "path": "scripts/signed64-contract.test.mts",
                 "anchor": "test('Signed64 check facts extend exactly"
               },
               {
