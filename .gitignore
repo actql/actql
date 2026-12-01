@@ -4604,3 +4604,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/native-effect-checkpoint-server.d.mts
 /scripts/fixtures/native-effect-review-fixture.mjs
 /scripts/fixtures/native-effect-review-fixture.d.mts
+
+/scripts/native-private-host-fixture.test.mjs
+/scripts/native-private-host-fixture.test.d.mts
