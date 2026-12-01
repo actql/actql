@@ -43,7 +43,7 @@ type TransferReceiver = Readonly<{
   port: number;
   claim(requestCid: string): TransferClaim;
   consume(requestCid: string, authorizeConsumer: (claim: TransferClaim) => boolean | Promise<boolean>,
-    accept: (index: number, frame: Uint8Array) => void | Promise<void>, signal?: AbortSignal): Promise<TransferClaim>;
+    accept: (index: number, frame: Uint8Array) => unknown, signal?: AbortSignal): Promise<TransferClaim>;
   release(requestCid: string): Promise<boolean>;
   retryCleanup(requestCid: string, options?: {sourceStopped?: boolean}): Promise<boolean>;
   close(): Promise<boolean>;

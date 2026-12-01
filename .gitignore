@@ -6287,6 +6287,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-native-remote-runtime.d.mts
 /scripts/test-native-http-client.mjs
 /scripts/test-native-http-client.d.mts
+/scripts/test-native-resident-site.mjs
+/scripts/test-native-resident-site.d.mts
 /scripts/native-remote-runtime-timing.test.mjs
 /scripts/native-remote-runtime-timing.test.d.mts
 /scripts/public-query-cases.test.mjs

@@ -7,14 +7,14 @@ import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import {verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
 import test from 'node:test';
-import {execFileSync, fork, spawn} from 'node:child_process';
-import {createHash, generateKeyPairSync, X509Certificate} from 'node:crypto';
+import {execFileSync, fork, spawn, type ChildProcess} from 'node:child_process';
+import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
 import {once} from 'node:events';
 import {request as httpsRequest} from 'node:https';
 import {chmod, mkdir, mkdtemp, open, readdir, readFile, rm, rmdir, stat, writeFile} from
   'node:fs/promises';
 import {existsSync} from 'node:fs';
-import {createServer} from 'node:net';
+import {createServer, type AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -47,9 +47,50 @@ import {openSqliteTransferJournal} from
   '../adapters/site-node/sqlite-transfer-journal.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 
+type Coordinator = typeof import('../packages/coordinator-core/index.mjs');
+type RunHost = typeof import('../packages/run-host-core/index.mjs');
+type PreparedProgram = ReturnType<RunHost['prepare']>;
+type TaskCompilation = ReturnType<RunHost['compileTasks']>;
+type ValuesCompilation = ReturnType<RunHost['compileValues']>;
+type EffectCompilation = ReturnType<RunHost['compileEffect']>;
+type OrdinaryCompilation = TaskCompilation | ValuesCompilation;
+// The compiler and its consumers all use the same sourceMode selection.
+type WithOrdinaryCompilation<Operation> = Operation extends
+  (prepared: PreparedProgram, compilation: infer _Compilation, ...args: infer Args) => infer Result
+  ? (prepared: PreparedProgram, compilation: OrdinaryCompilation, ...args: Args) => Result
+  : never;
+type RunAdmission = Parameters<RunHost['issueTaskRunMaterials']>[2];
+type AllowedEffectRun = Parameters<RunHost['issueEffectSourceDispatch']>[0];
+type PreparedEffect = ReturnType<typeof prepareResidentEffectComputation> & {compiled?: never; retainedEnvironment?: never};
+type Gateway = Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>>;
+type GatewayDispatch = Parameters<Gateway['dispatch']>[0];
+type ProxyTransform = NonNullable<Parameters<typeof observationAckLossProxy>[0]['transformReply']>;
+type UpstreamReply = Parameters<ProxyTransform>[1];
+type InvalidAck = {name: string; reply: (upstream: UpstreamReply) => Exclude<Awaited<ReturnType<ProxyTransform>>, undefined>};
+type Dispatch = Parameters<Gateway['dispatch']>[0]['dispatch'];
+type DispatchAnswer = Awaited<ReturnType<Gateway['query']>>;
+type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
+type GatewayObservation = Parameters<NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['receiveObservation']>>[0];
+type RetainedCoordinatorRecord = {request: ReturnType<Coordinator['admitDispatchJson']>;
+  wire: string; record: ReturnType<Coordinator['commitIntent']>};
+type ResidentLine = {kind: string; text?: string; operation?: string; sent?: string; reason?: string;
+  boundary?: string; attempt?: string; payloads?: string; point?: string; request_cid?: string;
+  scope?: string; step?: string; claimant?: string};
+type FailureObservation = {kind: string; operation?: string; sent?: boolean | 'unselected'; reason?: string; boundary?: string};
+type ResidentSite = {child: ChildProcess; lines: ResidentLine[];
+  exited: Promise<[number | null, NodeJS.Signals | null]>; stderr(): string};
+type ResidentPhaseFacts = {phase: string; line: number};
+type WatchdogReport = Partial<ResidentPhaseFacts> & {event: 'phase' | 'timeout' | 'supervisor-signal'; cleanup?: 'unconfirmed'};
+type WatchdogOptions = {forkChild?: typeof fork; phaseTimeoutMilliseconds?: number; killGraceMilliseconds?: number;
+  report?: (value: WatchdogReport) => void};
+type WatchdogResult = {code: number | null; signal: NodeJS.Signals | null; timedOut: boolean; lastPhase?: ResidentPhaseFacts};
+type ObservationError = Error & {code?: string; issueCode?: string};
+type ObservationFailure = {code?: string; message: string; cause?: unknown; issueCode?: string;
+  binding: GatewayObservation['binding']; observation: unknown};
+
 // Attribute existing preparation work separately from fixture and execution time.
 // These closed phase labels contain no paths, case values or private failure data.
-function timedResidentPreparation(phase, prepare) {
+function timedResidentPreparation<Value>(phase: string, prepare: () => Value) {
   const started = performance.now(); let succeeded = false;
   try { const original = prepare(); succeeded = true; return original; }
   finally {
@@ -79,7 +120,7 @@ const residentPhaseKinds = new Set([
 
 // Retain an earlier consumer refusal even when repeated relay offers fill the
 // tail. Closed labels only: no request identities, frame bodies or messages.
-function residentConsumerFailureSummary(lines) {
+function residentConsumerFailureSummary(lines: readonly (ResidentLine | null | undefined)[]) {
   const kinds = new Set(['holder-started', 'holder-exited', 'holder-input-invalid',
     'holder-input-frame', 'effect-computation-custody-retained', 'consumer-relayed',
     'consumer-refused', 'consumer-unavailable', 'consumer-accept-pending',
@@ -92,18 +133,18 @@ function residentConsumerFailureSummary(lines) {
       'materials-missing', 'materials-rejected', 'task-materials-rejected',
       'foreign-source', 'unsupported-task', 'not-current', 'queue-full']
       .flatMap(reason => [reason, 'refused-' + reason])]);
-  const selected = new Map();
+  const selected = new Map<string, FailureObservation & {count: number}>();
   const boundaries = new Set(['execution-family', 'producer-route',
     'consumer-preparation', 'successor-custody']);
   for (const line of lines) {
-    if (!kinds.has(line?.kind)) continue;
-    if (line.kind === 'holder-input-frame' && line.operation !== 'consumer') continue;
-    const value = {kind: line.kind};
-    if (line.kind === 'holder-input-frame') value.operation = 'consumer';
-    if (line.kind === 'consumer-relayed') value.sent = line.sent === 'true' ? true
-      : line.sent === 'false' ? false : 'unselected';
-    if (line.reason !== undefined) value.reason = reasons.has(line.reason) ? line.reason : 'unselected';
-    if (line.boundary !== undefined) value.boundary = boundaries.has(line.boundary) ? line.boundary : 'unselected';
+    if (!kinds.has(line?.kind!)) continue;
+    if (line!.kind === 'holder-input-frame' && line!.operation !== 'consumer') continue;
+    const value: FailureObservation = {kind: line!.kind};
+    if (line!.kind === 'holder-input-frame') value.operation = 'consumer';
+    if (line!.kind === 'consumer-relayed') value.sent = line!.sent === 'true' ? true
+      : line!.sent === 'false' ? false : 'unselected';
+    if (line!.reason !== undefined) value.reason = reasons.has(line!.reason) ? line!.reason : 'unselected';
+    if (line!.boundary !== undefined) value.boundary = boundaries.has(line!.boundary) ? line!.boundary : 'unselected';
     const key = JSON.stringify(value), previous = selected.get(key);
     if (previous) previous.count++;
     else selected.set(key, {...value, count: 1});
@@ -113,7 +154,7 @@ function residentConsumerFailureSummary(lines) {
 
 // First exact scalar line from the existing scoped Read failure emitter only.
 // Decimal strings preserve uint64 values; this is no allocation or cleanup ACK.
-function residentAllocationFailureSummary(stderr) {
+function residentAllocationFailureSummary(stderr: string) {
   const names = ['requested', 'known', 'depth', 'active', 'current', 'occupied',
     'peak', 'control', 'pages', 'page_bytes', 'status', 'extent_domain',
     'managed_prepared', 'managed_preparing', 'managed_remaining', 'managed_maximum'];
@@ -132,7 +173,7 @@ function residentAllocationFailureSummary(stderr) {
 
 // Publish only the same closed observer DATA already printed by this original
 // failure. Raw scratch and errors remain private; publication cannot replace it.
-async function retainResidentConsumerFailureSummary(directory, lines, stderr = '') {
+async function retainResidentConsumerFailureSummary(directory: string, lines: readonly ResidentLine[], stderr = '') {
   const observations = residentConsumerFailureSummary(lines);
   console.error('ACTQL_NATIVE_RESIDENT_CONSUMER_FAILURE ' + JSON.stringify(observations));
   try {
@@ -145,26 +186,27 @@ async function retainResidentConsumerFailureSummary(directory, lines, stderr = '
   }
 }
 
-async function runResidentPhaseWatchdog(script, {
+async function runResidentPhaseWatchdog(script: string, {
   forkChild = fork, phaseTimeoutMilliseconds = 120000, killGraceMilliseconds = 5000,
   report = value => console.error('ACTQL_NATIVE_RESIDENT_WATCHDOG ' + JSON.stringify(value)),
-} = {}) {
+}: WatchdogOptions = {}) {
   const child = forkChild(script, process.argv.slice(2), {
     env: {...process.env, ACTQL_TEST_RESIDENT_PHASE_CHILD: '1'},
     detached: true, stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
   });
-  let timer, forceTimer, armed = false, timedOut = false, forceStopRequested = false,
-    supervisorSignal, lastPhase;
-  const signalOriginalGroup = signal => {
-    try { process.kill(-child.pid, signal); }
-    catch (error) { if (error.code !== 'ESRCH') throw error; }
+  let timer: NodeJS.Timeout | undefined, forceTimer: NodeJS.Timeout | undefined,
+    armed = false, timedOut = false, forceStopRequested = false,
+    supervisorSignal: NodeJS.Signals | undefined, lastPhase: ResidentPhaseFacts | undefined;
+  const signalOriginalGroup = (signal: NodeJS.Signals) => {
+    try { process.kill(-child.pid!, signal); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
   };
   const groupExists = () => {
-    try { process.kill(-child.pid, 0); return true; }
-    catch (error) { if (error.code === 'ESRCH') return false; throw error; }
+    try { process.kill(-child.pid!, 0); return true; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
   };
-  return await new Promise((resolve, reject) => {
-    let closed, finished = false;
+  return await new Promise<WatchdogResult>((resolve, reject) => {
+    let closed: {code: number | null; signal: NodeJS.Signals | null} | undefined, finished = false;
     const finish = () => {
       if (finished || closed === undefined) return;
       finished = true;
@@ -172,7 +214,7 @@ async function runResidentPhaseWatchdog(script, {
       resolve({...closed, code: timedOut ? 124 : supervisorSignal === 'SIGINT' ? 130
         : supervisorSignal === 'SIGTERM' ? 143 : closed.code, timedOut, lastPhase});
     };
-    const stopOriginalGroup = (event, signal) => {
+    const stopOriginalGroup = (event: 'timeout' | 'supervisor-signal', signal?: NodeJS.Signals) => {
       if (timedOut || supervisorSignal !== undefined) return;
       if (event === 'timeout') timedOut = true;
       else supervisorSignal = signal;
@@ -194,11 +236,11 @@ async function runResidentPhaseWatchdog(script, {
     };
     child.once('close', returnSignalHandlers);
     child.once('error', returnSignalHandlers);
-    child.on('message', value => {
+    child.on('message', (value: Partial<ResidentPhaseFacts & {kind: string}> | undefined) => {
       if (timedOut || supervisorSignal !== undefined || value?.kind !== 'native-resident-phase' ||
-          !residentPhaseKinds.has(value.phase) ||
-          !Number.isSafeInteger(value.line) || value.line < 0 || value.line > 10000) return;
-      lastPhase = {phase: value.phase, line: value.line};
+          !residentPhaseKinds.has(value.phase!) ||
+          !Number.isSafeInteger(value.line) || value.line! < 0 || value.line! > 10000) return;
+      lastPhase = {phase: value.phase!, line: value.line!};
       report({event: 'phase', ...lastPhase});
       if (value.phase === 'bundle-activated') armed = true;
       if (!armed) return;
@@ -222,7 +264,7 @@ async function runResidentPhaseWatchdog(script, {
 // The irreconcilable-allocation fixture deliberately retains durable debt.
 // Recreate only its owned observer process abruptly: graceful close cannot
 // acknowledge that debt, and process death is never a resource cleanup ACK.
-async function crashResidentReconciliationObserver(site) {
+async function crashResidentReconciliationObserver(site: ResidentSite) {
   assert.equal(site.child.kill('SIGKILL'), true,
     'the original reconciliation observer must still be live');
   const [code, signal] = await site.exited;
@@ -232,7 +274,7 @@ async function crashResidentReconciliationObserver(site) {
 
 // These are process-exit observations only. The original controls still own
 // their graceful shutdown; a stalled control remains watchdog failure.
-async function stopConcurrentResidentControls(left, right) {
+async function stopConcurrentResidentControls(left: ResidentSite, right: ResidentSite) {
   residentPhase('concurrent-controls-stop-enter');
   left.child.kill('SIGTERM');
   right.child.kill('SIGTERM');
@@ -243,7 +285,7 @@ async function stopConcurrentResidentControls(left, right) {
   residentPhase('concurrent-controls-stop-return');
 }
 
-function residentPhase(phase) {
+function residentPhase(phase: string) {
   if (!residentPhaseKinds.has(phase)) throw new Error('InvalidResidentDiagnosticPhase');
   const line = Number(new Error().stack?.split('\n').slice(2)
     .map(frame => /test-native-resident-site\.mjs:(\d+):/u.exec(frame)?.[1])
@@ -343,29 +385,29 @@ if (targetTriple === undefined) {
   throw new Error(
     `unsupported native resident Site test target ${process.platform}/${process.arch}`);
 }
-const physicalCid = value =>
+const physicalCid = (value: BinaryLike) =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
 const coordinatorAuthority = sourceMode ? physicalCid('resident-source-authority')
   : 'cloud-coordinator';
-const openssl = (...args) =>
+const openssl = (...args: string[]) =>
   execFileSync('openssl', args, {cwd: root, stdio: 'ignore'});
 
-let gateway;
-let receiver;
-let receiverStore;
-let receiverJournal;
-let currentSite;
-let observationStore;
-let observationReceiver;
-let ackLossProxy;
-let crashOutputReceiver;
-const observationBodies = [];
-const observationFailures = [];
+let gateway!: Gateway;
+let receiver!: Awaited<ReturnType<typeof startHttpsDirectTransferReceiver>>;
+let receiverStore!: Awaited<ReturnType<typeof createLocalRetainedStore>>;
+let receiverJournal!: ReturnType<typeof openSqliteTransferJournal>;
+let currentSite: ResidentSite | undefined;
+let observationStore: ReturnType<typeof openSqliteCoordinatorDispatchJournal> | undefined;
+let observationReceiver: ReturnType<typeof createRemoteSiteCoordinator> | undefined;
+let ackLossProxy: Awaited<ReturnType<typeof observationAckLossProxy>> | undefined;
+let crashOutputReceiver: ((observation: GatewayObservation) => Promise<void>) | undefined;
+const observationBodies: string[] = [];
+const observationFailures: ObservationFailure[] = [];
 // A test projection through the existing durable Coordinator owner, using
 // only real reports after the SQLite receiver has confirmed their custody.
 // It is not another production ledger or independent execution authority.
-const retainedCoordinatorRecords = new Map();
-const running = new Set();
+const retainedCoordinatorRecords = new Map<string, RetainedCoordinatorRecord>();
+const running = new Set<ChildProcess>();
 // Select the same original Site environment as the bundle/application callers;
 // build tools retain their separate producer environment.
 const siteProcessEnvironment = Object.freeze({PATH: '/usr/bin:/bin', LANG: 'C'});
@@ -378,7 +420,7 @@ try {
     join(root, 'resident-producer')));
   if (process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION !== undefined) {
     timedResidentPreparation('portable-runtime-verification', () =>
-      verifyNativeResidentPortablePreparation(repository, process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION));
+      verifyNativeResidentPortablePreparation(repository, process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION!));
   } else {
   timedResidentPreparation('portable-core-build', () => execFileSync(moon, ['build', '--target', 'js', '--release',
     'src/connectors_builtin_node'], {cwd: repository, stdio: 'inherit'}));
@@ -395,12 +437,12 @@ try {
     'connectors_builtin_node.js')).href);
   const coordinator = await import(pathToFileURL(
     process.env.ACTQL_TEST_COORDINATOR_CORE_MODULE ?? join(repository,
-      'packages/coordinator-core/index.mjs')).href);
+      'packages/coordinator-core/index.mjs')).href) as Coordinator;
   const runHost = await import(pathToFileURL(
     process.env.ACTQL_TEST_RUN_HOST_CORE_MODULE ??
-      join(repository, 'packages/run-host-core/index.mjs')).href);
+      join(repository, 'packages/run-host-core/index.mjs')).href) as RunHost;
   const retainedTransferOwner = retainedConsumerMode
-    ? await import(pathToFileURL(join(repository, 'packages/transfer-core/index.mjs')).href)
+    ? await import(pathToFileURL(join(repository, 'packages/transfer-core/index.mjs')).href) as typeof import('../packages/transfer-core/index.mjs')
     : undefined;
   const portable = runtimeCore(moonModule);
   const siteControl = portable.remoteSiteControl;
@@ -430,7 +472,7 @@ try {
   await writeFile(tokenFile, `${token}\n`, {mode: 0o600});
   await chmod(tokenFile, 0o600);
   const siteKey = 'resident-site';
-  const startGateway = async port => {
+  const startGateway = async (port?: number) => {
   const transport = await startHttpsOutboundSiteGateway({
     ...(port === undefined ? {} : {port}),
     key: await readFile(join(root, 'server.key')),
@@ -487,7 +529,7 @@ try {
             crashOutputReceiver = undefined;
             await crash(value);
           }
-          const receipt = await observationReceiver.receiveObservation(value);
+          const receipt = await observationReceiver!.receiveObservation(value);
           if (retainedConsumerMode) {
             const current = retainedCoordinatorRecords.get(hint.dispatch_request_cid);
             if (current !== undefined &&
@@ -507,17 +549,17 @@ try {
           return receipt;
         } catch (error) {
           if (observationFailures.length < 4) observationFailures.push({
-            code: error.code, message: error.message, cause: error.cause,
-            issueCode: error.issueCode, binding: value.binding,
+            code: (error as ObservationError).code, message: (error as ObservationError).message, cause: (error as ObservationError).cause,
+            issueCode: (error as ObservationError).issueCode, binding: value.binding,
             observation: JSON.parse(value.body),
           });
           throw error;
         }
       },
     idlePollMilliseconds: 200,
-  });
+  } as Parameters<typeof startHttpsOutboundSiteGateway>[0]);
   return Object.freeze({...transport,
-    async dispatch(value) {
+    async dispatch(value: Parameters<Gateway['dispatch']>[0]) {
       // Admit the same original Coordinator intent before transport can send
       // this dispatch. Status and Release then share its real current owner;
       // a fixture callback without that owner is not a cleanup receipt.
@@ -566,7 +608,7 @@ try {
     issuerAuthority: 'bundle-authority-a',
     bundleName: 'native-resident-site',
     revision: 'native-resident/1',
-    targetTriple,
+    targetTriple: targetTriple!,
     components: [{role: 'runtime_executable', cid: componentCid,
       bytes: BigInt(component.byteLength)}],
     connectorRegistration: 'local',
@@ -594,7 +636,7 @@ try {
   await writeFile(join(bundleInput, 'component.bin'), component, {mode: 0o700});
   const bundleCommon = ['--store-root', runtimeRoot, '--sqlite-library',
     bundleLibraries.sqliteLibrary, '--crypto-library', bundleLibraries.cryptoLibrary, '--target-triple',
-    targetTriple, '--authority-root', bundleInput, '--trust-config-name',
+    targetTriple!, '--authority-root', bundleInput, '--trust-config-name',
     'trust.json', '--capacity-bytes', '268435456', '--max-bundles', '4',
     '--max-owners', '8', '--max-record-bytes', '1048576'];
   execFileSync(bundleTool, [...bundleCommon, 'install', '--install-id',
@@ -623,7 +665,7 @@ try {
   const now = Date.now();
   const createdAt = new Date(now - 60_000).toISOString();
   const validUntil = new Date(now + 3_600_000).toISOString();
-  const preparedEffect = effectComputationMode ? prepareResidentEffectComputation({
+  const preparedEffect: PreparedEffect | undefined = effectComputationMode ? prepareResidentEffectComputation({
     runHost, programText, environmentWire, createdAt, validUntil, physicalCid,
     coordinatorAuthority,
   }) : undefined;
@@ -642,15 +684,16 @@ try {
     const retainedCompilation = sourceMode ? runHost.compileTasks(retainedPrepared)
       : runHost.compileValues(retainedPrepared);
     residentPhase('run-compile-return');
-    const allowed = (sourceMode ? runHost.issueAllowedTaskRun : runHost.issueAllowedRun)(
+    const allowed = ((sourceMode ? runHost.issueAllowedTaskRun : runHost.issueAllowedRun) as
+      WithOrdinaryCompilation<RunHost['issueAllowedRun']>)(
       retainedPrepared, retainedCompilation, {
         executionContextCid: physicalCid('resident-execution-context'),
         hostPolicyCid: physicalCid('resident-host-policy'), expiresAt: validUntil,
       });
     residentPhase('run-allowed-return');
     const retainedAdmission = allowed.admission;
-    const retainedDefinition = (sourceMode ? runHost.issueTaskRunDefinition
-      : runHost.issueSourceFreeRunDefinition)(retainedPrepared, retainedCompilation,
+    const retainedDefinition = ((sourceMode ? runHost.issueTaskRunDefinition : runHost.issueSourceFreeRunDefinition) as
+      WithOrdinaryCompilation<RunHost['issueSourceFreeRunDefinition']>)(retainedPrepared, retainedCompilation,
       retainedAdmission, 'resident-scope', 'resident-run-1', createdAt, validUntil);
     residentPhase('run-definition-return');
     const originalDefinition = runHost.privateRunDefinition(retainedDefinition);
@@ -658,10 +701,11 @@ try {
     const compiled = {
       preparedEvidence: {wire: allowed.preparedInvocationWire},
       authorization: {wire: allowed.authorizationWire},
-      compiledPlan: {wire: (sourceMode ? runHost.privateTaskCompilationWires
-        : runHost.privateCompilationWires)(retainedCompilation).compiledPlan},
+      compiledPlan: {wire: ((sourceMode ? runHost.privateTaskCompilationWires : runHost.privateCompilationWires) as
+        (compilation: OrdinaryCompilation) => ReturnType<RunHost['privateCompilationWires']>)(retainedCompilation).compiledPlan},
     };
-    const materialsIssuer = sourceMode ? runHost.issueTaskRunMaterials : runHost.issueSourceFreeRunMaterials;
+    const materialsIssuer = (sourceMode ? runHost.issueTaskRunMaterials : runHost.issueSourceFreeRunMaterials) as
+      WithOrdinaryCompilation<RunHost['issueSourceFreeRunMaterials']>;
     residentPhase('run-materials-enter');
     const materials = materialsIssuer(retainedPrepared,
       retainedCompilation, retainedAdmission, retainedDefinition, {
@@ -699,21 +743,21 @@ try {
   const retainedBytes = retainedConsumerMode ? 16777216n : 1048576n;
   const budget = siteControl.prepareBudget({retainedBytes,
     executionBytes});
-  const bindingBody = effectComputationMode ? runHost.effectSourceInputBinding(retainedCompilation) : sourceMode ? runHost.taskInputBinding(retainedPrepared, 0) : '{}';
+  const bindingBody = effectComputationMode ? runHost.effectSourceInputBinding(retainedCompilation as EffectCompilation) : sourceMode ? runHost.taskInputBinding(retainedPrepared as PreparedProgram, 0) : '{}';
   const binding = siteControl.prepareInputBinding(bindingBody);
-  const taskKey = effectComputationMode ? runHost.retainedTaskInputEdgeFacts(preparedEffect.edge).producerTaskKey : sourceMode ? runHost.taskKeys(retainedPrepared, retainedCompilation)[0]
-    : JSON.parse(compiled.compiledPlan.wire).executable_plan_cid
+  const taskKey = effectComputationMode ? runHost.retainedTaskInputEdgeFacts(preparedEffect!.edge).producerTaskKey : sourceMode ? runHost.taskKeys(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation)[0]
+    : JSON.parse(compiled!.compiledPlan.wire).executable_plan_cid
     === undefined ? 'values_0' : 'values_0';
-  const dispatchFor = (dispatchId, attempt, overrides = {}) =>
+  const dispatchFor = (dispatchId: string, attempt: number, overrides: Partial<Parameters<SiteControl['prepare']>[0]> = {}) =>
     effectComputationMode ? siteControl.admitJson(...(() => {
       assert.deepEqual(overrides, {}, 'Effect selection uses the original issuer');
-      const issued = runHost.issueEffectSourceDispatch(retainedAdmission, retainedDefinition,
-        preparedEffect.request, {taskAttempt: attempt, dispatchId, siteKey, siteGeneration: 1,
+      const issued = runHost.issueEffectSourceDispatch(retainedAdmission as AllowedEffectRun, retainedDefinition,
+        preparedEffect!.request, {taskAttempt: attempt, dispatchId, siteKey, siteGeneration: 1,
           runtimeBundleCid: envelope.runtimeBundleCid, connectorRegistration: 'local',
           connectorRevision: 'local/1', strategyRevision: 'strategy/1',
           obligationsCid: physicalCid('resident-obligations'), budgetCid: siteControl.budgetIdentity(budget),
           evidenceIssuerCapabilityCid: issuerCapability, grantCid: operationCapability});
-      return [issued.wire, issued.cid];
+      return [issued.wire, issued.cid] as const;
     })()) : siteControl.prepare({
       coordinatorAuthority,
       runDefinitionCid: definition.identity,
@@ -733,10 +777,10 @@ try {
       grantCid: operationCapability,
       ...overrides,
     });
-  const materialsEnvelope = dispatch => coordinator.pollDispatchMaterialsJson(
+  const materialsEnvelope = (dispatch: Dispatch) => coordinator.pollDispatchMaterialsJson(
     coordinator.admitDispatchJson(siteControl.requestJson(dispatch),
       siteControl.identity(dispatch)), bindingBody, 8192, materials);
-  const ensureOutputReceiver = async dispatch => {
+  const ensureOutputReceiver = async (dispatch: Dispatch) => {
     if (observationStore?.contains(dispatch, siteControl)) return;
     observationStore ??= openSqliteCoordinatorDispatchJournal(
       join(root, 'foundation-coordinator-output'),
@@ -756,7 +800,7 @@ try {
       journal: siteControl.createCoordinatorJournal(coordinatorAuthority),
       store: observationStore,
       authorization: await allowAllAuthorization(),
-      output: value => gateway.output(value),
+      output: value => gateway.output(value as Parameters<Gateway['output']>[0]),
       transferControl,
     });
   };
@@ -764,13 +808,13 @@ try {
   residentPhase('result-definition-enter');
   const hostPrepared = effectComputationMode ? undefined : runHost.prepare(programText, 'json',
     runHost.admitEnvironment(environmentWire, JSON.parse(environmentWire).evidence_bundle_cid, {rela: true}));
-  const resultDefinitionCid = effectComputationMode ? undefined : sourceMode ? runHost.taskResultDefinitions(hostPrepared,
-    runHost.compileTasks(hostPrepared))[0].cid : runHost.resultDefinitions(hostPrepared,
-      runHost.compileValues(hostPrepared))[0].cid;
+  const resultDefinitionCid = effectComputationMode ? undefined : sourceMode ? runHost.taskResultDefinitions(hostPrepared!,
+    runHost.compileTasks(hostPrepared!))[0].cid : runHost.resultDefinitions(hostPrepared!,
+      runHost.compileValues(hostPrepared!))[0].cid;
   residentPhase('result-definition-return');
   // The Coordinator queries until the execution settled and its output
   // subject is observed; an executor entry is recorded before execution.
-  const settledQuery = async (dispatch, tag) => {
+  const settledQuery = async (dispatch: Dispatch, tag: string) => {
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const answer = await within(gateway.query({dispatch}), `${tag} query`);
       if (answer.state[0] === 3 && answer.subject !== undefined) return answer;
@@ -780,13 +824,13 @@ try {
   };
   // The Coordinator plans the output, has it delivered to its ingress over
   // the direct route, and releases the holder's retained output.
-  const planOutput = async (dispatch, terminal, tag,
+  const planOutput = async (dispatch: Dispatch, terminal: DispatchAnswer, tag: string,
     origin = receiver.origin) => {
     await ensureOutputReceiver(dispatch);
     const intent = siteControl.prepareOutputIntent(dispatch, {
       storeAuthorityCid: physicalCid('resident-publication-store'),
       publicationAttemptCid: physicalCid(`resident-publication-${tag}`),
-      resultDefinitionCid,
+      resultDefinitionCid: resultDefinitionCid!,
       orderingEvidenceCid: physicalCid('resident-ordering'),
       coordinatorAuthority,
       transferAttemptId: `resident-transfer-${tag}`,
@@ -805,10 +849,10 @@ try {
       maxReferencedBytes: 1048576n}), `${tag} plan`);
     return {intent, planned};
   };
-  const requestOutput = (dispatch, {intent, planned}) => observationReceiver.output({
+  const requestOutput = (dispatch: Dispatch, {intent, planned}: Awaited<ReturnType<typeof planOutput>>) => observationReceiver!.output({
     dispatch, intent, payloadRequest: planned.payloadRequest,
     transferRequest: planned.transferRequest});
-  const deliverAndRelease = async (dispatch, terminal, tag) => {
+  const deliverAndRelease = async (dispatch: Dispatch, terminal: DispatchAnswer, tag: string) => {
     const delivered = await within(requestOutput(dispatch,
       await planOutput(dispatch, terminal, tag)), `${tag} output`);
     await within(gateway.release({dispatch}), `${tag} release`);
@@ -822,7 +866,7 @@ try {
     '--runtime-root', runtimeRoot, '--bundle-issuer', 'bundle-authority-a',
     '--bundle-key-id', 'key-a', '--bundle-public-key-root', bundleInput,
     '--bundle-public-key-file', 'runtime-public.pem', '--target-triple',
-    targetTriple, '--component-cid', componentCid, '--site-key', siteKey,
+    targetTriple!, '--component-cid', componentCid, '--site-key', siteKey,
     '--site-generation', '1', '--executor-slot', join(root, 'executor.slot'),
     '--ca', join(root, 'ca.crt'), '--control-bearer-file', tokenFile,
     '--poll-url',
@@ -844,14 +888,15 @@ try {
     '--idle-wait-ms', '50', '--min-backoff-ms', '50', '--max-backoff-ms', '200',
     '--shutdown-wait-ms', '10000',
   ];
-  const startSite = (extra = [], {
+  const startSite = (extra: string[] = [], {
     origin = receiver.origin,
     controlOrigin = gateway.origin,
     observationOrigin = controlOrigin,
     transferJournal = join(root, 'site-transfer.sqlite3'),
     publication = join(root, 'publication'),
     siteJournal = join(root, 'journal.sqlite3'),
-  } = {}) => {
+  }: {origin?: string; controlOrigin?: string; observationOrigin?: string; transferJournal?: string;
+    publication?: string; siteJournal?: string} = {}): ResidentSite => {
     const configured = [...common];
     configured[configured.indexOf('--publication-root') + 1] = publication;
     configured[configured.indexOf('--journal') + 1] = siteJournal;
@@ -864,12 +909,12 @@ try {
       '--transfer-origin', origin, '--transfer-journal', transferJournal,
       ...extra], {
       cwd: root, env: siteProcessEnvironment, stdio: ['ignore', 'pipe', 'pipe']});
-    const lines = [];
+    const lines: ResidentLine[] = [];
     let buffer = '';
     child.stdout.on('data', chunk => {
       buffer += chunk;
       const parts = buffer.split('\n');
-      buffer = parts.pop();
+      buffer = parts.pop()!;
       for (const line of parts) {
         if (line.length === 0) continue;
         try { lines.push(JSON.parse(line)); }
@@ -878,12 +923,12 @@ try {
     });
     let stderr = '';
     child.stderr.on('data', chunk => { stderr += chunk; });
-    const exited = once(child, 'exit');
+    const exited = once(child, 'exit') as ResidentSite['exited'];
     running.add(child);
     exited.then(() => running.delete(child));
     return {child, lines, exited, stderr: () => stderr};
   };
-  const waitFor = async (predicate, what, milliseconds = 30_000) => {
+  const waitFor = async (predicate: () => unknown, what: string, milliseconds = 30_000) => {
     residentPhase('wait-for-enter');
     const deadline = Date.now() + milliseconds;
     while (Date.now() < deadline) {
@@ -892,11 +937,11 @@ try {
     }
     throw new Error(`timed out waiting for ${what}`);
   };
-  const within = async (promise, what, milliseconds = 60_000) => {
+  const within = async <Value,>(promise: PromiseLike<Value>, what: string, milliseconds = 60_000) => {
     residentPhase('within-enter');
-    let timer;
+    let timer: NodeJS.Timeout | undefined;
     try {
-      return await Promise.race([promise, new Promise((_, reject) => {
+      return await Promise.race([promise, new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)),
           milliseconds);
       })]);
@@ -914,7 +959,7 @@ try {
       const row = database.prepare('SELECT COALESCE(SUM(reserved_bytes), 0) ' +
         'AS bytes FROM actql_capacity WHERE namespace = ?')
         .get('publication_payload');
-      return Number(row.bytes);
+      return Number(row!.bytes);
     } finally { database.close(); }
   };
   const pendingIntents = (journal = journalPath) => {
@@ -939,7 +984,7 @@ try {
       const replies = database.prepare('SELECT record_key, revision, body FROM actql_records ' +
         'WHERE namespace = ?').all('site_output_report_reply');
       const accepted = new Set(replies.filter(row =>
-        JSON.parse(Buffer.from(row.body).toString('utf8')).outcome === 'accepted')
+        JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).outcome === 'accepted')
         .map(row => row.record_key));
       return {reports, replies, pending: reports.filter(row => !accepted.has(row.record_key)).length};
     } finally { database.close(); }
@@ -964,7 +1009,7 @@ try {
   };
   let expectedEntries = 0;
 
-  const provesCapacityFree = async (tag, attempt) => {
+  const provesCapacityFree = async (tag: string, attempt: number) => {
     const proof = startSite(['--publication-capacity-bytes', '40']);
     currentSite = proof;
     const dispatch = dispatchFor(`resident-${tag}`, attempt);
@@ -997,7 +1042,7 @@ try {
       database.close();
     }
   };
-  const verifyKilledHolderReclamation = async points => {
+  const verifyKilledHolderReclamation = async (points: readonly string[]) => {
     // 16. The holder is killed with SIGKILL at each step of keeping its
     //     output: before and after the durable intent, while the payload is
     //     written, right after the seal, and after the reclaim but before the
@@ -1041,7 +1086,7 @@ try {
         line.kind === 'holder-killed' && line.point === point), `${tag} kill`);
       gateway.withdraw({dispatch});
       await output;
-      const withdrawnRelease = await release;
+      const withdrawnRelease: (DispatchAnswer & {code?: string}) | undefined = await release;
       if (withdrawnRelease !== undefined && withdrawnRelease.state?.[2] !== 2) {
         assert.equal(withdrawnRelease.code, 'RemoteDispatchWithdrawn');
       }
@@ -1054,7 +1099,7 @@ try {
         assert.equal(pendingIntents().length, 1);
         assert.equal(reservedPayloadBytes(), 0);
       }
-      const released = withdrawnRelease?.state?.[2] === 2 ? withdrawnRelease
+      const released: DispatchAnswer = withdrawnRelease?.state?.[2] === 2 ? withdrawnRelease
         : await within(gateway.release({dispatch}), `${tag} original Release`);
       assert.equal(released.state[2], 2, `${tag} cleanup is formally Released`);
       // The Site reports the reclaim after its database writes; the line is
@@ -1083,7 +1128,7 @@ try {
   };
 
 
-  const sleep = milliseconds =>
+  const sleep = (milliseconds: number) =>
     new Promise(resolve => setTimeout(resolve, milliseconds));
 
   const verifyRestartReclamation = async () => {
@@ -1141,17 +1186,17 @@ try {
         database.exec('PRAGMA busy_timeout = 5000');
         const catalog = database.prepare('SELECT body FROM actql_records ' +
           'WHERE namespace=? AND record_key=?').get('runtime_bundle', 'catalog');
-        return JSON.parse(Buffer.from(catalog.body).toString('utf8'))
-          .entries.flatMap(entry => entry.holds);
+        return JSON.parse(Buffer.from(catalog!.body as Uint8Array).toString('utf8'))
+          .entries.flatMap((entry: {holds: unknown[]}) => entry.holds);
       } finally { database.close(); }
     };
-    const cancellationRecord = dispatch => {
+    const cancellationRecord = (dispatch: Dispatch) => {
       const database = new DatabaseSync(journalPath, {readOnly: true});
       try {
         database.exec('PRAGMA busy_timeout = 5000');
         const rows = database.prepare('SELECT body FROM actql_records WHERE namespace=?')
           .all('site_dispatch');
-        return rows.map(row => JSON.parse(Buffer.from(row.body).toString('utf8')))
+        return rows.map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')))
           .find(record => record.dispatch_request_cid === siteControl.identity(dispatch));
       } finally { database.close(); }
     };
@@ -1178,7 +1223,7 @@ try {
       beforeMutation: true, executorEntries: 0, publicationEntries: 0}));
     for (const [index, mode] of ['unseen-restart', 'before-claim', 'running', 'lost-reply', 'running-restart', 'running-lost-reply'].entries()) {
       let lostReply = false;
-      const cancelOffers = [];
+      const cancelOffers: string[] = [];
       const dispatch = dispatchFor(`resident-cancel-${mode}`, 400 + index);
       await ensureOutputReceiver(dispatch);
       if (mode === 'lost-reply' || mode === 'running-lost-reply') {
@@ -1274,10 +1319,10 @@ try {
         assert.deepEqual(repeated.state, late.state);
         assert.equal(repeated.revision, revision);
       }
-      const coordinatorRecord = observationStore.recoverJournal(
+      const coordinatorRecord = observationStore!.recoverJournal(
         siteControl.createCoordinatorJournal(coordinatorAuthority), siteControl)
-        .find(value => siteControl.identity(value.request) === siteControl.identity(dispatch)).record;
-      const coordinatorState = siteControl.coordinatorRecordStatus(coordinatorRecord);
+        .find(value => siteControl.identity(value.request) === siteControl.identity(dispatch))!.record;
+      const coordinatorState = siteControl.coordinatorRecordStatus(coordinatorRecord) as readonly string[];
       assert.equal(coordinatorState[3], String(late.state[0]), 'the common Coordinator owner must admit the original execution disposition');
       assert.equal(coordinatorState[5], '2', 'the common Coordinator owner must admit released cleanup');
       site.child.kill('SIGTERM'); await site.exited;
@@ -1332,7 +1377,7 @@ try {
       '--source-contract-cid', effectComputationMode ? residentEffectSourceContractCid
         : sourceContractCid, '--source-database', databasePath,
       '--source-schema', 'main', '--source-table', 'records'];
-    const configured = (changes = {}) => {
+    const configured = (changes: Record<string, string> = {}) => {
       const args = [...extra];
       for (const [flag, value] of Object.entries(changes)) args[args.indexOf(flag) + 1] = value;
       return args;
@@ -1341,7 +1386,7 @@ try {
       await runResidentEffectComputation({runHost, siteControl, coordinator,
         root, runtimeRoot, extra, startSite, setCurrentSite: value => { currentSite = value; },
         within, waitFor, entries, settledQuery, gateway, ensureOutputReceiver,
-        dispatchFor, materialsEnvelope, bindingBody, materials, preparedEffect,
+        dispatchFor, materialsEnvelope, bindingBody, materials, preparedEffect: preparedEffect!,
         definition, validUntil, coordinatorAuthority, siteKey, runtimeBundleCid: envelope.runtimeBundleCid,
         physicalCid, budget, issuerCapability, operationCapability,
         expectedRows: retainedSourceRows, expectedSchemaCid: retainedSourceSchemaCid,
@@ -1352,7 +1397,7 @@ try {
       const taskCount = retainedChainMode ? 3 : 2;
       const expectedRows = retainedChainMode ? retainedChainRows : retainedSourceRows;
       const expectedSchemaCid = retainedChainMode ? retainedChainSchemaCid : retainedSourceSchemaCid;
-      assert.deepEqual(runHost.taskExecutionShape(retainedPrepared, retainedCompilation),
+      assert.deepEqual(runHost.taskExecutionShape(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation),
         {taskCount, acquisitionCount: 1});
       const sourceGrantCid = physicalCid('retained-source-grant');
       const destinationGrantCid = physicalCid('retained-destination-grant');
@@ -1376,13 +1421,13 @@ try {
           '--holder-pause-ms', '2000',
         ])]);
       currentSite = site;
-      const retainedJournalRows = namespace => {
+      const retainedJournalRows = (namespace: string) => {
         const database = new DatabaseSync(join(root, 'site-transfer.sqlite3'), {readOnly: true});
         try {
           database.exec('PRAGMA busy_timeout = 5000');
           return database.prepare('SELECT record_key, revision, CAST(body AS TEXT) AS body ' +
             'FROM actql_records WHERE namespace=? ORDER BY record_key').all(namespace)
-            .map(row => ({...row}));
+            .map(row => ({...row} as {record_key: string; revision: number; body: string}));
         } finally { database.close(); }
       };
       const waitForHandoffInterruption = async () => {
@@ -1397,14 +1442,14 @@ try {
         const receipts = retainedJournalRows('remote_transfer_destination_receipt');
         if (retainedHandoffInterruption === 'transfer-pending') {
           assert.equal(transfers.length, 1, 'one original Transfer before receiver commit');
-          const durable = retainedTransferOwner.admitDurableJson(transfers[0].body, limits);
-          const record = retainedTransferOwner.restoreDurable(durable);
-          assert.equal(retainedTransferOwner.durableRequestCid(durable),
+          const durable = retainedTransferOwner!.admitDurableJson(transfers[0].body, limits);
+          const record = retainedTransferOwner!.restoreDurable(durable);
+          assert.equal(retainedTransferOwner!.durableRequestCid(durable),
             runHost.retainedInputPlanFacts(plan).transfer.cid);
-          assert.equal(retainedTransferOwner.directProgress(record), 1, 'Transfer is still copying');
-          assert.equal(retainedTransferOwner.recordIsDestinationCommitted(record), false);
-          assert.ok(allocations.length < retainedTransferOwner.chunks(
-            retainedTransferOwner.recordRequest(record)).length,
+          assert.equal(retainedTransferOwner!.directProgress(record), 1, 'Transfer is still copying');
+          assert.equal(retainedTransferOwner!.recordIsDestinationCommitted(record), false);
+          assert.ok(allocations.length < retainedTransferOwner!.chunks(
+            retainedTransferOwner!.recordRequest(record)).length,
           'unwritten chunks remain at the interrupted boundary');
           assert.deepEqual(receipts, [], 'no receiver commit receipt at the interrupted boundary');
           assert.deepEqual(readers, [], 'no input borrower before receiver commit');
@@ -1422,17 +1467,17 @@ try {
       const producerDispatch = dispatchFor('retained-producer', 1);
       await ensureOutputReceiver(producerDispatch);
       let cancellationRequested = false;
-      const rootRequest = runHost.prepareTaskRequest(retainedPrepared,
-        retainedCompilation, coordinatorAuthority, 'retained-request');
-      const prepareTaskStart = (dispatch, task) => runHost.prepareTaskPhysicalStart(
-        retainedPrepared, retainedCompilation, retainedAdmission, retainedDefinition,
+      const rootRequest = runHost.prepareTaskRequest(retainedPrepared as PreparedProgram,
+        retainedCompilation as TaskCompilation, coordinatorAuthority, 'retained-request');
+      const prepareTaskStart = (dispatch: Dispatch, task: number) => runHost.prepareTaskPhysicalStart(
+        retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, retainedAdmission as RunAdmission, retainedDefinition,
         coordinatorAuthority, [...retainedCoordinatorRecords.values()].map(value => value.wire),
-        rootRequest, rootRequest, {taskKey: runHost.taskKeys(retainedPrepared, retainedCompilation)[task],
+        rootRequest, rootRequest, {taskKey: runHost.taskKeys(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation)[task],
           dispatchCid: siteControl.identity(dispatch), definitionCid: definition.identity,
           reserved: true, unstarted: true, authorized: true,
           cancelled: cancellationRequested, failed: false});
-      const inspectProgress = () => runHost.projectTaskSiteRun(retainedPrepared,
-        retainedCompilation, retainedAdmission, retainedDefinition, coordinatorAuthority,
+      const inspectProgress = () => runHost.projectTaskSiteRun(retainedPrepared as PreparedProgram,
+        retainedCompilation as TaskCompilation, retainedAdmission as RunAdmission, retainedDefinition, coordinatorAuthority,
         [...retainedCoordinatorRecords.values()].map(value => value.wire),
         new Date().toISOString(), cancellationRequested);
       assert.equal(inspectProgress().nextTask, undefined,
@@ -1455,18 +1500,18 @@ try {
       assert.equal(inspectProgress().publicationReady, false);
       assert.equal(JSON.parse(inspectProgress().stateWire).status, 'running');
       assert.deepEqual(inspectProgress().resultTasks, [taskCount - 1]);
-      const edge = runHost.prepareRetainedTaskInputEdge(retainedPrepared, retainedCompilation,
-        retainedAdmission, retainedDefinition, 1, 0);
+      const edge = runHost.prepareRetainedTaskInputEdge(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
+        retainedAdmission as RunAdmission, retainedDefinition, 1, 0);
       const producerCurrent = () => ({
         authority: coordinatorAuthority,
-        durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(producerDispatch)).wire,
+        durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(producerDispatch))!.wire,
       });
       let producer = runHost.prepareRetainedInputProducer(edge, producerCurrent);
       const current = {
-        siteBindingCurrent: (key, generation, bundle) => key === siteKey && generation === 1 &&
+        siteBindingCurrent: (key: string, generation: number, bundle: string) => key === siteKey && generation === 1 &&
           bundle === envelope.runtimeBundleCid && site.child.exitCode === null && site.child.signalCode === null,
         authority: () => coordinatorAuthority, nowUnixMs: () => BigInt(Date.now()),
-        authorized: (dispatchCid, wire) => dispatchCid === siteControl.identity(producerDispatch) &&
+        authorized: (dispatchCid: string, wire: string) => dispatchCid === siteControl.identity(producerDispatch) &&
           JSON.parse(wire).source_grant_cid === sourceGrantCid &&
           JSON.parse(wire).destination_grant_cid === destinationGrantCid &&
           JSON.parse(wire).route_capability_cid === routeCapabilityCid,
@@ -1491,21 +1536,21 @@ try {
       }
       const physicalTransfer = within(gateway.retainedTransfer({dispatch: producerDispatch, plan}),
         'physical retained input transfer').catch(error => error);
-      if (['transfer-pending', 'receiver-committed'].includes(retainedHandoffInterruption)) {
+      if (['transfer-pending', 'receiver-committed'].includes(retainedHandoffInterruption!)) {
         interruptedReceiver = await waitForHandoffInterruption();
-        assert.deepEqual(interruptedReceiver.readers, []);
+        assert.deepEqual(interruptedReceiver!.readers, []);
       }
       let result = await physicalTransfer;
       if (result instanceof Error) throw result;
-      if (['transfer-pending', 'receiver-committed'].includes(retainedHandoffInterruption)) {
+      if (['transfer-pending', 'receiver-committed'].includes(retainedHandoffInterruption!)) {
         const resumedAllocations = retainedJournalRows('remote_transfer_destination_allocation');
         if (retainedHandoffInterruption === 'transfer-pending') {
-          for (const original of interruptedReceiver.allocations) {
+          for (const original of interruptedReceiver!.allocations) {
             assert.deepEqual(resumedAllocations.find(row => row.record_key === original.record_key),
               original, 'reconstruction preserves every already-sealed chunk and its physical generation');
           }
         } else {
-          assert.deepEqual(resumedAllocations, interruptedReceiver.allocations,
+          assert.deepEqual(resumedAllocations, interruptedReceiver!.allocations,
             'committed receiver allocations are not rewritten');
         }
         assert.ok(site.lines.some(line => line.kind === 'holder-restored' &&
@@ -1513,14 +1558,14 @@ try {
         if (retainedHandoffInterruption === 'transfer-pending') {
           const transfers = retainedJournalRows('remote_transfer');
           assert.equal(transfers.length, 1, 'reconstruction resumes the original Transfer');
-          assert.equal(transfers[0].record_key, interruptedReceiver.transfers[0].record_key);
-          const durable = retainedTransferOwner.admitDurableJson(transfers[0].body, limits);
-          assert.equal(retainedTransferOwner.durableRequestCid(durable),
+          assert.equal(transfers[0].record_key, interruptedReceiver!.transfers[0].record_key);
+          const durable = retainedTransferOwner!.admitDurableJson(transfers[0].body, limits);
+          assert.equal(retainedTransferOwner!.durableRequestCid(durable),
             runHost.retainedInputPlanFacts(plan).transfer.cid);
-          assert.equal(retainedTransferOwner.recordIsDestinationCommitted(
-            retainedTransferOwner.restoreDurable(durable)), true);
-          assert.equal(resumedAllocations.length, retainedTransferOwner.chunks(
-            retainedTransferOwner.recordRequest(retainedTransferOwner.restoreDurable(durable))).length,
+          assert.equal(retainedTransferOwner!.recordIsDestinationCommitted(
+            retainedTransferOwner!.restoreDurable(durable)), true);
+          assert.equal(resumedAllocations.length, retainedTransferOwner!.chunks(
+            retainedTransferOwner!.recordRequest(retainedTransferOwner!.restoreDurable(durable))).length,
           'only the original manifest chunks are completed');
           assert.equal(retainedJournalRows('remote_transfer_destination_receipt').length, 1);
           assert.equal((await entries()).length, 1, 'reconstruction cannot start Source or consumer again');
@@ -1548,10 +1593,10 @@ try {
         const snapshotPath = join(root, 'retained-coordinator-projection.json');
         const snapshot = await open(snapshotPath, 'wx', 0o600);
         try {
-          await snapshot.writeFile(JSON.stringify({durableWire: original.wire, intent: intentSaved}));
+          await snapshot.writeFile(JSON.stringify({durableWire: original!.wire, intent: intentSaved}));
           await snapshot.sync();
         } finally { await snapshot.close(); }
-        observationStore.close();
+        observationStore!.close();
         observationReceiver = undefined;
         retainedCoordinatorRecords.clear();
         observationStore = openSqliteCoordinatorDispatchJournal(
@@ -1568,7 +1613,7 @@ try {
           request: coordinator.durableRequest(durable), record, wire: saved.durableWire});
         observationReceiver = createRemoteSiteCoordinator({control: siteControl,
           journal: siteControl.createCoordinatorJournal(coordinatorAuthority), store: observationStore,
-          authorization: await allowAllAuthorization(), output: value => gateway.output(value), transferControl});
+          authorization: await allowAllAuthorization(), output: value => gateway.output(value as Parameters<Gateway['output']>[0]), transferControl});
         gateway = await startGateway(Number(new URL(origin).port));
         assert.equal(gateway.origin, origin);
         // Saved generation is insufficient. A fresh authenticated query to
@@ -1576,7 +1621,7 @@ try {
         const live = await settledQuery(producerDispatch, 'reconstructed retained producer');
         assert.equal(live.state[3], 1);
         assert.equal(siteControl.evidenceIdentity(live.evidence),
-          coordinator.acceptedSiteOutput(durable).evidenceCid);
+          coordinator.acceptedSiteOutput(durable)!.evidenceCid);
         producer = runHost.prepareRetainedInputProducer(edge, producerCurrent);
         intent = runHost.admitRetainedInputIntent(producer, saved.intent);
         assert.deepEqual(runHost.retainedInputIntentFacts(intent), intentSaved);
@@ -1617,9 +1662,9 @@ try {
         ...current, readTransfer: () => receiverFacts.transferRecordWire,
       }, limits);
       let consumerBinding = runHost.retainedTaskInputFacts(input).wire;
-      let issued = runHost.issueRetainedTaskDispatch(retainedPrepared, retainedCompilation,
-        retainedAdmission, retainedDefinition,
-        runHost.prepareTaskRequest(retainedPrepared, retainedCompilation, coordinatorAuthority, 'retained-request'),
+      let issued = runHost.issueRetainedTaskDispatch(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
+        retainedAdmission as RunAdmission, retainedDefinition,
+        runHost.prepareTaskRequest(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, coordinatorAuthority, 'retained-request'),
         1, {taskAttempt: 1, dispatchId: 'retained-consumer', siteKey, siteGeneration: 1,
           runtimeBundleCid: envelope.runtimeBundleCid, connectorRegistration: 'local',
           connectorRevision: 'local/1', strategyRevision: 'strategy/1',
@@ -1682,9 +1727,9 @@ try {
             allocations: retainedJournalRows('remote_transfer_destination_allocation'),
             readers: retainedJournalRows('remote_transfer_destination_reader'),
           };
-          assert.equal(interruptedReceiver.readers.length, 1);
-          assert.equal(interruptedReceiver.readers[0].body.split('\n')[4], 'released');
-          assert.equal(interruptedReceiver.readers[0].revision, 1, 'original borrow returned once');
+          assert.equal(interruptedReceiver!.readers.length, 1);
+          assert.equal(interruptedReceiver!.readers[0].body.split('\n')[4], 'released');
+          assert.equal(interruptedReceiver!.readers[0].revision, 1, 'original borrow returned once');
           // Recreate the original producer holder first, exactly as Cloud's
           // retained input recovery does. Its custody map must then restore
           // the completed descendant for Output without another dispatch.
@@ -1696,10 +1741,10 @@ try {
           assert.equal((await entries()).length, 2, 'reconstruction cannot execute either task again');
         } else if (retainedHandoffInterruption === 'consumer-borrowed') {
           interruptedReceiver = await waitForHandoffInterruption();
-          assert.equal(interruptedReceiver.readers.length, 1);
-          assert.equal(interruptedReceiver.readers[0].revision, 0);
-          assert.equal(interruptedReceiver.readers[0].body.split('\n')[3], issued.cid);
-          assert.equal(interruptedReceiver.readers[0].body.split('\n')[4], 'active');
+          assert.equal(interruptedReceiver!.readers.length, 1);
+          assert.equal(interruptedReceiver!.readers[0].revision, 0);
+          assert.equal(interruptedReceiver!.readers[0].body.split('\n')[3], issued.cid);
+          assert.equal(interruptedReceiver!.readers[0].body.split('\n')[4], 'active');
           // The accepted consumer has not entered execution. Stop its old
           // transport waiter before reconstructing the completed producer;
           // otherwise FIFO delivery keeps offering it to an absent holder.
@@ -1711,7 +1756,7 @@ try {
             'recreate original holder and committed receiver');
           assert.deepEqual(runHost.retainedInputResultFacts(replay), runHost.retainedInputResultFacts(result));
           assert.deepEqual(retainedJournalRows('remote_transfer_destination_allocation'),
-            interruptedReceiver.allocations, 'committed handoff is not physically retransferred');
+            interruptedReceiver!.allocations, 'committed handoff is not physically retransferred');
           await within(gateway.dispatch({dispatch: consumerDispatch, inputBindingBody: consumerBinding,
             dispatchEnvelope: consumerEnvelope}), 'same accepted consumer with original borrow');
         } else {
@@ -1720,7 +1765,7 @@ try {
         }
         let terminal = await settledQuery(consumerDispatch, 'retained consumer');
         if (retainedChainMode) {
-          assert.equal(siteControl.managedOutputSubjectProjection(terminal.subject)[4],
+          assert.equal((siteControl.managedOutputSubjectProjection(terminal.subject) as readonly unknown[])[4],
             'sha256:6495e79b694d6e9c2240123ed4cadce8a5568370ec4d89032438bbf9ce22f628');
           assert.equal(inspectProgress().nextTask, 2);
           assert.equal(inspectProgress().executionComplete, false);
@@ -1741,14 +1786,14 @@ try {
             'middle exact replay after input retirement');
             assert.equal((await entries()).length, 2);
           }
-          const nextEdge = runHost.prepareRetainedTaskInputEdge(retainedPrepared,
-            retainedCompilation, retainedAdmission, retainedDefinition, 2, 0);
+          const nextEdge = runHost.prepareRetainedTaskInputEdge(retainedPrepared as PreparedProgram,
+            retainedCompilation as TaskCompilation, retainedAdmission as RunAdmission, retainedDefinition, 2, 0);
           const middleProducer = runHost.prepareRetainedInputProducer(nextEdge, () => ({
             authority: coordinatorAuthority,
-            durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(middleDispatch)).wire,
+            durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(middleDispatch))!.wire,
           }));
           const nextCurrent = {...current,
-            authorized: (dispatchCid, wire) => dispatchCid === siteControl.identity(middleDispatch) &&
+            authorized: (dispatchCid: string, wire: string) => dispatchCid === siteControl.identity(middleDispatch) &&
               JSON.parse(wire).source_grant_cid === sourceGrantCid &&
               JSON.parse(wire).destination_grant_cid === destinationGrantCid &&
               JSON.parse(wire).route_capability_cid === routeCapabilityCid};
@@ -1777,8 +1822,8 @@ try {
           const nextInput = runHost.prepareRetainedTaskInput(middleProducer, nextReceipt,
             'direct-destination', {...nextCurrent, readTransfer: () => nextFacts.transferRecordWire}, limits);
           consumerBinding = runHost.retainedTaskInputFacts(nextInput).wire;
-          issued = runHost.issueRetainedTaskDispatch(retainedPrepared, retainedCompilation,
-            retainedAdmission, retainedDefinition, rootRequest, 2, {
+          issued = runHost.issueRetainedTaskDispatch(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
+            retainedAdmission as RunAdmission, retainedDefinition, rootRequest, 2, {
               taskAttempt: 1, dispatchId: 'retained-final', siteKey, siteGeneration: 1,
               runtimeBundleCid: envelope.runtimeBundleCid, connectorRegistration: 'local',
               connectorRevision: 'local/1', strategyRevision: 'strategy/1',
@@ -1794,10 +1839,10 @@ try {
             dispatchEnvelope: consumerEnvelope}), 'final actual holder relay');
           terminal = await settledQuery(consumerDispatch, 'retained final task');
         }
-        assert.equal(siteControl.managedOutputSubjectProjection(terminal.subject)[4], expectedSchemaCid);
+        assert.equal((siteControl.managedOutputSubjectProjection(terminal.subject) as readonly unknown[])[4], expectedSchemaCid);
         const output = await planOutput(consumerDispatch, terminal, 'retained-consumer');
         await within(requestOutput(consumerDispatch, output), 'retained consumer Output');
-        const received = [];
+        const received: Buffer[] = [];
         resultCid = transferControl.identity(output.planned.transferRequest);
         await receiver.consume(resultCid, () => true,
           (_index, frame) => received.push(Buffer.from(frame)));
@@ -1807,9 +1852,9 @@ try {
         assert.equal(reportState().pending, 0, 'real typed Output ACK must be durably admitted');
         if (retainedCompletedConsumerRecreation) {
           assert.deepEqual(retainedJournalRows('remote_transfer_destination_allocation'),
-            interruptedReceiver.allocations, 'completed input is not physically retransferred');
+            interruptedReceiver!.allocations, 'completed input is not physically retransferred');
           assert.deepEqual(retainedJournalRows('remote_transfer_destination_reader'),
-            interruptedReceiver.readers, 'restoration cannot borrow or return the input again');
+            interruptedReceiver!.readers, 'restoration cannot borrow or return the input again');
           assert.equal(site.lines.filter(line => line.kind === 'holder-killed' &&
             line.point === 'completed-consumer').length, 1);
           assert.equal(site.lines.filter(line => line.kind === 'holder-restored' &&
@@ -1838,7 +1883,7 @@ try {
       await waitFor(() => site.lines.some(line => line.kind === 'holder-released'), 'both task physical release');
       await waitFor(() => site.lines.some(line => line.kind === 'retained-holder-settled'),
         'both task Site reservations settled');
-      const capacity = site.lines.find(line => line.kind === 'retained-holder-settled');
+      const capacity = site.lines.find(line => line.kind === 'retained-holder-settled') as Record<string, string>;
       for (const name of ['active_operations', 'active_transfers', 'holdings',
         'cleanup_responsibilities', 'held_bytes', 'reserved_retention_bytes',
         'reserved_execution_bytes']) assert.equal(capacity[name], '0', name);
@@ -1860,7 +1905,7 @@ try {
       }
       assert.equal((await entries()).length, retainedCancelBeforeConsumer ? 1 : taskCount);
       if (resultCid !== undefined) {
-        const reread = [];
+        const reread: Buffer[] = [];
         await receiver.consume(resultCid, () => true,
           (_index, frame) => reread.push(Buffer.from(frame)));
         assert.deepEqual(JSON.parse(Buffer.concat(reread).toString('utf8')), expectedRows);
@@ -1876,7 +1921,7 @@ try {
       if (retainedHandoffInterruption === 'consumer-borrowed') {
         const returned = retainedJournalRows('remote_transfer_destination_reader');
         assert.equal(returned.length, 1, 'no second reader identity is created');
-        assert.equal(returned[0].record_key, interruptedReceiver.readers[0].record_key);
+        assert.equal(returned[0].record_key, interruptedReceiver!.readers[0].record_key);
         assert.equal(returned[0].revision, 1, 'original borrow is returned exactly once');
         assert.equal(returned[0].body.split('\n')[4], 'released');
       }
@@ -1885,14 +1930,14 @@ try {
       try {
         const catalog = bundles.prepare('SELECT body FROM actql_records WHERE namespace=? AND record_key=?')
           .get('runtime_bundle', 'catalog');
-        const holds = JSON.parse(Buffer.from(catalog.body).toString('utf8'))
-          .entries.flatMap(entry => entry.holds);
+        const holds = JSON.parse(Buffer.from(catalog!.body as Uint8Array).toString('utf8'))
+          .entries.flatMap((entry: {holds: unknown[]}) => entry.holds);
         assert.deepEqual(holds, [], 'all original and recreated process/dispatch bundle holdings released');
       } finally { bundles.close(); }
       const database = new DatabaseSync(journalPath, {readOnly: true});
       try {
         const managed = database.prepare('SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ?')
-          .all('site_managed_observation').map(row => JSON.parse(row.body));
+          .all('site_managed_observation').map(row => JSON.parse(row.body as string));
         const sourceProofs = managed.filter(row => row.source_observation_json !== undefined);
         assert.equal(sourceProofs.length, 1, 'Source acquisition observation exactly once');
         assert.equal(JSON.parse(sourceProofs[0].source_observation_json).run_definition_cid, definition.identity);
@@ -1953,15 +1998,15 @@ try {
       rejecting.child.kill('SIGTERM');
       await rejecting.exited;
     }
-    assert.deepEqual(runHost.taskExecutionShape(retainedPrepared, retainedCompilation),
+    assert.deepEqual(runHost.taskExecutionShape(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation),
       {taskCount: 1, acquisitionCount: 1});
-    assert.deepEqual(runHost.taskResultSchema(retainedPrepared, retainedCompilation, 'answer').fields, ['id']);
+    assert.deepEqual(runHost.taskResultSchema(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, 'answer').fields, ['id']);
     const site = startSite(extra);
     currentSite = site;
-    const request = runHost.prepareTaskRequest(retainedPrepared, retainedCompilation,
+    const request = runHost.prepareTaskRequest(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
       coordinatorAuthority, 'resident-source-request');
-    const issued = runHost.issueTaskDispatch(retainedPrepared, retainedCompilation,
-      retainedAdmission, retainedDefinition, request, 0, {
+    const issued = runHost.issueTaskDispatch(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
+      retainedAdmission as RunAdmission, retainedDefinition, request, 0, {
         taskAttempt: 1, dispatchId: 'resident-source-dispatch', siteKey, siteGeneration: 1,
         runtimeBundleCid: envelope.runtimeBundleCid, connectorRegistration: 'local',
         connectorRevision: 'local/1', strategyRevision: 'strategy/1',
@@ -1976,7 +2021,7 @@ try {
     const terminal = await settledQuery(sourceDispatch, 'Source');
     const plan = await planOutput(sourceDispatch, terminal, 'source');
     const delivered = await within(requestOutput(sourceDispatch, plan), 'Source Output');
-    const received = [];
+    const received: Buffer[] = [];
     await receiver.consume(transferControl.identity(plan.planned.transferRequest),
       () => true, (_index, frame) => { received.push(Buffer.from(frame)); });
     assert.deepEqual(JSON.parse(Buffer.concat(received).toString('utf8')), sourceRows);
@@ -2005,7 +2050,7 @@ try {
     const database = new DatabaseSync(journalPath, {readOnly: true});
     try {
       const managed = database.prepare('SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ?')
-        .all('site_managed_observation').map(row => JSON.parse(row.body));
+        .all('site_managed_observation').map(row => JSON.parse(row.body as string));
       const proof = managed.find(row => row.source_observation_json !== undefined);
       assert.ok(proof, 'physical Source observation must share the managed Output transaction');
       const observation = JSON.parse(proof.source_observation_json);
@@ -2013,9 +2058,9 @@ try {
       assert.equal(observation.dispatch_request_cid, issued.cid);
       assert.equal(observation.task_ordinal, 0);
       assert.equal(proof.source_observation_json.includes(databasePath), false);
-      const checkedSource = runHost.sourceEvidenceFacts(retainedPrepared, 0, 0);
-      const invocation = runHost.issueTaskInvocation(retainedPrepared, retainedCompilation,
-        retainedAdmission, retainedDefinition, {
+      const checkedSource = runHost.sourceEvidenceFacts(retainedPrepared as PreparedProgram, 0, 0)!;
+      const invocation = runHost.issueTaskInvocation(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
+        retainedAdmission as RunAdmission, retainedDefinition, {
           sourceEvidenceWire: observation.source_evidence_wire,
           inputLogicalWire: observation.input_logical_wire,
           sourceRef: checkedSource.sourceRef, sourceContractCid: checkedSource.sourceContractCid,
@@ -2108,7 +2153,7 @@ try {
         mode === 'maintenance' ? ['--holder-kill-at', 'report-handoff', '--control-report-kill-at', 'after-ack-save'] :
         mode === 'holder-exit' ? ['--holder-kill-at', 'report-handoff', '--release-recovery-close-failures', '1'] :
           mode === 'recovery-interrupted' ? ['--holder-kill-at', 'report-handoff', '--release-recovery-kill-at', 'after-transition'] : [],
-      {controlOrigin: mode === 'lost-release' || mode === 'recovered-observation' ? ackLossProxy.origin : gateway.origin});
+      {controlOrigin: mode === 'lost-release' || mode === 'recovered-observation' ? ackLossProxy!.origin : gateway.origin});
       currentSite = site;
       const dispatch = dispatchFor(`resident-release-recovery-${mode}`, 200 + index);
       await within(gateway.dispatch({dispatch, inputBindingBody: '{}',
@@ -2159,18 +2204,18 @@ try {
         assert(site.lines.some(line => line.kind === 'control-report-killed' &&
           line.point === 'after-ack-save'));
         const savedAttempt = site.lines.find(line => line.kind === 'accepted' &&
-          line.request_cid === siteControl.identity(dispatch)).attempt;
+          line.request_cid === siteControl.identity(dispatch))!.attempt!;
         const beforeJournal = new DatabaseSync(journalPath, {readOnly: true});
         const beforeBundles = new DatabaseSync(join(runtimeRoot, '.actql-runtime-bundle.sqlite3'), {readOnly: true});
         try {
           const saved = JSON.parse(Buffer.from(beforeJournal.prepare(
             'SELECT body FROM actql_records WHERE namespace=? AND record_key=?')
-            .get('site_dispatch', savedAttempt).body).toString('utf8'));
+            .get('site_dispatch', savedAttempt)!.body as Uint8Array).toString('utf8'));
           assert.equal(saved.cleanup_state, 0, 'operator recovery starts from CleanupActive');
           const catalog = JSON.parse(Buffer.from(beforeBundles.prepare(
             'SELECT body FROM actql_records WHERE namespace=? AND record_key=?')
-            .get('runtime_bundle', 'catalog').body).toString('utf8'));
-          assert.equal(catalog.entries.flatMap(entry => entry.holds).length, 2,
+            .get('runtime_bundle', 'catalog')!.body as Uint8Array).toString('utf8'));
+          assert.equal(catalog.entries.flatMap((entry: {holds: unknown[]}) => entry.holds).length, 2,
             'the stopped holder and original dispatch still own their bundle holdings');
         } finally { beforeJournal.close(); beforeBundles.close(); }
         // Simulate an upgraded operator binary, preserving the old installed
@@ -2185,7 +2230,7 @@ try {
         const maintenanceCommon = [...common, '--transfer-origin', receiver.origin,
           '--transfer-journal', join(root, 'site-transfer.sqlite3')];
         let maintenanceSequence = 0;
-        const operate = async (operation, requestCid = siteControl.identity(dispatch)) => {
+        const operate = async (operation: string, requestCid = siteControl.identity(dispatch)) => {
           const args = operation === 'recover-release' ?
             [operation, '--attempt', savedAttempt, '--expect-dispatch', requestCid, ...maintenanceCommon] :
             [operation, '--attempt', savedAttempt, '--claimant', 'maintenance-must-not-execute', ...maintenanceCommon];
@@ -2267,8 +2312,8 @@ try {
       const bundles = new DatabaseSync(join(runtimeRoot, '.actql-runtime-bundle.sqlite3'), {readOnly: true});
       try {
         const catalog = JSON.parse(Buffer.from(bundles.prepare(
-          'SELECT body FROM actql_records WHERE namespace=? AND record_key=?').get('runtime_bundle', 'catalog').body).toString('utf8'));
-        assert.deepEqual(catalog.entries.flatMap(entry => entry.holds), [], 'no dispatch, holder, or recovery bundle holding remains');
+          'SELECT body FROM actql_records WHERE namespace=? AND record_key=?').get('runtime_bundle', 'catalog')!.body as Uint8Array).toString('utf8'));
+        assert.deepEqual(catalog.entries.flatMap((entry: {holds: unknown[]}) => entry.holds), [], 'no dispatch, holder, or recovery bundle holding remains');
       } finally { bundles.close(); }
       console.log(JSON.stringify({kind: 'resident-release-case', mode,
         dispatchCid: siteControl.identity(dispatch), executorEntries: index + 1,
@@ -2284,10 +2329,10 @@ try {
     const coordinatorRoot = join(root, 'coordinator-output-report');
     const authorization = await allowAllAuthorization();
     let dropOutputAck = true;
-    let invalidAck;
-    let holdOutputReply;
-    const invalidAckCases = [];
-    const reportBodies = [];
+    let invalidAck: InvalidAck | undefined;
+    let holdOutputReply: ((upstream: UpstreamReply) => Promise<UpstreamReply>) | undefined;
+    const invalidAckCases: string[] = [];
+    const reportBodies: string[] = [];
     ackLossProxy = await observationAckLossProxy({
       origin: gateway.origin,
       key: await readFile(join(root, 'server.key')),
@@ -2320,11 +2365,11 @@ try {
         journal: siteControl.createCoordinatorJournal('cloud-coordinator'),
         store: observationStore,
         authorization,
-        send: value => gateway.dispatch(value),
+        send: value => gateway.dispatch(value as Parameters<Gateway['dispatch']>[0]),
         query: value => gateway.query(value),
         cancel: value => gateway.cancel(value),
         release: value => gateway.release(value),
-        output: value => gateway.output(value),
+        output: value => gateway.output(value as Parameters<Gateway['output']>[0]),
         transferControl,
       });
     };
@@ -2349,7 +2394,7 @@ try {
     });
     currentSite = site;
     const dispatch = dispatchFor('resident-output-report-custody', 1);
-    const dispatched = await within(observationReceiver.dispatch({
+    const dispatched = await within(observationReceiver!.dispatch({
       dispatch, inputBindingBody: '{}',
       dispatchEnvelope: materialsEnvelope(dispatch),
     }), 'output report dispatch');
@@ -2358,13 +2403,13 @@ try {
       'output report executor');
     const terminal = await settledQuery(dispatch, 'output report terminal');
     const planned = await planOutput(dispatch, terminal, 'output-report-custody');
-    const delivered = await within(observationReceiver.output({
+    const delivered = await within(observationReceiver!.output({
       dispatch, intent: planned.intent, subject: terminal.subject,
       payloadRequest: planned.planned.payloadRequest,
       transferRequest: planned.planned.transferRequest,
     }), 'output report delivery');
     assert.ok(delivered);
-    await within(observationReceiver.release({dispatch}), 'output report release');
+    await within(observationReceiver!.release({dispatch}), 'output report release');
     await waitFor(() => reportBodies.length === 1,
       'first output ACK loss');
     await waitFor(() => site.lines.some(line =>
@@ -2378,18 +2423,18 @@ try {
     site.child.kill('SIGTERM');
     await site.exited;
     dropOutputAck = false;
-    observationStore.close();
+    observationStore!.close();
     openOutputReceiver();
-    const originalReceiverFact = observationStore.inspectOutput(
-      observationReceiver.recoveredOutputs[0].record, siteControl);
+    const originalReceiverFact = observationStore!.inspectOutput(
+      observationReceiver!.recoveredOutputs[0].record, siteControl);
     for (const invalid of [
       {name: 'legacy-200', reply: () => ({status: 200, body: '{"accepted":true}'})},
       {name: 'empty-200', reply: () => ({status: 200, body: ''})},
       {name: 'malformed-200', reply: () => ({status: 200, body: '{'})},
-      {name: 'different-report', reply: upstream => ({status: 200,
+      {name: 'different-report', reply: (upstream: UpstreamReply) => ({status: 200,
         body: upstream.body.toString('utf8').replace(
-          JSON.parse(upstream.body).report_cid, physicalCid('different-report'))})},
-      {name: 'unconfirmed-503', reply: upstream => ({...upstream, status: 503})},
+          JSON.parse(upstream.body.toString('utf8')).report_cid, physicalCid('different-report'))})},
+      {name: 'unconfirmed-503', reply: (upstream: UpstreamReply) => ({...upstream, status: 503})},
     ]) {
       invalidAck = invalid;
       site = startSite(['--max-polls', '3'], {controlOrigin: gateway.origin,
@@ -2405,7 +2450,7 @@ try {
     // A typed, exact refusal is attention, not success and not an HTTP-code
     // inference. The operator command re-enables only this original report.
     invalidAck = {name: 'checked-refusal', reply: upstream => {
-      const fields = JSON.parse(upstream.body);
+      const fields = JSON.parse(upstream.body.toString('utf8'));
       fields.outcome = 'refused';
       fields.reason = 'authorization_denied';
       return {status: 409, body: JSON.stringify(fields)};
@@ -2440,10 +2485,10 @@ try {
     // first ACK until the second has durably saved it, then deliver the late
     // ACK. Release is already physically complete; neither replay may reopen
     // payload custody or consume another ACK revision.
-    let releaseHeldAck;
-    let firstAckArrived;
-    const heldAck = new Promise(resolve => { releaseHeldAck = resolve; });
-    const firstAck = new Promise(resolve => { firstAckArrived = resolve; });
+    let releaseHeldAck!: () => void;
+    let firstAckArrived!: () => void;
+    const heldAck = new Promise<void>(resolve => { releaseHeldAck = resolve; });
+    const firstAck = new Promise<void>(resolve => { firstAckArrived = resolve; });
     let parallelReplies = 0;
     holdOutputReply = async upstream => {
       if (++parallelReplies === 1) {
@@ -2485,16 +2530,16 @@ try {
     // Replay reuses the already terminal Coordinator fact and the retained
     // report; it must not start a new holder. Physical release was confirmed
     // before the first Site process was stopped.
-    assert.equal(observationStore.inspectOutput(
-      observationReceiver.recoveredOutputs[0].record, siteControl).progress, 2);
+    assert.equal(observationStore!.inspectOutput(
+      observationReceiver!.recoveredOutputs[0].record, siteControl)!.progress, 2);
     assert.equal((await entries()).length, 1);
     assert.equal(reservedPayloadBytes(), 0);
     assert.equal(pendingIntents().length, 0);
     assert.equal(reportState().pending, 0);
     assert.deepEqual((await readdir(publicationRoot)).filter(name => name.startsWith('alloc-')), [],
       'physical allocation directories are gone independently of report custody');
-    assert.deepEqual(observationStore.inspectOutput(
-      observationReceiver.recoveredOutputs[0].record, siteControl), originalReceiverFact,
+    assert.deepEqual(observationStore!.inspectOutput(
+      observationReceiver!.recoveredOutputs[0].record, siteControl), originalReceiverFact,
     'ACK-only replays do not alter receiver state or revision');
     const outputBodies = observationBodies.filter(body =>
       JSON.parse(body).version === 'actql-remote-output-result/0.1');
@@ -2517,11 +2562,11 @@ try {
     const coordinatorRoot = join(root, 'coordinator-redelivery');
     const authorization = await allowAllAuthorization();
     let blockDispatch = false;
-    let loseDispatchCid;
-    let lostBody;
-    let loseTerminal;
-    const terminalAckLosses = [];
-    const lostBodies = [];
+    let loseDispatchCid: string | undefined;
+    let lostBody: string | undefined;
+    let loseTerminal: Dispatch | undefined;
+    const terminalAckLosses: string[] = [];
+    const lostBodies: string[] = [];
     ackLossProxy = await observationAckLossProxy({origin: gateway.origin,
       key: await readFile(join(root, 'server.key')),
       cert: await readFile(join(root, 'server.crt')), ca: await readFile(join(root, 'ca.crt')),
@@ -2545,7 +2590,7 @@ try {
         lostBodies.push(body);
         blockDispatch = true;
       }});
-    const currentContext = (dispatch, body) => {
+    const currentContext = (dispatch: Dispatch, body: string) => {
       // The existing issuer projected these immutable bytes from the original
       // admitted Run. Its Run owner, not received materials, is the expectation.
       assert.equal(JSON.parse(siteControl.requestJson(dispatch)).run_definition_cid,
@@ -2557,7 +2602,7 @@ try {
         authorizationCurrent: Date.now() < now + 3_600_000,
         cancellationRequested: false};
     };
-    let beforeSend;
+    let beforeSend: ((value: GatewayDispatch) => Promise<void>) | undefined;
     let sends = 0;
     const openCoordinator = () => {
       observationStore = openSqliteCoordinatorDispatchJournal(coordinatorRoot,
@@ -2566,13 +2611,13 @@ try {
         journal: siteControl.createCoordinatorJournal('cloud-coordinator'),
         store: observationStore, authorization, currentDispatchContext: currentContext,
         query: gateway.query, release: gateway.release,
-        output: value => gateway.output(value), transferControl,
+        output: value => gateway.output(value as Parameters<Gateway['output']>[0]), transferControl,
         send: async value => {
-          assert.equal(value.dispatchEnvelope, observationStore.deliveryEnvelope(value.dispatch, siteControl));
+          assert.equal(value.dispatchEnvelope, observationStore!.deliveryEnvelope(value.dispatch, siteControl));
           sends++;
-          if (beforeSend !== undefined) await beforeSend(value);
+          if (beforeSend !== undefined) await beforeSend(value as GatewayDispatch);
           blockDispatch = false;
-          return gateway.dispatch(value);
+          return gateway.dispatch(value as GatewayDispatch);
         }});
     };
     openCoordinator();
@@ -2583,7 +2628,7 @@ try {
     const site = startSite(['--holder-pause-ms', '1000'],
       {controlOrigin: ackLossProxy.origin});
     currentSite = site;
-    const loseAcceptance = async (dispatch, previousEntries) => {
+    const loseAcceptance = async (dispatch: Dispatch, previousEntries: number) => {
       loseDispatchCid = siteControl.identity(dispatch);
       lostBody = undefined;
       blockDispatch = false;
@@ -2592,35 +2637,35 @@ try {
       const publicRequest = coordinator.admitDispatchJson(siteControl.requestJson(dispatch),
         siteControl.identity(dispatch));
       const originalEnvelope = coordinator.deliveryEnvelopeJson(publicRequest, materialsEnvelope(dispatch));
-      const pending = observationReceiver.dispatch({dispatch, inputBindingBody: '{}',
+      const pending = observationReceiver!.dispatch({dispatch, inputBindingBody: '{}',
         dispatchEnvelope: originalEnvelope}).catch(error => error);
       await waitFor(() => lostBody !== undefined && site.lines.filter(line =>
         line.kind === 'accept-failed' && line.reason === 'client-transport').length > failures,
       'lost durable acceptance ACK');
       assert.equal((await entries()).length, previousEntries);
-      assert.equal(observationStore.inspectState(dispatch, siteControl)[3], 0);
+      assert.equal(observationStore!.inspectState(dispatch, siteControl)![3], 0);
       // Public package decisions are checked with an actual native response,
       // not hand-authored Accepted bytes or a second executor/state machine.
       const initial = coordinator.prepareIntent(coordinator.createJournal('cloud-coordinator'), publicRequest);
       const durable = coordinator.admitDurableJson(coordinator.admissionDurableJson(initial));
       const record = coordinator.commitIntent(initial);
-      const response = coordinator.admitResponseJson(lostBody, publicRequest, false);
+      const response = coordinator.admitResponseJson(lostBody!, publicRequest, false);
       const transition = coordinator.prepareResponseObservation(record, response);
       const observed = coordinator.admitDurableJson(coordinator.responseDurableJson(durable, transition, response));
       const restored = coordinator.restoreDurable(coordinator.createJournal('cloud-coordinator'), observed);
       assert.equal(coordinator.redeliveryEligible(restored, publicRequest, '', currentContext(dispatch, originalEnvelope)), true);
       assert.equal(gateway.withdraw({dispatch}), true);
       assert.equal((await within(pending, 'lost initial dispatch')).code, 'RemoteDispatchWithdrawn');
-      return lostBody;
+      return lostBody!;
     };
     const first = dispatchFor('r2-ack-loss-concurrent', 1);
     const firstAccepted = await loseAcceptance(first, 0);
-    observationStore.close();
+    observationStore!.close();
     openCoordinator();
     loseTerminal = first;
     let parallelSends = 0;
-    let permitParallelSend;
-    const parallelSendBarrier = new Promise(resolve => { permitParallelSend = resolve; });
+    let permitParallelSend!: () => void;
+    const parallelSendBarrier = new Promise<void>(resolve => { permitParallelSend = resolve; });
     beforeSend = async () => {
       if (++parallelSends === 2) permitParallelSend();
       await parallelSendBarrier;
@@ -2628,8 +2673,8 @@ try {
     // Both recoveries query the durable Accepted record, then exact delivery
     // converges on the same existing Site admission/start claim.
     const recovered = await within(Promise.all([
-      observationReceiver.recoverDispatch({dispatch: first}),
-      observationReceiver.recoverDispatch({dispatch: first}),
+      observationReceiver!.recoverDispatch({dispatch: first}),
+      observationReceiver!.recoverDispatch({dispatch: first}),
     ]), 'R2 concurrent exact recovery');
     assert.ok(recovered.every(value => value.action === 'redelivered'));
     assert.equal(parallelSends, 2);
@@ -2640,17 +2685,17 @@ try {
     // query resolves before the proxy sees the 200 it then drops.
     const firstTerminal = await settledQuery(first, 'R2 first terminal');
     await waitFor(() => terminalAckLosses.length === 1, 'R2 terminal ACK loss after execution');
-    const terminalState = observationStore.inspectState(first, siteControl);
-    observationReceiver.receiveObservation({body: firstAccepted, binding: {siteKey, siteGeneration: 1}});
-    assert.deepEqual(observationStore.inspectState(first, siteControl), terminalState);
-    assert.equal((await observationReceiver.recoverDispatch({dispatch: first})).action, 'reconciled');
+    const terminalState = observationStore!.inspectState(first, siteControl);
+    observationReceiver!.receiveObservation({body: firstAccepted, binding: {siteKey, siteGeneration: 1}});
+    assert.deepEqual(observationStore!.inspectState(first, siteControl), terminalState);
+    assert.equal((await observationReceiver!.recoverDispatch({dispatch: first})).action, 'reconciled');
     await deliverAndRelease(first, firstTerminal, 'r2-first');
     await waitFor(() => site.lines.some(line => line.kind === 'holder-released'), 'R2 first physical release');
 
     const second = dispatchFor('r2-start-before-redelivery', 2);
     const secondAccepted = await loseAcceptance(second, 1);
     let raced = false;
-    let parallelDispatch;
+    let parallelDispatch!: ReturnType<Gateway['dispatch']>;
     beforeSend = async value => {
       if (raced) return;
       raced = true;
@@ -2661,15 +2706,15 @@ try {
       await waitFor(async () => (await entries()).length === 2,
         'R2 start after Accepted query before recovered delivery');
     };
-    const racedRecovery = await within(observationReceiver.recoverDispatch({dispatch: second}),
+    const racedRecovery = await within(observationReceiver!.recoverDispatch({dispatch: second}),
       'R2 Accepted/start arrival race');
     assert.equal(racedRecovery.action, 'redelivered');
     await within(parallelDispatch, 'R2 competing exact arrival');
     beforeSend = undefined;
     const secondTerminal = await settledQuery(second, 'R2 second terminal');
-    const state = observationStore.inspectState(second, siteControl);
-    observationReceiver.receiveObservation({body: secondAccepted, binding: {siteKey, siteGeneration: 1}});
-    assert.deepEqual(observationStore.inspectState(second, siteControl), state);
+    const state = observationStore!.inspectState(second, siteControl);
+    observationReceiver!.receiveObservation({body: secondAccepted, binding: {siteKey, siteGeneration: 1}});
+    assert.deepEqual(observationStore!.inspectState(second, siteControl), state);
     await deliverAndRelease(second, secondTerminal, 'r2-second');
     await waitFor(() => site.lines.filter(line => line.kind === 'holder-released').length === 2,
       'R2 final physical release');
@@ -2686,7 +2731,7 @@ try {
     try {
       for (const namespace of ['site_dispatch', 'site_start_claim']) {
         assert.equal(nativeJournal.prepare('SELECT COUNT(*) AS count FROM actql_records WHERE namespace = ?')
-          .get(namespace).count, 2, `${namespace}: one durable occurrence per attempt`);
+          .get(namespace)!.count, 2, `${namespace}: one durable occurrence per attempt`);
       }
     } finally { nativeJournal.close(); }
     assert.equal(lostBodies.length, 2);
@@ -2716,7 +2761,7 @@ try {
     observationStore.accept(siteControl.prepareCoordinatorIntent(
       siteControl.createCoordinatorJournal('cloud-coordinator'), dispatch),
     dispatch, siteControl);
-    observationStore.close();
+    observationStore!.close();
     openObservationReceiver();
     const site = startSite();
     currentSite = site;
@@ -2724,12 +2769,12 @@ try {
       dispatchEnvelope: materialsEnvelope(dispatch)}), 'R1 native dispatch');
     await waitFor(async () => (await entries()).length === 1, 'R1 native executor');
     await settledQuery(dispatch, 'R1 native settled');
-    const savedState = observationStore.inspectState(dispatch, siteControl);
+    const savedState = observationStore!.inspectState(dispatch, siteControl);
     const firstBody = observationBodies[0];
     const latestBody = observationBodies.at(-1);
     const observationCa = await readFile(join(root, 'ca.crt'));
     assert.ok(firstBody && latestBody && firstBody !== latestBody);
-    const submitObservation = (body, loseAck = false) => new Promise((resolve, reject) => {
+    const submitObservation = (body: string, loseAck = false) => new Promise<number | 'lost' | undefined>((resolve, reject) => {
       const request = httpsRequest(new URL(
         `/v1/sites/${siteKey}/generations/1/outbound/observations`, gateway.origin),
       {method: 'POST', ca: observationCa, headers: {
@@ -2752,12 +2797,12 @@ try {
       request.end(body);
     });
     assert.equal(await submitObservation(firstBody, true), 'lost');
-    assert.deepEqual(observationStore.inspectState(dispatch, siteControl), savedState);
-    observationStore.close();
+    assert.deepEqual(observationStore!.inspectState(dispatch, siteControl), savedState);
+    observationStore!.close();
     openObservationReceiver();
     for (const body of [firstBody, latestBody]) {
       assert.equal(await submitObservation(body), 200);
-      assert.deepEqual(observationStore.inspectState(dispatch, siteControl), savedState);
+      assert.deepEqual(observationStore!.inspectState(dispatch, siteControl), savedState);
       assert.equal((await entries()).length, 1);
     }
     await within(gateway.release({dispatch}), 'R1 physical release');
@@ -2826,18 +2871,18 @@ try {
     console.log(JSON.stringify({kind: 'packed-run-materials-verified',
       runDefinitionCid: definition.identity,
       dispatchRequestCid: siteControl.identity(first),
-      attempt: site.lines.find(line => line.kind === 'accepted').attempt,
+      attempt: site.lines.find(line => line.kind === 'accepted')!.attempt,
       executorEntries: 1, physicalCleanup: 'released',
       reservedPayloadBytes: reservedPayloadBytes(), pendingOutputIntents: 0}));
     site.child.kill('SIGTERM');
     await site.exited;
     for (const [index, mutate] of [
-      body => {
+      (body: {program: string; prepared_invocation?: string}) => {
         const input = JSON.parse(body.program);
         input.stages[0].steps[0].values.rows[1].id = 3;
         return {...body, program: JSON.stringify(input)};
       },
-      body => { const {prepared_invocation, ...rest} = body; return rest; },
+      (body: {program: string; prepared_invocation?: string}) => { const {prepared_invocation, ...rest} = body; return rest; },
     ].entries()) {
       // One new control process per rejected offer: refusal logs deliberately
       // have no request CID, so a previous offer's log cannot satisfy this wait.
@@ -2924,7 +2969,7 @@ try {
   assert.ok(site.lines.some(line => line.kind === 'stopped' &&
     line.scope === 'original-command-retired'),
   'controller terminal report follows original command handle and bootstrap retirement');
-  gateway.cancelPending?.();
+  (gateway as Gateway & {cancelPending?: () => void}).cancelPending?.();
   void refusedForeign;
   void refusedPlain;
 
@@ -3060,10 +3105,10 @@ try {
   // One more Run through a Store sized for one payload: it succeeds only if
   // no earlier payload is still reserved.
   // An https origin nothing listens on.
-  const deadOrigin = await new Promise(resolve => {
+  const deadOrigin = await new Promise<string>(resolve => {
     const socket = createServer();
     socket.listen(0, '127.0.0.1', () => {
-      const {port} = socket.address();
+      const {port} = socket.address() as AddressInfo;
       socket.close(() => resolve(`https://127.0.0.1:${port}`));
     });
   });
@@ -3173,7 +3218,7 @@ try {
     ['store-open', 45, publicationRoot, {}],
     ['transfer-journal-open', 46, lockedJournalRoot, {transferJournal:
       join(lockedJournalRoot, 'site-transfer.sqlite3')}],
-  ]) {
+  ] as const) {
     await chmod(locked, 0o000);
     const blocked = startSite([], options);
     currentSite = blocked;
@@ -3320,7 +3365,7 @@ try {
     assert.equal(failure?.reason, 'runtime-journal', JSON.stringify(failure));
     const pendingCleanup = failing.lines.find(line =>
       line.kind === 'cleanup-pending' && line.step === 'runtime-after-failure');
-    assert.equal(pendingCleanup.reason, 'journal',
+    assert.equal(pendingCleanup!.reason, 'journal',
       JSON.stringify(pendingCleanup));
     nextSettled = within(gateway.dispatch({dispatch: nextAttempt,
       inputBindingBody: '{}', dispatchEnvelope: materialsEnvelope(nextAttempt)}),
@@ -3335,7 +3380,7 @@ try {
   await waitFor(() => failing.lines.some(line =>
     line.kind === 'runtime-cleaned'), 'runtime cleaned after recovery', 60_000);
   assert.equal(failing.lines.find(line =>
-    line.kind === 'runtime-cleaned').reason, 'runtime-journal');
+    line.kind === 'runtime-cleaned')!.reason, 'runtime-journal');
   const cleanedAt = failing.lines.findIndex(line =>
     line.kind === 'runtime-cleaned');
   await nextSettled;
@@ -3451,7 +3496,7 @@ try {
       assert.equal(records.allocations[0].body, names[0],
         'no guessed inode or new allocation ordinal');
       assert.equal(records.payloads.length, 1);
-      assert.equal(JSON.parse(records.payloads[0].body).state, 'reclaiming');
+      assert.equal(JSON.parse(records.payloads[0].body as string).state, 'reclaiming');
       if (durable !== undefined) assert.deepEqual(records, durable);
       durable = records;
       assert.deepEqual((await readdir(publication))
@@ -3534,7 +3579,7 @@ try {
         const database = new DatabaseSync(siteJournal, {readOnly: true});
         try {
           const claims = database.prepare('SELECT body FROM actql_records WHERE namespace = ?')
-            .all('site_start_claim').map(row => JSON.parse(Buffer.from(row.body).toString('utf8')));
+            .all('site_start_claim').map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')));
           assert.ok(claims.some(claim => claim.dispatch_request_cid === siteControl.identity(expired)),
             'deadline advanced only after this attempt acquired its durable claim');
         } finally { database.close(); }
@@ -3584,18 +3629,18 @@ try {
     line.request_cid === siteControl.identity(expiredHead));
   assert.ok(headAcceptance);
   const laterUntil = new Date(now + 7_200_000).toISOString();
-  const laterAllowed = runHost.issueAllowedRun(retainedPrepared, retainedCompilation,
+  const laterAllowed = runHost.issueAllowedRun(retainedPrepared as PreparedProgram, retainedCompilation as ValuesCompilation,
     {executionContextCid: physicalCid('resident-execution-context'),
       hostPolicyCid: physicalCid('resident-host-policy'), expiresAt: laterUntil});
   const laterAdmission = laterAllowed.admission;
-  const laterOwnedDefinition = runHost.issueSourceFreeRunDefinition(retainedPrepared,
-    retainedCompilation, laterAdmission, 'resident-scope', 'resident-live-successor',
+  const laterOwnedDefinition = runHost.issueSourceFreeRunDefinition(retainedPrepared as PreparedProgram,
+    retainedCompilation as ValuesCompilation, laterAdmission, 'resident-scope', 'resident-live-successor',
     createdAt, laterUntil);
   const laterOriginal = runHost.privateRunDefinition(laterOwnedDefinition);
   const laterDefinition = {wire: laterOriginal.wire, identity: laterOriginal.cid};
-  const laterMaterials = runHost.issueSourceFreeRunMaterials(retainedPrepared,
-    retainedCompilation, laterAdmission, laterOwnedDefinition, {
-      environment: retainedEnvironment, environmentWire,
+  const laterMaterials = runHost.issueSourceFreeRunMaterials(retainedPrepared as PreparedProgram,
+    retainedCompilation as ValuesCompilation, laterAdmission, laterOwnedDefinition, {
+      environment: retainedEnvironment!, environmentWire,
       document: programText, format: 'json',
     });
   const later = dispatchFor('resident-live-successor', 221,
@@ -3682,7 +3727,7 @@ try {
     const database = new DatabaseSync(journalPath, {readOnly: true});
     try {
       const claims = database.prepare('SELECT body FROM actql_records WHERE namespace = ?')
-        .all('site_start_claim').map(row => JSON.parse(Buffer.from(row.body).toString('utf8')));
+        .all('site_start_claim').map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')));
       assert.ok(claims.some(claim => claim.dispatch_request_cid === siteControl.identity(lockedExpiry)),
         'failed persistence does not discard the exclusive claim');
     } finally { database.close(); }

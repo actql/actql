@@ -71,7 +71,7 @@ test('diagnostic changes only the hash-fenced original control parent, leaving i
   const [before, after] = source.split(anchor);
   assert.equal(updated, before + 'const child = spawn("/usr/bin/python3", ' +
     '["/diagnostic/wrapper.py", "/private/report.json", executable, \'run\', ...configured,' + after);
-  assert(updated.includes("const siteProcessEnvironment = Object.freeze({PATH: '/usr/bin:/bin', LANG: 'C'});"));
+  assert.match(updated, /const siteProcessEnvironment = Object\.freeze\(\{\s*PATH: '\/usr\/bin:\/bin', LANG: 'C'\s*\}\);/u);
   assert(!updated.includes('LD_PRELOAD'));
   assert.equal(javascript(updated, {ecmaVersion: 'latest', sourceType: 'module'}).type, 'Program');
   assert.throws(() => Reflect.apply(rewriteResidentControlSpawn, undefined, [source + '\n', {}]), /Source hash differs/u);

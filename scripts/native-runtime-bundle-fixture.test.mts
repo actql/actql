@@ -269,7 +269,8 @@ test('Remote Agent Bundle custody replaces a foreign inherited fixture root',t=>
 
 function residentLaunchSource() {
   const source=readFileSync(new URL('./test-native-resident-site.mjs',import.meta.url),'utf8');
-  const declaration=/^const siteProcessEnvironment = .*;$/mu.exec(source)?.[0]??'';
+  const declaration=/^[ \t]*(const siteProcessEnvironment = .*;)$/mu.exec(source)?.[1];
+  assert(declaration, 'Resident uses the explicit original process environment');
   const start=source.indexOf('  const startSite = '),end=source.indexOf('  const waitFor = ',start);
   assert(start>=0 && end>start);
   const install=source.indexOf('  execFileSync(bundleTool, [...bundleCommon, \'install\'');
