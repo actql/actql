@@ -23,7 +23,26 @@ const hash = (value: unknown) => 'sha256:' + createHash('sha256').update(canonic
 test('Decision registration preserves the old ModelTask schema and all original evidence/bundle schemas', () => {
   const registry = readRegistry();
   checkDecisionSchemas(registry);
-  assert.equal(registry.schema_cids.model_task,
+  const current = registry.schemas.model_task;
+  assert.equal(registry.schema_cids.model_task, hash(current));
+  assert.deepEqual(current.$defs, registry.schemas.canonical_value_contract.$defs);
+  // 9eedbf9a retains the original Task body. Reverse only the shared Value
+  // additions from the later Content and selected SQL changes for its CID.
+  const historical = structuredClone(current);
+  const definition = historical.$defs.value_contract;
+  assert.deepEqual(definition.oneOf.splice(-2), ['int64', 'bytes'].map(type => ({
+    type: 'object', required: ['type', 'nullable'], additionalProperties: false,
+    properties: {type: {const: type}, nullable: {type: 'boolean'}},
+  })));
+  for (const schema of [definition, historical.properties.input_contract, historical.properties.output_contract]) {
+    const string = schema.oneOf.find(branch => branch.properties.type.const === 'string');
+    const content = schema.oneOf.find(branch => branch.properties.type.const === 'content_ref');
+    assert.ok(string && content);
+    assert.deepEqual(string.properties.enum, {type: 'array', items: {type: 'string'}});
+    delete string.properties.enum;
+    content.properties.type.const = 'artifact_ref';
+  }
+  assert.equal(hash(historical),
     'sha256:19408a610dbc52552bff3a7f97f25a120a66688e7db4f41383c91c9298f02dd2');
   assert.equal(registry.schemas.model_task.properties.schema.const, 'actql.model_task/0.1');
   assert.deepEqual(registry.schemas.model_task.properties.task_kind, {const: 'structured_generate'});
