@@ -8010,3 +8010,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-chain/evidence.d.mts
 /proofs/relation-chain/evidence.test.mjs
 /proofs/relation-chain/evidence.test.d.mts
+
+/proofs/bounded-session/evidence.test.mjs
+/proofs/bounded-session/evidence.test.d.mts

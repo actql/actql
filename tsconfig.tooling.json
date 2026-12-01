@@ -51,6 +51,7 @@
     "proofs/ci-evidence/costs-fixture.mts",
     "proofs/ci-evidence/costs.test.mts",
     "proofs/bounded-session/evidence.mts",
+    "proofs/bounded-session/evidence.test.mts",
     "proofs/relation-pipeline/extension.test.mts",
     "proofs/relation-chain/retirement-check.mts",
     "proofs/relation-chain/check.mts",
