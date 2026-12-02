@@ -525,10 +525,7 @@ pub fn[I] prepare_request_model_recovery_authoring_context(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   compiler : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> @publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue {
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -545,15 +542,12 @@ pub fn[I] prepare_request_model_recovery_authoring_context(
     @publication_host.prepared_client_identity(prepared).program_definition_cid &&
     @publication_host.client_request_parameters_cid(request) ==
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  prepare_request_authoring_in_capacity(
-    owner,
-    input,
-    prepared,
-    compiler,
-    owner.capacity,
-  )
+  match prepare_request_authoring_in_capacity(owner, input, prepared, compiler, owner.capacity) {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
@@ -568,10 +562,7 @@ pub fn[I] prepare_request_model_recovery_normalization(
   prepared : @publication_host.PreparedClientProgram,
   wire : String,
   compiler : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -585,13 +576,9 @@ pub fn[I] prepare_request_model_recovery_normalization(
     @publication_host.prepared_client_identity(prepared).program_definition_cid &&
     @publication_host.client_request_parameters_cid(request) ==
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  Ok(
-    prepare_request_model_recovery_normalization_owned(owner, input, prepared, wire, compiler),
-  ) catch {
-    issue => Err(issue)
-  }
+  prepare_request_model_recovery_normalization_owned(owner, input, prepared, wire, compiler)
 }
 
 ///|

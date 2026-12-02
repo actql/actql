@@ -28,7 +28,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
     f.prepared,
     f.compiled,
     compiler,
-  ).unwrap()
+  )
   assert_true(owner.phase == ModelRecovery)
   assert_true(physical_equal(owner.capacity, capacity))
   assert_true(owner.program_capacity is None && owner.compiled_program is None)
@@ -43,7 +43,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
         f.prepared,
         f.compiled,
         compiler,
-      ).unwrap(),
+      ),
     ),
   )
   let evidence = @publication_host.prepared_client_authoring_context_evidence(
@@ -59,7 +59,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
     ),
   )
   assert_true(
-    prepare_request_model_recovery_authoring_context(
+    (Ok(prepare_request_model_recovery_authoring_context(
       owner,
       [189],
       f.request,
@@ -67,7 +67,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
       f.prepared,
       f.compiled,
       compiler,
-    )
+    )) catch { issue => Err(issue) })
     is Err(Preparation(ForeignOriginal)),
   )
   let after = @resources.ledger_usage(owner.ledger)
@@ -75,7 +75,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
   assert_eq(after.live_reservations, before.live_reservations)
   current.val = false
   assert_true(
-    prepare_request_model_recovery_authoring_context(
+    (Ok(prepare_request_model_recovery_authoring_context(
       owner,
       input,
       f.request,
@@ -83,7 +83,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
       f.prepared,
       f.compiled,
       compiler,
-    )
+    )) catch { issue => Err(issue) })
     is Err(Preparation(Capacity(_))),
   )
   current.val = true
@@ -545,7 +545,7 @@ test "cold normalization admits only its saved original on the same recovery Req
     f.prepared,
     wire,
     compiler,
-  ).unwrap()
+  )
   assert_eq(
     @publication.run_evidence_value_json(
       @publication_host.prepared_client_local_normalization_evidence(
@@ -569,11 +569,11 @@ test "cold normalization admits only its saved original on the same recovery Req
         f.prepared,
         wire,
         compiler,
-      ).unwrap(),
+      ),
     ),
   )
   assert_true(
-    prepare_request_model_recovery_normalization(
+    (Ok(prepare_request_model_recovery_normalization(
       owner,
       input,
       f.request,
@@ -581,7 +581,7 @@ test "cold normalization admits only its saved original on the same recovery Req
       f.prepared,
       wire + " ",
       compiler,
-    )
+    )) catch { issue => Err(issue) })
     is Err(Normalization(SubstitutedJournal)),
   )
   let after = @resources.ledger_usage(owner.ledger)
@@ -589,7 +589,7 @@ test "cold normalization admits only its saved original on the same recovery Req
   assert_eq(after.live_reservations, before.live_reservations)
   current.val = false
   assert_true(
-    prepare_request_model_recovery_normalization(
+    (Ok(prepare_request_model_recovery_normalization(
       owner,
       input,
       f.request,
@@ -597,7 +597,7 @@ test "cold normalization admits only its saved original on the same recovery Req
       f.prepared,
       wire,
       compiler,
-    )
+    )) catch { issue => Err(issue) })
     is Err(Preparation(Capacity(_))),
   )
   current.val = true
@@ -629,7 +629,7 @@ test "cold normalization refuses current before constructing an audit or saved e
   ).unwrap()
   current.val = false
   assert_true(
-    prepare_request_model_recovery_normalization(
+    (Ok(prepare_request_model_recovery_normalization(
       owner,
       input,
       f.request,
@@ -637,7 +637,7 @@ test "cold normalization refuses current before constructing an audit or saved e
       f.prepared,
       "not evidence",
       @publication_host.client_standard_effect_computation_limits().program,
-    )
+    )) catch { issue => Err(issue) })
     is Err(Preparation(Capacity(_))),
   )
   assert_true(owner.program_normalization.unwrap().audit is None)
