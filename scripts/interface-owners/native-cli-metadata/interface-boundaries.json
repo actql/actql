@@ -240,7 +240,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               },
               {
@@ -360,7 +360,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -476,7 +476,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -592,7 +592,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -717,7 +717,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -841,7 +841,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -964,7 +964,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -1086,7 +1086,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -1210,7 +1210,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]
@@ -1336,7 +1336,7 @@
                 "anchor": "independent Common descriptor vectors match the existing formal Node codec"
               },
               {
-                "path": "scripts/native-cli-common-product-census.test.mjs",
+                "path": "scripts/native-cli-common-product-census.test.mts",
                 "anchor": "existing Node census agrees with independent Common root and child expectations"
               }
             ]

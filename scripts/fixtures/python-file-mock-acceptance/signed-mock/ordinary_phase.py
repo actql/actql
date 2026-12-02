@@ -159,17 +159,30 @@ def identities(project, originals):
     return values
 
 
-def closed_counts(file):
-    assert file.is_file() and not file.is_symlink()
-    assert all(not file.with_name(file.name + suffix).exists() for suffix in ('-journal', '-wal', '-shm'))
-    with closing(sqlite3.connect(file.as_uri() + '?mode=ro&immutable=1', uri=True)) as store:
+def closed_counts(project, open_closed_publication):
+    installation = project / '.actql'
+    journal = installation / 'state/client.sqlite3'
+    publication = installation / 'results/.actql-publication.sqlite3'
+    assert journal.is_file() and journal.resolve(strict=True) == journal
+    for database in (journal, publication):
+        assert all(not os.path.lexists(database.with_name(database.name + suffix))
+                   for suffix in ('-journal', '-wal', '-shm'))
+    counts = {}
+    with closing(sqlite3.connect(journal.as_uri() + '?mode=ro&immutable=1', uri=True)) as store:
         store.execute('BEGIN')
-        counts = {}
-        for name in ('client_submitted_intents', 'client_runs', 'public_index', *EFFECT_ROWS):
+        assert store.execute('PRAGMA application_id').fetchone() == (0x41514C42,)
+        for name in ('client_submitted_intents', 'client_runs', *EFFECT_ROWS):
             counts[name], = store.execute(
                 'SELECT count(*) FROM actql_records WHERE namespace=?', (name,),
             ).fetchone()
-        return counts
+        assert store.execute("SELECT 1 FROM actql_records WHERE namespace='public_index' LIMIT 1").fetchone() is None
+    counts['public_index'] = 0
+    if os.path.lexists(publication):
+        with open_closed_publication(installation) as store:
+            counts['public_index'], = store.execute(
+                "SELECT count(*) FROM actql_records WHERE namespace='public_index'",
+            ).fetchone()
+    return counts
 
 
 def closed_effect_run(file, capture, expected_status, resolution):
@@ -268,9 +281,9 @@ def read_delivery_oracle():
 
 
 def read_helpers():
-    pinned(SCHEMA, '572c0d146e2907499b3cb4af82e92779161518dbedfac5e5f4569523a0e2197b')
+    pinned(SCHEMA, '188a13139589ff7f8627eeb837af196f1041a8b75cb9e3ca3951c8bcf45ded35')
     verifier = HERE / 'verify_named_results.py'
-    pinned(verifier, '98a1c2310224aae87aab82bd62560917466bbd1748919ad2fe0d5c0274b7d1b1')
+    pinned(verifier, 'cbda992168e1ee3d76367fefd5022bf83fc695db4855f10dc7e9bc6698178f48')
     sys.modules['file_published_result_schema'] = load_module(SCHEMA, 'file_published_result_schema')
     return load_module(verifier, 'verify_named_results')
 
@@ -468,7 +481,7 @@ async def exercise(args, api, close_method, invoke, read_rows):
             assert audit(args.cohort, args.pip_report) == before_install
             assert not physical.network_attempts
             if receipt['firstClose'] and database.is_file():
-                receipt['closedCounts'] = closed_counts(database)
+                receipt['closedCounts'] = closed_counts(project, verify.open_closed_publication)
             if primary is None:
                 assert receipt['firstClose'] and not receipt['remainingProjectDescriptors']
                 complete = args.phase == 'decide' and args.branch == 'approve'

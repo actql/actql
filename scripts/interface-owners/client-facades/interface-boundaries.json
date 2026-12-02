@@ -1409,7 +1409,7 @@
                 "anchor": "// @ts-expect-error A factory cannot accept caller-issued capacity as authority."
               },
               {
-                "path": "scripts/fixtures/external-rest/preparation.test.mjs",
+                "path": "scripts/fixtures/external-rest/preparation.test.mts",
                 "anchor": "test('REST installed entrance checks every generated installation export before Host construction'"
               },
               {
@@ -2397,7 +2397,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -3467,7 +3467,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -3589,7 +3589,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -3911,7 +3911,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -4939,7 +4939,7 @@
                 "anchor": "test("
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
@@ -5186,11 +5186,11 @@
                 "anchor": "actual generated structural type validator keeps enum shape"
               },
               {
-                "path": "scripts/signed64-contract.test.mjs",
+                "path": "scripts/signed64-contract.test.mts",
                 "anchor": "test('Signed64 check facts extend exactly"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
@@ -7532,7 +7532,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -8021,7 +8021,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -8432,7 +8432,7 @@
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
-                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mjs",
+                "path": "scripts/fixtures/packed-native-checkpoint-handoff.mts",
                 "anchor": "signCheckpointAnswer(checkpoint,"
               }
             ]
@@ -13204,7 +13204,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "publication callback failure preserves original producer cleanup and caller snapshot"
               }
             ]
@@ -13820,7 +13820,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "publication callback failure preserves original producer cleanup and caller snapshot"
               }
             ]
@@ -15536,7 +15536,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -16097,7 +16097,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -16971,7 +16971,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "SDK publishes immutable snapshot before pending return and preserves caller value after Host close"
               }
             ]
@@ -17865,7 +17865,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "SDK publishes immutable snapshot before pending return and preserves caller value after Host close"
               }
             ]

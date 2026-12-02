@@ -40,6 +40,31 @@ test('SDK npm file selection keeps executable emit and declarations without main
   }
 });
 
+test('tooling resolves workspace package roots from TypeScript after declaration emission', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const parsed = ts.getParsedCommandLineOfConfigFile(join(root, 'tsconfig.tooling.json'), {}, {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic(diagnostic) {
+      assert.fail(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+    },
+  });
+  assert(parsed);
+  assert.deepEqual(parsed.errors, []);
+  for (const [name, file] of [
+    ['coordinator-core', 'packages/coordinator-core/bundle-retention.test.mts'],
+    ['otel-node', 'scripts/fixtures/model-resume-public-process.mts'],
+    ['run-host-core', 'packages/run-host-core/effect-run.test.mts'],
+  ]) {
+    const entry = join(root, 'packages', name, 'index.mts');
+    const declaration = join(root, 'packages', name, 'index.d.mts');
+    assert(ts.sys.fileExists(declaration), declaration);
+    const consumer = join(root, file);
+    const {resolvedModule} = ts.resolveModuleName(`@actql/${name}`, consumer, parsed.options, ts.sys,
+      undefined, undefined, ts.ModuleKind.ESNext);
+    assert.equal(resolvedModule?.resolvedFileName, entry);
+  }
+});
+
 test('required client typecheck includes every tracked SDK and Wire type fixture', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const manifest: unknown = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));

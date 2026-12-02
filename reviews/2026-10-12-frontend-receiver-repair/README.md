@@ -1,5 +1,7 @@
 # Frontend Core repair: explicit object columns under range shadowing
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-receiver-repair/prepared-checks.mjs) refer to the linked historical revision.
+
 Base main: `6cc0aebed58e375cf61a17e54c0bd3763ca499f5`. This unit closes
 10 of G's original frontend failures in eight fixture files. It does not
 assert that the remaining frontend or full-Core failures are repaired.

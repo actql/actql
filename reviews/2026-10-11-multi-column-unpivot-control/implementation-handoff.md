@@ -1,5 +1,7 @@
 # Multi-column UNPIVOT frontend connection
 
+The reproduction commands for [identity-preimage-preparation.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-multi-column-unpivot-control/identity-preimage-preparation.mjs) refer to the linked historical revision.
+
 Status: implementation prepared on adopted main
 `54630b093276191b88b7b5bb7d99f4d31db48d63`; normal merge
 `325eb40eaeafb9989cd241bce935bea1d19ce1d7`. This is a separate unit from

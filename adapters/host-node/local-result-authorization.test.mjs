@@ -21,16 +21,27 @@ const facts = {principalId: 'person', resultName: 'main',
 
 test('installed Host forwards the same observation projection into its read authorization factory', async () => {
   const source = fs.readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
+  const ast = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
+  const installedHost = ast.body.find(node =>
+    node.type === 'FunctionDeclaration' && node.id.name === 'openInstalledHost');
+  assert(installedHost);
   const calls = [];
-  function visit(node) {
+  let startupCount = 0;
+  function visit(node, inPublicationStartup = false) {
     if (node === null || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && node.callee.name === 'createLocalReadAuthorizations') calls.push(node);
+    if (node.type === 'VariableDeclarator' && node.id.name === 'initializePublicationServices') {
+      startupCount++;
+      inPublicationStartup = true;
+    }
+    if (inPublicationStartup && node.type === 'CallExpression' &&
+        node.callee.name === 'createLocalReadAuthorizations') calls.push(node);
     for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
+      if (Array.isArray(value)) value.forEach(child => visit(child, inPublicationStartup));
+      else if (value !== null && typeof value === 'object') visit(value, inPublicationStartup);
     }
   }
-  visit(parse(source, {sourceType: 'module', ecmaVersion: 'latest'}));
+  visit(installedHost);
+  assert.equal(startupCount, 1);
   assert.equal(calls.length, 1);
   const call = new Function('createLocalReadAuthorizations', 'moon', 'authorization',
     'principalId', 'namespaceId', 'authorityScopeCid', 'observation',

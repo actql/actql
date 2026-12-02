@@ -837,10 +837,19 @@ fn read_sdk_whole_file_first_admission(
   candidate : @host.ClientCapturedTaskFirstRunRows,
   current : () -> Result[Unit, Int],
 ) -> Result[Bytes, Int] {
+  let point = candidate.by_id.point()
   guard sdk_first_journal_admission_workspace() is Some(workspace) &&
+    @execution.preparation_representation_cost({
+      record_headers: 8L,
+      reference_slots: 20L,
+      scalar_words: 8L,
+      owned_utf16_units: 4096L,
+      owned_wire_bytes: 4096L + point.max_body_bytes,
+    })
+    is Some(locator_workspace) &&
     @execution.checked_preparation_add_product(
       frame.indexed_capacity,
-      workspace,
+      workspace + locator_workspace,
       1L,
     )
     is Some(base) else {
@@ -862,18 +871,27 @@ fn read_sdk_whole_file_first_admission(
     materials.request,
     materials.definition,
     { key, revision: 0L, body, },
-    candidate.locator.0,
+    candidate.locator.target.key,
     Some(candidate.task_materials),
     child.physical,
     frame.capacity,
     base,
     frame_current,
     (saved, locator, _) => {
-      @host.client_first_captured_task_saved_admission_wire(
-        preparing, saved, materials, candidate, locator,
-      )
-      .map(wire => @utf8.encode(wire))
-      .map_err(_ => -31)
+      physical_journal_row(
+        child.physical,
+        frame_current,
+        1,
+        point.key.namespace_name,
+        point.key.key,
+        maximum_body_length=Some(point.max_body_bytes.to_int()),
+      ).bind(by_id => {
+        @host.client_first_captured_task_saved_admission_wire(
+          preparing, saved, materials, candidate, locator, by_id,
+        )
+        .map(wire => @utf8.encode(wire))
+        .map_err(_ => -31)
+      })
     },
   )
 }
@@ -1127,6 +1145,10 @@ fn sdk_whole_file_journal_material_current(
 priv struct WholeFileJournalRead {
   scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]
+  read_locator : (@host.ClientJournalPhysicalBodyTarget) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ]
   inspect_run : (@host.ClientJournalPhysicalRow) -> Result[
     @host.ClientRunJournalInspection,
     Int,
@@ -1156,10 +1178,10 @@ fn with_sdk_whole_file_journal_read(
     return Err(-32)
   }
   // Four peak cells, grouped arguments and synchronous port closures share
-  // the previous control envelope. The scoped port record adds six slots.
+  // the control envelope, including the scoped locator point callback.
   guard @execution.preparation_representation_cost({
-      record_headers: 41L,
-      reference_slots: 86L,
+      record_headers: 42L,
+      reference_slots: 90L,
       scalar_words: 64L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -1247,6 +1269,16 @@ fn with_sdk_whole_file_journal_read(
       consume({
         scan,
         read,
+        read_locator: point => {
+          physical_journal_row(
+            physical.physical,
+            current,
+            1,
+            point.key.namespace_name,
+            point.key.key,
+            maximum_body_length=Some(point.max_body_bytes.to_int()),
+          )
+        },
         inspect_run: row => {
           fund_run(row).bind(_ => submission_append_run_inspection(row))
         },
@@ -1541,6 +1573,7 @@ fn stage_sdk_whole_file_journal_rows(
           1024,
           journal.scan,
           journal.read,
+          journal.read_locator,
           journal.inspect_run,
           journal.confirm_cancellation,
           -31,
@@ -1663,6 +1696,7 @@ fn validate_sdk_whole_file_journal_rows(
         1024,
         journal.scan,
         journal.read,
+        journal.read_locator,
         journal.inspect_run,
         journal.confirm_cancellation,
         -31,

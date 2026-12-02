@@ -86,17 +86,7 @@ pub fn client_program_reserve_request_result_journal_decode(
   nodes : Int,
   depth : Int,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
-  let working = if submission {
-    let stage = match phase {
-      "parse" => @publication_host.SubmittedJournalParse(bytes)
-      "canonical" =>
-        @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth)
-      _ => return Err(Policy)
-    }
-    @publication_host.client_submitted_journal_decode_construction(stage).map(quote => {
-      quote.1
-    })
-  } else {
+  if !submission {
     let stage = match phase {
       "parse" => @publication_host.RunJournalParse(bytes)
       "canonical" =>
@@ -105,10 +95,19 @@ pub fn client_program_reserve_request_result_journal_decode(
         @publication_host.RunJournalRetained(bytes, text, nodes, depth)
       _ => return Err(Policy)
     }
-    @publication_host.client_run_journal_decode_construction(stage).map(quote => {
-      quote.1
-    })
+    return @client_local_host.reserve_request_run_journal_decode(
+      parent, input, stage,
+    )
   }
+  let stage = match phase {
+    "parse" => @publication_host.SubmittedJournalParse(bytes)
+    "canonical" =>
+      @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth)
+    _ => return Err(Policy)
+  }
+  let working = @publication_host.client_submitted_journal_decode_construction(
+    stage,
+  ).map(quote => quote.1)
   guard working is Some(peak) && peak > 0L && peak <= 2147483647L else {
     return Err(Policy)
   }

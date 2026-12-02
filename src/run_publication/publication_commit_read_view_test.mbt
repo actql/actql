@@ -271,16 +271,24 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
     entries.push((namespace_name, key, body, exclusive))
     true
   }
-  assert_true(original.visit_store_commit_rows(view, [], accept) is Err(_))
-  assert_true(original.visit_store_commit_rows(view, ["{}"], accept) is Err(_))
-  assert_eq(entries.length(), 0)
+  assert_true(
+    original.prepare_store_commit_rows(view, [], 65536, 4096, 32)
+    is Err(CommitReferenceMismatch("store.schemas")),
+  )
+  assert_true(
+    original.prepare_store_commit_rows(view, ["{}"], 65536, 4096, 32)
+    is Err(CommitReferenceMismatch("store.schema")),
+  )
+  assert_true(
+    original.prepare_store_commit_rows(view, [schema], 65536, 1, 32)
+    is Err(CommitReferenceMismatch("store.schema")),
+  )
   let schema_input = [schema]
-  original
-  .visit_store_commit_rows(view, schema_input, (name, key, body, exclusive) => {
-    schema_input[0] = "{}"
-    accept(name, key, body, exclusive)
-  })
-  .unwrap()
+  let rows = original
+    .prepare_store_commit_rows(view, schema_input, 65536, 4096, 32)
+    .unwrap()
+  schema_input[0] = "{}"
+  rows.visit(accept).unwrap()
   assert_eq(entries.length(), expected + 2)
   for ordinal in 0..<expected {
     let contract = original.view_contract(view, ordinal).unwrap()
@@ -307,14 +315,13 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
     entries[expected + 1],
     (PUBLICATION_STORE_INDEX_NAMESPACE, key, body, true),
   )
+  let written = entries.copy()
+  entries.clear()
+  rows.visit(accept).unwrap()
+  assert_eq(entries, written)
   entries.clear()
   assert_true(
-    original.visit_store_commit_rows(view, [schema], (
-      namespace_name,
-      key,
-      body,
-      fresh,
-    ) => {
+    rows.visit((namespace_name, key, body, fresh) => {
       if namespace_name == PUBLICATION_STORE_SCHEMA_NAMESPACE {
         false
       } else {
@@ -325,8 +332,6 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
   )
   assert_eq(entries.length(), expected)
   original.release_view(view).unwrap()
-  assert_true(
-    original.visit_store_commit_rows(view, [schema], accept) is Err(_),
-  )
+  assert_true(rows.visit(accept) is Err(_))
   assert_eq(entries.length(), expected)
 }

@@ -3,14 +3,18 @@ import {checked} from '../runtime-result.mjs';
 
 // Binding/lifecycle probe only: the callback is a test issuer, not evidence of
 // actual SQL conversion. Real import correspondence is tested separately.
+type RowWireLimits = Readonly<{
+  max_bytes: number; max_nodes: number; max_depth: number;
+  max_columns: number; max_order_work: number;
+}>;
 type Driver = {
   computeHostOpen(setup: unknown, cancelled: () => boolean): unknown;
-  computeHostInputFilePlan(run: unknown, index: number, wire: string, maxBytes: number, work: number): unknown;
+  computeHostInputFilePlan(run: unknown, index: number, wire: RowWireLimits, maxBytes: number, work: number): unknown;
   computeHostInputFilePlanReuse(plan: unknown, run: unknown, index: number, verify: () => boolean): boolean;
-  computeHostInputStreamBegin(run: unknown, index: number, wire: string, maxBytes: number): unknown;
+  computeHostInputStreamBegin(run: unknown, index: number, wire: RowWireLimits, maxBytes: number): unknown;
   computeHostClose(run: unknown): unknown;
 };
-export function exerciseNativeFilePlan(moon: Driver, setup: unknown, wire: string) {
+export function exerciseNativeFilePlan(moon: Driver, setup: unknown, wire: RowWireLimits) {
   const opened: unknown[] = [];
   const open = () => {
     const run = checked(moon.computeHostOpen(setup, () => false));

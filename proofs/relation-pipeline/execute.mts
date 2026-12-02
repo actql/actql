@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import type { BinaryLike } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { program, type Case, type Registry } from './engine.mjs';
-// @ts-expect-error TS7016: The bounded Session evidence inventory is still authored in JavaScript.
 import { artifacts } from '../bounded-session/evidence.mjs';
 import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
 import type { ExecutionTarget, PipelineProgram } from './fixture.mjs';
@@ -16,6 +15,8 @@ import assert from 'node:assert/strict';
 import { workspaceIdentity } from './workspaces.mjs';
 import type { WorkspaceIdentity } from './workspaces.mjs';
 import { invocationIdentity, receiptBasename } from './execution-names.mjs';
+
+import type {expectedContracts} from './evidence.mjs';
 
 type ToolchainPin = { version: string; moonc: string };
 type ArtifactDigests = Record<string, string>;
@@ -25,9 +26,25 @@ export type RawPipelineObservation = {
   registered: boolean;
   source: string;
   steps: string;
+  stepCount: number;
+  contracts: ReturnType<typeof expectedContracts>;
+  orderOrigin: string;
+  kind: 'complete' | 'failed';
   columns: string[];
   rows: unknown[][];
+  schemaColumns: string[];
   wireRows: Record<string, unknown>[];
+  work: number;
+  correspondence: boolean;
+  referenceWork?: number;
+  cancelConfirmedChildren?: number;
+  alreadyTerminalChildren?: number;
+  stageValues?: {
+    columns: string[];
+    schemaColumns: string[];
+    tableRows: unknown[][];
+    wireRows: Record<string, unknown>[];
+  }[];
 };
 type PipelineObservation = RawPipelineObservation & { tableRows: unknown[][]; faults: unknown[] };
 export type ExecutionBoundary = {

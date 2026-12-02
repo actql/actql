@@ -1,6 +1,6 @@
 {
   "file/file_phase.py": {
-    "sha256": "6bd6eae99d70057aaa494265fc9b3078d58e7ab6b6b41589ca5db8da363f2036"
+    "sha256": "4eb8c1bfdd16fb0297c4320e99c4476081aafba828e6ee97f17adb88facb16f4"
   },
   "file/fixture/fixture-index.json": {
     "sha256": "818d003cc33e6514cb63f1e670f367fbeaa3aca4836c1b0a911d580fca0957e3"
@@ -43,7 +43,7 @@
     "sha256": "56d37d08924ec7f3a265e3021c8b6cc445738d64f57b7e6b8fc6850a82945c4e"
   },
   "signed-mock/ordinary_phase.py": {
-    "sha256": "eb84ec25accfbbd71275550d8f3c47d3dbb0bcd34cc9a0323d96e39e3f9ea25e"
+    "sha256": "32db2b15cdb5615aa16ea56c6634d5dc04a89f383ab35f1ce08f1e7046fe0bbc"
   },
   "signed-mock/original-two-effect-results-ordered-jsonl-oracle.json": {
     "sha256": "9659c6b56e39583663beef93554b81c6b29eb09f8cede9b00188892c54662b18"
@@ -75,10 +75,10 @@
     "sha256": "3f5bb6cafc1a335dc0075449f7a788b73c5b73a94366dff37c82bae02be67df7"
   },
   "signed-mock/python_csv_publication.py": {
-    "sha256": "572c0d146e2907499b3cb4af82e92779161518dbedfac5e5f4569523a0e2197b",
+    "sha256": "188a13139589ff7f8627eeb837af196f1041a8b75cb9e3ca3951c8bcf45ded35",
     "source": "scripts/fixtures/python_csv_publication.py"
   },
   "signed-mock/verify_named_results.py": {
-    "sha256": "98a1c2310224aae87aab82bd62560917466bbd1748919ad2fe0d5c0274b7d1b1"
+    "sha256": "cbda992168e1ee3d76367fefd5022bf83fc695db4855f10dc7e9bc6698178f48"
   }
 }

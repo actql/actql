@@ -61,7 +61,7 @@ test "publication root mismatch retains only descriptor cleanup before any datab
   )
   failure.retry_cleanup().unwrap()
   assert_true(failure.root is None)
-  library.close_checked().unwrap()
+  assert_true(root.private_ownership() is Err(@filesystem.RootOpen(_)))
 }
 
 ///|
