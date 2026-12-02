@@ -238,7 +238,7 @@ test "explicit Source lexical work stays on its original selected small budget" 
   let (environment, publication) = request_query_publication_fixture()
   let original = @publication_host.client_standard_program_preparation_limits()
   let limits = { ..original, lowering: { ..original.lowering, max_work: 1, }, }
-  let refusal = prepare_request_native_source_computation_check(
+  let refusal = (Ok(prepare_request_native_source_computation_check(
     parent,
     input,
     request_document_test_source(document, "sql"),
@@ -248,7 +248,7 @@ test "explicit Source lexical work stays on its original selected small budget" 
     [],
     limits,
     @publication_host.client_standard_effect_computation_limits(),
-  )
+  )) catch { issue => Err(issue) })
   assert_true(
     refusal
     is Err(

@@ -636,7 +636,7 @@ test "native policy boundary finishes the same checked input without native read
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
     supplied=Some(request_native_test_value("{\"n\":9}")),
-  ).unwrap()
+  )
   let child = parent.program_check.unwrap()
   let program = parent.held_program.unwrap()
   let parameters = parent.native_parameters.unwrap()
@@ -720,7 +720,7 @@ test "native policy boundary preserves all Source formats before one same-input 
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     let child = parent.program_check.unwrap()
     let program = parent.held_program.unwrap()
     let syntax = parent.query_syntax
@@ -795,7 +795,7 @@ test "native policy boundary compiles selected evidence with the original public
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
     supplied=Some(request_native_test_value("{\"key\":1}")),
-  ).unwrap()
+  )
   let child = parent.program_check.unwrap()
   let program = parent.held_program.unwrap()
   let parameters = parent.native_parameters.unwrap()
@@ -838,7 +838,7 @@ test "native Query terminal enforces same checked ARRAY profile without a submit
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     let original = parent.held_program.unwrap()
     assert_true(parent.source_input is None && parent.query_syntax is Some(_))
     assert_true(
@@ -882,7 +882,7 @@ test "native machine Program keeps recursive ARRAY through same Request terminal
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let original = parent.held_program.unwrap()
   assert_true(parent.source_input is None && parent.query_syntax is None)
   assert_eq(
@@ -921,7 +921,7 @@ test "static Debug Plan uses the checked Request without admitting execution" {
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   assert_true(
     finish_request_checked_debug_plan(parent, [1], environment, publication)
     is Err(Preparation(ForeignOriginal)),

@@ -168,18 +168,22 @@ pub fn[I] check_request_owned_submitted_intent(
     program: program_limits,
   }
   let prepared = if kind == "program" {
-    prepare_request_native_computation_check(
-      owner,
-      input,
-      selected,
-      reader,
-      environment,
-      publication,
-      [],
-      program_limits,
-      effect_limits,
-      supplied~,
-    )
+    Ok(
+      prepare_request_native_computation_check(
+        owner,
+        input,
+        selected,
+        reader,
+        environment,
+        publication,
+        [],
+        program_limits,
+        effect_limits,
+        supplied~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   } else if kind == "aql" {
     prepare_request_default_source_computation_check(
       owner,

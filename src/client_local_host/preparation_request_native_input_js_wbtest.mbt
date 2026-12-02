@@ -136,7 +136,7 @@ test "explicit tight native Request fails before compilation and retains origina
   let document = request_native_wide_public_program()
   let (parent, input) = native_driver_parent(document)
   let (environment, publication) = request_query_publication_fixture()
-  let original = prepare_request_native_computation_check(
+  let original = (Ok(prepare_request_native_computation_check(
     parent,
     input,
     request_native_test_value(document),
@@ -146,7 +146,7 @@ test "explicit tight native Request fails before compilation and retains origina
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  )
+  )) catch { issue => Err(issue) })
   assert_true(original is Err(Preparation(ProgramJson(Syntax(Parse(_))))))
   assert_true(parent.compiled_program is None && parent.compiled_effect is None)
   assert_true(
@@ -188,7 +188,7 @@ test "native submission preparation refusals have no original semantic observati
     let text = request_native_presemantic_case(index)
     let (parent, input) = native_driver_parent(text)
     let terminal = match
-      prepare_request_native_computation_check(
+      (Ok(prepare_request_native_computation_check(
         parent,
         input,
         request_native_test_value(text),
@@ -198,7 +198,7 @@ test "native submission preparation refusals have no original semantic observati
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ) {
+      )) catch { issue => Err(issue) }) {
       Err(issue) => issue
       Ok(_) => fail("the authored refusal was accepted: " + index.to_string())
     }
@@ -694,7 +694,7 @@ test "refused original Query keeps an independent supplied type violation withou
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(captured + parameters)
   let terminal = match
-    prepare_request_native_source_computation_check(
+    (Ok(prepare_request_native_source_computation_check(
       parent,
       input,
       request_native_test_value(captured),
@@ -705,7 +705,7 @@ test "refused original Query keeps an independent supplied type violation withou
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value(parameters)),
-    ) {
+    )) catch { issue => Err(issue) }) {
     Err(issue) => issue
     Ok(_) => fail("the unpublished Source must not be accepted")
   }
@@ -847,7 +847,7 @@ test "refused Query binding retains the original failure and pending work on sho
     selected.val = Some(parent)
     reserve_request_snapshot(parent, input, 1024L, 256L).unwrap()
     let terminal = match
-      prepare_request_native_source_computation_check(
+      (Ok(prepare_request_native_source_computation_check(
         parent,
         input,
         request_native_test_value(captured),
@@ -858,7 +858,7 @@ test "refused Query binding retains the original failure and pending work on sho
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
         supplied=Some(request_native_test_value(parameters)),
-      ) {
+      )) catch { issue => Err(issue) }) {
       Err(issue) => issue
       Ok(_) => fail("the original lowerer must still refuse")
     }
@@ -964,7 +964,7 @@ fn query_pointer_original_fixture(
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(captured + parameters)
   let terminal = match
-    prepare_request_native_source_computation_check(
+    (Ok(prepare_request_native_source_computation_check(
       parent,
       input,
       request_native_test_value(captured),
@@ -975,7 +975,7 @@ fn query_pointer_original_fixture(
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value(parameters)),
-    ) {
+    )) catch { issue => Err(issue) }) {
     Err(issue) => issue
     Ok(_) => fail("the protected original Source must remain a refusal")
   }
@@ -1134,7 +1134,7 @@ test "refused Query reports original missing declarations beside an independent 
     let (environment, publication) = request_query_publication_fixture()
     let (parent, input) = native_driver_parent(captured + parameters)
     let terminal = match
-      prepare_request_native_source_computation_check(
+      (Ok(prepare_request_native_source_computation_check(
         parent,
         input,
         request_native_test_value(captured),
@@ -1145,7 +1145,7 @@ test "refused Query reports original missing declarations beside an independent 
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
         supplied=Some(request_native_test_value(parameters)),
-      ) {
+      )) catch { issue => Err(issue) }) {
       Err(issue) => issue
       Ok(_) => fail("the unavailable original Source remains a refusal")
     }

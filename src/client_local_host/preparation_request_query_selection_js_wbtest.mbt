@@ -14,7 +14,7 @@ test "normal Source caller keeps its explicit small Program input policy at the 
       },
     },
   }
-  let outcome = prepare_request_native_source_computation_check(
+  let outcome = (Ok(prepare_request_native_source_computation_check(
     parent,
     input,
     request_document_test_source(document, "sql"),
@@ -24,7 +24,7 @@ test "normal Source caller keeps its explicit small Program input policy at the 
     [],
     selected,
     @publication_host.client_standard_effect_computation_limits(),
-  )
+  )) catch { issue => Err(issue) })
   assert_true(outcome is Err(QuerySyntax(Frontend(QuerySyntax(_)))))
   assert_eq(parent._observed_query_parse_calls, 1L)
   assert_eq(parent._observed_query_lower_calls, 0L)

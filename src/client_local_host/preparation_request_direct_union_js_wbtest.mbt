@@ -126,17 +126,21 @@ test "explicit tiny Query Stage budget retains its original typed refusal and Re
       input: { ..standard.checking.input, max_stages: 1, },
     },
   }
-  let outcome = prepare_request_native_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(query, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    selected,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let outcome = Ok(
+    prepare_request_native_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(query, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      selected,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(
     outcome
     is Err(
@@ -291,17 +295,21 @@ test "explicit tiny checking work keeps its original typed refusal on the same R
       compilation: { ..standard.checking.compilation, work: 0, },
     },
   }
-  let outcome = prepare_request_native_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(query, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    selected,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let outcome = Ok(
+    prepare_request_native_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(query, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      selected,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(
     outcome
     is Err(
@@ -588,17 +596,21 @@ test "ordinary encoded and native Program input share observed Stage and step bo
     for native in [false, true] {
       let (parent, input) = native_driver_parent(document)
       let outcome = if native {
-        prepare_request_native_computation_check(
-          parent,
-          input,
-          request_native_test_value(document),
-          native_json_reader,
-          environment,
-          publication,
-          [],
-          request_default_program_preparation_limits(parent, input).unwrap(),
-          @publication_host.client_standard_effect_computation_limits(),
-        )
+        Ok(
+          prepare_request_native_computation_check(
+            parent,
+            input,
+            request_native_test_value(document),
+            native_json_reader,
+            environment,
+            publication,
+            [],
+            request_default_program_preparation_limits(parent, input).unwrap(),
+            @publication_host.client_standard_effect_computation_limits(),
+          ),
+        ) catch {
+          issue => Err(issue)
+        }
       } else {
         prepare_request_default_source_computation_check(
           parent,
@@ -658,17 +670,21 @@ test "explicit small Program budget remains explicit after common observed selec
       input: { ..selected.checking.input, max_stages: 1, },
     },
   }
-  let outcome = prepare_request_native_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "json"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    explicit,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let outcome = Ok(
+    prepare_request_native_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "json"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      explicit,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match outcome {
     Err(Preparation(ProgramJson(Syntax(issue)))) =>
       assert_true(issue is @syntax.Structure(@syntax.StageLimit, ..))

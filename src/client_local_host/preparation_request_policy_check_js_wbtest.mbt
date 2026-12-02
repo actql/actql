@@ -657,7 +657,7 @@ test "funded policy subjects price original supplied Unicode output before expos
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value(supplied)),
-    ).unwrap()
+    )
     let parameters = parent.native_parameters.unwrap()
     let before = @resources.ledger_usage(parent.ledger)
     funded_policy_subjects_prepare(parent, input, environment)

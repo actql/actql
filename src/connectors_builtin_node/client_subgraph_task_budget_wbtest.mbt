@@ -51,17 +51,21 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
         ..@publication_host.client_standard_program_preparation_limits(),
         max_tasks,
       }
-      @client_local_host.prepare_request_native_source_computation_check(
-        parent,
-        receipt,
-        source,
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        limits,
-        @publication_host.client_standard_effect_computation_limits(),
-      )
+      Ok(
+        @client_local_host.prepare_request_native_source_computation_check(
+          parent,
+          receipt,
+          source,
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          limits,
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     }
   }
   let result = match checked {

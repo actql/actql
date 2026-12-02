@@ -289,7 +289,7 @@ pub fn[I, T] prepare_request_native_source_computation_check(
   effect_limits : @publication_host.ClientEffectComputationLimits,
   supplied? : T? = None,
   public_primary? : Bool = true,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   prepare_request_native_source_computation_input(
     owner,
     input,
@@ -300,19 +300,13 @@ pub fn[I, T] prepare_request_native_source_computation_check(
     program_limits,
     public_primary~,
     supplied~,
-  ) catch {
-    issue => return Err(issue)
-  }
+  )
   let (program_limits, effect_limits) = request_original_query_check_limits(
     owner, program_limits, effect_limits,
   )
-  Ok(
-    prepare_request_original_computation_check(
-      owner, input, environment, publication, evidence, program_limits, effect_limits,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  prepare_request_original_computation_check(
+    owner, input, environment, publication, evidence, program_limits, effect_limits,
+  )
 }
 
 ///|
