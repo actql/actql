@@ -10,8 +10,8 @@ import {project, typeOf} from
 import {nativeClientWire, formatMoonBit, responseRules, requestResponseRules} from './generate-native-client-wire.mjs';
 import {checkReportRules} from './client-check-report-rules.mjs';
 import {checkpointAnswerContract, commonCheckpointProfileSource} from './checkpoint-answer-wire.mjs';
-import {compileWireTemplate} from './wire-template-compiler.mjs';
-import {compileCheckpointAnswer} from './checkpoint-answer-compiler.mjs';
+import {compileWireTemplates} from './wire-template-compiler.mjs';
+import {checkpointAnswerTemplate} from './checkpoint-answer-compiler.mjs';
 
 type Schema = ReturnType<typeof project>;
 type OptionalFieldsInput = Readonly<{
@@ -198,10 +198,6 @@ export function buildClientHostWire(registry: Registry, protocol: Protocol) {
     `export type WireCheckOutcomeShape = ${typeOf(schemas.check_outcome)};\n` +
     `export type WireCheckLocationShape = ${typeOf(project(protocol.artifact_schemas.check_reason.properties!.location))};\n` +
     `export type WireCheckFixShape = ${typeOf(project(protocol.artifact_schemas.check_reason.properties!.fixes.items))};\n`;
-  const {module, types} = compileWireTemplate('client-host-wire', bindings, header,
-    names.map((schema, index) => ({
-      name: `valid${exports[index]}Shape`, type: `Wire${exports[index]}Shape`, schema,
-    })));
   // SDK action correspondence uses the existing artifact contracts, not a
   // second handwritten Resolution/Evidence grammar. This is structural DATA
   // admission only; the actual Host still owns authentication and authority.
@@ -218,18 +214,22 @@ export function buildClientHostWire(registry: Registry, protocol: Protocol) {
     `const schemas: Readonly<Record<string, WireSchema>> = ${JSON.stringify(answerSchemas, null, 2)};\n` +
     `export type AnswerResolution = ${typeOf({...answerSchemas.resolution, oneOf: undefined})};\n` +
     `export type AnswerEvidence = ${typeOf(answerSchemas.evidence)};\n`;
-  const {module: checkpointAnswers, types: checkpointAnswerTypes} =
-    compileWireTemplate('checkpoint-answer-artifacts', artifactBindings, artifactHeader);
   const wait = requestRules.run_wait;
   const runWait = '// Generated from the existing Client–Host Run wait correlation rule.\n' +
     '// Run: node scripts/generate-client-host-wire.mjs --write\n\n' +
     '///|\nfn generated_run_wait_stable(status : String) -> Bool {\n  ' +
     wait.stableStatuses.map(status => `status == ${JSON.stringify(status)}`).join(' ||\n  ') + '\n}\n';
   const answerConstruction = checkpointAnswerContract(registry, protocol);
-  const compiledAnswer = compileCheckpointAnswer(answerConstruction);
+  const [{module, types}, {module: checkpointAnswers, types: checkpointAnswerTypes},
+    {module: checkpointConstruction, types: checkpointConstructionTypes}] = compileWireTemplates([
+    {name: 'client-host-wire', bindings, header, predicates: names.map((schema, index) => ({
+      name: `valid${exports[index]}Shape`, type: `Wire${exports[index]}Shape`, schema,
+    }))},
+    {name: 'checkpoint-answer-artifacts', bindings: artifactBindings, header: artifactHeader},
+    checkpointAnswerTemplate(answerConstruction),
+  ]);
   return {runWait, checkpointAnswers, checkpointAnswerTypes,
-    checkpointConstructionTypes: compiledAnswer.declarations,
-    checkpointConstruction: compiledAnswer.module,
+    checkpointConstructionTypes, checkpointConstruction,
     checkpointProfile: commonCheckpointProfileSource(answerConstruction), module, types, native, nativeTests, nativeCheckOutcome};
 }
 
