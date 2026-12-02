@@ -215,15 +215,19 @@ pub fn[I] prepare_request_native_document_check(
       program: program_limits,
     },
   )
-  let checked = prepare_request_original_computation_check_owned(
-    owner,
-    input,
-    environment,
-    catalog,
-    [],
-    program_limits,
-    effect_limits,
-  )
+  let checked = Ok(
+    prepare_request_original_computation_check_owned(
+      owner,
+      input,
+      environment,
+      catalog,
+      [],
+      program_limits,
+      effect_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match checked {
     Err(Preparation(ProgramCheck(issue))) if static_check => {
       let diagnostic = match issue {

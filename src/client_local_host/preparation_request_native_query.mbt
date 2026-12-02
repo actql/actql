@@ -189,9 +189,13 @@ pub fn[I, T] prepare_request_native_query_computation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  finish_request_original_computation(
-    owner, input, environment, publication, evidence, program_limits, effect_limits,
-  )
+  Ok(
+    finish_request_original_computation(
+      owner, input, environment, publication, evidence, program_limits, effect_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -273,9 +277,13 @@ pub fn[I, T] prepare_request_native_source_computation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  finish_request_original_computation(
-    owner, input, environment, publication, evidence, program_limits, effect_limits,
-  )
+  Ok(
+    finish_request_original_computation(
+      owner, input, environment, publication, evidence, program_limits, effect_limits,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
