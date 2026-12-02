@@ -267,8 +267,8 @@ pub fn client_values_host_delivery_record_retry_action(
 pub fn client_values_host_issue_result_read_grant(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
-  result_names : Array[String],
-  formats : Array[String],
+  result_names : FixedArray[String],
+  formats : FixedArray[String],
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
@@ -282,10 +282,22 @@ pub fn client_values_host_issue_result_read_grant(
   max_depth : Int,
 ) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
   match
-    @publication.issue_result_read_grant(
-      index, manifest, result_names, formats, principal_id, purpose, data_ceiling_cid,
-      max_bytes, max_uses, expires_at, authorization_context_cid, egress_admission_cid,
-      max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_result_read_grant_from_views(
+      index,
+      manifest,
+      result_names.exact_view(),
+      formats.exact_view(),
+      principal_id,
+      purpose,
+      data_ceiling_cid,
+      max_bytes,
+      max_uses,
+      expires_at,
+      authorization_context_cid,
+      egress_admission_cid,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise Rejected

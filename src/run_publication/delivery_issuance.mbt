@@ -650,6 +650,44 @@ pub fn issue_result_read_grant(
   max_nodes : Int,
   max_depth : Int,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  issue_result_read_grant_from_views(
+    index,
+    manifest,
+    result_names.exact_view(),
+    formats.exact_view(),
+    principal_id,
+    purpose,
+    data_ceiling_cid,
+    max_bytes,
+    max_uses,
+    expires_at,
+    authorization_context_cid,
+    egress_admission_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// Issue from borrowed inputs and give the format sort its existing owned copy.
+pub fn issue_result_read_grant_from_views(
+  index : PublicationContract,
+  manifest : PublicationContract,
+  result_names : ArrayView[String],
+  formats : ArrayView[String],
+  principal_id : String,
+  purpose : String,
+  data_ceiling_cid : String,
+  max_bytes : Int,
+  max_uses : Int,
+  expires_at : String,
+  authorization_context_cid : String,
+  egress_admission_cid : String,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -673,7 +711,7 @@ pub fn issue_result_read_grant(
   results.sort_by((left, right) => {
     @canonical.compare_utf16(left.name, right.name)
   })
-  let ordered_formats = formats.copy()
+  let ordered_formats = formats.to_owned()
   let seen_formats : Array[String] = []
   for format in ordered_formats {
     if seen_formats.contains(format) {
