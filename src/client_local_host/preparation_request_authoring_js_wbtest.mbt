@@ -43,11 +43,11 @@ fn authoring_request_fixture(
 test "same Request authoring retains original metadata before Plan and rejects equal-CID foreign proof" {
   let (parent, input) = authoring_request_fixture("original")
   let prepared = parent.compiled_program.unwrap()
-  let original = prepare_request_program_authoring_context(parent, input).unwrap()
+  let original = prepare_request_program_authoring_context(parent, input)
   assert_true(
     physical_equal(
       original,
-      prepare_request_program_authoring_context(parent, input).unwrap(),
+      prepare_request_program_authoring_context(parent, input),
     ),
   )
   let evidence = @publication_host.prepared_client_authoring_context_evidence(
@@ -69,7 +69,9 @@ test "same Request authoring retains original metadata before Plan and rejects e
   )
   let borrow = borrow_request_program_plan_input(parent, input).unwrap()
   assert_true(
-    prepare_request_program_authoring_context(parent, input)
+    (Ok(prepare_request_program_authoring_context(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   @resources.return_preparation_body_borrow(borrow).unwrap() |> ignore
@@ -93,15 +95,19 @@ test "authoring grow and cached result fence current reentry before constructor"
   let reentry = Ref(false)
   action.val = Some(() => {
     action.val = None
-    reentry.val = prepare_request_program_authoring_context(parent, input)
+    reentry.val = (Ok(prepare_request_program_authoring_context(parent, input)) catch {
+      issue => Err(issue)
+    })
       is Err(Preparation(WrongPhase)) &&
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase)
   })
-  let original = prepare_request_program_authoring_context(parent, input).unwrap()
+  let original = prepare_request_program_authoring_context(parent, input)
   assert_true(reentry.val)
   current.val = false
   assert_true(
-    prepare_request_program_authoring_context(parent, input)
+    (Ok(prepare_request_program_authoring_context(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_true(
@@ -128,7 +134,9 @@ test "authoring exact fixed control versus one-short admits no variable construc
       free - 3584L + short,
     ).unwrap()
     assert_true(
-      prepare_request_program_authoring_context(parent, input)
+      (Ok(prepare_request_program_authoring_context(parent, input)) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     if short == 1L {
@@ -162,7 +170,9 @@ test "authoring output refusal retains same partial collection until original cl
     free - 3584L - collection,
   ).unwrap()
   assert_true(
-    prepare_request_program_authoring_context(parent, input)
+    (Ok(prepare_request_program_authoring_context(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   {
@@ -180,7 +190,9 @@ test "authoring output refusal retains same partial collection until original cl
       is Err(Encoding),
     )
     assert_true(
-      prepare_request_program_authoring_context(parent, input)
+      (Ok(prepare_request_program_authoring_context(parent, input)) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_true(
@@ -294,7 +306,9 @@ test "Request original normalization and authoring project actual same-parent ca
         },
       ).unwrap()
       let code = if authoring {
-        let result = prepare_request_program_authoring_context(parent, input)
+        let result = Ok(prepare_request_program_authoring_context(parent, input)) catch {
+          issue => Err(issue)
+        }
         assert_true(result is Err(Preparation(Capacity(Resource(_)))))
         request_program_authoring_context_issue_code(result)
       } else {
@@ -324,12 +338,16 @@ test "Request original normalization and authoring project actual same-parent ca
     }
   }
   let (parent, input) = authoring_request_fixture("original-projection")
-  let original = prepare_request_program_authoring_context(parent, input)
+  let original = Ok(prepare_request_program_authoring_context(parent, input)) catch {
+    issue => Err(issue)
+  }
   assert_eq(request_program_authoring_context_issue_code(original), None)
   original.unwrap() |> ignore
   assert_eq(
     request_program_authoring_context_issue_code(
-      prepare_request_program_authoring_context(parent, [1]),
+      Ok(prepare_request_program_authoring_context(parent, [1])) catch {
+        issue => Err(issue)
+      },
     ),
     None,
   )

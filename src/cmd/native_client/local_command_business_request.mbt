@@ -203,16 +203,13 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
             Err(issue) => Err(@local_host.RequestNormalization(issue))
             Ok(original) => {
               normalization = Some(original)
-              match
-                @local_values.prepare_request_program_authoring_context(
-                  parent, input,
-                ) {
-                Err(issue) => Err(@local_host.RequestAuthoring(issue))
-                Ok(evidence) => {
-                  authoring = Some(evidence)
-                  Ok(())
-                }
+              let evidence = @local_values.prepare_request_program_authoring_context(
+                parent, input,
+              ) catch {
+                issue => return Err(@local_host.RequestAuthoring(issue))
               }
+              authoring = Some(evidence)
+              Ok(())
             }
           }
         }),

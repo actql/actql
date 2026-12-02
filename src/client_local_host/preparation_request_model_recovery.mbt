@@ -544,10 +544,9 @@ pub fn[I] prepare_request_model_recovery_authoring_context(
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
     raise Preparation(ForeignOriginal)
   }
-  match prepare_request_authoring_in_capacity(owner, input, prepared, compiler, owner.capacity) {
-    Err(issue) => raise issue
-    Ok(value) => value
-  }
+  prepare_request_authoring_in_capacity(
+    owner, input, prepared, compiler, owner.capacity,
+  )
 }
 
 ///|
@@ -767,16 +766,14 @@ pub fn[I] admit_request_model_recovery_materials(
     is Ok(_)) {
     raise Preparation(ForeignOriginal)
   }
-  let authoring = match
-    prepare_request_authoring_in_capacity(
-      owner,
-      input,
-      material.prepared,
-      limits.preparation,
-      owner.capacity,
-    ) {
-    Err(issue) => raise Authoring(issue)
-    Ok(value) => value
+  let authoring = prepare_request_authoring_in_capacity(
+    owner,
+    input,
+    material.prepared,
+    limits.preparation,
+    owner.capacity,
+  ) catch {
+    issue => raise Authoring(issue)
   }
   (material, authoring)
 }

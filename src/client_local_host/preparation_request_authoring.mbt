@@ -108,18 +108,15 @@ fn authoring_spend(
 pub fn[I] prepare_request_program_authoring_context(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> @publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard owner.phase == ProgramCompiled &&
     owner.program_capacity is Some(capacity) &&
     owner.compiled_program is Some(prepared) &&
     owner.computation_limits is Some(compiler) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   prepare_request_authoring_in_capacity(
     owner, input, prepared, compiler, capacity,
@@ -136,10 +133,7 @@ fn[I, O] prepare_request_authoring_in_capacity(
   prepared : @publication_host.PreparedClientProgram,
   compiler : @publication_host.ClientProgramPreparationLimits,
   capacity : @resources.PreparationCapacity[I, O],
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> @publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue {
   let phase = owner.phase
   owner.phase = Selecting
   defer {
@@ -148,7 +142,7 @@ fn[I, O] prepare_request_authoring_in_capacity(
   if owner.program_authoring is None {
     let base = match
       @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(
@@ -163,12 +157,12 @@ fn[I, O] prepare_request_authoring_in_capacity(
         1L,
       )
       is Some(e) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     // No observer, state record, path, collection or work cell exists before
     // this grow/current callback. The initial Request already backs its field.
     match @resources.reserve_working_preparation_phase(capacity, input, r, e) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(_) => ()
     }
     owner.program_authoring = Some({
@@ -189,26 +183,26 @@ fn[I, O] prepare_request_authoring_in_capacity(
   let state = owner.program_authoring.unwrap()
   if !physical_equal(state.original, prepared) ||
     !physical_equal(state.compiler, compiler) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if state.result is Some(result) {
     if result is Ok(_) {
       match
         @resources.check_working_preparation_capacity_current(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(_) => ()
       }
     }
-    return result
+    return result.unwrap_or_error()
   }
   prepare_request_program_authoring_owned(owner, input, state, capacity) catch {
     issue => {
       state.result = Some(Err(issue))
       ignore(finish_request_program_authoring_work(owner))
-      return Err(issue)
+      raise issue
     }
   }
-  state.result.unwrap()
+  state.result.unwrap().unwrap_or_error()
 }
 
 ///|

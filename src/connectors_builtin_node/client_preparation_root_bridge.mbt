@@ -1439,9 +1439,11 @@ pub fn client_program_prepare_request_program_authoring_context(
   @publication_host.ClientAuthoringContextPreparation,
   @client_local_host.ClientRequestAuthoringIssue,
 ] {
-  let result = @client_local_host.prepare_request_program_authoring_context(
-    parent, input,
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_program_authoring_context(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
   ClientNodeReply(result)
 }
 
