@@ -22,21 +22,19 @@ pub fn[I, T] prepare_request_default_source_computation_check(
     Ok(limits) => limits
   }
   let program_limits = { ..original_limits, values_max_rows, }
-  match
-    prepare_request_native_source_computation_input(
-      owner,
-      input,
-      captured,
-      reader,
-      environment,
-      publication,
-      program_limits,
-      supplied~,
-      public_primary~,
-      default_source=true,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  prepare_request_native_source_computation_input(
+    owner,
+    input,
+    captured,
+    reader,
+    environment,
+    publication,
+    program_limits,
+    supplied~,
+    public_primary~,
+    default_source=true,
+  ) catch {
+    issue => return Err(issue)
   }
   // The SAME Source child has already reserved its observed geometry before
   // parsing/indexing and retained the original Program. Carry its selected

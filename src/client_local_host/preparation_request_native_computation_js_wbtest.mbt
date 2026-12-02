@@ -372,7 +372,7 @@ test "Query input controls absent native data adds no current callback before th
     native_json_reader,
     None,
     None,
-  ).unwrap()
+  )
   assert_eq(calls.val, observed)
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(
@@ -402,13 +402,13 @@ test "Query input controls preserve supplied refusal before declarations and que
     },
   }
   assert_true(
-    prepare_request_native_query_input(
+    (Ok(prepare_request_native_query_input(
       parent,
       input,
       reader,
       Some(request_native_test_value("{\"é\":1,\"é\":2}")),
       Some(declarations),
-    )
+    )) catch { issue => Err(issue) })
     is Err(Preparation(Parameters(_))),
   )
   assert_eq(visits.val, 0)
@@ -421,13 +421,13 @@ test "Query input controls preserve supplied refusal before declarations and que
 test "Query input controls retain nominal NULL declaration refusal and clear original cursor" {
   let (parent, input) = native_driver_parent("supplied and NULL declaration")
   assert_true(
-    prepare_request_native_query_input(
+    (Ok(prepare_request_native_query_input(
       parent,
       input,
       native_json_reader,
       Some(request_native_test_value("{\"text\":\"日本語😀\"}")),
       Some(request_native_test_value("null")),
-    )
+    )) catch { issue => Err(issue) })
     is Err(Publication(Publication(@source_publication.Declarations))),
   )
   assert_true(
@@ -454,7 +454,7 @@ test "Query input controls one short grow refuses before either original native 
     native_json_reader,
     Some(supplied),
     Some(declarations),
-  ).unwrap()
+  )
   let after = @resources.ledger_usage(observed.ledger)
   let required_r = after.reserved_retention_bytes -
     before.reserved_retention_bytes
@@ -488,13 +488,13 @@ test "Query input controls one short grow refuses before either original native 
       },
     }
     assert_true(
-      prepare_request_native_query_input(
+      (Ok(prepare_request_native_query_input(
         parent,
         input,
         reader,
         Some(supplied),
         Some(declarations),
-      )
+      )) catch { issue => Err(issue) })
       is Err(Preparation(Capacity(_))),
     )
     assert_eq(reads.val, 0)
@@ -583,13 +583,13 @@ test "Query input controls fence same parent cleanup and replacement during nati
       if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
         flags.val = flags.val | 1
       }
-      if prepare_request_native_query_input(
+      if (Ok(prepare_request_native_query_input(
           parent,
           input,
           native_json_reader,
           None,
           None,
-        )
+        )) catch { issue => Err(issue) })
         is Err(Preparation(WrongPhase)) {
         flags.val = flags.val | 2
       }
@@ -602,7 +602,7 @@ test "Query input controls fence same parent cleanup and replacement during nati
     reader,
     Some(request_native_test_value("{\"text\":\"original\"}")),
     Some(request_native_test_value("{\"text\":{\"type\":\"string\"}}")),
-  ).unwrap()
+  )
   assert_eq(flags.val, 3)
   assert_true(
     parent.native_parameters_ready &&

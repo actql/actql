@@ -251,7 +251,7 @@ test "Source document controls one short parse reservation refuses before malfor
       native_json_reader,
       None,
       None,
-    ).unwrap()
+    )
     let before = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
@@ -346,7 +346,7 @@ test "Source document controls original parse and retained index growth fence re
     native_json_reader,
     None,
     None,
-  ).unwrap()
+  )
   armed.val = true
   let child = prepare_request_document_input(
     parent,
@@ -391,7 +391,7 @@ test "Source document controls foreign input and current loss cannot enter parse
     native_json_reader,
     None,
     None,
-  ).unwrap()
+  )
   let limits = @publication_host.client_standard_program_preparation_limits().checking.input
   let before = @resources.preparation_capacity_working_extents(
     parent.capacity,
