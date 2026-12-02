@@ -52,9 +52,8 @@ pub fn[I] prepare_request_program_normalization(
   if owner.program_normalization is None &&
     @publication_host.prepared_client_local_normalization_original(prepared)
     is Some(cached) {
-    match check_request_program_normalization_current(owner, input, capacity) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    check_request_program_normalization_current(owner, input, capacity) catch {
+      issue => return Err(issue)
     }
     match
       @publication_host.prepared_client_local_normalization_evidence(
@@ -119,19 +118,19 @@ pub fn[I] prepare_request_program_normalization(
   }
   if selected.result is Some(result) {
     if result is Ok(_) {
-      match
-        check_request_program_normalization_current(owner, input, capacity) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      check_request_program_normalization_current(owner, input, capacity) catch {
+        issue => return Err(issue)
       }
     }
     return result
   }
   // This fence covers every capacity callback and original constructor.
   owner.phase = Selecting
-  let result = prepare_request_program_normalization_owned(
-    owner, input, selected, capacity,
-  )
+  let result = Ok(
+    prepare_request_program_normalization_owned(owner, input, selected, capacity),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.phase = ProgramCompiled
   result
 }
@@ -219,10 +218,7 @@ fn[I, O] prepare_request_program_normalization_owned(
   selected : ClientRequestProgramNormalization,
   capacity : @resources.PreparationCapacity[I, O],
   restored_wire? : String? = None,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   if selected.audit is None {
     match
       @resources.reserve_working_preparation_phase(
@@ -231,7 +227,7 @@ fn[I, O] prepare_request_program_normalization_owned(
         selected.audit_quote.0,
         selected.audit_quote.1,
       ) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(_) => ()
     }
     let work = match
@@ -241,7 +237,7 @@ fn[I, O] prepare_request_program_normalization_owned(
         @resources.NormalizationAudit,
         selected.limits.max_work.to_int64(),
       ) {
-      Err(issue) => return Err(Preparation(Work(issue)))
+      Err(issue) => raise Preparation(Work(issue))
       Ok(value) => value
     }
     selected.work = Some(work)
@@ -327,7 +323,7 @@ fn[I, O] prepare_request_program_normalization_owned(
         selected.baseline.0 + retained,
         selected.baseline.1 + retained,
       ) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(_) => ()
     }
     match @resources.resume_preparation_phase_work_continuation64(work) {
@@ -414,7 +410,7 @@ fn[I, O] prepare_request_program_normalization_owned(
       quote.0,
       quote.1,
     ) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   match @resources.resume_preparation_phase_work_continuation64(work) {
@@ -452,8 +448,9 @@ fn[I, O] prepare_request_program_normalization_owned(
     ClientRequestNormalizationIssue::Normalization(issue)
   })
   selected.result = Some(result)
-  if result is Err(issue) {
-    return fail_request_program_normalization(owner, selected, issue)
+  let normalized = match result {
+    Err(issue) => return fail_request_program_normalization(owner, selected, issue)
+    Ok(value) => value
   }
   match finish_request_program_normalization_work(owner) {
     Err(issue) =>
@@ -479,7 +476,7 @@ fn[I, O] prepare_request_program_normalization_owned(
         selected,
         Preparation(Capacity(issue)),
       )
-    Ok(_) => result
+    Ok(_) => normalized
   }
 }
 
@@ -488,15 +485,12 @@ fn[I] fail_request_program_normalization(
   owner : ClientRequestPreparation[I],
   selected : ClientRequestProgramNormalization,
   primary : ClientRequestNormalizationIssue,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   selected.result = Some(Err(primary))
   // Preserve the actual primary. A failed work return remains attached to this
   // SAME Request and is closed by its existing after-cleanup retirement.
   ignore(finish_request_program_normalization_work(owner))
-  Err(primary)
+  raise primary
 }
 
 ///|
@@ -550,13 +544,16 @@ fn[I] check_request_program_normalization_current(
     I,
     @publication_host.PreparedClientProgram,
   ],
-) -> Result[Unit, ClientRequestNormalizationIssue] {
+) -> Unit raise ClientRequestNormalizationIssue {
   owner.phase = Selecting
   let result = @resources.check_working_preparation_capacity_current(
     capacity, input,
   )
   owner.phase = ProgramCompiled
-  result.map_err(issue => Preparation(Capacity(issue)))
+  match result {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|

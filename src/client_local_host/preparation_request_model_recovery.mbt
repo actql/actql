@@ -672,17 +672,13 @@ fn[I] prepare_request_model_recovery_normalization_owned(
       }
     }
   }
-  match
-    prepare_request_program_normalization_owned(
-      owner,
-      input,
-      state,
-      capacity,
-      restored_wire=Some(wire),
-    ) {
-    Err(issue) => raise issue
-    Ok(value) => value
-  }
+  prepare_request_program_normalization_owned(
+    owner,
+    input,
+    state,
+    capacity,
+    restored_wire=Some(wire),
+  )
 }
 
 ///|
