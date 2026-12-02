@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {runtimeCore} from './runtime-core.mjs';
+import type {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
 
 // Exercise the actual Node association and forwarding with explicit Common
 // ports. Common's nominal compatibility and traversal are tested in Common;
@@ -17,6 +18,8 @@ type Check = {kind: 'chain' | 'commit'; original: unknown; args: unknown[]};
 type Calls = {begin: Preparation[]; finish: {preparation: Preparation; retained: boolean}[];
   cancel: Preparation[]; chain: Check[]; commit: Check[]};
 type Limits = Parameters<ReturnType<typeof runtimeCore>['publicationControl']['effectFreeChainValid']>[7];
+type PrepareEffectFreeCapture =
+  Parameters<Parameters<typeof createCapturedPublicationControls>[0]['strategyBeginOriginalEffectFreeCapturedRun']>[0];
 function fixture() {
   const calls: Calls = {begin: [], finish: [], cancel: [], chain: [], commit: []};
   let serial = 0;
@@ -50,8 +53,11 @@ function fixture() {
     strategyRunEvidenceIdentity: (value: FixtureContract) => value.identity,
     strategyRunEvidenceJson: (value: FixtureContract) => value.wire,
     strategyPublicationEvidenceWorkspace: (value: number) => value * 4,
-    strategyBeginOriginalEffectFreeCapturedRun(...args: unknown[]) {
-      assert.strictEqual(this, moon); return begin(args, false);
+    strategyBeginOriginalEffectFreeCapturedRun(prepare: PrepareEffectFreeCapture) {
+      assert.strictEqual(this, moon);
+      const build = (count: number, at: (index: number) => unknown) =>
+        Array.from({length: count}, (_, index) => at(index));
+      return prepare((...args) => begin(args, false), build, build, build, build, build);
     },
     strategyBeginEffectfulCapturedRun(...args: unknown[]) {
       assert.strictEqual(this, moon); return ok(begin(args, true));

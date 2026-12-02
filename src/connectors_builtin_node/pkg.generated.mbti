@@ -5546,7 +5546,7 @@ pub fn strategy_begin_effect_free_commit_check_retained(@run_publication.Capture
 
 pub fn strategy_begin_effectful_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.CapturedEffectSourceArtifact], Array[@run_publication.CapturedLocalEffectSourceEvidence], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.EffectPreviewIdentity, Array[String], Array[String], Int32, Int32, Int32, String?, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation raise NodeHostFailure
 
-pub fn strategy_begin_original_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation
+pub fn strategy_begin_original_effect_free_captured_run(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract], (Int32, (Int32) -> @run_publication.CapturedResultSnapshot) -> Array[@run_publication.CapturedResultSnapshot], (Int32, (Int32) -> @run_publication.PendingSourceStateAdvance) -> Array[@run_publication.PendingSourceStateAdvance], (Int32, (Int32) -> @run_publication.RunEvidenceValue) -> Array[@run_publication.RunEvidenceValue], (Int32, (Int32) -> @run_publication.BoundContentGeneration) -> Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation) -> @run_publication.CapturedRunIssuancePreparation
 
 pub fn strategy_begin_result_access_progress() -> @run_publication.ResultAccessProgress
 
@@ -7341,6 +7341,8 @@ type StrategyHostResultTransformation
 // Type aliases
 pub type CheckClientNodeGroupModelDemand = (@run_publication_host.ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, Int64, Int64, Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64) -> Result[ClientNodeGroupModelDemand, @client_local_host.ClientInstalledManagedRunIssue]
 
+pub type ClientCaptureInputArray[T] = (Int32, (Int32) -> T) -> Array[T]
+
 pub using @client_local_preparation {type ClientCheckSourceNamespace}
 
 pub using @client_local_preparation {type ClientCheckSourceSelectorNamespace}
@@ -7388,6 +7390,8 @@ pub type ClientNodeValuesSubmissionAuthority[A] = ((@run_publication_host.Client
 pub type ClientNodeValuesSubmissionReply = Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String]
 
 pub type ClientNodeValuesSubmitPreflight = (String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?)
+
+pub type ClientStartEffectFreeCapture = (@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32, Int32, Array[@run_publication.BoundContentGeneration]) -> @run_publication.CapturedRunIssuancePreparation
 
 pub type ProjectClientNodeGroupModelDemand = (Int32, (@run_publication_host.ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, Int64, Int64, Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64) -> Result[ClientNodeGroupModelDemand, @client_local_host.ClientInstalledManagedRunIssue]) -> Result[ClientNodeGroupModelDemand, @client_local_host.ClientInstalledManagedRunIssue]
 

@@ -1326,8 +1326,51 @@ pub fn strategy_captured_run_preparation_limits(
 }
 
 ///|
+pub type ClientCaptureInputArray[T] = (Int32, (Int32) -> T) -> Array[T]
+
+///|
+pub type ClientStartEffectFreeCapture = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.CapturedResultSnapshot],
+  Array[@publication.PendingSourceStateAdvance],
+  @publication.RunEvidenceValue,
+  Array[@publication.RunEvidenceValue],
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Array[@publication.BoundContentGeneration],
+) -> @publication.CapturedRunIssuancePreparation
+
+///|
 #export_name("strategyBeginOriginalEffectFreeCapturedRun")
 pub fn strategy_begin_original_effect_free_captured_run(
+  prepare : (
+    ClientStartEffectFreeCapture,
+    ClientCaptureInputArray[@publication.PublicationContract],
+    ClientCaptureInputArray[@publication.CapturedResultSnapshot],
+    ClientCaptureInputArray[@publication.PendingSourceStateAdvance],
+    ClientCaptureInputArray[@publication.RunEvidenceValue],
+    ClientCaptureInputArray[@publication.BoundContentGeneration],
+  ) -> @publication.CapturedRunIssuancePreparation,
+) -> @publication.CapturedRunIssuancePreparation {
+  prepare(
+    start_original_effect_free_capture,
+    Array::makei,
+    Array::makei,
+    Array::makei,
+    Array::makei,
+    Array::makei,
+  )
+}
+
+///|
+fn start_original_effect_free_capture(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],

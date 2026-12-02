@@ -37,6 +37,18 @@ type EffectCaptureEvidence = CaptureEvidence & Readonly<{
 type CapturePlan = Readonly<{name: string; wire: string}>;
 
 // Generated Common owns the opaque preparation and checked Result representations.
+type CaptureInputArray = (count: number, at: (index: number) => unknown) => unknown;
+type StartEffectFreeCapture = (runDefinition: unknown, invocation: unknown,
+  definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown,
+  snapshots: unknown, advances: unknown, authoring: unknown, models: unknown,
+  maxWireBytes: number, maxNodes: number, maxDepth: number, maxWorkspace: number,
+  contentGenerations: unknown) => unknown;
+
+function buildCaptureArray(build: CaptureInputArray, values: readonly unknown[],
+  project: (value: unknown) => unknown) {
+  return build(values.length, index => project(values[index]));
+}
+
 type CommonCaptureBindings = Readonly<{
   clientProgramAdvanceCapture(capture: unknown, quantum: number): unknown;
   clientProgramAdvanceSnapshot(snapshot: unknown, quantum: number): unknown;
@@ -67,10 +79,9 @@ type CommonCaptureBindings = Readonly<{
     localSources: unknown, advances: unknown, authoring: unknown, models: unknown, preview: unknown,
     planNames: unknown, planWires: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number,
     dependencyWire: string | undefined, maxWorkspace: number, contentGenerations: unknown): unknown;
-  strategyBeginOriginalEffectFreeCapturedRun(runDefinition: unknown, invocation: unknown,
-    definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown, snapshots: unknown,
-    advances: unknown, authoring: unknown, models: unknown, maxWireBytes: number, maxNodes: number,
-    maxDepth: number, maxWorkspace: number, contentGenerations: unknown): unknown;
+  strategyBeginOriginalEffectFreeCapturedRun(prepare: (begin: StartEffectFreeCapture,
+    contracts: CaptureInputArray, snapshots: CaptureInputArray, advances: CaptureInputArray,
+    evidence: CaptureInputArray, generations: CaptureInputArray) => unknown): unknown;
   strategyCapturedRunAdvance(preparation: unknown, quantum: number): unknown;
   strategyCapturedRunCancel(preparation: unknown): undefined;
   strategyCapturedRunFinish(preparation: unknown): unknown;
@@ -92,6 +103,7 @@ type CapturePorts = Readonly<{
   snapshotToken: (value: unknown) => unknown;
   sourceAdvanceToken: (value: unknown) => unknown;
   contentCaptures: (values?: readonly unknown[]) => readonly unknown[];
+  buildContentCaptures: (build: CaptureInputArray, values?: readonly unknown[]) => unknown;
   effectSourceToken: (value: unknown) => unknown;
   localEffectSourceToken: (value: unknown) => unknown;
   inspect: (contract: unknown, limits: CaptureLimits) => CaptureContract;
@@ -102,7 +114,7 @@ type CapturePorts = Readonly<{
 
 export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
   capturedComputationPreparations, computationPreviewTokens, token, evidenceToken, snapshotToken,
-  sourceAdvanceToken, contentCaptures, effectSourceToken, localEffectSourceToken,
+  sourceAdvanceToken, contentCaptures, buildContentCaptures, effectSourceToken, localEffectSourceToken,
   inspect, inspectSnapshot, inspectPreparedEffectCapturedRun, captureContractLimits,
 }: CapturePorts) {
   const capturedPreparationLimits = (preparation: unknown) => {
@@ -303,21 +315,23 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
         return finishProgramCapture(capture, signal);
       }
       const preparation = moon.strategyBeginOriginalEffectFreeCapturedRun(
-        token(chain.runDefinition),
-        token(chain.invocation),
-        chain.definitions.map(token),
-        chain.artifacts.map(token),
-        token(chain.manifest),
-        token(chain.receipt),
-        evidence.snapshots.map(snapshotToken),
-        evidence.pendingSourceStateAdvances.map(sourceAdvanceToken),
-        evidenceToken(evidence.authoringContext),
-        evidence.modelEvidence.map(evidenceToken),
-        limits.maxWireBytes,
-        limits.maxNodes,
-        limits.maxDepth,
-        moon.strategyPublicationEvidenceWorkspace(limits.maxNodes),
-        contentCaptures(evidence.contentGenerations),
+        (begin, contracts, snapshots, advances, originals, generations) => begin(
+          token(chain.runDefinition),
+          token(chain.invocation),
+          buildCaptureArray(contracts, chain.definitions, token),
+          buildCaptureArray(contracts, chain.artifacts, token),
+          token(chain.manifest),
+          token(chain.receipt),
+          buildCaptureArray(snapshots, evidence.snapshots, snapshotToken),
+          buildCaptureArray(advances, evidence.pendingSourceStateAdvances, sourceAdvanceToken),
+          evidenceToken(evidence.authoringContext),
+          buildCaptureArray(originals, evidence.modelEvidence, evidenceToken),
+          limits.maxWireBytes,
+          limits.maxNodes,
+          limits.maxDepth,
+          moon.strategyPublicationEvidenceWorkspace(limits.maxNodes),
+          buildContentCaptures(generations, evidence.contentGenerations),
+        ),
       );
       return finishCapturedPreparation(preparation, signal, true);
     },

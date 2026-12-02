@@ -613,16 +613,18 @@ function publicationControl(moon: RuntimeBindings) {
     }
     return value;
   };
-  const contentCaptures = (values: unknown) => {
+  const contentCaptureInputs = (values: unknown): readonly unknown[] => {
     if (values === undefined) return [];
     if (!Array.isArray(values)) throw new TypeError('Invalid Content capture inventory');
-    return values.map(value => {
-      const generation = serializationGenerationTokens.get(value);
-      if (generation === undefined) throw new TypeError('Foreign Client Content generation');
-      return compiledRunResult(moon.clientProgramSerializationCapture(generation),
-        'Client Content capture unavailable');
-    });
+    return values;
   };
+  const contentCaptureToken = (value: unknown) => {
+    const generation = serializationGenerationTokens.get(value as object);
+    if (generation === undefined) throw new TypeError('Foreign Client Content generation');
+    return compiledRunResult(moon.clientProgramSerializationCapture(generation),
+      'Client Content capture unavailable');
+  };
+  const contentCaptures = (values: unknown) => contentCaptureInputs(values).map(contentCaptureToken);
   const snapshotTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const effectSourceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const localEffectSourceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
@@ -834,6 +836,10 @@ function publicationControl(moon: RuntimeBindings) {
     createCapturedPublicationControls(moon, {
       capturedComputationPreparations, computationPreviewTokens, token, evidenceToken, snapshotToken,
       sourceAdvanceToken, contentCaptures, effectSourceToken, localEffectSourceToken,
+      buildContentCaptures(build, values) {
+        const selected = contentCaptureInputs(values);
+        return build(selected.length, index => contentCaptureToken(selected[index]));
+      },
       inspect, inspectSnapshot, inspectPreparedEffectCapturedRun, captureContractLimits,
     });
   const publicationValidationControls = createPublicationValidationControls(moon, {
