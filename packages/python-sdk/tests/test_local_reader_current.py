@@ -193,8 +193,10 @@ class SameReaderCurrentTests(unittest.TestCase):
         def current():
             binding._current_observer()
             if changing[0]:
-                store._connection.execute('UPDATE core_bytes SET payload=? WHERE key=?',
-                                          (b'changed-original', key))
+                changed = store._connection.execute(
+                    'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                    (b'changed-original', 'client_local_settings', 'manifest'))
+                self.assertEqual(changed.rowcount, 1)
 
         def inspect(reader):
             changing[0] = True

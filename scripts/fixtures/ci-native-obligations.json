@@ -280,7 +280,7 @@
     "previousJob": "client-distribution-native",
     "owner": "native-cli-installed",
     "script": "scripts/test-native-client.mjs",
-    "scriptSha256": "8ed40d04bcaa562d9be67e49e8b2ec195a7b7a6da5efd29c1935480bc6ed8364",
+    "scriptSha256": "f2648d4bcc2518b7bd908b8ebb1f03e789f25af0dc0a229ab9be020215d4de73",
     "retiredCiBuild": "moon build --target native --release src/cmd/native_client",
     "environmentPort": "ACTQL_TEST_NATIVE_CLIENT_BINARY"
   }

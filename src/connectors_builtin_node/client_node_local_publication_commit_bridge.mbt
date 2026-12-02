@@ -54,12 +54,13 @@ pub fn client_with_node_local_publication_commit(
         index, max_wire_bytes, max_nodes, max_depth,
       )
       is Ok((key, pointer)) {
-      match preparation.prepare_store_commit_rows(
-        view, schemas, max_wire_bytes, max_nodes, max_depth,
-      ) {
+      match
+        preparation.prepare_store_commit_rows(
+          view, schemas, max_wire_bytes, max_nodes, max_depth,
+        ) {
         Err(issue) => Err(issue)
         Ok(original) => {
-          let plan = { original: Some(original) }
+          let plan = { original: Some(original), }
           let accepted = consume(
             plan,
             key,

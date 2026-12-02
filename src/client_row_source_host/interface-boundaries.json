@@ -2239,7 +2239,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               },
               {
@@ -2527,7 +2527,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               },
               {
@@ -4282,7 +4282,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               },
               {
@@ -5187,7 +5187,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               },
               {
@@ -6773,7 +6773,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               }
             ]

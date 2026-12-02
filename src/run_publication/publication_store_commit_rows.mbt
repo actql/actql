@@ -27,13 +27,15 @@ pub fn PublicationCommitPreparation::prepare_store_commit_rows(
   for ordinal, schema in schemas {
     let binding = inputs.bindings[ordinal]
     guard contract_string(binding, "result_schema_cid") is Some(cid) &&
-      validate_result_schema_wire(cid, schema, max_wire_bytes, max_nodes, max_depth)
+      validate_result_schema_wire(
+        cid, schema, max_wire_bytes, max_nodes, max_depth,
+      )
       is Ok(_) else {
       return Err(CommitReferenceMismatch("store.schema"))
     }
     rows.push((cid, @utf8.encode(schema)))
   }
-  Ok({ preparation: self, view, schemas: rows })
+  Ok({ preparation: self, view, schemas: rows, })
 }
 
 ///|

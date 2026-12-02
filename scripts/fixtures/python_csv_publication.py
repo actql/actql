@@ -1,8 +1,11 @@
 """Independent readback of this fixture's closed Local publication metadata."""
 
+from contextlib import closing, contextmanager
 import hashlib
 import json
+from pathlib import Path
 import re
+import sqlite3
 
 
 def canonical_bytes(value):
@@ -27,27 +30,38 @@ def require_cid(value):
     return value
 
 
+@contextmanager
+def open_closed_publication(installation):
+    """Observe the original physically closed AQLP Store for this installation."""
+    path = Path(installation) / 'results' / '.actql-publication.sqlite3'
+    assert path.is_file() and path.resolve(strict=True) == path
+    assert all(not path.with_name(path.name + suffix).exists() for suffix in ('-journal', '-wal', '-shm'))
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)) as connection:
+        connection.execute('BEGIN')
+        assert connection.execute('PRAGMA application_id').fetchone() == (0x41514C50,)
+        yield connection
+
+
 def read_published_result_schemas(connection, run, run_id, oracle):
     """Follow only the actual Run's index and exact named Result dependencies."""
     assert connection.in_transaction and 1 <= len(oracle) <= 8
 
     def stored_bytes(namespace, address, maximum):
-        key = f'namespace:{len(namespace.encode("utf-8"))}:{namespace}:{address}'
         row = connection.execute(
-            "SELECT generation, CASE WHEN typeof(payload) = 'blob' AND "
-            "length(payload) BETWEEN 1 AND ? THEN payload END "
-            "FROM core_bytes WHERE key = ? COLLATE BINARY",
-            (maximum, key),
+            "SELECT revision, CASE WHEN typeof(body) = 'blob' AND "
+            "length(body) BETWEEN 1 AND ? THEN body END "
+            "FROM actql_records WHERE namespace = ? COLLATE BINARY AND record_key = ? COLLATE BINARY",
+            (maximum, namespace, address),
         ).fetchone()
-        assert row is not None and row[0] == 0 and type(row[1]) is bytes, key
+        assert row is not None and row[0] == 0 and type(row[1]) is bytes, (namespace, address)
         return row[1]
 
-    def contract(kind, cid):
+    def contract(kind, cid, identity_field=None):
         raw = stored_bytes('publication_contract', require_cid(cid), 32768)
         value = json.loads(raw)
         assert type(value) is dict and canonical_bytes(value) == raw
         assert value['version'] == 'actql-' + kind.replace('_', '-') + '/0.1'
-        identity = kind + '_cid'
+        identity = identity_field or kind + '_cid'
         preimage = dict(value)
         assert preimage.pop(identity) == cid and content_cid(preimage) == cid
         return value
@@ -69,6 +83,10 @@ def read_published_result_schemas(connection, run, run_id, oracle):
     manifest = contract('result_manifest', manifest_cid)
     assert manifest['run_definition_cid'] == run_definition_cid and manifest['invocation_cid'] == invocation_cid
     assert type(manifest['results']) is dict and set(manifest['results']) == set(oracle)
+    receipt_cid = index['run_receipt_cid']
+    receipt = contract('run_receipt', receipt_cid, 'receipt_identity_cid')
+    assert receipt['invocation_cid'] == invocation_cid
+    assert receipt['result_manifest_cid'] == manifest_cid and receipt['result_manifest'] == manifest
 
     binding_cids = index['durable_result_binding_cids']
     assert type(binding_cids) is list and len(set(binding_cids)) == len(binding_cids) == len(oracle)
@@ -109,4 +127,4 @@ def read_published_result_schemas(connection, run, run_id, oracle):
 
     assert not bindings and len({result['artifactCid'] for result in results.values()}) == len(results)
     return {'publicIndexCid': index_cid, 'manifestCid': manifest_cid, 'invocationCid': invocation_cid,
-            'results': results}
+            'runReceiptCid': receipt_cid, 'results': results}

@@ -1,5 +1,7 @@
 # Explicit public AQL format
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-public-aql-format/prepared-checks.mjs), [prepared-public.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-public-aql-format/prepared-public.mjs) refer to the linked historical revision.
+
 The adopted launch gap L1 requires `format: 'aql'`. This spelling selects the
 existing Text compiler, with the same typed declarations and explanatory
 check path as `aql-text`. The authored source format remains part of the

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { validate } from '../audit.mjs';
+import { semanticAuditFixture } from '../semantic-audit.fixture.mjs';
+import { hash } from '../../inventory.mjs';
 import { checkCore } from './source.mjs';
 import { maximum, growthCapacity, currentSlotsCeiling, liveSlotsCeiling, admitObservation } from './model.mjs';
 test('Int32 fallback preserves the exact requirement instead of wrapping allocation size', () => {
@@ -49,31 +52,29 @@ test('capacity audit requires the actual three native Map extent propositions', 
   const producer = readFileSync(new URL('./check.mjs', import.meta.url), 'utf8');
   assert(producer.includes("const nativeNames = ['table_bound', 'empty_extent', 'current_distinct'];"));
   assert(producer.includes("console.log('3 conditional native Map extent propositions checked;"));
-  const source = readFileSync(new URL('../audit.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('    assert.deepEqual(report.backingModel.command,');
-  const end = source.indexOf('\n  }\n  admitClaim(report.claim);', start);
-  assert(start > 0 && end > start);
-  const consume = Function('assert', 'hash', 'read', 'report', 'current', source.slice(start, end)) as
-    (assertions: typeof assert, hashValue: typeof hash, read: (path: string) => Buffer,
-      original: typeof report, source: typeof current) => unknown;
-  const log = ['6 array backing model propositions checked',
-    '4 restricted Map model propositions checked',
-    '3 conditional native Map extent propositions checked',
-    '3 selected native Array extent propositions checked'].join('\n');
-  const hash = (value: unknown) => String(value);
-  const current = {digest: 'original fixture Source digest'};
-  const report = {backingModel: {command: ['node', 'proofs/relation-pipeline/capacity/backing/check.mjs'],
-    exit: 0, sourceDigest: current.digest, logPath: 'same-model.log', logDigest: hash(log)}};
-  const verify = (value: string, original = report) => consume(assert, hash, path => {
-    assert.equal(path, 'same-model.log'); return Buffer.from(value);
-  }, original, current);
-  verify(log);
+  const artifact = Buffer.from('synthetic capacity artifact');
+  const digest = hash(artifact);
+  const artifactPath = `.artifacts/relation-pipeline/capacity/binaries/js/${digest}`;
+  const fixture = semanticAuditFixture(artifactPath, digest);
+  fixture.files.set(artifactPath, artifact);
+  const { backingModel } = fixture.report;
+  const log = fixture.read(backingModel.logPath).toString();
+  const verify = (value: string, original = backingModel) => validate(
+    { ...fixture.report, backingModel: original }, fixture.current, ['js'],
+    path => path === backingModel.logPath ? Buffer.from(value) : fixture.read(path),
+  );
+  assert.deepEqual(verify(log), {
+    cases: fixture.report.corpus.length, targets: ['js'], unconditionalAllocationBytes: false,
+  });
   for (const changed of [
     log.replace('3 conditional native Map', '4 conditional native Map'),
     log.replace('3 selected native Array', '2 selected native Array'),
     log.replace('4 restricted Map', '3 restricted Map'),
-  ]) assert.throws(() => verify(changed, {backingModel: {...report.backingModel, logDigest: hash(changed)}}));
-  assert.throws(() => verify(log, {backingModel: {...report.backingModel, exit: 1}}));
-  assert.throws(() => verify(log, {backingModel: {...report.backingModel, sourceDigest: 'foreign'}}));
-  assert.throws(() => verify(log, {backingModel: {...report.backingModel, logDigest: 'foreign'}}));
+  ]) {
+    assert.notEqual(changed, log);
+    assert.throws(() => verify(changed, { ...backingModel, logDigest: hash(changed) }), { code: 'ERR_ASSERTION' });
+  }
+  assert.throws(() => verify(log, { ...backingModel, exit: 1 }), { code: 'ERR_ASSERTION' });
+  assert.throws(() => verify(log, { ...backingModel, sourceDigest: 'foreign' }), { code: 'ERR_ASSERTION' });
+  assert.throws(() => verify(log, { ...backingModel, logDigest: 'foreign' }), { code: 'ERR_ASSERTION' });
 });

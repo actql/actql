@@ -39,6 +39,27 @@ type CapturedSource = Readonly<{
 type ProgramRetentionTimes = Readonly<{
   availableUntil: string; deleteBy: string; extensionCeilingAt: string; metadataDeleteBy: string;
 }>;
+type LocalResultRetentionPolicy = Readonly<{
+  retentionContractCid: string; effectiveDataPolicyCid: string;
+  metadataRetentionPolicyCid: string; clockContractCid: string;
+}>;
+export type PreparedLocalResultRetentionBody = Readonly<{
+  kind: 'prepared_local_result_retention';
+  policy: LocalResultRetentionPolicy; observedAt: string; retainUntil: string | undefined;
+}>;
+export function localResultRetentionPolicyWire(policy: LocalResultRetentionPolicy, times: ProgramRetentionTimes): string {
+  return JSON.stringify({
+    version: 'actql-result-retention-policy/0.1',
+    retention_contract_cid: policy.retentionContractCid,
+    effective_data_policy_cid: policy.effectiveDataPolicyCid,
+    available_until: times.availableUntil,
+    delete_by: times.deleteBy,
+    extension_ceiling_at: times.extensionCeilingAt,
+    metadata_retention_policy_cid: policy.metadataRetentionPolicyCid,
+    metadata_delete_by: times.metadataDeleteBy,
+    clock_contract_cid: policy.clockContractCid,
+  });
+}
 declare const localNodePublicationClock: unique symbol;
 type LocalNodePublicationClockOriginal = Readonly<{[localNodePublicationClock]: true}>;
 export type LocalNodePublicationClockSelection = ProgramRetentionTimes & Readonly<{
@@ -185,6 +206,40 @@ type EffectPreparationPorts = Readonly<{
     deferCatalogs?: boolean) => SourceUnit;
 }>;
 
+// The Common calculation consumes bounded timestamp DATA. Only the installed
+// Run projection lends its nominal clock to an original retention issuer.
+function localNodePublicationClockProjection(
+  moon: Pick<CommonEffectPreparationBindings, 'clientSelectLocalNodePublicationClock'>,
+  observedAt: string, retainUntil?: string,
+) {
+  if (typeof moon.clientSelectLocalNodePublicationClock !== 'function') {
+    throw new TypeError('LocalNodePublicationClockUnavailable');
+  }
+  const result = moon.clientSelectLocalNodePublicationClock(observedAt, retainUntil);
+  if (runtimeIsError(result)) throw new RangeError('InvalidLocalNodePublicationClock');
+  const selected = checked(result);
+  const original = runtimeOptionalField(selected, 0);
+  const availableUntil = runtimeOptionalField(selected, 1);
+  const deleteBy = runtimeOptionalField(selected, 2);
+  const extensionCeilingAt = runtimeOptionalField(selected, 3);
+  const metadataDeleteBy = runtimeOptionalField(selected, 4);
+  if (original === null || typeof original !== 'object' ||
+      typeof availableUntil !== 'string' || typeof deleteBy !== 'string' ||
+      typeof extensionCeilingAt !== 'string' || typeof metadataDeleteBy !== 'string') {
+    throw new TypeError('InvalidLocalNodePublicationClockProjection');
+  }
+  return {original: original as LocalNodePublicationClockOriginal,
+    availableUntil, deleteBy, extensionCeilingAt, metadataDeleteBy};
+}
+
+export function preparedLocalResultRetentionWire(
+  moon: Pick<CommonEffectPreparationBindings, 'clientSelectLocalNodePublicationClock'>,
+  body: PreparedLocalResultRetentionBody,
+): string {
+  return localResultRetentionPolicyWire(body.policy,
+    localNodePublicationClockProjection(moon, body.observedAt, body.retainUntil));
+}
+
 export function createEffectPreparationControls(moon: CommonEffectPreparationBindings, {
   admissionToken, token, evidenceToken, inspectAdmission, inspect, inspectEvidence,
   issuanceLimits, captureContractLimits, localEffectDependencyTokens, inferInvocationTokens,
@@ -192,26 +247,8 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
 }: EffectPreparationPorts) {
   return {
     selectLocalNodePublicationClock(observedAt: string, retainUntil?: string): LocalNodePublicationClockSelection {
-      if (typeof moon.clientSelectLocalNodePublicationClock !== 'function') {
-        throw new TypeError('LocalNodePublicationClockUnavailable');
-      }
-      const result = moon.clientSelectLocalNodePublicationClock(observedAt, retainUntil);
-      if (runtimeIsError(result)) throw new RangeError('InvalidLocalNodePublicationClock');
-      const selected = checked(result);
-      const original = runtimeOptionalField(selected, 0);
-      const availableUntil = runtimeOptionalField(selected, 1);
-      const deleteBy = runtimeOptionalField(selected, 2);
-      const extensionCeilingAt = runtimeOptionalField(selected, 3);
-      const metadataDeleteBy = runtimeOptionalField(selected, 4);
-      if (original === null || typeof original !== 'object' ||
-          typeof availableUntil !== 'string' || typeof deleteBy !== 'string' ||
-          typeof extensionCeilingAt !== 'string' || typeof metadataDeleteBy !== 'string') {
-        throw new TypeError('InvalidLocalNodePublicationClockProjection');
-      }
-      return Object.freeze({
-        original: original as LocalNodePublicationClockOriginal,
-        observedAt, retainUntil, availableUntil, deleteBy, extensionCeilingAt, metadataDeleteBy,
-      });
+      const {original, ...times} = localNodePublicationClockProjection(moon, observedAt, retainUntil);
+      return Object.freeze({original, observedAt, retainUntil, ...times});
     },
     checkClientRunDefinitionBinding(checkedProgram: unknown, admission: unknown, definition: unknown) {
       if (typeof moon.clientProgramCheckRunBinding !== 'function' ||

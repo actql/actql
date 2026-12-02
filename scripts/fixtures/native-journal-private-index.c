@@ -38,9 +38,11 @@ static int counted_rmdir(const char *path) {
   namespace_cleanup_count++;
   return rmdir(path);
 }
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__)
 static int path_fault;
 static int path_observations;
+#endif
+#ifdef __APPLE__
 static int controlled_path_attributes(int fd, struct attrlist *attributes,
     void *buffer, size_t bytes, unsigned long options) {
   path_observations++;
@@ -55,6 +57,20 @@ static int controlled_path_attributes(int fd, struct attrlist *attributes,
   return result;
 }
 #define fgetattrlist(...) controlled_path_attributes(__VA_ARGS__)
+#elif defined(__linux__)
+static ssize_t controlled_path_readlink(const char *path, char *buffer,
+    size_t bytes) {
+  path_observations++;
+  assert(strncmp(path, "/proc/self/fd/", sizeof("/proc/self/fd/") - 1) == 0);
+  assert(bytes == PATH_MAX);
+  if (path_fault == 1) {
+    errno = ENOTSUP;
+    return -1;
+  }
+  if (path_fault == 2) return (ssize_t)bytes;
+  return readlink(path, buffer, bytes);
+}
+#define readlink(...) controlled_path_readlink(__VA_ARGS__)
 #endif
 static int controlled_fstat(int fd, struct stat *info) {
   if (fail_stat) {
@@ -91,6 +107,8 @@ static int controlled_close(int fd) {
 #undef fstat
 #ifdef __APPLE__
 #undef fgetattrlist
+#elif defined(__linux__)
+#undef readlink
 #endif
 
 int main(int argc, char **argv) {
@@ -188,14 +206,14 @@ int main(int argc, char **argv) {
       ? argv[2] : getenv("TMPDIR"));
     assert(original_scratch != NULL);
     assert(setenv("TMPDIR", "/not-the-original-command-scratch", 1) == 0);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__)
     path_fault = strcmp(argv[1], "selected-path-unsupported") == 0 ? 1 :
       strcmp(argv[1], "selected-path-truncated") == 0 ? 2 : 0;
     fail_close = strcmp(argv[1], "selected-path-close-unknown") == 0;
 #endif
     actql_journal_inspection *selected = inspection_open_bounded_original(
       path, (int32_t)strlen(source), 1024, original_scratch, 1, NULL);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__)
     if (path_fault || strcmp(argv[1], "selected-path-overlap") == 0) {
       assert(!selected->ready && selected->directory == NULL &&
         selected->path_descriptor == -1 && !selected->path_close_errno);

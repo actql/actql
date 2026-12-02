@@ -78,6 +78,46 @@ pub fn client_saved_submission_admission_wire(
 }
 
 ///|
+/// A problem on the first physical row is an outright refusal. Subsequent
+/// problems retain the existing accepted preparation-failure disposition.
+pub fn client_saved_submission_public_phase(
+  value : ClientSavedSubmissionSnapshot,
+) -> String {
+  if value.record.run_admission is Some(_) {
+    "ready"
+  } else if value.record.preparation_problem is Some(_) {
+    if value.submission.revision == 0L {
+      "not_accepted"
+    } else {
+      "preparation_failed"
+    }
+  } else {
+    "preparing"
+  }
+}
+
+///|
+/// Verify the same attempt relationship for an initial problem before lending
+/// it to a lookup caller. Existing positive and later failure rows do no read.
+pub fn[E] confirm_client_saved_initial_problem_attempt(
+  value : ClientSavedSubmissionSnapshot,
+  namespace_id : String,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[Unit, E] {
+  if value.record.preparation_problem is None || value.submission.revision != 0L {
+    return Ok(())
+  }
+  read_client_submission_preparing_attempt(
+    namespace_id,
+    value.record.reference,
+    value.record.intent,
+    read,
+    custody_lost,
+  ).bind(attempt => if attempt is Some(_) { Ok(()) } else { Err(custody_lost) })
+}
+
+///|
 /// Candidate bytes for the SAME accepted original after a known preparation
 /// failure. This neither writes nor acknowledges a transaction. A terminal
 /// outcome, foreign intent or existing Run cannot be rewritten by this view.
@@ -85,6 +125,10 @@ pub fn client_saved_submission_preparation_failure_body(
   value : ClientSavedSubmissionSnapshot,
   intent : ClientSubmittedIntent,
   problem : (String, String),
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[Bytes, ClientSavedSubmissionViewIssue] {
   let original = value.record
   guard original.run_admission is None &&
@@ -100,5 +144,14 @@ pub fn client_saved_submission_preparation_failure_body(
     client_submission_reference_record_wire(original.reference),
     original.intent,
     preparation_problem=Some(problem),
-  ).map_err(_ => Encoding)
+    before_construction~,
+  )
+  .bind(body => {
+    if body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES {
+      Ok(body)
+    } else {
+      Err(CapacityExceeded)
+    }
+  })
+  .map_err(_ => Encoding)
 }

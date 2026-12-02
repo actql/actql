@@ -3537,7 +3537,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined, undefined);
         const compilation = preparation.managedComputeCompilationOriginal(moon, prepared);
         if (managedRun == null || compilation == null) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
-        const plan = sourceFreeValuesPlan({moon, control, preparedProgram: prepared, installedValuesPolicy,
+        const planForCompilation = moon.clientProgramRequiresTaskCompilation(prepared)
+          ? sourceFreeTaskPlan : sourceFreeValuesPlan;
+        const plan = planForCompilation({moon, control, preparedProgram: prepared, installedValuesPolicy,
           requestIdentity: requested, ...scope, storeAuthorityCid: authorityCid(), now, compilationOriginal: compilation,
           publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
           publicationPreparation: preparation.managedComputePublicationPreparation(moon, prepared),
@@ -3678,7 +3680,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return Object.freeze({issue: retainedState.kind, withCurrent: observation.withCurrent});
               }
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
-                dispatch.operation(ref) !== undefined, settled !== undefined, settled?.causes.failureObserved === true));
+                dispatch.live(ref), settled !== undefined, settled?.causes.failureObserved === true));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }
@@ -3881,7 +3883,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
           throw clientOperationError('RunStateAccessDenied');
         }
-        const active = dispatch.operation(ref);
+        const active = dispatch.waitForPublication(ref);
         if (active !== undefined) {
           let abort!: () => void;
           const cancellation = new Promise<never>((_, reject) => {

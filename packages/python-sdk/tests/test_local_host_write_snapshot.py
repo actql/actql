@@ -1,6 +1,7 @@
 """Actual fenced SQLite/current loans with scalar Core, not product acceptance."""
 import copy
 from contextlib import closing
+import json
 import sqlite3
 import unittest
 from unittest.mock import patch
@@ -19,7 +20,8 @@ class OriginalHostWriteSnapshotTests(unittest.TestCase):
     def test_same_write_snapshot_and_fresh_successor_lookup_do_not_resend(self):
         _, store, core, _, _, _, _, calls, _, _, binding = self.fixture()
         key = store.namespaced_key('client_runs', 'original')
-        write = ByteWrite(key, None, b'opaque-Core-candidate')
+        definition = json.dumps({'run_definition_cid': 'sha256:' + 'a' * 64})
+        write = ByteWrite(key, None, json.dumps({'run_definition': definition}).encode())
         inspected = []
         def inspect(reader):
             def consume(current):
@@ -102,8 +104,9 @@ class OriginalHostWriteSnapshotTests(unittest.TestCase):
         loan = binding._current
         write = ByteWrite('candidate', None, b'candidate')
         def current():
-            if store._connection.execute('SELECT EXISTS(SELECT 1 FROM core_bytes WHERE key=?)',
-                                         (write.key,)).fetchone()[0]:
+            if store._connection.execute(
+                    'SELECT EXISTS(SELECT 1 FROM main.actql_records WHERE namespace=? AND record_key=?)',
+                    ('', write.key)).fetchone()[0]:
                 (path / 'source' / 'account.json').write_bytes(b'changed-original')
             binding.current()
         with binding.fenced() as fences:
@@ -196,8 +199,9 @@ class OriginalHostWriteSnapshotTests(unittest.TestCase):
         self.assertTrue(binding.close())
         failed.exception.cleanup_store.close()
         with closing(connect((path / 'state' / 'client.sqlite3').as_uri() + '?mode=ro', uri=True)) as reopened:
-            self.assertIsNone(reopened.execute('SELECT 1 FROM core_bytes WHERE key = ?',
-                                               ('candidate',)).fetchone())
+            self.assertIsNone(reopened.execute(
+                'SELECT 1 FROM main.actql_records WHERE namespace=? AND record_key=?',
+                ('', 'candidate')).fetchone())
 
 
 if __name__ == '__main__':
