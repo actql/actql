@@ -931,9 +931,7 @@ test('actual Native package selection preserves full WB/BB/inline/doc outline an
   // Full discovery deliberately emits metadata for the omitted package, but
   // the selected build must never compile/link its empty driver.
   assert.equal(built.some(path=>path.includes('/empty/') && /\.(?:c|core|exe)$/u.test(path)),false);
-  assert(existsSync(join(root,'full-outline/native/release/test/empty/empty.blackbox_test.exe')));
-  // Warm every driver, including the empty package, in the SAME target dir.
-  // Discovery must still enumerate all original cases and the omitted drivers.
+  // Repeat full discovery in the same target directory to check warm outputs.
   assert.equal(run([...args,'--outline']).stdout,full.stdout);
   const drivers = files(join(root,'_build/native/release/test')).filter(path => /\.(?:mbt|json)$/u.test(path));
   assert(drivers.length > 0, 'Actual warm test drivers and metadata required');

@@ -26,9 +26,10 @@ extern "js" fn append_js_client_infer_occurrence(
 pub fn client_program_composed_infer_occurrences(
   prepared : @publication_host.PreparedClientProgram,
 ) -> Result[JsClientInferOccurrences, @infer_host.Issue] {
-  match @publication_host.prepared_client_composed_infer_occurrences_into(
-    prepared, make_js_client_infer_occurrences, append_js_client_infer_occurrence,
-  ) {
+  match
+    @publication_host.prepared_client_composed_infer_occurrences_into(
+      prepared, make_js_client_infer_occurrences, append_js_client_infer_occurrence,
+    ) {
     Some(occurrences) => Ok(occurrences)
     None => Err(@infer_host.InvalidAdvance)
   }

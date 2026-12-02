@@ -10,8 +10,11 @@ type TrackedSource = {mode: string; object: string; path: string};
 type GitCommand = (args: string[]) => string;
 type DiscoveryOptions = {repository?: string; git?: GitCommand; execute?: typeof execFileSync};
 type MoonGraphNode = {module: string; rel: string; source?: {kind: string; path: string}};
+const graphTargets = ['js', 'wasm', 'native'] as const;
+type MoonGraphTarget = (typeof graphTargets)[number];
 type MoonCompilerGraph = {
   version: unknown;
+  target: unknown;
   status: unknown;
   error: unknown;
   logs: unknown;
@@ -76,8 +79,10 @@ function trackedTree(git: GitCommand): TrackedSource[] {
   });
 }
 
-export function normalizeMoonGraph(graph: MoonCompilerGraph, tree: readonly TrackedSource[], repository: string) {
-  assert.equal(graph?.version, 2, 'Unknown pinned Moon package graph schema');
+export function normalizeMoonGraph(graph: MoonCompilerGraph, tree: readonly TrackedSource[], repository: string,
+  target: MoonGraphTarget = 'js') {
+  assert.equal(graph?.version, 3, 'Unknown pinned Moon package graph schema');
+  assert.equal(graph.target, target, 'Moon package graph belongs to another backend');
   assert.equal(graph.status, 'success'); assert.equal(graph.error, null);
   assert(Array.isArray(graph.logs) && graph.logs.length === 0, 'Moon graph has diagnostics');
   assert(Array.isArray(graph.nodes) && Array.isArray(graph.edges) && Array.isArray(graph.root));
@@ -189,9 +194,15 @@ export function readMoonTestPlan(paths: readonly string[], base: string, {reposi
   assert.equal(git(['diff', 'HEAD', '--', 'src', 'vendor', 'moon.mod']), '', 'Dirty compiler inputs');
   assert.equal(git(['ls-files', '--others', '--exclude-standard', '--', 'src', 'vendor']), '', 'Untracked compiler inputs');
   const tree = trackedTree(git);
-  const graph: MoonCompilerGraph = JSON.parse(execute('moon', ['tree', '--package', '--json'],
-    {cwd:repository, encoding:'utf8', timeout:60000, maxBuffer:16 * 1024 ** 2}));
-  const plan = planMoonTests(paths, normalizeMoonGraph(graph, tree, repository), tree);
+  // Schema 3 contains only the chosen backend's imports. Keep importers from
+  // all tested backends in the shared selection, including Native-only edges.
+  const graphs = graphTargets.map(target => {
+    const graph: MoonCompilerGraph = JSON.parse(execute('moon', ['tree', '--package', '--json', '--target', target],
+      {cwd:repository, encoding:'utf8', timeout:60000, maxBuffer:16 * 1024 ** 2}));
+    return normalizeMoonGraph(graph, tree, repository, target);
+  });
+  const edges = [...new Map(graphs.flatMap(graph => graph.edges.map(edge => [JSON.stringify(edge), edge] as const))).values()];
+  const plan = planMoonTests(paths, {...graphs[0]!, edges, digest:hash(graphs.map(graph => graph.digest))}, tree);
   assert.equal(git(['rev-parse', 'HEAD']).trim(), head, 'Source changed during graph discovery');
   assert.equal(git(['diff', 'HEAD', '--', 'src', 'vendor', 'moon.mod']), '', 'Compiler inputs changed during discovery');
   assert.equal(git(['ls-files', '--others', '--exclude-standard', '--', 'src', 'vendor']), '', 'New compiler inputs during discovery');

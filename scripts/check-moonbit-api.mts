@@ -58,7 +58,7 @@ export function checkInterfaces(root: string) {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
   const relevantReport = withoutTargetOnlyPackages(root, report);
-  // Pinned moon 94521db reports divergence with exit code zero.
+  // Moon can report interface divergence with exit code zero.
   // The live-tool regression test must accompany toolchain upgrades.
   if (/^# Package .* (?:has diverging interfaces across backends:|has requested interfaces different from canonical backend)/m.test(relevantReport)) {
     throw new Error(

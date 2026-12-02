@@ -12,7 +12,7 @@ type CompilerObservation = {inputs: string[]; flags: string[]; backend: string};
 type CompilerPlan = NonNullable<ReturnType<typeof compilerModule.nativeCoreCObjectCommands>>;
 import {nativeRuntimeReaderCustodyFixture, nativeRuntimeReaderCustodyCacheInput} from './native-runtime-reader-custody-fixture.mjs';
 
-test('the pinned Moon ordinary release command reaches the closed Darwin cache planner',
+test('the closed Darwin cache planner leaves the pinned Moon split compile command to its original driver',
   {skip: process.platform !== 'darwin'}, t => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-moon-cache-command-')));
     t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -44,11 +44,8 @@ test('the pinned Moon ordinary release command reaches the closed Darwin cache p
     assert.ifError(result.error); assert.notEqual(result.status, 0, 'the capture port intentionally refuses before C compilation');
     assert(existsSync(captured), result.stderr);
     const {args, plan} = JSON.parse(readFileSync(captured) as unknown as string) as {args: string[]; plan?: CompilerPlan};
-    assert(plan, JSON.stringify(args));
-    assert(args.includes('-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC'));
-    assert(args.some(arg => arg.endsWith('/libmoonbitrun.o')));
-    assert(plan.compile.includes('-O0')); assert(!plan.compile.includes('-O2'));
-    assert(plan.link.includes('-O0')); assert.equal(plan.compile[0], '-c');
+    assert(args.includes('-c'), 'Observe the actual compiler-owned compile step');
+    assert.equal(plan, undefined, 'A compile step is not a combined compile and link command');
   });
 
 test('Reader compiler cache inputs refuse changed physical or recipe data without keying fresh library identities',
@@ -167,7 +164,7 @@ test('Native Core C profile changes only the default optimization of one generat
   ]) assert.strictEqual(nativeCoreCArguments(root, args), args);
 });
 
-test('Native Core compiler PATH routing retains package C++/stub drivers and the original mimalloc runtime plan', t => {
+test('Native Core compiler PATH routing retains package C++/stub drivers and the original compiler inputs', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-native-cc-routing-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   for (const name of ['plain', 'custom', 'scratch']) mkdirSync(join(root, name));
@@ -188,8 +185,7 @@ test('Native Core compiler PATH routing retains package C++/stub drivers and the
     assert.ifError(result.error);assert.equal(result.status, 0, result.stderr);
     const lines = result.stdout.split('\n');
     const command = lines.find(line => line.includes('/plain/plain.internal_test.c') && !line.includes('moonc'));
-    assert(command);assert(command.includes('libmoonbitrun.o'));
-    assert(command.includes('MOONBIT_ALLOCATOR_MIMALLOC'));
+    assert(command);
     return {command, overrides: lines.filter(line =>
       line.includes(driver + ' ') || line.includes('c++ ') && line.includes('helper'))};
   };

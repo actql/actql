@@ -8,12 +8,13 @@ import { inspectNativeArrays, type ArrayName } from './native-array.mjs';
 // Each bound concerns a current container, not a sum of unique allocations.
 type ArrayBounds = Record<ArrayName | 'keep' | 'terms' | 'outputRows' | 'outputCells' |
   'outputMaxRow' | 'values' | 'slotRoots' | 'outputRow' | 'checkedRow' | 'captureRow', bigint>;
-export function pipelineBounds(testCase: Case, registry: Registry, target: string): ArrayBounds {
-  assert(['js', 'wasm', 'native'].includes(target));
+function pipelineInput(testCase: Case, registry: Registry) {
   const obligations = inputs(testCase, registry);
   assert.equal(obligations.length, 1);
-  const { rows: n, width: w } = obligations[0];
-  const grown = (h: number) => target === 'js' ? BigInt(h) : currentSlotsCeiling(h);
+  return obligations[0];
+}
+function arrayBounds({ rows: n, width: w }: ReturnType<typeof pipelineInput>): ArrayBounds {
+  const grown = currentSlotsCeiling;
   return {
     inputNames: BigInt(w), outputNames: BigInt(w), snapshot: 0n, rowSources: 0n,
     keep: grown(n), terms: grown(w), sortedIndices: grown(n),
@@ -23,6 +24,11 @@ export function pipelineBounds(testCase: Case, registry: Registry, target: strin
     checkedRow: grown(w), captureRow: grown(w),
   };
 }
+export function pipelineBounds(testCase: Case, registry: Registry, target: string): ArrayBounds {
+  assert(['js', 'wasm', 'native'].includes(target));
+  return arrayBounds(pipelineInput(testCase, registry));
+}
+
 type PipelineFault = MapFault & Readonly<{
   metadataPreparation?: Readonly<Record<string, unknown>>;
   arrayCapacity?: Record<keyof ReturnType<typeof pipelineBounds>, number>;
@@ -37,7 +43,8 @@ export function inspectPipelineBacking(testCase: Case, observation: PipelineObse
   requestedTarget: string, executionTarget: string): PipelineInspection {
   assert.equal(executionTarget, requestedTarget, 'Backing execution belongs to another target');
   const maps = inspectPipelineMaps(testCase, observation, registry, requestedTarget, executionTarget);
-  const bounds = pipelineBounds(testCase, registry, requestedTarget);
+  const input = pipelineInput(testCase, registry);
+  const bounds = arrayBounds(input);
   const events = observation.faults.filter(e => e.kind === 'capacity observation' &&
     (['start', 'checkpoint', 'before-cleanup', 'after-cleanup'] as readonly unknown[]).includes(e.event));
   assert(events.length > 0, 'Missing actual container-capacity observations');
@@ -72,16 +79,15 @@ export function inspectPipelineBacking(testCase: Case, observation: PipelineObse
     if (requestedTarget === 'native') {
       selectedArrayExtents.push(inspectNativeArrays(e.nativeArrays, e.arrayCapacity, bounds));
     } else assert.equal(e.nativeArrays, undefined, 'Native Array descriptors belong to another target');
-    if (requestedTarget === 'js') {
-      // These are visible lengths on JS, never observations of engine storage.
-      assert.equal(e.arrayCapacity.keep, e.keep);
-      assert.equal(e.arrayCapacity.terms, e.terms);
-      assert.equal(e.arrayCapacity.outputRows, e.outputRows);
-      assert.equal(e.arrayCapacity.outputCells, e.outputCells);
+    for (const name of ['keep', 'terms', 'outputRows', 'outputCells'] as const) {
+      const filled = e[name];
+      assert(filled !== undefined && Number.isSafeInteger(filled) && filled >= 0, 'Invalid filled entry count');
+      assert(BigInt(filled) <= input[name], `${name} filled entries exceed independent input bound`);
+      assert(filled <= e.arrayCapacity[name], `${name} filled entries exceed observed slots`);
     }
   }
   return { target: requestedTarget, observations: events.length,
-    units: requestedTarget === 'js' ? 'visible elements' : 'current fixed-buffer slots',
+    units: 'current fixed-buffer slots',
     uniqueAllocationSum: false, allocationBytes: false,
     ...(maps.conditionalNativeRequestedExtent ? {
       conditionalNativeRequestedExtent: maps.conditionalNativeRequestedExtent,
