@@ -419,7 +419,7 @@ pub fn[I, A] construct_request_effect_materials(
     A,
     @publication_host.ClientEffectRunMaterialsIssue,
   ],
-) -> Result[A, ClientRequestProgramPlanIssue] {
+) -> A raise ClientRequestProgramPlanIssue {
   guard owner.phase == EffectPlanReserved &&
     owner.effect_capacity is Some(capacity) &&
     owner.compiled_effect is Some(original_prepared) &&
@@ -430,7 +430,7 @@ pub fn[I, A] construct_request_effect_materials(
     ) &&
     owner.input is Some(original) &&
     physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   construct_request_original_materials_owned(
     owner,
@@ -463,11 +463,11 @@ fn[I, O, A] construct_request_original_materials_owned(
     A,
     ClientRequestProgramPlanIssue,
   ],
-) -> Result[A, ClientRequestProgramPlanIssue] {
+) -> A raise ClientRequestProgramPlanIssue {
   let previous_phase = owner.phase
   let base = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   // One Model Plan field retains its already-funded original ticket. Admit
@@ -494,10 +494,10 @@ fn[I, O, A] construct_request_original_materials_owned(
     is Some(base_r) &&
     @execution.checked_preparation_add_product(base.1, control, 1L)
     is Some(base_e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[A, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       match
         @resources.reserve_working_preparation_phase(
@@ -645,4 +645,5 @@ fn[I, O, A] construct_request_original_materials_owned(
     },
     () => if owner.phase == Selecting { owner.phase = previous_phase },
   )
+  result.unwrap_or_error()
 }

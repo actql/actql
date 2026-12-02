@@ -854,7 +854,7 @@ fn[I, A] construct_request_model_run_materials_on_request(
     physical_equal(original, input) else {
     raise Preparation(ForeignOriginal)
   }
-  let result = construct_request_original_materials_owned(
+  construct_request_original_materials_owned(
     owner,
     input,
     capacity,
@@ -874,8 +874,4 @@ fn[I, A] construct_request_model_run_materials_on_request(
     extra_scratch_bytes~,
     construct,
   )
-  match result {
-    Err(issue) => raise issue
-    Ok(value) => value
-  }
 }

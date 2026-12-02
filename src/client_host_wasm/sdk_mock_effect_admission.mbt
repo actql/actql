@@ -147,27 +147,25 @@ fn prepare_sdk_mock_effect(
     Ok(value) => value
   }
   let prepared = @host.client_effect_compilation_owner(compilation)
-  let (materials, retention) = match
-    @local_host.construct_request_effect_materials(
-      parent,
-      preparation.slot,
-      prepared,
-      fund => {
-        issue_sdk_mock_effect_materials(
-          configuration,
-          sdk,
-          effect.request,
-          compilation,
-          normalization,
-          run_id,
-          at,
-          fund,
-        )
-      },
-    ) {
-    Err(Preparation(issue)) => return mock_project_request_issue(issue)
-    Err(_) => return -34
-    Ok(value) => value
+  let (materials, retention) = @local_host.construct_request_effect_materials(
+    parent,
+    preparation.slot,
+    prepared,
+    fund => {
+      issue_sdk_mock_effect_materials(
+        configuration,
+        sdk,
+        effect.request,
+        compilation,
+        normalization,
+        run_id,
+        at,
+        fund,
+      )
+    },
+  ) catch {
+    Preparation(issue) => return mock_project_request_issue(issue)
+    _ => return -34
   }
   match run_configuration_current(value, configuration) {
     Err(code) => return code

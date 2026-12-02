@@ -913,7 +913,10 @@ test "original material Plan view admits its one reference before the same callb
           entered.val += 1
           Ok(())
         },
-      )
+      ) catch {
+        issue => return Err(issue)
+      }
+      Ok(())
     }
     let blocked = @resources.reserve_capacity(
       f.parent.ledger,
