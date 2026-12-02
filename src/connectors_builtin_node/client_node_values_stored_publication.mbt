@@ -52,7 +52,7 @@ pub fn client_with_node_values_stored_publication(
   max_capture_bytes : Int,
   reserve : (Int) -> Bool,
   reserve_capture : (Int) -> Bool,
-  make_capture_read : (((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead),
+  make_capture_read : ((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -79,9 +79,22 @@ pub fn client_with_node_values_stored_publication(
     Err(_) => return Err(OriginalChanged)
   }
   with_node_values_stored_publication_original(
-    request, definition, binding, fence, installation, store, namespace_id, observed_authority_cid,
-    coordinates, physical_read, current,
-    Some((max_results, max_capture_bytes, reserve, reserve_capture, make_capture_read)),
+    request,
+    definition,
+    binding,
+    fence,
+    installation,
+    store,
+    namespace_id,
+    observed_authority_cid,
+    coordinates,
+    physical_read,
+    current,
+    Some(
+      (
+        max_results, max_capture_bytes, reserve, reserve_capture, make_capture_read,
+      ),
+    ),
     consume,
   )
 }
@@ -186,8 +199,13 @@ fn with_node_values_stored_publication_original(
     ) -> Result[Bool, Int] {
       guard current() &&
         client_node_local_publication_store_matches_run(
-          store, installation, original, @publication.publication_contract_identity(original),
-          binding, observed_authority_cid, coordinates,
+          store,
+          installation,
+          original,
+          @publication.publication_contract_identity(original),
+          binding,
+          observed_authority_cid,
+          coordinates,
         ) else {
         return Err(1)
       }
@@ -197,8 +215,10 @@ fn with_node_values_stored_publication_original(
           scalar_words: extent.2,
           owned_utf16_units: 0L,
           owned_wire_bytes: 0L,
-        }) is Some(bytes) &&
-        bytes > 0L && bytes <= 2147483647L else {
+        })
+        is Some(bytes) &&
+        bytes > 0L &&
+        bytes <= 2147483647L else {
         return Ok(false)
       }
       Ok(reserve(bytes.to_int()))
@@ -216,13 +236,16 @@ fn with_node_values_stored_publication_original(
           is Some(preflight) else {
           return false
         }
-        let peak = @execution.execution_capacity_execution_bytes(preflight) + bytes
+        let peak = @execution.execution_capacity_execution_bytes(preflight) +
+          bytes
         peak > 0L && peak <= 2147483647L && reserve_capture(peak.to_int())
       })
   }
   let fund_capture = funding.map(original_funding => {
     let (_, maximum, _, reserve_capture, _) = original_funding
-    let lend = (extent : @publication.EffectPreviewIdentityConstructionInventory) => {
+    let lend = (
+      extent : @publication.EffectPreviewIdentityConstructionInventory,
+    ) => {
       guard current() &&
         @execution.preparation_representation_cost({
           record_headers: extent.record_headers,
@@ -230,8 +253,10 @@ fn with_node_values_stored_publication_original(
           scalar_words: extent.scalar_words,
           owned_utf16_units: extent.owned_utf16_units,
           owned_wire_bytes: extent.owned_wire_bytes,
-        }) is Some(bytes) &&
-        bytes > 0L && bytes <= 2147483647L else {
+        })
+        is Some(bytes) &&
+        bytes > 0L &&
+        bytes <= 2147483647L else {
         return false
       }
       reserve_capture(bytes.to_int())

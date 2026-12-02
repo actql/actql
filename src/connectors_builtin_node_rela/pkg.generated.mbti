@@ -2883,6 +2883,8 @@ pub fn client_program_whole_source_target(@client_row_source_host.RowInputAcquis
 
 pub fn client_program_with_relation_sample_journal(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientCheckedRelationSampleProfile, @client_local_host.InstalledRelationSamplePrefix, () -> Bool, (String, String, String, String, String, () -> Bool, Int) -> Bool) -> Result[Unit, @client_local_host.InstalledRelationSampleAdoptionIssue]
 
+pub fn client_program_with_request_result_capture_scratch(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, ((Int) -> Bool) -> Bool) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
+
 pub fn client_program_with_values_row_limit(@run_publication_host.PreparedClientProgram, Int) -> @run_publication_host.PreparedClientProgram?
 
 pub fn client_project_catalog_admission_construction_capacity(String) -> @execution_relation.ExecutionCapacity?
