@@ -39,10 +39,60 @@ pub fn prepare_original_effect_free_capture_plan(
   // These private reference inventories sever every caller-owned Array alias.
   // Nominal children (contracts, snapshots and canonical values) are immutable.
   // The Host funds this count-derived copy packet before entering this function.
-  let definitions = definitions.copy()
-  let artifacts = artifacts.copy()
-  let snapshots = snapshots.copy()
-  let models = models.copy()
+  prepare_copied_effect_free_capture_plan(
+    run_definition,
+    invocation,
+    definitions.copy(),
+    artifacts.copy(),
+    manifest,
+    receipt,
+    snapshots.copy(),
+    authoring,
+    models.copy(),
+    limits,
+  )
+}
+
+///|
+/// The installed JS caller copies the four borrowed inventories after funding.
+pub fn prepare_original_effect_free_capture_plan_from_fixed_arrays(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : FixedArray[PublicationContract],
+  artifacts : FixedArray[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  snapshots : FixedArray[CapturedResultSnapshot],
+  authoring : RunEvidenceValue,
+  models : FixedArray[RunEvidenceValue],
+) -> CapturedRunConstructionPlan? {
+  prepare_copied_effect_free_capture_plan(
+    run_definition,
+    invocation,
+    Array::from_fixed_array(definitions),
+    Array::from_fixed_array(artifacts),
+    manifest,
+    receipt,
+    Array::from_fixed_array(snapshots),
+    authoring,
+    Array::from_fixed_array(models),
+    None,
+  )
+}
+
+///|
+fn prepare_copied_effect_free_capture_plan(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  snapshots : Array[CapturedResultSnapshot],
+  authoring : RunEvidenceValue,
+  models : Array[RunEvidenceValue],
+  limits : (Int32, Int32, Int32, Int32)?,
+) -> CapturedRunConstructionPlan? {
   guard captured_plain_run_construction_extent(
       receipt, snapshots, authoring, models,
     )

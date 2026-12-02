@@ -52,6 +52,83 @@ pub fn prepare_program_capture(
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
 ) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue] {
+  prepare_program_capture_observing(
+    value, definition, invocation, definitions, artifacts, manifest, receipt,
+    snapshots, authoring, models,
+    Array::length, Array::length, Array::at, Array::length,
+    prepare_program_capture_array_plan,
+  )
+}
+
+///|
+/// The Node bridge borrows its original fixed inventories without copying them
+/// before the existing owner admits the capture's storage and geometry.
+pub fn prepare_program_capture_from_fixed_arrays(
+  value : ClientProgramPublication,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  snapshots : FixedArray[@publication.CapturedResultSnapshot],
+  authoring : @publication.RunEvidenceValue,
+  models : FixedArray[@publication.RunEvidenceValue],
+) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue] {
+  prepare_program_capture_observing(
+    value, definition, invocation, definitions, artifacts, manifest, receipt,
+    snapshots, authoring, models,
+    FixedArray::length, FixedArray::length, FixedArray::at, FixedArray::length,
+    @publication.prepare_original_effect_free_capture_plan_from_fixed_arrays,
+  )
+}
+
+///|
+fn prepare_program_capture_array_plan(
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : Array[@publication.PublicationContract],
+  artifacts : Array[@publication.PublicationContract],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  snapshots : Array[@publication.CapturedResultSnapshot],
+  authoring : @publication.RunEvidenceValue,
+  models : Array[@publication.RunEvidenceValue],
+) -> @publication.CapturedRunConstructionPlan? {
+  @publication.prepare_original_effect_free_capture_plan(
+    definition, invocation, definitions, artifacts, manifest, receipt, snapshots,
+    authoring, models,
+  )
+}
+
+///|
+fn[D, S, M] prepare_program_capture_observing(
+  value : ClientProgramPublication,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : D,
+  artifacts : D,
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  snapshots : S,
+  authoring : @publication.RunEvidenceValue,
+  models : M,
+  contract_count : (D) -> Int32,
+  snapshot_count : (S) -> Int32,
+  snapshot_at : (S, Int32) -> @publication.CapturedResultSnapshot,
+  model_count : (M) -> Int32,
+  prepare_plan : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    D,
+    D,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    S,
+    @publication.RunEvidenceValue,
+    M,
+  ) -> @publication.CapturedRunConstructionPlan?,
+) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue] {
   guard publication_original_body(value) is Some(prepared) &&
     value.publication_definition is Some(original_definition) &&
     physical_equal(original_definition, definition) &&
@@ -66,20 +143,20 @@ pub fn prepare_program_capture(
   }
   guard value.run is Some(run) else { return Err(ForeignOriginal) }
   let expected = @strategy.graph_result_count(@strategy.captured_dag_graph(run))
-  if snapshots.length() != expected ||
+  if snapshot_count(snapshots) != expected ||
     value.completed_snapshots.length() != expected {
     return Err(WrongPhase)
   }
   for index in 0..<expected {
-    if !physical_equal(snapshots[index], value.completed_snapshots[index]) {
+    if !physical_equal(snapshot_at(snapshots, index), value.completed_snapshots[index]) {
       return Err(ForeignOriginal)
     }
   }
   value.capture_started = true
-  let slots = definitions.length().to_int64() +
-    artifacts.length().to_int64() +
-    snapshots.length().to_int64() +
-    models.length().to_int64()
+  let slots = contract_count(definitions).to_int64() +
+    contract_count(artifacts).to_int64() +
+    snapshot_count(snapshots).to_int64() +
+    model_count(models).to_int64()
   // Four copied Array wrapper/backing pairs; conservative8+2L backing per
   // inventory, no row/value copying. Fixed Plan/inputs616 are already reserved.
   let arrays = 480L + 16L * slots
@@ -100,19 +177,19 @@ pub fn prepare_program_capture(
   guard publication_original_body(value) is Some(_) else {
     return Err(ForeignOriginal)
   }
-  let current_slots = definitions.length().to_int64() +
-    artifacts.length().to_int64() +
-    snapshots.length().to_int64() +
-    models.length().to_int64()
-  if current_slots > slots || snapshots.length() != expected {
+  let current_slots = contract_count(definitions).to_int64() +
+    contract_count(artifacts).to_int64() +
+    snapshot_count(snapshots).to_int64() +
+    model_count(models).to_int64()
+  if current_slots > slots || snapshot_count(snapshots) != expected {
     return Err(WrongPhase)
   }
   for index in 0..<expected {
-    if !physical_equal(snapshots[index], value.completed_snapshots[index]) {
+    if !physical_equal(snapshot_at(snapshots, index), value.completed_snapshots[index]) {
       return Err(ForeignOriginal)
     }
   }
-  guard @publication.prepare_original_effect_free_capture_plan(
+  guard prepare_plan(
       definition, invocation, definitions, artifacts, manifest, receipt, snapshots,
       authoring, models,
     )

@@ -67,18 +67,18 @@ pub fn client_program_prepare_capture(
   publication : @client_local_host.ClientProgramPublication,
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
-  snapshots : Array[@publication.CapturedResultSnapshot],
+  snapshots : FixedArray[@publication.CapturedResultSnapshot],
   authoring : @publication.RunEvidenceValue,
-  models : Array[@publication.RunEvidenceValue],
+  models : FixedArray[@publication.RunEvidenceValue],
 ) -> Result[
   @client_local_host.ClientProgramCapture,
   @client_local_host.ClientClosedValuesPreparationIssue,
 ] {
-  @client_local_host.prepare_program_capture(
+  @client_local_host.prepare_program_capture_from_fixed_arrays(
     publication, definition, invocation, definitions, artifacts, manifest, receipt,
     snapshots, authoring, models,
   )

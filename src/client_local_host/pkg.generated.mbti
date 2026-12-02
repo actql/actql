@@ -1314,6 +1314,8 @@ pub fn prepare_original_client_infer_input_materialization((@run_publication_hos
 
 pub fn prepare_program_capture(ClientProgramPublication, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue]) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue]
 
+pub fn prepare_program_capture_from_fixed_arrays(ClientProgramPublication, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue]) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue]
+
 pub fn prepare_program_chain_validation(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[ClientProgramValidation, ClientProgramValidationIssue]
 
 pub fn[I, P] prepare_program_check_carriers(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue

@@ -1079,6 +1079,8 @@ pub fn prepare_installation_publication_storage_binding(String, String, String, 
 
 pub fn prepare_original_effect_free_capture_plan(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], RunEvidenceValue, Array[RunEvidenceValue], limits? : (Int32, Int32, Int32, Int32)?) -> CapturedRunConstructionPlan?
 
+pub fn prepare_original_effect_free_capture_plan_from_fixed_arrays(PublicationContract, PublicationContract, FixedArray[PublicationContract], FixedArray[PublicationContract], PublicationContract, PublicationContract, FixedArray[CapturedResultSnapshot], RunEvidenceValue, FixedArray[RunEvidenceValue]) -> CapturedRunConstructionPlan?
+
 pub fn prepare_original_effect_free_chain_validation(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, retained? : CapturedRunIssuancePreparation?) -> PublicationValidationPlan?
 
 pub fn prepare_original_effect_free_commit_validation(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, retained? : CapturedRunIssuancePreparation?) -> PublicationValidationPlan?
