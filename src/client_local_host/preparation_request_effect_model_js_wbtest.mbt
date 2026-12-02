@@ -74,7 +74,7 @@ fn request_effect_model_plan_fixture(
     initial_limits=Some(initial_limits),
   )
   finish_effect_program_check_preparation(child) |> ignore
-  let prepared = compile_effect_program_check_preparation(child).unwrap()
+  let prepared = compile_effect_program_check_preparation(child)
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
@@ -602,7 +602,7 @@ test "plural Effect Scopes bind and adopt complete order on the same finite Requ
     ),
   )
   finish_effect_program_check_preparation(child) |> ignore
-  let prepared = compile_effect_program_check_preparation(child).unwrap()
+  let prepared = compile_effect_program_check_preparation(child)
   continue_request_effect_preparation(parent, input).unwrap() |> ignore
   let operation = @resources.begin_preparation_io(
     parent.effect_capacity.unwrap(),

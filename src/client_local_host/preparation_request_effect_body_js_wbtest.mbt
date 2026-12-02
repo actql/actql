@@ -101,7 +101,7 @@ fn request_effect_compile_fixture(
 ) raise {
   let (parent, child, input, _) = request_effect_fixture(current~)
   finish_effect_program_check_preparation(child) |> ignore
-  let prepared = compile_effect_program_check_preparation(child).unwrap()
+  let prepared = compile_effect_program_check_preparation(child)
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
@@ -159,7 +159,7 @@ test "actual Effect Request keeps original headers Parameters checked Program an
       issue => Err(issue)
     }) is Err(WrongPhase),
   )
-  let prepared = compile_effect_program_check_preparation(child).unwrap()
+  let prepared = compile_effect_program_check_preparation(child)
   let static_candidate = @publication_host.prepared_client_effect_computation_candidate(
     prepared,
   )
@@ -188,7 +188,9 @@ test "actual Effect Request keeps original headers Parameters checked Program an
   )
   assert_true(child.compilation_known_work > 0L)
   assert_true(
-    compile_effect_program_check_preparation(child) is Err(WrongPhase),
+    (Ok(compile_effect_program_check_preparation(child)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase),
   )
   let old = parent.capacity
   let before = @resources.ledger_usage(parent.ledger)
@@ -818,8 +820,9 @@ test "Effect Request retains typed original lowering refusal and its claimed wor
   let (parent, child, input, _) = request_effect_fixture(limits=Some(limited))
   finish_effect_program_check_preparation(child) |> ignore
   assert_true(
-    compile_effect_program_check_preparation(child)
-    is Err(EffectCompilation(Stage(Lowering(_)))),
+    (Ok(compile_effect_program_check_preparation(child)) catch {
+      issue => Err(issue)
+    }) is Err(EffectCompilation(Stage(Lowering(_)))),
   )
   assert_true(
     child.phase == CompilationFailed &&

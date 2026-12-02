@@ -451,10 +451,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
   command_targets? : @update_targets.CommandTargetPublication? = None,
   source_input? : @publication_host.ClientSourceInput? = None,
   execution_profile? : @publication_host.ClientExecutionProfile = Normal,
-) -> Result[
-  @publication_host.PreparedClientEffectComputation,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == SemanticCheckComplete ||
@@ -466,7 +463,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
     owner.effect_candidate is Some(candidate) &&
     owner.effect_limits is Some(limits) &&
     owner.check_data is Some(data) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.effect_targets is Some((update, store, command, source, profile)) {
     if !same_effect_publication(update, update_targets) ||
@@ -474,7 +471,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
       !same_effect_publication(command, command_targets) ||
       !same_effect_publication(source, source_input) ||
       profile != execution_profile {
-      return Err(ChangedInputs)
+      raise ChangedInputs
     }
   } else {
     owner.effect_targets = Some(
@@ -484,16 +481,15 @@ pub fn[I, P] compile_effect_program_check_preparation(
     )
   }
   owner.busy = true
-  let result = Ok(
-    compile_effect_program_check_preparation_owned(
-      owner, input, candidate, data, limits, update_targets, store_targets, command_targets,
-      source_input, execution_profile,
-    ),
-  ) catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  let prepared = compile_effect_program_check_preparation_owned(
+    owner, input, candidate, data, limits, update_targets, store_targets, command_targets,
+    source_input, execution_profile,
+  )
   owner.busy = false
-  result
+  prepared
 }
 
 ///|

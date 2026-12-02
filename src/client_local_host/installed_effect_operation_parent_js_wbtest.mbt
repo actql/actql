@@ -581,7 +581,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
   let prepared = compile_effect_program_check_preparation(
     child,
     execution_profile=Debug,
-  ).unwrap()
+  )
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

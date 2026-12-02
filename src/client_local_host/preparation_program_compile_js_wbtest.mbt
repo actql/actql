@@ -333,7 +333,9 @@ test "same Effect compiler backs bounded typed selections before constructor at 
         279L
       },
     ).unwrap()
-    let result = compile_effect_program_check_preparation(owner)
+    let result = Ok(compile_effect_program_check_preparation(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Capacity(Resource(RetentionLimit)))
@@ -355,7 +357,11 @@ test "same Effect compiler backs bounded typed selections before constructor at 
       ),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_true(compile_effect_program_check_preparation(owner) is Ok(_))
+    assert_true(
+      (Ok(compile_effect_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      }) is Ok(_),
+    )
     assert_eq(owner.compilation_quote, quote)
     clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -595,8 +601,9 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     0L,
   ).unwrap()
   assert_true(
-    compile_effect_program_check_preparation(owner, execution_profile=Debug)
-    is Err(Capacity(Resource(RetentionLimit))),
+    (Ok(compile_effect_program_check_preparation(owner, execution_profile=Debug)) catch {
+      issue => Err(issue)
+    }) is Err(Capacity(Resource(RetentionLimit))),
   )
   assert_true(owner.compiled_effect is None)
   assert_eq(owner.compilation_known_work, observed.val)
@@ -612,15 +619,15 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     is Err(WrongPhase),
   )
   assert_true(
-    compile_effect_program_check_preparation(owner) is Err(ChangedInputs),
+    (Ok(compile_effect_program_check_preparation(owner)) catch {
+      issue => Err(issue)
+    }) is Err(ChangedInputs),
   )
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  let compiled = match
-    compile_effect_program_check_preparation(owner, execution_profile=Debug) {
-    Ok(value) => value
-    Err(EffectCompilation(Graph(issue))) =>
+  let compiled = compile_effect_program_check_preparation(owner, execution_profile=Debug) catch {
+    EffectCompilation(Graph(issue)) =>
       fail("Funded same-request Debug graph: " + @debug.to_string(issue))
-    Err(_) => fail("Funded Debug request failed before graph construction")
+    _ => fail("Funded Debug request failed before graph construction")
   }
   assert_eq(owner.compilation_quote, Some(quote))
   assert_true(owner.topology_work is None)
@@ -643,14 +650,12 @@ test "Effect Debug remaps the private write input and keeps the public Result on
     write_input_before_last_step=true,
   )
   finish_effect_program_check_preparation(owner) |> ignore
-  let prepared = match
-    compile_effect_program_check_preparation(owner, execution_profile=Debug) {
-    Ok(value) => value
-    Err(EffectCompilation(Graph(issue))) =>
+  let prepared = compile_effect_program_check_preparation(owner, execution_profile=Debug) catch {
+    EffectCompilation(Graph(issue)) =>
       fail(
         "Debug graph with distinct private Result: " + @debug.to_string(issue),
       )
-    Err(_) =>
+    _ =>
       fail(
         "Debug request with distinct private Result failed before graph construction",
       )
@@ -689,7 +694,7 @@ test "Effect Debug remaps the private write input and keeps the public Result on
 test "Normal Effect keeps its fused original when Debug has not been selected" {
   let (parent, owner, _, _) = request_effect_fixture()
   finish_effect_program_check_preparation(owner) |> ignore
-  let prepared = compile_effect_program_check_preparation(owner).unwrap()
+  let prepared = compile_effect_program_check_preparation(owner)
   let checked = @publication_host.prepared_client_effect_computation_graph(
     prepared,
   )

@@ -123,7 +123,7 @@ pub fn[I] finish_request_computation_preparation(
     // Compilation retains the original Effect plan. The installed Host admits
     // its execution profile before starting the Run.
     if child.phase != CompilationComplete {
-      match
+      ignore(
         compile_effect_program_check_preparation(
           child,
           update_targets~,
@@ -131,9 +131,9 @@ pub fn[I] finish_request_computation_preparation(
           command_targets~,
           source_input=request_source_input_original(owner),
           execution_profile~,
-        ) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+        ),
+      ) catch {
+        issue => return Err(Preparation(ProgramCheck(issue)))
       }
     }
     match continue_request_effect_preparation(owner, input) {

@@ -64,7 +64,7 @@ fn request_effect_model_material_fixture(
     initial_limits=Some(initial),
   )
   finish_effect_program_check_preparation(child) |> ignore
-  compile_effect_program_check_preparation(child).unwrap() |> ignore
+  compile_effect_program_check_preparation(child) |> ignore
   continue_request_effect_preparation(parent, input).unwrap() |> ignore
   let holder = borrow_request_effect_plan_input(parent, input).unwrap()
   (parent, input, holder)

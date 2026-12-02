@@ -17,7 +17,7 @@ fn native_keyed_plan_test_parent(
     ),
   )
   finish_effect_program_check_preparation(child) |> ignore
-  let original = compile_effect_program_check_preparation(child).unwrap()
+  let original = compile_effect_program_check_preparation(child)
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
