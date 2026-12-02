@@ -6,7 +6,7 @@
 extern "js" fn request_parent_test_original(
   loader : PublicationTestLoader,
   input : Array[Int],
-  quote : Array[Int64],
+  quote : FixedArray[Int64],
   current : () -> Bool,
   pending : () -> Bool,
 ) -> @resources.OriginalNodeManagedRunReference =
