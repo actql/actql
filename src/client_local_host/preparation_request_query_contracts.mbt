@@ -8,34 +8,27 @@ pub fn[I] admit_request_query_acquisition_contracts(
   input : I,
   query : String,
   evidence : String,
-) -> Result[
-  (
-    @planning.QueryEvidenceContracts,
-    @publication_host.ClientDirectAcquisitionOccurrences,
-  ),
-  ClientRequestProgramPlanIssue,
-] {
+) -> (
+  @planning.QueryEvidenceContracts,
+  @publication_host.ClientDirectAcquisitionOccurrences,
+) raise ClientRequestProgramPlanIssue {
   guard owner.phase == ProgramPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.program_capacity is Some(_) &&
     owner.compiled_program is Some(prepared) &&
     !owner.program_body_attempted else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   // The original Plan quote already funds the typed direct-occurrence selector.
   // There is no caller-supplied skip count or opaque occurrence reconstruction.
   let direct = match installed_direct_occurrences_owned(Pure(prepared)) {
-    Err(issue) => return Err(Installed(issue))
+    Err(issue) => raise Installed(issue)
     Ok(value) => value
   }
-  Ok(
-    admit_request_query_acquisition_contracts_for_original(
-      owner, input, prepared, direct, query, evidence,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  admit_request_query_acquisition_contracts_for_original(
+    owner, input, prepared, direct, query, evidence,
+  )
 }
 
 ///|

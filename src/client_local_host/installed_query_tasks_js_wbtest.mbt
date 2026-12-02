@@ -170,8 +170,11 @@ fn installed_query_tasks_fixture(
   ).unwrap()
   let original_protocols = if request_protocols || original_filter {
     let (protocols, direct) = admit_request_query_acquisition_contracts(
-      parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
-    ).unwrap()
+      parent,
+      input,
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+    )
     assert_eq(
       @publication_host.client_direct_acquisition_occurrence_count(direct),
       count,
@@ -900,9 +903,11 @@ test "installed Query protocol constructor refuses one-short before contract adm
           0L
         },
       ).unwrap()
-      let result = admit_request_query_acquisition_contracts(
-        parent, input, "{}", "{}",
-      )
+      let result = Ok(
+        admit_request_query_acquisition_contracts(parent, input, "{}", "{}"),
+      ) catch {
+        issue => Err(issue)
+      }
       if shortage == 0L {
         assert_true(result is Err(ModelSource(InvalidContracts)))
       } else {
