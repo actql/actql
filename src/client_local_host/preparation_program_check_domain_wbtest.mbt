@@ -30,7 +30,7 @@ fn catalog_domain_fixture() -> (
     None,
     [],
     @publication_host.client_standard_program_preparation_limits().checking,
-  ).unwrap()
+  )
   (owner, ledger, capacity, input)
 }
 
@@ -264,15 +264,19 @@ test "later Catalog packet one-short refuses before constructing controls and ad
         limits.execution_bytes - e - 48152L + 1L
       },
     ).unwrap()
-    let attempt = begin_program_check_preparation(
-      capacity,
-      input,
-      program,
-      catalog_domain_environment(),
-      None,
-      [],
-      @publication_host.client_standard_program_preparation_limits().checking,
-    )
+    let attempt = Ok(
+      begin_program_check_preparation(
+        capacity,
+        input,
+        program,
+        catalog_domain_environment(),
+        None,
+        [],
+        @publication_host.client_standard_program_preparation_limits().checking,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         attempt is Err(Capacity(Resource(RetentionLimit)))
@@ -293,7 +297,7 @@ test "later Catalog packet one-short refuses before constructing controls and ad
       None,
       [],
       @publication_host.client_standard_program_preparation_limits().checking,
-    ).unwrap()
+    )
     assert_eq(
       @resources.preparation_capacity_working_extents(capacity, input),
       Ok((r + 48152L, e + 48152L)),

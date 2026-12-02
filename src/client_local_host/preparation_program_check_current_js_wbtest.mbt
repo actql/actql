@@ -4,7 +4,7 @@
 extern "js" fn closed_module_test_original(
   loader : PublicationTestLoader,
   input : () -> Array[Int],
-  limits : () -> Array[Int64],
+  limits : () -> FixedArray[Int64],
   current : () -> Unit,
 ) -> @resources.OriginalNodeManagedRunReference =
   #|(loader,input,limits,current) => {
@@ -21,7 +21,7 @@ fn catalog_current_fixture(
   @resources.PreparationCapacity[Array[Int], Array[Int]],
   Array[Int],
   @resources.NodePreparationAdmission[Array[Int]],
-) {
+) raise ClientProgramCheckPreparationIssue {
   let input = [1]
   // Actual existing preparation-purpose Node original. Program and callback
   // backing are borrowed component inputs, not a physical prelude supplier.
@@ -50,7 +50,7 @@ fn catalog_current_fixture(
     None,
     entries,
     @publication_host.client_standard_program_preparation_limits().checking,
-  ).unwrap()
+  )
   (owner, capacity, input, initial)
 }
 

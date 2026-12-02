@@ -247,13 +247,10 @@ pub fn[I, P] begin_program_check_preparation(
   limits : @checked.CheckLimits,
   source_catalog? : @checked.PreparedSourceCatalog? = None,
   source_preparation? : @stages.Source? = None,
-) -> Result[
-  ClientProgramCheckPreparation[I, P],
-  ClientProgramCheckPreparationIssue,
-] {
+) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue {
   let (base_retained, base_execution) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(
@@ -264,17 +261,15 @@ pub fn[I, P] begin_program_check_preparation(
       base_execution, program_check_initial_control_bytes, 1L,
     )
     is Some(e) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match @resources.reserve_working_preparation_phase(capacity, input, r, e) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
-  Ok(
-    new_program_check_preparation(
-      capacity, input, program, environment, supplied, evidence, limits, source_catalog,
-      source_preparation, base_retained, base_execution,
-    ),
+  new_program_check_preparation(
+    capacity, input, program, environment, supplied, evidence, limits, source_catalog,
+    source_preparation, base_retained, base_execution,
   )
 }
 
@@ -373,28 +368,20 @@ pub fn[I, P] begin_effect_program_check_preparation(
   limits : @publication_host.ClientEffectComputationLimits,
   source_catalog? : @checked.PreparedSourceCatalog? = None,
   source_preparation? : @stages.Source? = None,
-) -> Result[
-  ClientProgramCheckPreparation[I, P],
-  ClientProgramCheckPreparationIssue,
-] {
-  match
-    begin_program_check_preparation(
-      capacity,
-      input,
-      program,
-      environment,
-      supplied,
-      evidence,
-      limits.program.checking,
-      source_catalog~,
-      source_preparation~,
-    ) {
-    Err(issue) => Err(issue)
-    Ok(owner) => {
-      owner.effect_limits = Some(limits)
-      Ok(owner)
-    }
-  }
+) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue {
+  let owner = begin_program_check_preparation(
+    capacity,
+    input,
+    program,
+    environment,
+    supplied,
+    evidence,
+    limits.program.checking,
+    source_catalog~,
+    source_preparation~,
+  )
+  owner.effect_limits = Some(limits)
+  owner
 }
 
 ///|
