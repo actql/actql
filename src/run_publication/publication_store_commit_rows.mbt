@@ -16,15 +16,49 @@ pub fn PublicationCommitPreparation::prepare_store_commit_rows(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationCommitStoreRows, PublicationCommitIssue] {
+  self.prepare_store_commit_rows_observing(
+    view, schemas, max_wire_bytes, max_nodes, max_depth, Array::length, Array::at,
+  )
+}
+
+///|
+/// The Node Store borrows its schema wires throughout the same checked view.
+pub fn PublicationCommitPreparation::prepare_store_commit_rows_from_fixed_schemas(
+  self : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  schemas : FixedArray[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationCommitStoreRows, PublicationCommitIssue] {
+  self.prepare_store_commit_rows_observing(
+    view, schemas, max_wire_bytes, max_nodes, max_depth, FixedArray::length,
+    FixedArray::at,
+  )
+}
+
+///|
+fn[S] PublicationCommitPreparation::prepare_store_commit_rows_observing(
+  self : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  schemas : S,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  schema_count : (S) -> Int32,
+  schema_at : (S, Int32) -> String,
+) -> Result[PublicationCommitStoreRows, PublicationCommitIssue] {
   let inputs = match self.read_view_inputs(view) {
     Ok(inputs) => inputs
     Err(issue) => return Err(issue)
   }
-  if schemas.length() != inputs.bindings.length() {
+  let count = schema_count(schemas)
+  if count != inputs.bindings.length() {
     return Err(CommitReferenceMismatch("store.schemas"))
   }
   let rows = []
-  for ordinal, schema in schemas {
+  for ordinal in 0..<count {
+    let schema = schema_at(schemas, ordinal)
     let binding = inputs.bindings[ordinal]
     guard contract_string(binding, "result_schema_cid") is Some(cid) &&
       validate_result_schema_wire(

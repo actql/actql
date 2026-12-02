@@ -7,7 +7,7 @@ struct ClientNodeLocalPublicationCommit {
 fn node_local_commit_originals_match(
   preparation : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
-  bindings : Array[@publication.PublicationContract],
+  bindings : FixedArray[@publication.PublicationContract],
 ) -> Bool {
   for ordinal, binding in bindings {
     guard preparation.view_binding(view, ordinal) is Ok(original) &&
@@ -24,8 +24,8 @@ fn node_local_commit_originals_match(
 #export_name("clientWithNodeLocalPublicationCommit")
 pub fn client_with_node_local_publication_commit(
   validation : @client_local_host.ClientProgramValidation,
-  schemas : Array[String],
-  sealed_bindings : Array[@publication.PublicationContract],
+  schemas : FixedArray[String],
+  sealed_bindings : FixedArray[@publication.PublicationContract],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -55,7 +55,7 @@ pub fn client_with_node_local_publication_commit(
       )
       is Ok((key, pointer)) {
       match
-        preparation.prepare_store_commit_rows(
+        preparation.prepare_store_commit_rows_from_fixed_schemas(
           view, schemas, max_wire_bytes, max_nodes, max_depth,
         ) {
         Err(issue) => Err(issue)

@@ -2559,6 +2559,7 @@ pub fn PublicationCommitPreparation::observed_result_limit(Self, PublicationComm
 pub fn PublicationCommitPreparation::observed_result_read_materials(Self, PublicationCommitReadView, String, Int32) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::observed_run_state_wire(Self, PublicationCommitReadView, String, Int32, Int32, Int32) -> Result[String, ObservedPublicationRunStateIssue]
 pub fn PublicationCommitPreparation::prepare_store_commit_rows(Self, PublicationCommitReadView, Array[String], Int32, Int32, Int32) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
+pub fn PublicationCommitPreparation::prepare_store_commit_rows_from_fixed_schemas(Self, PublicationCommitReadView, FixedArray[String], Int32, Int32, Int32) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_observed_commit(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_view(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_binding(Self, PublicationCommitReadView, Int32) -> Result[PublicationContract, PublicationCommitIssue]
