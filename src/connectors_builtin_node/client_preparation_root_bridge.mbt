@@ -665,7 +665,7 @@ pub fn client_program_cleanup_local_preparation_admission(
 #export_name("clientProgramRequestPreparationControl")
 pub fn client_program_request_preparation_control(
   policy : @client_local_host.ClientLocalResourcePolicy,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   match @client_local_host.client_request_preparation_control_capacity(policy) {
     Some((retained, execution)) => [retained, execution]
     None => []

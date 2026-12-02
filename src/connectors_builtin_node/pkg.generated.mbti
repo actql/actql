@@ -4332,7 +4332,7 @@ pub fn client_program_request_parameters_original(@client_local_host.ClientReque
 
 pub fn client_program_request_preparation_accounting(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal]) -> (Int64, Int64, Int64, Int64, Int64, Int64)
 
-pub fn client_program_request_preparation_control(@client_local_host.ClientLocalResourcePolicy) -> Array[Int64]
+pub fn client_program_request_preparation_control(@client_local_host.ClientLocalResourcePolicy) -> FixedArray[Int64]
 
 pub fn client_program_request_preparation_issue_code(Result[String, @client_local_host.ClientRequestTerminalIssue]) -> String?
 
