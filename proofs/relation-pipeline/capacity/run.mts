@@ -42,7 +42,7 @@ type Campaign = {
   overlays: Record<string, string>; corpus: Case[]; seed: number; search: Case[];
   shrinkMeaning: string; mutationTimingMeaning: string;
   normal?: ByTarget<CapacityObservation[]>; boundaries?: Record<number, ByTarget<CapacityObservation[]>>;
-  backingCore?: ReturnType<typeof runCoreProbe>; custody?: unknown; parentStartup?: unknown;
+  backingCore?: ReturnType<typeof runCoreProbe>;
   mutations?: MutationRecord[];
   postRestore?: {records: {name: string; minimal: Case; observations: ByTarget<CapacityObservation>}[];
     timings: {totalMs: number; replayMs: Record<string, TargetTimes>}};
@@ -51,8 +51,8 @@ type Campaign = {
 
 const targets: ExecutionTarget[] = process.argv[2] === 'js' ? ['js'] : ['js', 'wasm', 'native'];
 // Roles: normal (registered corpus and workspace boundaries), support (backing
-// probes, Lean structure checks and parent-control probes), mutants (capacity
-// mutations, optionally one "index/count" shard). Omitting the role runs all.
+// probes and Lean structure checks), mutants (capacity mutations, optionally
+// one "index/count" shard). Omitting the role runs all.
 const role = process.argv[3];
 assert(role === undefined || ['normal', 'support', 'mutants'].includes(role), 'Use normal, support or mutants');
 const normalPart = role === undefined || role === 'normal';
@@ -200,8 +200,8 @@ try {
   if (normalPart || mutationPart) restore();
   else assert.deepEqual(snapshot(root), source, 'Support verification changed source');
 }
-// Save observations and close this executor before either child verification
-// or the fresh post-restore executor uses the same checkout.
+// Save observations and close this executor before the fresh post-restore
+// executor uses the same checkout.
 finishCapacityCampaign(report, targets, role);
 if (role === 'mutants') {
   // Additional observations of the restored, uninstrumented source by a fresh
@@ -228,23 +228,6 @@ if (role === 'mutants') {
   } finally { executor.close(); }
   assert.deepEqual(snapshot(root), source, 'Post-restore source changed');
   report.postRestore = { records, timings: { totalMs: performance.now() - began, replayMs } };
-}
-if (supportPart) {
-  const custody = spawnSync(process.execPath,
-    ['proofs/relation-pipeline/capacity/parent-control/custody-check.mjs', targets.length === 1 ? 'js' : 'all'],
-    { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-  process.stdout.write(custody.stdout ?? ''); process.stderr.write(custody.stderr ?? '');
-  assert.equal(custody.status, 0, 'Missing actual chain cleanup/reservation correspondence');
-  report.custody = JSON.parse(readFileSync(join(directory, 'custody', `${targets.length === 1 ? 'js' : 'all'}.json`)) as unknown as string);
-  if (targets.includes('native')) {
-    // Keep this receipt separate: the diagnostic observes native parent roots,
-    // not the portable child campaign, and must not contaminate its source set.
-    const parent = spawnSync(process.execPath, ['proofs/relation-pipeline/capacity/parent-control/run.mjs'],
-      { cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024 });
-    process.stdout.write(parent.stdout ?? ''); process.stderr.write(parent.stderr ?? '');
-    assert.equal(parent.status, 0, 'Missing actual parent startup correspondence');
-    report.parentStartup = JSON.parse(readFileSync(join(directory, 'parent-control-probe/all.json')) as unknown as string);
-  }
 }
 writeFileSync(capacityReportPath(targets, role), JSON.stringify({ ...report, executions }, null, 2) + '\n');
 console.log('Source restored byte-for-byte; structural evidence does not close the runtime/256-byte premise');

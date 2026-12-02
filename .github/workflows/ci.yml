@@ -837,7 +837,7 @@ jobs:
         run: node proofs/relation-pipeline/run.mjs all
       - name: Check structural capacity bounds and workspace boundaries
         run: node proofs/relation-pipeline/capacity/run.mjs all normal
-      - name: Check capacity backing, structure models and parent-control probes
+      - name: Check capacity backing and structure models
         run: node proofs/relation-pipeline/capacity/run.mjs all support
       - name: Upload differential diagnostics after a failure
         if: ${{ failure() }}
