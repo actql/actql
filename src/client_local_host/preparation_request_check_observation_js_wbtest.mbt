@@ -15,7 +15,10 @@ fn request_observation_fixture(
       (program, @publication_host.client_standard_effect_computation_limits()),
     ),
   )
-  let terminal = match finish_request_computation_check(parent, input) {
+  let completion = Ok(finish_request_computation_check(parent, input)) catch {
+    issue => Err(issue)
+  }
+  let terminal = match completion {
     Err(issue) => issue
     Ok(_) => fail("the original negative Take must reject")
   }
@@ -75,8 +78,10 @@ test "live Request projection keeps the same refused checker and prevents reentr
     if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
       flags.val += 1
     }
-    if finish_request_computation_check(parent, input)
-      is Err(Preparation(WrongPhase)) {
+    let result = Ok(finish_request_computation_check(parent, input)) catch {
+      issue => Err(issue)
+    }
+    if result is Err(Preparation(WrongPhase)) {
       flags.val += 2
     }
     if request_observation_project(parent, input, terminal, publication)
@@ -211,7 +216,7 @@ test "completed Request check projects original success before compiler and keep
       (program, @publication_host.client_standard_effect_computation_limits()),
     ),
   )
-  finish_request_computation_check(parent, input).unwrap()
+  finish_request_computation_check(parent, input)
   let original = child.check_outcome.unwrap()
   assert_true(original is @checked.Checked(_))
   assert_true(parent.compiled_program is None && parent.compiled_effect is None)

@@ -48,7 +48,7 @@ pub suberror ClientRequestTerminalIssue {
 pub fn[I] finish_request_computation_check(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -56,27 +56,27 @@ pub fn[I] finish_request_computation_check(
     !child.busy &&
     child.policy_subject_work is None &&
     owner.computation_limits is Some(_) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   if child.phase == RequestsPrepared ||
     child.phase == RequestsRetained ||
     child.phase == SemanticCheckQuoted {
     if child.effect_limits is Some(_) {
       ignore(finish_effect_program_check_preparation(child)) catch {
-        issue => return Err(Preparation(ProgramCheck(issue)))
+        issue => raise Preparation(ProgramCheck(issue))
       }
     } else {
       ignore(finish_program_check_preparation(child)) catch {
-        issue => return Err(Preparation(ProgramCheck(issue)))
+        issue => raise Preparation(ProgramCheck(issue))
       }
     }
   }
   if child.effect_limits is None {
     guard child.check_outcome is Some(outcome) else {
-      return Err(Preparation(WrongPhase))
+      raise Preparation(WrongPhase)
     }
     if !(outcome is @checked.Checked(_)) {
-      return Err(CheckOutcome(outcome))
+      raise CheckOutcome(outcome)
     }
   }
   if child.phase != SemanticCheckComplete &&
@@ -84,9 +84,8 @@ pub fn[I] finish_request_computation_check(
     child.phase != DebugCompilationInspecting &&
     !(child.phase is DebugCompilationQuoted(_)) &&
     child.phase != CompilationComplete {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
-  Ok(())
 }
 
 ///|
@@ -104,9 +103,8 @@ pub fn[I] finish_request_computation_preparation(
   store_targets? : @update_targets.StoreTargetPublication? = None,
   command_targets? : @update_targets.CommandTargetPublication? = None,
 ) -> Result[Unit, ClientRequestTerminalIssue] {
-  match finish_request_computation_check(owner, input) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  finish_request_computation_check(owner, input) catch {
+    issue => return Err(issue)
   }
   let child = owner.program_check.unwrap()
   let limits = owner.computation_limits.unwrap()

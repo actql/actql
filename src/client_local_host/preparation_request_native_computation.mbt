@@ -422,8 +422,5 @@ fn[I] prepare_request_original_computation_check_owned(
   reconcile_program_check_requests(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
   }
-  match finish_request_computation_check(owner, input) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_request_computation_check(owner, input)
 }

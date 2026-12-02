@@ -598,7 +598,7 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
   for short in [false, true] {
     for retention in [true, false] {
       let (parent, child, input, _) = request_effect_fixture(automatic=true)
-      finish_request_computation_check(parent, input).unwrap()
+      finish_request_computation_check(parent, input)
       let candidate = child.effect_candidate.unwrap()
       let checked = @checked.effect_computation_checked_program(candidate)
       let environment = child.arguments.unwrap().environment

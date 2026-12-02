@@ -39,7 +39,7 @@ test "Request check boundary retains native Program Parameters and Unit reservat
   assert_true(physical_equal(parent.capacity, capacity))
   assert_true(physical_equal(parent.native_parameters.unwrap(), parameters))
   let checked_usage = @resources.ledger_usage(parent.ledger)
-  finish_request_computation_check(parent, input).unwrap()
+  finish_request_computation_check(parent, input)
   assert_eq(@resources.ledger_usage(parent.ledger), checked_usage)
   assert_true(physical_equal(parent.held_program.unwrap(), program))
   assert_true(
@@ -71,7 +71,7 @@ test "Request check boundary retains native Program Parameters and Unit reservat
 test "Request check boundary retains original Effect candidate before typed compiler selection" {
   let (parent, child, input, supplied) = request_effect_fixture(automatic=true)
   let capacity = parent.capacity
-  finish_request_computation_check(parent, input).unwrap()
+  finish_request_computation_check(parent, input)
   assert_true(
     parent.phase == ProgramCheck && child.phase == SemanticCheckComplete,
   )
@@ -83,7 +83,7 @@ test "Request check boundary retains original Effect candidate before typed comp
     physical_equal(child.arguments.unwrap().supplied.unwrap(), supplied),
   )
   let checked_usage = @resources.ledger_usage(parent.ledger)
-  finish_request_computation_check(parent, input).unwrap()
+  finish_request_computation_check(parent, input)
   assert_eq(@resources.ledger_usage(parent.ledger), checked_usage)
   finish_request_computation_preparation(parent, input).unwrap()
   assert_true(
@@ -107,11 +107,12 @@ test "Request check boundary rejects foreign input and closes without a compiler
   )
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    finish_request_computation_check(parent, [1])
-    is Err(Preparation(WrongPhase)),
+    (Ok(finish_request_computation_check(parent, [1])) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
-  finish_request_computation_check(parent, input).unwrap()
+  finish_request_computation_check(parent, input)
   assert_true(
     child.phase == SemanticCheckComplete && parent.phase == ProgramCheck,
   )
