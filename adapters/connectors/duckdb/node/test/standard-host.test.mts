@@ -3529,124 +3529,127 @@ async function exerciseStrategyGraph(
       consumed_b: {from: {stage: 'consumer_b', result: 'r'}},
     },
   };
-  const carrierVectorPublicationFixture = fixture.strategyFixtureVecaCreate(
-    ...args,
-    JSON.stringify(carrierVectorPublicationProgram),
-    orderedContract,
-  );
-  const carrierVectorCapture = await runNativeHostQuery(
-    grant,
-    fixture.strategyFixtureAcquisition(carrierVectorPublicationFixture),
-    suppliedLimits,
-  );
-  const carrierVectorPublicationDirectory = await mkdtemp(join(
-    root,
-    '_build/duckdb-fixtures/carrier-vector-publication-entry-',
-  ));
-  const carrierVectorRetained = await createCarrierRetainedStore('vector');
-  let carrierVectorPublicationOwner;
-  let carrierVectorPublicationStore: RetainedPublication | undefined;
-  try {
-    assert.equal(
-      fixture.strategyFixtureOpen(
+  async function exerciseCarrierVectorPublication() {
+    const carrierVectorPublicationFixture = fixture.strategyFixtureVecaCreate(
+      ...args,
+      JSON.stringify(carrierVectorPublicationProgram),
+      orderedContract,
+    );
+    const carrierVectorCapture = await runNativeHostQuery(
+      grant,
+      fixture.strategyFixtureAcquisition(carrierVectorPublicationFixture),
+      suppliedLimits,
+    );
+    const carrierVectorPublicationDirectory = await mkdtemp(join(
+      root,
+      '_build/duckdb-fixtures/carrier-vector-publication-entry-',
+    ));
+    const carrierVectorRetained = await createCarrierRetainedStore('vector');
+    let carrierVectorPublicationOwner;
+    let carrierVectorPublicationStore: RetainedPublication | undefined;
+    try {
+      assert.equal(
+        fixture.strategyFixtureOpen(
+          carrierVectorPublicationFixture,
+          carrierVectorCapture.source(),
+        ),
+        true,
+      );
+      const setup = fixture.strategyFixtureVecaRetainedSubset(
         carrierVectorPublicationFixture,
-        carrierVectorCapture.source(),
-      ),
-      true,
-    );
-    const setup = fixture.strategyFixtureVecaRetainedSubset(
-      carrierVectorPublicationFixture,
-    );
-    const runtime = runtimeCore(hostRuntime);
-    const resultCount = runtime.resultInventory(setup).length;
-    assert.equal(resultCount, 3);
-    carrierVectorPublicationStore = await openLocalPublicationStore({
-      directory: carrierVectorPublicationDirectory,
-      storeAuthorityCid: hash('carrier-vector-publication-store'),
-      capacityBytes: 4 * 1024 * 1024,
-      maxObjectBytes: publicationResultExportLimits.maxWireBytes,
-      maxObjects: 100,
-      maxContractNodes: 10000,
-      maxContractDepth: 64,
-    }, runtime.publicationControl);
-    const plan = standardPublicationPlan(
-      runtime,
-      runtime.programDefinitionCid(setup),
-      resultCount,
-      'carrier-vector-publication-attempt',
-    );
-    carrierVectorPublicationOwner = await runPublishedCapturedStrategy(
-      setup,
-      {store: carrierVectorPublicationStore, plan},
-      {local: carrierVectorRetained.configuration},
-      new AbortController().signal,
-    );
-    assert.equal(carrierVectorPublicationOwner.status, 'published');
-    assert.equal(
-      carrierVectorPublicationOwner.publication.publication.state,
-      'succeeded',
-    );
-    assert(carrierVectorRetained.leases.length > 0);
-    assert(carrierVectorPublicationOwner.execution.completed.some(value =>
-      value.outputRepresentation === 'retained-file'));
-    // The Vectors generation remains private to the stage that publishes the
-    // formal Relation view; this case checks its mixed retained handoff.
-    assert.equal(carrierVectorPublicationOwner.execution.completed.filter(
-      value => value.outputRepresentation === 'managed-local-carrier'
-    ).length, 0);
-    assert(carrierVectorPublicationOwner.execution.completed.some(value =>
-      value.outputRepresentation === 'managed-local-memory'));
-    const expectedResults: Record<string, unknown> = {
-      published: [
-        {id: 1, embedding: [0.6000000238418579, 0.800000011920929]},
-        {id: 2, embedding: [0, 1]},
-      ],
-      consumed_a: [
-        {id: 1, embedding: [0.6000000238418579, 0.800000011920929]},
-        {id: 2, embedding: [0, 1]},
-      ],
-      consumed_b: [
-        {embedding: [0.6000000238418579, 0.800000011920929], id: 1},
-        {embedding: [0, 1], id: 2},
-      ],
-    };
-    for (const occurrence of carrierVectorPublicationOwner.execution
-      .publicationInventory.occurrences) {
-      const received: Buffer[] = [];
-      await carrierVectorPublicationStore.consumeCommittedResult({
-        namespaceId: plan.request.namespaceId,
-        authorityScopeCid: plan.request.authorityScopeCid,
-        runDefinitionCid: plan.runDefinition.identity,
-      }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
-      chunk => received.push(Buffer.from(chunk)));
-      assert.deepEqual(
-        JSON.parse(Buffer.concat(received).toString('utf8')),
-        expectedResults[occurrence.name],
       );
-    }
-  } finally {
-    if (carrierVectorPublicationOwner !== undefined) {
-      await carrierVectorPublicationOwner.close();
-      assert.equal(carrierVectorPublicationOwner.cleanupPending(), false);
-      assert.equal(await carrierVectorPublicationOwner.cleanup(), true);
+      const runtime = runtimeCore(hostRuntime);
+      const resultCount = runtime.resultInventory(setup).length;
+      assert.equal(resultCount, 3);
+      carrierVectorPublicationStore = await openLocalPublicationStore({
+        directory: carrierVectorPublicationDirectory,
+        storeAuthorityCid: hash('carrier-vector-publication-store'),
+        capacityBytes: 4 * 1024 * 1024,
+        maxObjectBytes: publicationResultExportLimits.maxWireBytes,
+        maxObjects: 100,
+        maxContractNodes: 10000,
+        maxContractDepth: 64,
+      }, runtime.publicationControl);
+      const plan = standardPublicationPlan(
+        runtime,
+        runtime.programDefinitionCid(setup),
+        resultCount,
+        'carrier-vector-publication-attempt',
+      );
+      carrierVectorPublicationOwner = await runPublishedCapturedStrategy(
+        setup,
+        {store: carrierVectorPublicationStore, plan},
+        {local: carrierVectorRetained.configuration},
+        new AbortController().signal,
+      );
+      assert.equal(carrierVectorPublicationOwner.status, 'published');
       assert.equal(
-        (carrierVectorPublicationOwner.execution.usage() as LedgerUsage).heldBytes,
-        0n,
+        carrierVectorPublicationOwner.publication.publication.state,
+        'succeeded',
       );
-      assert.equal(
-        (carrierVectorPublicationOwner.execution.usage() as LedgerUsage)
-          .reservedExecutionBytes,
-        0n,
-      );
+      assert(carrierVectorRetained.leases.length > 0);
+      assert(carrierVectorPublicationOwner.execution.completed.some(value =>
+        value.outputRepresentation === 'retained-file'));
+      // The Vectors generation remains private to the stage that publishes the
+      // formal Relation view; this case checks its mixed retained handoff.
+      assert.equal(carrierVectorPublicationOwner.execution.completed.filter(
+        value => value.outputRepresentation === 'managed-local-carrier'
+      ).length, 0);
+      assert(carrierVectorPublicationOwner.execution.completed.some(value =>
+        value.outputRepresentation === 'managed-local-memory'));
+      const expectedResults: Record<string, unknown> = {
+        published: [
+          {id: 1, embedding: [0.6000000238418579, 0.800000011920929]},
+          {id: 2, embedding: [0, 1]},
+        ],
+        consumed_a: [
+          {id: 1, embedding: [0.6000000238418579, 0.800000011920929]},
+          {id: 2, embedding: [0, 1]},
+        ],
+        consumed_b: [
+          {embedding: [0.6000000238418579, 0.800000011920929], id: 1},
+          {embedding: [0, 1], id: 2},
+        ],
+      };
+      for (const occurrence of carrierVectorPublicationOwner.execution
+        .publicationInventory.occurrences) {
+        const received: Buffer[] = [];
+        await carrierVectorPublicationStore.consumeCommittedResult({
+          namespaceId: plan.request.namespaceId,
+          authorityScopeCid: plan.request.authorityScopeCid,
+          runDefinitionCid: plan.runDefinition.identity,
+        }, (occurrence!.definitionContract as DefinitionIdentity).identity, () => true,
+        chunk => received.push(Buffer.from(chunk)));
+        assert.deepEqual(
+          JSON.parse(Buffer.concat(received).toString('utf8')),
+          expectedResults[occurrence.name],
+        );
+      }
+    } finally {
+      if (carrierVectorPublicationOwner !== undefined) {
+        await carrierVectorPublicationOwner.close();
+        assert.equal(carrierVectorPublicationOwner.cleanupPending(), false);
+        assert.equal(await carrierVectorPublicationOwner.cleanup(), true);
+        assert.equal(
+          (carrierVectorPublicationOwner.execution.usage() as LedgerUsage).heldBytes,
+          0n,
+        );
+        assert.equal(
+          (carrierVectorPublicationOwner.execution.usage() as LedgerUsage)
+            .reservedExecutionBytes,
+          0n,
+        );
+      }
+      carrierVectorCapture.close();
+      await carrierVectorPublicationStore?.close();
+      await rm(carrierVectorPublicationDirectory, {
+        recursive: true,
+        force: true,
+      });
+      await carrierVectorRetained.close();
     }
-    carrierVectorCapture.close();
-    await carrierVectorPublicationStore?.close();
-    await rm(carrierVectorPublicationDirectory, {
-      recursive: true,
-      force: true,
-    });
-    await carrierVectorRetained.close();
   }
+  await exerciseCarrierVectorPublication();
   async function exerciseRankingPublications() {
     const rankingFields = ['q', 'id', 'score', 'rank'];
     const rankingInputSchema = {
