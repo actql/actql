@@ -1848,10 +1848,36 @@ pub fn captured_carrier_managed_task_input(
 /// the exact Acquisition output; concrete ordinary or managed completions are
 /// still checked independently during preparation.
 pub fn captured_next_managed_producers(run : CapturedDAG) -> Array[Int] {
+  build_captured_next_managed_producers(
+    run,
+    (count, initial) => Array::make(count, initial),
+    producers => producers.mut_view(),
+  )
+}
+
+///|
+/// The JS bridge needs an actual fixed array backed by the same ordered slots.
+pub fn captured_next_managed_producers_fixed(
+  run : CapturedDAG,
+) -> FixedArray[Int] {
+  build_captured_next_managed_producers(
+    run,
+    (count, initial) => FixedArray::make(count, initial),
+    producers => producers.mut_view(),
+  )
+}
+
+///|
+fn[Output] build_captured_next_managed_producers(
+  run : CapturedDAG,
+  make : (Int, Int) -> Output,
+  view : (Output) -> MutArrayView[Int],
+) -> Output {
   guard next_captured_task(run) is Some(task) && !run.inputs[task].is_empty() else {
-    return []
+    return make(0, -2)
   }
-  let producers = Array::make(run.inputs[task].length(), -2)
+  let output = make(run.inputs[task].length(), -2)
+  let producers = view(output)
   for edge in run.graph.data_iter() {
     if edge.consumer == task &&
       edge.input >= 0 &&
@@ -1869,11 +1895,12 @@ pub fn captured_next_managed_producers(run : CapturedDAG) -> Array[Int] {
       producers[input.input] = -1
     }
   }
-  if producers.any(producer => producer < -1) {
-    []
-  } else {
-    producers
+  for index in 0..<producers.length() {
+    if producers[index] < -1 {
+      return make(0, -2)
+    }
   }
+  output
 }
 
 ///|

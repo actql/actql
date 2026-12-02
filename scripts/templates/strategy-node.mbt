@@ -86,8 +86,8 @@ pub fn strategy_host_next(
 #export_name("strategyHostManagedProducers")
 pub fn strategy_host_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
-  @strategy.captured_next_managed_producers(
+) -> FixedArray[Int] {
+  @strategy.captured_next_managed_producers_fixed(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
 }
