@@ -5,17 +5,23 @@ extern "js" fn completion_reclamation_mask(
   run : @strategy.CapturedDAG,
   task : Int32,
 ) -> Int32 =
-  #|(run, task) => (run.lifetimes[task].completion !== undefined ? 1 : 0) |
-  #| (run.outputs[task] === undefined ? 2 : 0) |
-  #| (run.executions[task] === undefined ? 4 : 0) |
-  #| (!run.lifetimes[task].live ? 8 : 0)
+  #|(run, task) => {
+  #|  const lifetime = run.lifetimes.buf[task];
+  #|  return (lifetime.completion !== undefined ? 1 : 0) |
+  #|    (run.outputs.buf[task] === undefined ? 2 : 0) |
+  #|    (run.executions.buf[task] === undefined ? 4 : 0) |
+  #|    (!lifetime.live ? 8 : 0);
+  #|}
 
 ///|
 extern "js" fn completed_consumed_producer(
   run : @strategy.CapturedDAG,
   task : Int32,
 ) -> Int32 =
-  #|(run, task) => Number.isSafeInteger(run.lifetimes[task].completion?.producer) ? run.lifetimes[task].completion.producer : -2
+  #|(run, task) => {
+  #|  const producer = run.lifetimes.buf[task].completion?.producer;
+  #|  return Number.isSafeInteger(producer) ? producer : -2;
+  #|}
 
 ///|
 test "Effect completed edges survive body reclamation under the same original control token" {

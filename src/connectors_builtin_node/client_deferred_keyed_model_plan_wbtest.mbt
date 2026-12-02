@@ -10,7 +10,11 @@ extern "js" fn deferred_keyed_model_input(index : Int32) -> String =
 extern "js" fn deferred_keyed_missing_edge(
   graph : @strategy.CheckedDAG,
 ) -> @strategy.CheckedDAG =
-  #|(graph) => ({...graph, data: graph.data.slice(1)})
+  #|(graph) => {
+  #|  const {buf, len} = graph.data;
+  #|  const remaining = buf.slice(1, len);
+  #|  return {...graph, data: new graph.data.constructor(remaining, remaining.length)};
+  #|}
 
 ///|
 extern "js" fn deferred_keyed_foreign_program(
@@ -758,9 +762,8 @@ test "Portable narrative renders the original deal-review Facts and Context in b
 
 ///|
 // Inspect the original exported Array representation without a conversion.
-#warnings("-deprecated")
 extern "js" fn direct_source_coordinates_js_arrays(
-  coordinates : Array[Array[Int32]],
+  coordinates : FixedArray[FixedArray[Int32]],
 ) -> Bool =
   #|(coordinates) => Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every((row, slot) => Array.isArray(row) && row.length === 4 && row[2] === slot && row.every(Number.isSafeInteger))
 
@@ -769,5 +772,6 @@ test "Effect Direct source coordinate bridge emits real JavaScript arrays" {
   let (prepared, _, _) = deferred_keyed_model_fixture()
   let coordinates = client_program_effect_direct_source_coordinates(prepared).unwrap()
   assert_true(direct_source_coordinates_js_arrays(coordinates))
-  assert_eq(coordinates, [[0, 0, 0, 0], [1, 0, 1, 1]])
+  let expected : FixedArray[FixedArray[Int32]] = [[0, 0, 0, 0], [1, 0, 1, 1]]
+  assert_eq(coordinates, expected)
 }

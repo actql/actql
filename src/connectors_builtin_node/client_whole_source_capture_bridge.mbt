@@ -530,13 +530,13 @@ pub fn client_program_whole_source_issue_source_evidence_wire(
 pub fn client_program_effect_direct_source_coordinates(
   prepared : @publication_host.PreparedClientEffectComputation,
 ) -> Result[
-  Array[Array[Int32]],
+  FixedArray[FixedArray[Int32]],
   @publication_host.ClientDirectAcquisitionOccurrenceIssue,
 ] {
   @publication_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).map(value => {
-    Array::makei(
+    FixedArray::makei(
       @publication_host.client_direct_acquisition_occurrence_count(value),
       slot => {
         let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(
