@@ -91,7 +91,7 @@ type SavedToken = Awaited<ReturnType<Awaited<ReturnType<typeof installNodeModelC
 type ModelToken = SavedToken & RestoredInput['token'] & Readonly<{
   snapshot: RestoredInput['snapshot'] & Readonly<{sourceContinuation?: SavedSource}>;
 }>;
-type OpenModel = Readonly<{
+type OpenModel = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
   operation: Operation; preparedCallSet: NonNullable<ReturnType<Operation['preparedCallSet']>>; plan: Plan;
   selected: Selection & Pick<ContinuationOpen['selected'], 'observeAccount'>; principalId: string;
   declaredResults: readonly string[]; submission: unknown; signal: AbortSignal;
@@ -145,7 +145,7 @@ type Moon = ProviderInput['moon'] & CaptureOptions['moon'] & Projection['moon'] 
     strategyHostStop(setup: object): unknown; strategyHostCloseOutputs(setup: object): unknown;
     strategyHostRun(setup: object): unknown; strategyHostUsage(setup: object): object;
   }>;
-type Options = Readonly<{
+type Options = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
   moon: Moon; control: Control; preparedProgram: unknown; plan: Plan; selected: Selected;
   store: Store; principalId: string; signal: AbortSignal; acquiredInfer?: Acquired; replay?: boolean;
   retainExecution(owner: Readonly<{close(): Promise<boolean>; cleanup(): Promise<boolean>; cleanupPending(): boolean}>): void;
@@ -162,14 +162,15 @@ type Options = Readonly<{
   registry: unknown; values: string; fragment: string; ordered: string;
   computeConfigurations: Readonly<Record<string, unknown>> & Readonly<{local?: object}>;
   originalPreparation?: Original; managedPublication?: PublicationInputs['managedPublication'];
+  acceptedRetention?: PublicationInputs['acceptedRetention'];
 }>;
 
 export async function runInstalledComposedInfers({moon, control, preparedProgram, plan, selected,
   store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork,
-  submission, existingModel, modelClaim, assertCurrent = () => {},
+  submission, existingModel, modelClaim, selectModelJournal, assertCurrent = () => {},
   modelController, inferEvidence, checkpoints, prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid,
   storeAuthorityCid, now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-  originalPreparation, managedPublication}: Options) {
+  originalPreparation, managedPublication, acceptedRetention}: Options) {
   if (modelController === undefined) {
     throw new Error('InstalledComposedInferInputUnavailable');
   }
@@ -600,6 +601,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
           child.copy = copy;
         },
         existing: child.record, inputToken: child.token,
+        ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(child.record?.inventory.scopeCid === existingModel?.inventory.scopeCid ? {claim: modelClaim} : {}),
         ...(sourceContinuation === undefined ? {} : {sourceContinuation: await sourceContinuation.retainAll()})});
       child.capture.configureModelJournal({observe: child.continuation.observe, entry: child.continuation.entry});
@@ -689,7 +691,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     throw new Error('InstalledComposedInferOriginalObservationUnavailable');
   }
   publication = inferTaskPublicationPlan<Retention, Issued>({moon, control, preparedProgram, admitted: plan,
-    managedPublication,
+    managedPublication, acceptedRetention,
     assertCurrent() {
       assertCurrent();
       // Every actual component keeps its own Scope. Equal profile or Graph

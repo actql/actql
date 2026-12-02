@@ -47,6 +47,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   CustodyLost
   SourceChanged
   AmbiguousInitialization
+  InterruptedInitialization
   Closed
   Encoding
   Crypto(@crypto.NativeSignatureIssue)

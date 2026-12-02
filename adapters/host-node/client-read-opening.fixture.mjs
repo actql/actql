@@ -29,7 +29,7 @@ import {installNodeClientSubmission} from './client-submission.mjs';
 import {runPublishedCapturedStrategy} from './entry.mjs';
 import {localContractLimits, localOutputLimits, sourceFreeValuesPlan,
   sourceFreeValuesAdmissionEvidence, sourceFreePlanOriginal} from './local-values-plan.mjs';
-import {installNodeResultAccessService, installResultAccessAuthority} from './result-access.mjs';
+import {bindNodeResultAccess, installNodeResultAccessService, installResultAccessAuthority} from './result-access.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const now = () => '2026-10-07T00:00:00.000Z';
@@ -305,7 +305,7 @@ export async function openReadOpeningFixture(directory, loss,
         }
       }
       throw new Error('RunStateObservationUnstable');
-    }, resultService, stateService, maxRowBytes: 1024,
+    }, ...bindNodeResultAccess(resultService), stateService, maxRowBytes: 1024,
   };
   const submission = installNodeClientSubmission({journal, moon,
     authorizedScope: () => allowed ? scope : undefined,

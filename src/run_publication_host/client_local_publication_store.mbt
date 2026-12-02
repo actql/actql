@@ -72,6 +72,24 @@ pub fn client_local_publication_store_binding(
 }
 
 ///|
+/// Authenticate the adopted Publication Store before probing any Run row
+/// there. The retained binding comes from the validated original Run.
+pub fn client_local_publication_store_observes_binding(
+  original : ClientLocalPublicationStoreOriginal,
+  installation : ClientLocalJournalInstallationOriginal,
+  namespace_id : String,
+  retained_binding : String,
+  observed_authority_cid : String,
+  observed : ClientLocalPublicationStorePhysical,
+) -> Bool {
+  physical_equal(original.installation, installation) &&
+  observed == original.physical &&
+  observed_authority_cid == original.authority_cid &&
+  namespace_id == original.namespace_id &&
+  retained_binding == original.binding
+}
+
+///|
 /// Check a fresh observation of the same Store against an already admitted
 /// Run binding and original Request CID. The caller holds that Store's active
 /// scope and independently obtains current publication authorization.
@@ -87,11 +105,14 @@ pub fn client_local_publication_store_matches_run(
   guard @publication.project_publication_request_context(request) is Ok(request) else {
     return false
   }
-  physical_equal(original.installation, installation) &&
-  observed == original.physical &&
-  observed_authority_cid == original.authority_cid &&
+  client_local_publication_store_observes_binding(
+    original,
+    installation,
+    request.namespace_id,
+    retained_binding,
+    observed_authority_cid,
+    observed,
+  ) &&
   request.publication_request_cid == retained_request_cid &&
-  request.namespace_id == original.namespace_id &&
-  request.publication_target_cid == original.authority_cid &&
-  retained_binding == original.binding
+  request.publication_target_cid == original.authority_cid
 }

@@ -113,7 +113,7 @@ test "Run ID locator collision rolls back the original new admission" {
   database
   .insert(
     "client_run_id_index",
-    run_id_index_key(scope, "collision-original-run"),
+    @host.client_saved_run_id_locator_point(scope, "collision-original-run").key.key,
     b"not an original reference",
   )
   .unwrap()
@@ -137,12 +137,12 @@ test "Run ID locator collision rolls back the original new admission" {
 }
 
 ///|
-test "legacy arbitrary Run ID indexing is explicit and preserves its existing original" {
+test "a missing Run ID locator cannot read or alter the admitted original" {
   let (database, journal, authority, reference) = submitted_test_setup(
-    "run-id-legacy",
+    "run-id-selected-missing",
   )
   let scope = "sha256:" + "a".repeat(64)
-  let id = "legacy-arbitrary-run"
+  let id = "current-arbitrary-run"
   let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
     reference, id,
   )
@@ -157,11 +157,20 @@ test "legacy arbitrary Run ID indexing is explicit and preserves its existing or
   )
   .unwrap()
   |> ignore
+  let admitted = journal
+    .transaction(() => {
+      journal.select_saved_state_run_id_locked(authority, scope, id)
+    })
+    .unwrap()
+    .unwrap()
+  assert_eq(admitted.0.wire, reference.wire)
   let before = database
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap()
   let table = @utf8.encode("client_run_id_index")
-  let key = @utf8.encode(run_id_index_key(scope, id))
+  let key = @utf8.encode(
+    @host.client_saved_run_id_locator_point(scope, id).key.key,
+  )
   assert_true(
     submitted_test_remove_record(
       database,
@@ -175,48 +184,19 @@ test "legacy arbitrary Run ID indexing is explicit and preserves its existing or
     journal.transaction(() => {
       journal.select_saved_state_run_id_locked(authority, scope, id)
     })
-    is Err(RunIdIndexIncomplete),
+    is Ok(None),
   )
-  journal
-  .transaction(() => {
-    journal.migrate_append_metadata_locked(1024L, authority, scope)
-  })
-  .unwrap()
-  let selected = journal
-    .transaction(() => {
-      journal.select_saved_state_run_id_locked(authority, scope, id)
-    })
-    .unwrap()
-    .unwrap()
-  assert_eq(selected.0.wire, reference.wire)
   let after = database
     .read("client_runs", @host.client_request_scope_cid(request))
     .unwrap()
   assert_eq(after.body, before.body)
   assert_eq(after.revision, before.revision)
   assert_true(
-    journal
-    .transaction(() => {
-      journal.select_saved_state_run_id_locked(authority, scope, "missing-id")
-    })
-    .unwrap()
-    is None,
-  )
-  let coverage = database.read("client_run_id_index_coverage", scope).unwrap()
-  database
-  .compare_exchange(
-    "client_run_id_index_coverage",
-    scope,
-    coverage.revision,
-    b"0:0",
-  )
-  .unwrap()
-  |> ignore
-  assert_true(
-    journal.transaction(() => {
-      journal.select_saved_state_run_id_locked(authority, scope, "missing-id")
-    })
-    is Err(RunIdIndexIncomplete),
+    database.read(
+      "client_run_id_index",
+      @host.client_saved_run_id_locator_point(scope, id).key.key,
+    )
+    is Err(@sqlite.NotFound),
   )
   database.close_checked().unwrap()
   authority.crypto.close_checked().unwrap()
@@ -287,7 +267,8 @@ test "unpublished observation is restored from the same submission without chang
     .transaction_with_reads(() => {
       match journal.saved_run_state_locked(reference, request) {
         Err(issue) => Err(issue)
-        Ok((original, run)) => restore_native_saved_run_state(original, run)
+        Ok((original, run)) =>
+          test_restore_native_saved_run_state(original, run)
       }
     })
     .unwrap()

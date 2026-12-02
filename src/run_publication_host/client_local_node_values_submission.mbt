@@ -93,33 +93,67 @@ pub fn[E] read_client_local_node_values_submission(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  let inspection = match
-    inspect_client_saved_source_free_run(reference, run, fund_run, custody_lost) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  inspect_client_source_free_submission_run(
+    namespace_id, record, run, read, fund_run, custody_lost,
+  ).map(selected => {
+    let (original, locator, _, _) = selected
+    let inspection = client_saved_source_free_run_inspection(original)
+    Some({
+      snapshot: { ..empty, run: Some(run), inspection: Some(inspection), },
+      locator: Some(locator),
+      authority,
+      clock,
+    })
+  })
+}
+
+///|
+/// Re-admit the same source-free Run and immutable locator for Ready and
+/// cancellation. The returned wires are the exact input for a Run successor.
+fn[E] inspect_client_source_free_submission_run(
+  namespace_id : String,
+  record : ClientSubmittedJournalEncoding,
+  run : ClientJournalPhysicalRow,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund_run : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  custody_lost : E,
+) -> Result[
+  (ClientSavedRunOriginal, ClientJournalPhysicalRow, String, String),
+  E,
+] {
+  let reference = record.reference
+  guard record.preparation_problem is None &&
+    inspect_client_saved_run_with_wires(
+      reference,
+      run,
+      custody_lost,
+      Some(fund_run),
+      None,
+      true,
+      None,
+    )
+    is Ok((original, policy, observation)) &&
+    validate_client_saved_run_original_policy(original) is Ok(_) else {
+    return Err(custody_lost)
   }
+  let definition = original.run.definition
+  let request = original.run.request
   if record.run_admission is Some(admission) &&
     validate_client_submitted_retained_run(
       reference,
       admission,
-      inspection.request,
-      inspection.definition,
+      request,
+      definition,
       run.revision,
     )
     is Err(_) {
     return Err(custody_lost)
   }
-  guard client_submission_reference_matches_request(
-      reference,
-      inspection.request,
-    ) &&
-    @publication.run_definition_namespace(inspection.definition) ==
-    Some(namespace_id) &&
-    client_saved_run_reference_locator(
-      reference,
-      inspection.request,
-      inspection.definition,
-    )
+  guard @publication.run_definition_namespace(definition) == Some(namespace_id) &&
+    client_saved_run_reference_locator(reference, request, definition)
     is Ok((locator_key, locator_body)) else {
     return Err(custody_lost)
   }
@@ -132,14 +166,7 @@ pub fn[E] read_client_local_node_values_submission(
     Ok(Some(locator)) if locator.key == locator_key &&
       locator.revision == 0L &&
       locator.body == locator_body =>
-      Ok(
-        Some({
-          snapshot: { ..empty, run: Some(run), inspection: Some(inspection), },
-          locator: Some(locator),
-          authority,
-          clock,
-        }),
-      )
+      Ok((original, locator, policy, observation))
     Err(issue) => Err(issue)
     _ => Err(custody_lost)
   }

@@ -1,5 +1,5 @@
 ///|
-const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
+pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
 
 ///|
 /// Exact serialization DATA of the existing immutable cancellation row. This

@@ -1,0 +1,579 @@
+///|
+test "Model waiting requires the exact original Run and commits one scoped locator" {
+  let account = Ref(evidence_account(@authorization.Allow))
+  let at = "2026-10-02T00:00:00.000Z"
+  let (active, prepared, _, prefix_work) = entry_gate_fixture(
+    Ref(0),
+    account,
+    Ref(at),
+    Ref(Some(egress_fixture_observation())),
+  )
+  let run = active.run_binding.unwrap()
+  let publication = @publication_host.client_compiled_run_admission(
+    run.compiled,
+  )
+  let scope = @model.prepared_model_scope(prepared).unwrap()
+  let (run_id, definition_cid, unit_id) = @publication.model_invocation_scope_run(
+    scope,
+  )
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  let field_cid = "sha256:" + "a".repeat(64)
+  let review_body = fixture_canonical(
+    Json::object({
+      "version": Json::string("actql-run-review-projection/0.1"),
+      "prepared_invocation_cid": Json::string(
+        @publication.model_invocation_scope_prepared_cid(scope),
+      ),
+      "execution_context_cid": Json::string(
+        @publication.run_publication_execution_context(publication),
+      ),
+      "host_policy_cid": Json::string(
+        @publication.run_publication_host_policy(publication),
+      ),
+      "approval_claims": Json::array([Json::string("invocation_scope_approved")]),
+      "authoring_context_cid": Json::string(field_cid),
+      "redaction_policy_cid": Json::string(field_cid),
+      "sensitivity": Json::string("restricted"),
+      "retention_class": Json::string("approval-evidence"),
+      "encryption_required": Json::boolean(true),
+      "expires_at": Json::string("2026-10-04T00:00:00.000Z"),
+      "displayed_scope": Json::object({
+        "model_invocation_scope_cid": Json::string(scope_cid),
+        "model_call_slot_cids": Json::array(
+          @publication.model_invocation_scope_slots(scope).map(Json::string),
+        ),
+      }),
+      "displayed_authoring_context": Json::array([]),
+    }),
+  )
+  fn seal_review(body : String) {
+    @publication.seal_run_evidence_value(
+      "run_review_projection", body, 65536, 4096, 64,
+    ).unwrap()
+  }
+  let review = seal_review(review_body)
+  let review_wire = @publication.run_evidence_value_json(review)
+  let review_bytes = @utf8.encode(review_wire)
+  let review_storage_cid = "sha256:" + @sha.hex(review_bytes)
+  let review_cid = @publication.run_evidence_value_identity(review)
+  assert_false(review_storage_cid == review_cid)
+  let continuation = @utf8.encode(
+    fixture_canonical(
+      Json::object({
+        "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
+        "run_definition_cid": Json::string(definition_cid),
+        "model_invocation_scope_cid": Json::string(scope_cid),
+        "review_projection_cid": Json::string(review_cid),
+        "review_storage_cid": Json::string(review_storage_cid),
+        "continuation_wire": Json::string("original continuation for this test"),
+      }),
+    ),
+  )
+  let continuation_cid = "sha256:" + @sha.hex(continuation)
+  let checkpoint = @checkpoint.seal_checkpoint(
+    {
+      checkpoint_id: "model-original",
+      continuation_state_cid: continuation_cid,
+      subject: @checkpoint.RunUnit(
+        run_id~,
+        unit_id~,
+        run_definition_cid=definition_cid,
+      ),
+      phase: Preflight,
+      kind: ModelInvocation,
+      required_artifact_cid: scope_cid,
+      review_projection_cid: @publication.run_evidence_value_identity(review),
+      requirements: [InvocationScopeApproved],
+      reason_code: "delegated_decision_deferred",
+      human_summary: "Approve fixed Model calls",
+      created_at: at,
+      expires_at: "2026-10-03T00:00:00.000Z",
+    },
+    { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, },
+  ).unwrap()
+  // Public Reference shape for this Journal fixture. The host's current
+  // Account and physical authentication are supplied by the test callback.
+  let epoch_wire =
+    #|{"authenticator":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","authorityScopeCid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","epochNonce":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","expiresAt":2000,"notBefore":1000,"version":"actql-submission-epoch/0.1"}
+  let reference = @publication_host.prepare_client_submission_reference_record(
+    @publication_host.admit_client_submission_epoch_token(epoch_wire).unwrap(),
+    "waiting-original",
+  ).unwrap()
+  let submission_key = @publication_host.client_submission_reference_record_request_id(
+    reference,
+  )
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    active.prepared.unwrap(),
+    field_cid,
+    submission_key,
+  ).unwrap()
+  fn retained_run_body(observation : String) {
+    @publication_host.client_run_journal_row_body(
+      {
+        request,
+        definition: run.definition,
+        dispatch_reserved: true,
+        physical_start_claimed: true,
+        cancellation_head: None,
+        publication_binding: Some("retained-publisher-binding"),
+        publication_policy_originals: None,
+        effect_material_originals: None,
+        task_materials_cid: None,
+        checkpoint: None,
+      },
+      local_run_policy_originals=Some("{}"),
+      run_observation_originals=Some(observation),
+    ).unwrap()
+  }
+  let observation_wire = @publication_host.capture_client_run_observation_originals(
+      run.compiled,
+      run.definition,
+    )
+    .unwrap()
+    .wire()
+    .unwrap()
+  let body = retained_run_body(observation_wire)
+  let before : @publication_host.ClientJournalPhysicalRow = {
+    key: @publication_host.client_request_scope_cid(request),
+    revision: 2L,
+    body,
+  }
+  let written_at = "2026-10-02T00:00:00.007Z"
+  let decoded = Ref(0)
+  let observation_charges = Ref(0)
+  fn prepare_selected(
+    before : @publication_host.ClientJournalPhysicalRow,
+    current : () -> Bool,
+    selected_scope : @publication.BoundModelInvocationScope,
+    selected_artifact : @checkpoint.SealedCheckpoint,
+    selected_review : @publication.RunEvidenceValue,
+  ) {
+    @publication_host.prepare_client_model_waiting_checkpoint_write(
+      request,
+      run.compiled,
+      run.definition,
+      before,
+      selected_artifact,
+      selected_scope,
+      selected_review,
+      {
+        authorization_context_cid: field_cid,
+        environment_binding_cid: field_cid,
+      },
+      written_at,
+      current,
+      _ => {
+        decoded.val += 1
+        Ok(())
+      },
+      (bytes, nodes, depth) => {
+        observation_charges.val += 1
+        bytes > 0 && nodes > 0 && depth == 64
+      },
+      () => true,
+      (_, _, _) => Ok(()),
+    )
+  }
+  let prepare = (before, current) => {
+    prepare_selected(before, current, scope, checkpoint, review)
+  }
+  assert_true(prepare(before, () => false) is Err(@publication_host.NotCurrent))
+  assert_true(
+    prepare({ ..before, key: "foreign", }, () => true)
+    is Err(@publication_host.ForeignOriginal),
+  )
+  let (foreign, other_prepared, _, other_work) = entry_gate_fixture(
+    Ref(0),
+    account,
+    Ref(at),
+    Ref(Some(egress_fixture_observation())),
+    configure=active => {
+      invocation_fixture_compiled(
+        active,
+        prepare_expires_at="2099-01-02T00:00:00.000Z",
+      )
+      |> ignore
+    },
+  )
+  let other_scope = @model.prepared_model_scope(other_prepared).unwrap()
+  let (_, other_definition, _) = @publication.model_invocation_scope_run(
+    other_scope,
+  )
+  assert_eq(other_definition, definition_cid)
+  let other_prepared_cid = @publication.model_invocation_scope_prepared_cid(
+    other_scope,
+  )
+  let prepared_cid = @publication.model_invocation_scope_prepared_cid(scope)
+  assert_false(prepared_cid == other_prepared_cid)
+  assert_eq(@publication.model_invocation_scope_cid(other_scope), scope_cid)
+  let alternate_review = seal_review(
+    review_body.replace(old=prepared_cid, new=other_prepared_cid),
+  )
+  let alternate = @checkpoint.seal_checkpoint(
+    {
+      ..checkpoint.checkpoint,
+      review_projection_cid: @publication.run_evidence_value_identity(
+        alternate_review,
+      ),
+    },
+    { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, },
+  ).unwrap()
+  assert_true(
+    @checkpoint.bind_model_checkpoint(alternate, other_scope, alternate_review)
+    is Ok(_),
+  )
+  assert_true(
+    prepare_selected(
+      before,
+      () => true,
+      other_scope,
+      alternate,
+      alternate_review,
+    )
+    is Err(@publication_host.ForeignOriginal),
+  )
+  assert_eq(decoded.val, 0)
+  assert_eq(observation_charges.val, 0)
+  let other_run = foreign.run_binding.unwrap()
+  let other_observation = @publication_host.capture_client_run_observation_originals(
+      other_run.compiled,
+      other_run.definition,
+    )
+    .unwrap()
+    .wire()
+    .unwrap()
+  assert_true(
+    prepare({ ..before, body: retained_run_body(other_observation), }, () => {
+      true
+    })
+    is Err(@publication_host.ForeignOriginal),
+  )
+  assert_eq(observation_charges.val, 1)
+  cancel(foreign) |> ignore
+  assert_true(fixture_finish(foreign, initial_work=other_work) is Stopped(_))
+  assert_true(cleanup(foreign).unwrap())
+  let plan = prepare(before, () => true).unwrap()
+  let (original, mutations) = @publication_host.client_model_waiting_checkpoint_storage(
+    plan,
+  )
+  assert_eq(original.row.body, before.body)
+  assert_eq(mutations.length(), 2)
+  assert_eq(mutations[0].target.namespace_name, "client_runs")
+  assert_eq(mutations[0].expected_revision, Some(2L))
+  assert_eq(mutations[1].target.namespace_name, "client_checkpoint_id_index")
+  assert_eq(
+    mutations[1].target.key,
+    @publication_host.client_checkpoint_locator_key(field_cid, "model-original"),
+  )
+  assert_eq(mutations[1].expected_revision, None)
+  let (restored, policy, observation) = @publication_host.decode_client_run_journal_row_with_retained_identity(
+    mutations[0].body,
+    request,
+    run.definition,
+    require_retained_identity=true,
+  ).unwrap()
+  assert_eq(restored.publication_binding, Some("retained-publisher-binding"))
+  assert_eq(policy, Some("{}"))
+  assert_eq(observation, Some(observation_wire))
+  assert_true(restored.checkpoint is Some(_))
+  let points = Ref(0)
+  let confirm = (locator_revision : Int64) => {
+    @publication_host.confirm_client_model_waiting_checkpoint_write(
+      plan,
+      (namespace_name, key, extent) => {
+        let index = points.val
+        points.val += 1
+        let mutation = mutations[index]
+        if namespace_name != mutation.target.namespace_name ||
+          key != mutation.target.key ||
+          extent != mutation.body.length().to_int64() {
+          return Err(7)
+        }
+        Ok(
+          Some({
+            key,
+            revision: if index == 0 {
+              3L
+            } else {
+              locator_revision
+            },
+            body: mutation.body,
+          }),
+        )
+      },
+      9,
+    )
+  }
+  let observed = confirm(0L).unwrap()
+  assert_eq(observed.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
+  assert_true(observed.state.status == @publication.WaitingCheckpoint)
+  assert_eq(points.val, 2)
+  points.val = 0
+  assert_true(confirm(1L) is Err(9))
+  assert_eq(points.val, 2)
+  let (index_key, index_body) = @publication_host.client_saved_run_reference_locator(
+    reference,
+    request,
+    run.definition,
+  ).unwrap()
+  let intent_wire =
+    #|{"kind":"aql","input":{"format":"sql","text":"SELECT 1"},"parameters":null}
+  let intent = @publication_host.prepare_client_submitted_intent(
+    intent_wire, 65536, 4096, 64,
+  ).unwrap()
+  let submission_body = @publication_host.client_submitted_intent_journal_row_body(
+    @publication_host.client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+  ).unwrap()
+  let locator : @publication_host.ClientJournalPhysicalRow = {
+    key: mutations[1].target.key,
+    revision: 0L,
+    body: mutations[1].body,
+  }
+  let physical_points : Array[String] = []
+  let entitled = Ref(true)
+  let selected_index_revision = Ref(0L)
+  let refuse_submit = Ref(false)
+  let read : (String, String) -> Result[
+    @publication_host.ClientJournalPhysicalRow?,
+    Int,
+  ] = (table, key) => {
+    physical_points.push(table)
+    match table {
+      "client_runs" if key == before.key =>
+        Ok(Some({ key, revision: 3L, body: mutations[0].body, }))
+      "client_run_reference_index" if key == index_key =>
+        Ok(
+          Some({ key, revision: selected_index_revision.val, body: index_body, }),
+        )
+      "client_submitted_intents" if key == submission_key => {
+        if refuse_submit.val {
+          entitled.val = false
+        }
+        Ok(Some({ key, revision: 1L, body: submission_body, }))
+      }
+      _ => Err(7)
+    }
+  }
+  let lookup = (
+    locator : @publication_host.ClientJournalPhysicalRow,
+    scope : String,
+    store_binding : String,
+  ) => {
+    @publication_host.read_client_waiting_model_checkpoint_locator(
+      @publication.run_definition_namespace(run.definition).unwrap(),
+      scope,
+      store_binding,
+      locator,
+      read,
+      row => {
+        @publication_host.decode_client_run_journal_row_with_observation_originals(
+          row.body,
+        )
+        .map(value => value.0)
+        .map_err(_ => 8)
+      },
+      () => entitled.val,
+      9,
+      (_, _, _) => Ok(()),
+    )
+  }
+  let store_binding = "retained-publisher-binding"
+  let observed = lookup(locator, field_cid, store_binding)
+  assert_eq(observed.map(_ => ()), Ok(()))
+  let original = observed.unwrap()
+  let (submission, retained) = @publication_host.client_model_waiting_originals(
+    original,
+  )
+  assert_eq(retained.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
+  assert_eq(retained.updated_at, written_at)
+  assert_true(
+    retained.state.wire.contains("\"updated_at\":\"" + written_at + "\""),
+  )
+  assert_eq(
+    @publication_host.client_saved_submission_row(submission).body,
+    submission_body,
+  )
+  assert_eq(physical_points, [
+    "client_runs", "client_run_reference_index", "client_submitted_intents",
+  ])
+  let summary = @encode.writer(8192, 50, 4)
+  assert_true(
+    original.write_summary(scope, review, at, () => entitled.val, summary),
+  )
+  let body = @encode.finish(summary)
+  assert_eq(
+    body,
+    "{\"checkpointId\":\"model-original\",\"checkpointCid\":\"" +
+    checkpoint.checkpoint_cid +
+    "\",\"kind\":\"model_invocation\",\"phase\":\"preflight\",\"subject\":{\"kind\":\"run_unit\",\"runId\":\"" +
+    run_id +
+    "\",\"runDefinitionCid\":\"" +
+    definition_cid +
+    "\"},\"requiredArtifact\":{\"type\":\"model_invocation_scope\",\"cid\":\"" +
+    scope_cid +
+    "\"},\"reviewProjectionCid\":\"" +
+    review_cid +
+    "\",\"requirements\":[\"invocation_scope_approved\"],\"createdAt\":\"2026-10-02T00:00:00.000Z\",\"expiresAt\":\"2026-10-03T00:00:00.000Z\",\"humanSummary\":\"Approve fixed Model calls\",\"preparedInvocationCid\":\"" +
+    prepared_cid +
+    "\"}",
+  )
+  let other_review = seal_review(
+    review_body.replace(
+      old="2026-10-04T00:00:00.000Z",
+      new="2026-10-05T00:00:00.000Z",
+    ),
+  )
+  let denied = @encode.writer(8192, 50, 4)
+  assert_false(
+    original.write_summary(scope, other_review, at, () => true, denied),
+  )
+  assert_false(original.write_summary(scope, review, at, () => false, denied))
+  assert_false(
+    original.write_summary(
+      scope,
+      review,
+      checkpoint.checkpoint.expires_at,
+      () => true,
+      denied,
+    ),
+  )
+  assert_false(
+    original.write_summary(scope, review, "invalid-clock", () => true, denied),
+  )
+  @encode.string_value(denied, "untouched")
+  assert_eq(@encode.finish(denied), "\"untouched\"")
+  let (chosen_checkpoint, chosen_continuation, key_preimage) = original
+    .review_opening(field_cid, store_binding, written_at, () => true)
+    .unwrap()
+  assert_eq(chosen_checkpoint, checkpoint.checkpoint_cid)
+  assert_eq(chosen_continuation, continuation_cid)
+  assert_eq(
+    key_preimage,
+    @publication_host.client_local_private_evidence_key_preimage(
+      field_cid,
+      store_binding,
+      @publication_host.ModelEvidenceKey,
+    ).unwrap(),
+  )
+  assert_true(
+    original.review_opening(field_cid, "foreign-store", written_at, () => true)
+    is Err(_),
+  )
+  assert_true(
+    original.review_opening(
+      field_cid,
+      store_binding,
+      checkpoint.checkpoint.expires_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let funded = Ref(0)
+  let fund = (bytes, _, _) => {
+    funded.val += bytes
+    true
+  }
+  let selected = original
+    .admit_review_continuation(
+      continuation,
+      continuation.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    .unwrap()
+  assert_eq(selected.storage_cid(), review_storage_cid)
+  assert_eq(funded.val, continuation.length())
+  assert_true(
+    original.admit_review_continuation(
+      continuation,
+      continuation.length() - 1,
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  assert_eq(funded.val, continuation.length())
+  assert_true(
+    original.admit_review_continuation(
+      @utf8.encode("{}"),
+      continuation.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let retained_review = selected
+    .confirm_review(
+      scope,
+      review_bytes,
+      review_bytes.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    .unwrap()
+  assert_eq(retained_review, review_bytes)
+  assert_true(
+    selected.confirm_review(
+      scope,
+      @utf8.encode(" " + review_wire),
+      review_bytes.length() + 1,
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  assert_true(
+    selected.confirm_review(
+      other_scope,
+      review_bytes,
+      review_bytes.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let current_review = Ref(true)
+  assert_true(
+    selected.confirm_review(
+      scope,
+      review_bytes,
+      review_bytes.length(),
+      (_, _, _) => {
+        current_review.val = false
+        true
+      },
+      written_at,
+      () => current_review.val,
+    )
+    is Err(_),
+  )
+  physical_points.clear()
+  assert_true(
+    lookup({ ..locator, revision: 1L, }, field_cid, store_binding) is Err(9),
+  )
+  assert_true(
+    lookup(locator, "sha256:" + "b".repeat(64), store_binding) is Err(9),
+  )
+  assert_eq(physical_points.length(), 0)
+  assert_true(lookup(locator, field_cid, "different-store") is Err(9))
+  assert_eq(physical_points, ["client_runs"])
+  selected_index_revision.val = 1L
+  assert_true(lookup(locator, field_cid, store_binding) is Err(9))
+  selected_index_revision.val = 0L
+  refuse_submit.val = true
+  assert_true(lookup(locator, field_cid, store_binding) is Err(9))
+  physical_points.clear()
+  assert_true(lookup(locator, field_cid, store_binding) is Err(9))
+  assert_eq(physical_points.length(), 0)
+  cancel(active) |> ignore
+  assert_true(fixture_finish(active, initial_work=prefix_work) is Stopped(_))
+  assert_true(cleanup(active).unwrap())
+}

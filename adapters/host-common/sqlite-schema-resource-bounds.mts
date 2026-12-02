@@ -264,7 +264,6 @@ export function inspectBoundedSqliteSchema(database: OriginalFile, wal: Original
   // Support inspection reads original record bytes only. One overflow buffer
   // is reused; all allocated payload backings together are bounded by the
   // existing aggregate schema payload ceiling, not by GC between iterations.
-  if (schemaSqlSupport !== undefined && be(header, 56) !== 1) unavailable();
   const overflow: Buffer | undefined = schemaSqlSupport === undefined ? undefined : apply(alloc, Buffer, [pageSize]);
   const roots: number[] | undefined = schemaSqlSupport === undefined ? undefined : [];
   const payloadPages = new Set<number>();
@@ -325,6 +324,7 @@ export function inspectBoundedSqliteSchema(database: OriginalFile, wal: Original
       }
       const observedSize = half(page, 16);
       if ((observedSize === 1 ? 65536 : observedSize) !== pageSize) unavailable();
+      if (schemaSqlSupport !== undefined && be(page, 56) !== 1) unavailable();
     }
     const start = number === 1 ? 100 : 0;
     const type = page[start];

@@ -7,7 +7,8 @@ import {constants, openSync, closeSync, readSync, fstatSync, lstatSync, mkdirSyn
 import {join, dirname, relative, isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {hash, mutationSnapshotPaths, mutationSourceInputs, pipelineInventoryBoundary} from './inputs.mjs';
+import {hash, mutationInventoryOriginal, mutationInventoryRuntime, mutationObservationOriginal, mutationObservationRuntime,
+  mutationSnapshotPaths, mutationSourceInputs, pipelineInventoryBoundary} from './inputs.mjs';
 import {snapshotDirectories as pipelineDirectories, snapshotFilePaths, runtimeEmit, pipelineTypeScriptEmits,
   scratchCompilerConfigs, scratchOriginal, scratchRuntime, resourceOriginal, resourceRuntime} from '../relation-pipeline/inventory.mjs';
 export {mutationSnapshotExtras} from './inputs.mjs';
@@ -21,12 +22,20 @@ export const isolatedSourceFiles = Object.freeze(['proofs/ci-evidence/isolated-m
   'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/inputs.mjs',
   'proofs/ci-evidence/package-configurations.mjs',
   'proofs/ci-evidence/isolated-contract.mjs',
-  'proofs/ci-evidence/mutation-inventory.mjs', 'proofs/ci-evidence/mutation-observation.mjs',
+  mutationInventoryRuntime, mutationObservationRuntime,
   ...inventoryBoundaries.map(({path}) => path)]);
 const child = isolatedSourceFiles[0];
 function selectedIsolatedSourceFiles(tree) {
   const typed = new Map(inventoryBoundaries.filter(({authoredPath}) => tree.entries.has(authoredPath))
     .map(({path, authoredPath}) => [path, authoredPath]));
+  if (tree.entries.has(mutationInventoryOriginal)) {
+    assert(!tree.entries.has(mutationInventoryRuntime), 'Ambiguous authored mutation inventory');
+    typed.set(mutationInventoryRuntime, mutationInventoryOriginal);
+  }
+  if (tree.entries.has(mutationObservationOriginal)) {
+    assert(!tree.entries.has(mutationObservationRuntime), 'Ambiguous authored mutation observation');
+    typed.set(mutationObservationRuntime, mutationObservationOriginal);
+  }
   if (typed.size === 0) return isolatedSourceFiles;
   return [...isolatedSourceFiles.map(file => typed.get(file) ?? file), ...scratchCompilerConfigs, 'package-lock.json'];
 }
@@ -105,6 +114,10 @@ export function proofRuntimeEmits(tree, profile) {
   if (profile !== 'session' && tree.entries.has(scratchOriginal))
     entries.push(runtimeEmit(tree, scratchOriginal, scratchRuntime));
   entries.push(...pipelineTypeScriptEmits(tree, profile === 'session' ? 'inventory' : 'pipeline'));
+  if (tree.entries.has(mutationInventoryOriginal))
+    entries.push(runtimeEmit(tree, mutationInventoryOriginal, mutationInventoryRuntime));
+  if (tree.entries.has(mutationObservationOriginal))
+    entries.push(runtimeEmit(tree, mutationObservationOriginal, mutationObservationRuntime));
   if (tree.entries.has(resourceOriginal))
     entries.push(runtimeEmit(tree, resourceOriginal, resourceRuntime));
   return entries;

@@ -1,0 +1,163 @@
+///|
+/// The paid settlement index and its two exact original predecessors. A
+/// prepared mutation is data and grants no settlement acknowledgement.
+struct ModelCallSettlementJournalWrite {
+  entry : @model.ModelCallEntryJournalWrite
+  guards : Array[@publication_host.ClientJournalPhysicalExactRow]
+  mutation : @publication_host.ClientJournalPhysicalMutation
+}
+
+///|
+/// The installed caller supplies its exact authenticated Publisher binding
+/// and returns the Store proof leaves separately before offering the Write.
+pub fn prepare_call_settlement_journal_write(
+  active : Execution,
+  proof : ModelCallSettlementOriginal,
+  entry : @model.ModelCallEntryJournalWrite,
+  request : @publication_host.ClientRequestIdentity,
+  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  run_row : @publication_host.ClientJournalPhysicalRow,
+  entry_row : @publication_host.ClientJournalPhysicalRow,
+  before_run : (@publication_host.ClientRunJournalConstruction) -> Result[
+    Unit,
+    @publication_host.ClientJournalDecodingIssue,
+  ],
+  before_index : (Int) -> Bool,
+  absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
+) -> Result[ModelCallSettlementJournalWrite?, @model.ModelCallEntryJournalIssue] {
+  guard active.run_binding is Some(run) &&
+    run_row.key == @publication_host.client_request_scope_cid(request) &&
+    run_row.revision >= 0L &&
+    run_row.body.length() <= @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES &&
+    @publication_host.client_local_node_values_publication_binding_originals(
+      publisher,
+      run.definition,
+    )
+    is Some((authority, binding)) else {
+    return Err(@model.ForeignOriginal)
+  }
+  let (entry_run, original_entry) = @model.model_call_entry_journal_write_rows(
+    entry,
+  )
+  guard entry_run.row.key == run_row.key &&
+    entry_row.key == original_entry.target.key &&
+    entry_row.revision == 0L &&
+    entry_row.body == original_entry.body &&
+    @publication_host.decode_client_run_journal_row_with_retained_identity(
+      run_row.body,
+      request,
+      run.definition,
+      require_retained_identity=true,
+      before_construction=Some(before_run),
+    )
+    is Ok((record, _, _)) &&
+    record.dispatch_reserved &&
+    record.physical_start_claimed &&
+    !record.cancellation_requested() &&
+    record.publication_binding == Some(binding) else {
+    return Err(@model.ForeignOriginal)
+  }
+  guard @model.model_call_entry_journal_matches_settlement(
+    entry,
+    proof.settlement,
+    proof.scope_cid,
+    proof.attempt_cid,
+  ) else {
+    return Err(@model.ForeignOriginal)
+  }
+  let target : @publication_host.ClientJournalPhysicalKey = {
+    namespace_name: "client_model_call_settlements",
+    key: proof.attempt_cid,
+  }
+  if !absent(target) {
+    return Ok(None)
+  }
+  let index_limit = 4096
+  if !before_index(index_limit) {
+    return Err(@model.Limit)
+  }
+  guard @model.model_call_entry_journal_matches_settlement(
+    entry,
+    proof.settlement,
+    proof.scope_cid,
+    proof.attempt_cid,
+  ) else {
+    return Err(@model.ForeignOriginal)
+  }
+  @model.encode_model_call_settlement_journal(
+    request,
+    run.definition,
+    proof.slot,
+    proof.scope_cid,
+    proof.slot_cid,
+    proof.attempt_cid,
+    authority,
+    binding,
+    "sha256:" + @sha.hex(entry_row.body),
+    proof.leaves,
+    index_limit,
+  ).map(body => {
+    Some({
+      entry,
+      guards: [
+        { namespace_name: "client_runs", row: run_row, },
+        {
+          namespace_name: original_entry.target.namespace_name,
+          row: entry_row,
+        },
+      ],
+      mutation: { target, expected_revision: None, body, },
+    })
+  })
+}
+
+///|
+pub fn call_settlement_journal_write_rows(
+  plan : ModelCallSettlementJournalWrite,
+) -> (
+  Array[@publication_host.ClientJournalPhysicalExactRow],
+  @publication_host.ClientJournalPhysicalMutation,
+) {
+  (plan.guards.copy(), plan.mutation)
+}
+
+///|
+pub fn call_settlement_journal_capacity_target(
+  plan : ModelCallSettlementJournalWrite,
+) -> @publication_host.ClientJournalPhysicalKey {
+  @model.model_call_entry_journal_capacity_target(plan.entry)
+}
+
+///|
+pub fn call_settlement_journal_capacity_successor(
+  plan : ModelCallSettlementJournalWrite,
+  previous : (Int64, Int64)?,
+  namespace_totals : (Int64, Int64, Int64),
+  store_reservations : Int64,
+  maximum_scope_bytes : Int64,
+  maximum_reservations : Int64,
+) -> Result[
+  @model.ModelCallEntryJournalCapacity,
+  @model.ModelCallEntryJournalIssue,
+] {
+  @model.model_call_settlement_journal_capacity_successor(
+    plan.entry,
+    plan.mutation.body.length().to_int64(),
+    previous,
+    namespace_totals,
+    store_reservations,
+    maximum_scope_bytes,
+    maximum_reservations,
+  )
+}
+
+///|
+/// A separate read observes data only, including after COMMIT uncertainty.
+pub fn call_settlement_journal_matches_saved(
+  plan : ModelCallSettlementJournalWrite,
+  row : @publication_host.ClientJournalPhysicalRow,
+) -> Bool {
+  row.revision == 0L &&
+  row.key == plan.mutation.target.key &&
+  row.body == plan.mutation.body
+}

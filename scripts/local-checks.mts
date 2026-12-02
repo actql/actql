@@ -70,7 +70,7 @@ function option(name: string, fallback: string) {
 
 // Steps that only prepare a runner: installs and records of versions. A
 // developer's checkout keeps its own installed toolchain and dependencies.
-const preparation = (step: WorkflowStep) => /^(npm ci|moon version|node scripts\/setup-moonbit)/u
+const preparation = (step: WorkflowStep) => /^(npm ci|moon version|node (?:--experimental-strip-types )?scripts\/setup-moonbit)/u
   .test(step.run!.trim()) || /^(Install|Record) /u.test(step.name ?? '');
 
 // The commands of one job with its CI expressions resolved for this

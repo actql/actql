@@ -345,7 +345,8 @@ class OriginalCommitProjection:
                 self._projecting = False
 
     def project_sdk_delivery_lookup(self, request: _Input, original_run: int,
-                                    consume: Callable[[bytes], object]) -> None:
+                                    consume: Callable[[bytes], object], *,
+                                    observed_at_ms: int = 0) -> None:
         """Borrow an existing delivery response, never retry or payload authority."""
         if (not callable(consume) or type(original_run) is not int
                 or not 0 < original_run < 2**31):
@@ -355,7 +356,7 @@ class OriginalCommitProjection:
             self._ready()
             self._projecting = True
             try:
-                self._consume_sdk_delivery_lookup(request, original_run, consume)
+                self._consume_sdk_delivery_lookup(request, original_run, consume, observed_at_ms)
                 # Saved can still be inside a closed Read. Its owner closes
                 # these loans after both physical Readers return.
                 if not self._saved:
@@ -366,18 +367,19 @@ class OriginalCommitProjection:
                 self._projecting = False
 
     def _consume_sdk_delivery_lookup(self, request: _Input, original_run: int,
-                                     consume: Callable[[bytes], object]) -> None:
+                                     consume: Callable[[bytes], object], observed_at_ms: int) -> None:
         # Common's delivery lookup encoder caps its response at 8192 bytes.
         output = self._output(maximum=8192)
         self._core.produce_publication_sdk_delivery_lookup(
-            output, request, original_run, self._configuration)
+            output, request, original_run, self._configuration, observed_at_ms=observed_at_ms)
         raw = self._core.read_publication_commit_material(output)
         if consume(raw) is not None:
             raise ValueError('Invalid synchronous SDK delivery lookup consumer result')
 
     def project_sdk_read_delivery_storage(self, request: _Input, original_run: int,
                                          consume: Callable[[_JournalMutationGroup], object], *,
-                                         require_frame: Callable[[], None]) -> None:
+                                         require_frame: Callable[[], None],
+                                         observed_at_ms: int = 0) -> None:
         """Borrow the original closed CAS materials under the Store reader."""
         if (not callable(consume) or not callable(require_frame) or type(original_run) is not int
                 or not 0 < original_run < 2**31):
@@ -387,7 +389,8 @@ class OriginalCommitProjection:
             self._ready()
             self._projecting = True
             try:
-                self._consume_sdk_delivery_storage(request, original_run, consume, require_frame)
+                self._consume_sdk_delivery_storage(request, original_run, consume,
+                                                   require_frame, observed_at_ms)
                 self._retire_outputs()
                 if self._outputs:
                     raise LocalCoreError('original_sdk_delivery_storage_cleanup', -9)
@@ -396,12 +399,12 @@ class OriginalCommitProjection:
 
     def _consume_sdk_delivery_storage(self, request: _Input, original_run: int,
                                       consume: Callable[[_JournalMutationGroup], object],
-                                      require_frame: Callable[[], None]) -> None:
+                                      require_frame: Callable[[], None], observed_at_ms: int) -> None:
         first = self._output(maximum=1)
         self._delivery_preparation = first
         require_frame()
         group = self._core.prepare_publication_sdk_read_delivery_storage(
-            first, request, original_run, self._configuration)
+            first, request, original_run, self._configuration, observed_at_ms=observed_at_ms)
         require_frame()
         if consume(group) is not None:
             raise ValueError('Invalid synchronous SDK delivery storage consumer result')

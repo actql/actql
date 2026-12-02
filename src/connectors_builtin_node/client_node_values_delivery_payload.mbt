@@ -4,7 +4,7 @@
 #export_name("clientPrepareNodeValuesSdkPayload")
 pub fn client_prepare_node_values_sdk_payload(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -76,7 +76,7 @@ pub fn client_prepare_node_values_sdk_payload(
 pub fn client_observe_node_values_sdk_payload_current(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload,
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,

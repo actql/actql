@@ -51,9 +51,11 @@ _PAYLOAD_RECORD_WIRE_LIMIT = 2048
 _SAVED_PAYLOAD_NAMES_WIRE_LIMIT = 1024
 _READER_EVIDENCE_BYTES = 237
 _JOURNAL_READ_STAMP_BYTES = 40
+_PUBLICATION_PREDECESSOR_BYTES = 48
 _HOST_CURRENT_HEADER = _Struct('<6I8Q')
 _SAVED_PAYLOAD_DESCRIPTOR_HEADER = 72
-_SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT = _SAVED_PAYLOAD_DESCRIPTOR_HEADER + _PAYLOAD_RECORD_WIRE_LIMIT + _SAVED_PAYLOAD_NAMES_WIRE_LIMIT
+_SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT = (
+    _SAVED_PAYLOAD_DESCRIPTOR_HEADER + _PAYLOAD_RECORD_WIRE_LIMIT + _SAVED_PAYLOAD_NAMES_WIRE_LIMIT + 4)
 # Full admission revalidates saved originals within this one finite operation.
 # This product ceiling includes that work; private ABI calls never refill it.
 _NORMAL_HOST_OPERATION_FUEL = 64_000_000_000
@@ -549,6 +551,7 @@ class LocalCore:
         self._native_loans: dict[int, _NativeAttempt] = {}
         self._native_observers: dict[int, tuple[Callable[[], bool], Callable[[], bool], Callable[[], bool]]] = {}
         self._loans: dict[int, _Input | _Output | _Workspace] = {}
+        self._pending_saved_descriptors: dict[int, int] = {}
         self._released: set[int] = set()
         self._next_ticket = 1
         self._closed = False
@@ -664,7 +667,6 @@ class LocalCore:
                                        ('publisher_current', self._publisher_current),
                                        ('journal_current', self._journal_current),
                                        ('journal_live_return_clock', self._journal_live_return_clock),
-                                       ('journal_begin_saved_read', self._journal_begin_saved_read),
                                        ('journal_schema', self._journal_schema)]:
                     params = [wasmtime.ValType.i32()
                               for _ in _IMPORT_SIGNATURES[name][0].split()]
@@ -995,7 +997,7 @@ class LocalCore:
                 journal = None
                 publisher = None
                 if name in ('journal_current', 'journal_read_scope', 'journal_schema',
-                            'journal_begin_saved_read', 'journal_live_return_header',
+                            'journal_live_return_header',
                             'journal_query_header', 'journal_copy_row',
                             'journal_match_exact_rows', 'journal_read_body_batch', 'journal_offer_mutations',
                             'journal_staged_mutations', 'journal_observe_evidence_usage'):
@@ -1754,7 +1756,7 @@ class LocalCore:
                                  request_bytes: int, response_offset: int,
                                  response_capacity: int, count: int) -> int:
         from ._local_storage import (_BODY_BUNDLE_MAX, _PHYSICAL_BODY_CONTROL,
-                                     _BODY_READ_EXACT, _BODY_READ_LOOKUP, _BODY_READ_PREWRITE, _BODY_READ_STAGED,
+                                     _BODY_READ_PREPAID, _BODY_READ_STAGED,
                                      _TARGET_READ_KEY_BYTES, _TARGET_READ_KEYS, _STAGED_DELIVERY_BODY_BUNDLE_KEYS)
 
         callbacks = self._journal_callbacks(ticket)
@@ -1763,12 +1765,11 @@ class LocalCore:
         try:
             reader = callbacks.reader
             span = self._invocation_observation
-            if (type(mode) is not int or mode not in
-                    (_BODY_READ_EXACT, _BODY_READ_LOOKUP, _BODY_READ_PREWRITE, _BODY_READ_STAGED)):
+            if type(mode) is not int or not 0 <= mode < 2 * _BODY_READ_PREPAID:
                 raise ValueError('Invalid original Local body-bundle mode')
             publication = span is not None and self._closed_publication_reader(span, ticket, callbacks)
             maximum_targets = _TARGET_READ_KEYS
-            if mode == _BODY_READ_STAGED and span is not None and span.saved_read_phase:
+            if mode & (_BODY_READ_PREPAID - 1) == _BODY_READ_STAGED and span is not None and span.saved_read_phase:
                 maximum_targets = _STAGED_DELIVERY_BODY_BUNDLE_KEYS
             if (reader is None or span is None or not span._reuse_sql_snapshot()
                     or not (span.reader is reader and span.current.ticket == ticket or publication)
@@ -2027,8 +2028,10 @@ class LocalCore:
 
     def _journal_read_scope(self, caller: Any, ticket: int, mode: int, stamp_offset: int) -> int:
         """Observe the original reader for the guest's bounded journal phase."""
-        if type(mode) is not int or not 0 <= mode <= 2:
+        if type(mode) is not int or not 0 <= mode <= 3:
             return -41
+        if mode == 3:
+            return self._begin_saved_read_scope(caller, ticket, stamp_offset)
         return self._observe_journal_read_scope(
             ticket, live_claim=mode != 0, stamp_output=(caller, stamp_offset) if mode == 2 else None)
 
@@ -2054,6 +2057,7 @@ class LocalCore:
             return 0
         projection_export = span.wasm_export in (
             'actql_submission_produce',
+            'actql_submission_advance_saved_read',
             'actql_submission_read_saved_admission',
             'actql_submission_validate_append',
             'actql_material_validate_submitted_rows',
@@ -2075,7 +2079,7 @@ class LocalCore:
         # frame. A writer observes its own physical predecessor and successor.
         saved_reader_evidence = (evidence_serial and span.reader.accepts_readonly_body_batch
             and span.wasm_export in (
-                'actql_payload_record_read_saved_descriptor',
+                'actql_submission_advance_saved_read',
                 'actql_publication_commit_export_acquire_reader_evidence',
             ))
         reader_serial = journal_projection or saved_reader_evidence or live_claim
@@ -2123,7 +2127,7 @@ class LocalCore:
         return type(span) is _InvocationObservation and span.wasm_export in (
             'actql_submission_produce',
             'actql_submission_read_saved_admission',
-            'actql_payload_record_read_saved_descriptor',
+            'actql_submission_advance_saved_read',
             'actql_publication_commit_export_prepare_sdk_read_delivery_storage',
             'actql_publication_commit_export_validate_sdk_read_delivery_storage',
             'actql_publication_commit_export_prepare_sdk_saved_payload',
@@ -2131,16 +2135,54 @@ class LocalCore:
             'actql_publication_commit_export_produce_sdk_payload_chunk',
             'actql_publication_commit_export_produce_sdk_terminal_storage')
 
-    def _journal_begin_saved_read(self, ticket: int) -> int:
-        """Admit an uninterrupted Saved read until this exact Wasm export returns."""
+    def _begin_saved_read_scope(self, caller: Any, ticket: int, offset: int) -> int:
+        """Enter the exact Saved read phase, optionally lending its Publication predecessor."""
         span = getattr(self, '_invocation_observation', None)
         if span is None or not self._journal_can_begin_saved_read(span):
             return 0
         status = self._observe_journal_read_scope(ticket, evidence_serial=False)
-        if status > 0:
-            span.saved_read_phase = True
-            return 1
-        return status
+        if status <= 0:
+            return status
+        span.saved_read_phase = True
+        if span.wasm_export in (
+                'actql_publication_commit_export_prepare_sdk_read_delivery_storage',
+                'actql_publication_commit_export_produce_sdk_terminal_storage'):
+            self._copy_saved_publication_predecessor(caller, offset, span)
+        return 1
+
+    def _copy_saved_publication_predecessor(self, caller: Any, offset: int,
+                                            span: _InvocationObservation) -> None:
+        binding = span.binding
+        ticket, callbacks = self._mutation_receiver(binding, publication=True)
+        returned = binding._returned_publication_reader
+        if (callbacks is None or callbacks.reader is None or returned <= 0
+                or callbacks.store._connection is not binding._read_connections[1]):
+            return
+        reader = callbacks.reader
+        observe = reader.publication_predecessor
+        serial = callbacks.physical_reader_serial
+        if observe is None or not 0 < returned < serial:
+            return
+        try:
+            sample = observe(reader)
+            if sample is None:
+                return
+            physical, store, current = self._inputs[ticket], callbacks.store, callbacks.current
+            memory = self._bulk_memory(caller, offset, _PUBLICATION_PREDECESSOR_BYTES)
+            self._journal_input_current(ticket, physical, callbacks, reader, memory, store, current)
+            device, inode, version = sample[0]
+            wire = bytearray(_PUBLICATION_PREDECESSOR_BYTES)
+            pack_into('<qQQqQq', wire, 0, serial, device, inode, version, returned, sample[1])
+            if (self._bulk_memory(caller, offset, _PUBLICATION_PREDECESSOR_BYTES) is not memory
+                    or memory.write(caller, wire, offset) != _PUBLICATION_PREDECESSOR_BYTES):
+                raise ValueError('Incomplete original Publication predecessor copy')
+            self._journal_input_current(ticket, physical, callbacks, reader, memory, store, current)
+            if (callbacks.physical_reader_serial != serial or binding._returned_publication_reader != returned
+                    or observe(reader) != sample):
+                raise ValueError('Original Publication predecessor changed during copy')
+            span._guard_originals()
+        except BaseException as failure:
+            raise span._fail(failure)
 
     def reserve_host_current(self, source: _Input, *, store: LocalByteStore,
                              publication: LocalByteStore, current: Callable[[], object],
@@ -2269,7 +2311,8 @@ class LocalCore:
                     or reader.owner is not callbacks.store or callbacks.reader is not None
                     or callbacks.failure is not None):
                 raise ValueError('Invalid original Local Publication transaction loan')
-            serial = self._next_physical_reader_serial() if returned is not None else 0
+            serial = (self._next_physical_reader_serial()
+                      if returned is not None or reader.publication_predecessor is not None else 0)
             callbacks.reader = reader
             callbacks.physical_reader_serial = serial
             try:
@@ -2311,12 +2354,12 @@ class LocalCore:
 
     def _enter_host_read(self, value: _Output, ticket: int, installation: int, serial: int,
                          stamp: _SQLiteReadStamp, returned: int, writer: int, *,
-                         reuse: bool = False, closed_read: bool = True) -> int:
+                         reuse: bool = False, closed_read: bool = True, epoch_pinned: bool = False) -> int:
         device, inode, version = stamp
         # The file identities use their unsigned bits in the signed ABI fields.
         device = device - (1 << 64) if device >= (1 << 63) else device
         inode = inode - (1 << 64) if inode >= (1 << 63) else inode
-        mode = int(reuse) + (2 if writer >= 0 and not closed_read else 0)
+        mode = int(reuse) + (2 if writer >= 0 and not closed_read else 0) + 4 * epoch_pinned
         return self._call('current', 'enter_read', value.handle, ticket, installation, mode,
                           serial, device, inode, version, returned, writer)
 
@@ -2331,7 +2374,8 @@ class LocalCore:
     @contextmanager
     def reuse_host_installation_read(self, binding: _OriginalHostBinding, value: _Output,
                                      original: _Input, adoption: bytes, sample: _SQLiteReadObservation,
-                                     returned: int, *, closed_read: bool = True) -> Iterator[int]:
+                                     returned: int, *, closed_read: bool = True,
+                                     epoch_pinned: bool = False) -> Iterator[int]:
         """Lend the same original SQLite read while Common selects retained installation facts."""
         self._owned_output(value, 'current')
         callbacks = self._journal_callbacks(value.ticket)
@@ -2346,7 +2390,7 @@ class LocalCore:
         original_input = self._host_installation_input(value, binding, original, adoption)
         serial = self._next_physical_reader_serial()
         outcome = self._enter_host_read(value, value.ticket, original_input, serial, stamp, returned, writer,
-                                        reuse=True, closed_read=closed_read)
+                                        reuse=True, closed_read=closed_read, epoch_pinned=epoch_pinned)
         if outcome == 1:
             yield 0
             return
@@ -2398,10 +2442,13 @@ class LocalCore:
         preentered = reader.entered_serial == serial and not publication and stamped
         if reader.entered_serial and not preentered:
             raise ValueError('Foreign retained Local installation reader')
+        epoch_fence = reader.epoch_fence
+        if epoch_fence is not None and (publication or epoch_fence is not binding._frame_epoch):
+            raise ValueError('Foreign original epoch fence')
         if not preentered:
             self._check('enter_host_installed_read', self._enter_host_read(
                 value, ticket, installation_input, serial, stamp, returned if stamped else 0, writer,
-                closed_read=closed_read))
+                closed_read=closed_read, epoch_pinned=stamped and epoch_fence is not None))
         if not publication and stamped and closed_read:
             self._installed_read_frame = (value, reader, serial)
 
@@ -3513,43 +3560,18 @@ class LocalCore:
                   else 'saved_mock_review')
         return self._close_output(value, family, 'close', abi_family='submission')
 
-    def begin_saved_result(self, value: _Output, current: _Output) -> bool:
-        """Load Saved originals and advance while the original Read permits."""
-        with self._lock:
-            self._owned_output(value, 'submission_lookup')
-            callbacks = self._host_current_ready(current)
-            code = self._call('submission', 'produce', value.handle)
-            if callbacks.failure is not None:
-                raise callbacks.failure
-            if code not in (1, 2):
-                raise LocalCoreError('begin_saved_result', code)
-            return code == 2
-
-    def advance_saved_result(self, value: _Output) -> bool:
-        """Advance admitted immutable metadata without a physical reader."""
-        with self._lock:
-            self._owned_output(value, 'submission_lookup')
-            if value.limit != _SAVED_RESULT_OUTPUT_BYTES or getattr(self, '_host_current_binding', None) is not None:
-                raise ValueError('Invalid original Saved Result planning phase')
-            code = self._call('submission', 'produce', value.handle)
-            if code == 1:
-                return False
-            if code == 2:
-                return True
-            raise LocalCoreError('advance_saved_result', code)
-
-    def finish_saved_result(self, value: _Output, current: _Output) -> None:
-        """Confirm the source for a metadata-only Saved delivery lookup."""
-        with self._lock:
-            self._owned_output(value, 'submission_lookup')
-            callbacks = self._host_current_ready(current)
-            code = self._call('submission', 'produce', value.handle)
-            if callbacks.failure is not None:
-                raise callbacks.failure
-            self._check('produce_submission_lookup', code)
-
     def close_submission_lookup(self, value: _Output) -> bool:
-        return self._close_output(value, 'submission_lookup', 'close', abi_family='submission')
+        with self._lock:
+            if not self._close_output(value, 'submission_lookup', 'close', abi_family='submission'):
+                return False
+            pending = (self._pending_saved_descriptors.pop(value.ticket, None)
+                       if value.limit == _SAVED_RESULT_OUTPUT_BYTES else None)
+            if pending is not None:
+                # A returned parent has stopped its original child when one
+                # was acquired. A prefix left here was never claimed by Wasm.
+                self._inputs.pop(pending, None)
+                self._released.discard(pending)
+            return True
 
     def retire_submission_append_output(self, value: _Output) -> bool:
         """Retire transport while Core retains original input/Run relationships."""
@@ -4276,7 +4298,8 @@ class LocalCore:
     def produce_publication_sdk_delivery_lookup(self, value: _Output,
                                                request: _Input,
                                                original_run: int,
-                                               current_configuration: int) -> None:
+                                               current_configuration: int, *,
+                                               observed_at_ms: int = 0) -> None:
         """Project only Common's original read-only delivery-attempt response."""
         with self._lock:
             self._owned_output(value, 'publication_commit_export')
@@ -4289,7 +4312,8 @@ class LocalCore:
                 raise ValueError('Invalid original SDK delivery lookup')
             self._check('produce_sdk_delivery_lookup', self._call(
                 'publication_commit_export', 'produce_sdk_delivery_lookup',
-                value.handle, request.handle, original_run, current_configuration))
+                value.handle, request.handle, original_run, current_configuration,
+                _sdk_observed_at_ms(observed_at_ms)))
 
     def retire_publication_sdk_delivery_output(self, value: _Output) -> bool:
         """Retire transport only; the actual first preparation/request stay owned."""
@@ -4571,7 +4595,8 @@ class LocalCore:
                 value.handle, request.handle, original_run, current_configuration)
 
     def prepare_publication_sdk_read_delivery_storage(self, value: _Output,
-            request: _Input, original_run: int, current_configuration: int) -> _JournalMutationGroup:
+            request: _Input, original_run: int, current_configuration: int, *,
+            observed_at_ms: int = 0) -> _JournalMutationGroup:
         """Prepare and transfer exactly one original proposal to its writer."""
         with self._lock:
             self._owned_output(value, 'publication_commit_export')
@@ -4580,7 +4605,7 @@ class LocalCore:
                     or type(current_configuration) is not int or not 0 < current_configuration < 2**31):
                 raise ValueError('Invalid original SDK delivery holder')
             return self._capture_delivery_mutations(value, 'prepare_sdk_read_delivery_storage',
-                                                    request.handle, original_run, current_configuration)
+                request.handle, original_run, current_configuration, _sdk_observed_at_ms(observed_at_ms))
 
     def validate_publication_sdk_read_delivery_storage(self, value: _Output,
             request: _Input, original_run: int, current_configuration: int) -> None:
@@ -4890,34 +4915,17 @@ class LocalCore:
     def reserve_payload_record(self, request: _Output, *,
                                cleanup: Callable[[], bool]) -> _Output:
         """Retain the original Core Intent; does not reserve disk capacity."""
-        return self._reserve_original_payload_record(request, 'payload_request', cleanup)
-
-    def reserve_saved_payload_record(self, original: _Output, *,
-                                     cleanup: Callable[[], bool]) -> _Output:
-        """Restore only the selected original Sealed state; cannot begin a write."""
-        return self._reserve_original_payload_record(original, 'submission_lookup', cleanup)
-
-    def _reserve_original_payload_record(self, request: _Output, family: str,
-                                          cleanup: Callable[[], bool]) -> _Output:
         with self._lock:
-            self._owned_output(request, family)
+            self._owned_output(request, 'payload_request')
             if self._closing:
                 raise RuntimeError('Local Core is closing')
             ticket = self._next_ticket
             if ticket >= 2**31:
                 raise RuntimeError('Local Core input identity exhausted')
             self._next_ticket += 1
-            limit = (_SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT if family == 'submission_lookup'
-                     else _PAYLOAD_RECORD_WIRE_LIMIT)
+            limit = _PAYLOAD_RECORD_WIRE_LIMIT
             self._inputs[ticket] = _PhysicalInput(b'', cleanup, lambda _: True)
-            copied = self._output_copy_bytes(limit)
-            if family == 'submission_lookup':
-                # The cached wire and both exact slices can coexist.
-                copied = max(copied, 2 * limit + 3 * sys.getsizeof(b''))
-                # SQLite rows, the response and Wasmtime copy coexist while
-                # this original descriptor is bound to its current export.
-                copied += _SAVED_PAYLOAD_DESCRIPTOR_BODY_WORKSPACE
-            physical_bytes = copied + sys.getsizeof(
+            physical_bytes = self._output_copy_bytes(limit) + sys.getsizeof(
                 _Output(self._identity, ticket, 0, limit, 'payload_record'))
             handle = self._call('payload_record', 'reserve', request.handle, ticket, physical_bytes)
             if handle <= 0:
@@ -4948,41 +4956,109 @@ class LocalCore:
                 'payload_record', 'validate', value.handle, current_configuration))
             return self._read_output(value, 'payload_record', 'length')
 
-    def project_saved_payload_descriptor(self, value: _Output,
-                                         current: _Output) -> _SavedPayloadDescriptor:
-        """Copy the original physical descriptor and its fixed Result routing fields."""
+    def advance_saved_read_operation(
+            self, original: _Output, current: _Output | None = None, *, descriptor: bool,
+    ) -> tuple[int, tuple[_Output, _SavedPayloadDescriptor] | None]:
+        """Lend a physical Read or advance only the admitted immutable plan."""
         with self._lock, self._native_scope():
-            self._owned_output(value, 'payload_record')
-            if value.limit != _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT:
-                raise ValueError('Invalid original Saved payload descriptor loan')
-            wire = self._read_closed_projection(value, current, 'payload_record',
-                                                'read_saved_descriptor', 'produce_saved_payload_descriptor')
-            header = _SAVED_PAYLOAD_DESCRIPTOR_HEADER
-            if len(wire) <= header:
-                raise ValueError('Invalid original Saved payload descriptor extent')
-            (revision, extent, result, binding, deadline, device, inode, size,
-             directory_device, directory_inode, *sizes) = unpack_from('<qIBBq5Q5H', wire)
-            names_extent = sum(sizes)
-            if (revision < 0 or not 0 < extent <= _PAYLOAD_RECORD_WIRE_LIMIT
-                    or not all(sizes) or names_extent > _SAVED_PAYLOAD_NAMES_WIRE_LIMIT
-                    or len(wire) != header + extent + names_extent):
-                raise ValueError('Invalid original Saved payload descriptor extent')
-            if result > 7 or binding > 7 or not 0 <= deadline <= 253402300799999:
-                raise ValueError('Invalid original Saved payload routing fields')
-            cursor = header + extent
-            fields: list[str] = []
-            for length in sizes:
-                end = cursor + length
-                fields.append(wire[cursor:end].decode('ascii'))
-                cursor = end
-            object_name, digest, material, authority, allocation_name = fields
-            snapshot = _local_files.PhysicalFileSnapshot(
-                _local_files.PhysicalFileObservation(
-                    _local_files.PhysicalFileIdentity(device, inode), size), digest)
-            return _SavedPayloadDescriptor(
-                revision, wire[header:header + extent], result, binding, deadline, object_name,
-                snapshot, material, authority, allocation_name,
-                _local_files.PhysicalFileIdentity(directory_device, directory_inode))
+            self._owned_output(original, 'submission_lookup')
+            if (original.limit != _SAVED_RESULT_OUTPUT_BYTES
+                    or original.ticket in self._pending_saved_descriptors):
+                raise ValueError('Original Saved Read is unavailable')
+            if current is None:
+                if getattr(self, '_host_current_binding', None) is not None:
+                    raise ValueError('Saved planning requires a returned physical Read')
+                progress = self._call('submission', 'advance_saved_read', original.handle, 0, 0, 0)
+                if progress in (1, 2):
+                    return progress, None
+                raise LocalCoreError('advance_saved_read', progress)
+
+            callbacks = self._host_current_ready(current)
+            reader = callbacks.reader
+            if not descriptor:
+                progress = self._call('submission', 'advance_saved_read', original.handle, current.handle, 0, 0)
+                if callbacks.failure is not None:
+                    raise callbacks.failure
+                if progress in (0, 1):
+                    return progress, None
+                raise LocalCoreError('advance_saved_read', progress)
+            if (reader is None or reader.check_unchanged is None
+                    or not self._closed_publisher_memory()):
+                raise ValueError('Original Saved Read descriptor is unavailable')
+            memory = self._exports.get('memory')
+            self._bulk_memory_current(memory)
+            ticket = self._next_ticket
+            if ticket >= 2**31:
+                raise RuntimeError('Local Core input identity exhausted')
+            self._next_ticket += 1
+            limit = _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT
+            physical = _PhysicalInput(b'', _original_metadata_cleanup, _original_metadata_stopped)
+            self._inputs[ticket] = physical
+            self._pending_saved_descriptors[original.ticket] = ticket
+            copied = max(self._output_copy_bytes(limit), 2 * limit + 3 * sys.getsizeof(b''))
+            physical_bytes = copied + _SAVED_PAYLOAD_DESCRIPTOR_BODY_WORKSPACE + sys.getsizeof(
+                _Output(self._identity, ticket, 0, limit, 'payload_record'))
+            packed = self._call('submission', 'advance_saved_read', original.handle, current.handle, ticket, physical_bytes)
+            if callbacks.failure is not None:
+                raise callbacks.failure
+            if packed == 1:
+                # The planning quantum returned before acquiring any child.
+                del self._pending_saved_descriptors[original.ticket]
+                del self._inputs[ticket]
+                return packed, None
+            if packed <= 0:
+                raise LocalCoreError('advance_saved_read', packed)
+            offset, length = packed & 0xffffffff, packed >> 32
+            self._bulk_memory_current(memory)
+            size = memory.data_len(self._store)
+            if (size > _MEMORY_LIMIT or not 4 < length <= limit
+                    or not 0 < offset <= size or length > size - offset):
+                raise LocalCoreError('saved_read_descriptor_block', -5)
+            output = bytes(memory.read(self._store, offset, offset + length))
+            self._bulk_memory_current(memory)
+            self._owned_output(original, 'submission_lookup')
+            reader.check_unchanged(reader)
+            if (callbacks.reader is not reader or self._inputs.get(ticket) is not physical
+                    or len(output) != length):
+                raise LocalCoreError('saved_read_descriptor_block', -5)
+            handle, = unpack_from('<I', output, length - 4)
+            if not 0 < handle < 2**31:
+                raise LocalCoreError('saved_read_descriptor_block', -5)
+            descriptor = self._decode_saved_payload_descriptor(output)
+            record = _Output(self._identity, ticket, handle, limit, 'payload_record')
+            physical.payload = output
+            self._loans[ticket] = record
+            del self._pending_saved_descriptors[original.ticket]
+            return 0, (record, descriptor)
+
+    @staticmethod
+    def _decode_saved_payload_descriptor(wire: bytes) -> _SavedPayloadDescriptor:
+        header = _SAVED_PAYLOAD_DESCRIPTOR_HEADER
+        if len(wire) <= header:
+            raise ValueError('Invalid original Saved payload descriptor extent')
+        (revision, extent, result, binding, deadline, device, inode, size,
+         directory_device, directory_inode, *sizes) = unpack_from('<qIBBq5Q5H', wire)
+        names_extent = sum(sizes)
+        if (revision < 0 or not 0 < extent <= _PAYLOAD_RECORD_WIRE_LIMIT
+                or not all(sizes) or names_extent > _SAVED_PAYLOAD_NAMES_WIRE_LIMIT
+                or len(wire) != header + extent + names_extent + 4):
+            raise ValueError('Invalid original Saved payload descriptor extent')
+        if result > 7 or binding > 7 or not 0 <= deadline <= 253402300799999:
+            raise ValueError('Invalid original Saved payload routing fields')
+        cursor = header + extent
+        fields: list[str] = []
+        for length in sizes:
+            end = cursor + length
+            fields.append(wire[cursor:end].decode('ascii'))
+            cursor = end
+        object_name, digest, material, authority, allocation_name = fields
+        snapshot = _local_files.PhysicalFileSnapshot(
+            _local_files.PhysicalFileObservation(
+                _local_files.PhysicalFileIdentity(device, inode), size), digest)
+        return _SavedPayloadDescriptor(
+            revision, wire[header:header + extent], result, binding, deadline, object_name,
+            snapshot, material, authority, allocation_name,
+            _local_files.PhysicalFileIdentity(directory_device, directory_inode))
 
     def begin_payload_record(self, value: _Output, current_configuration: int) -> None:
         """Mark this one physical write; a repeated begin is not a resend permit."""

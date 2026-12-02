@@ -53,6 +53,7 @@ type Composition<Runtime extends NodeRuntime> = Readonly<{loadRuntime: LoadRunti
 type EntryControl = Readonly<{signal?: AbortSignal; observer?: unknown; taskObservation?: object;
   relationSample?: StrategyControl['relationSample']; taskControl?: StrategyControl['taskControl']}>;
 type Publication = Readonly<{store: unknown; plan: unknown}>;
+type CompletePublication = (execution: InstalledExecution, resource: unknown, signal?: AbortSignal) => Promise<unknown>;
 type CapturedStrategyTarget<Runtime extends NodeRuntime> = Readonly<{
   setup: object;
   options: unknown;
@@ -66,7 +67,8 @@ type PublishedStrategyTarget<Runtime extends NodeRuntime> = Readonly<{
   publication: Publication;
   options: unknown;
   composition: Composition<Runtime>;
-  control: EntryControl & Readonly<{beforePublication?: () => SynchronousRuntimeData}>;
+  control: EntryControl & Readonly<{beforePublication?: () => SynchronousRuntimeData;
+    completePublication?: CompletePublication}>;
   cleanup: Readonly<{retainExecution?: RetainExecution; preparationHolder?: unknown}>;
 }>;
 type CapturedEffectTarget<Runtime extends NodeRuntime> = Pick<CapturedStrategyTarget<Runtime>, 'options' | 'control' | 'composition' | 'cleanup'> &
@@ -179,7 +181,7 @@ async function runPublishedCapturedStrategyTarget<Runtime extends NodeRuntime>({
   publication,
   options,
   composition,
-  control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl},
+  control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl, completePublication},
   cleanup: {retainExecution, preparationHolder},
 }: PublishedStrategyTarget<Runtime>) {
   if (retainExecution !== undefined && typeof retainExecution !== 'function') {
@@ -216,12 +218,12 @@ async function runPublishedCapturedStrategyTarget<Runtime extends NodeRuntime>({
     if (preparationHolder !== undefined && publicationResource === undefined) {
       throw new TypeError('PreparationPublicationUnavailable');
     }
-    const result = await execution.publishEffectFreeRun(
+    const result = await (completePublication === undefined ? execution.publishEffectFreeRun(
       publication.store,
       (execution.publicationPreflight as ReturnType<typeof prepareCompletedEffectFreeRunPublication>).plan,
       signal,
       publicationResource,
-    );
+    ) : completePublication(execution, publicationResource, signal));
     return Object.freeze({
       status: 'published',
       execution,
@@ -280,8 +282,9 @@ export function createNodeHostEntry<Runtime extends NodeRuntime>(loadRuntime: Lo
       retainExecution?: RetainExecution, taskObservation?: object, preparationHolder?: unknown,
       beforePublication?: () => SynchronousRuntimeData,
       relationSample?: StrategyControl['relationSample'], taskControl?: StrategyControl['taskControl'],
+      completePublication?: CompletePublication,
     ) => runPublishedCapturedStrategyTarget({setup, publication, options,
-      composition, control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl},
+      composition, control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl, completePublication},
       cleanup: {retainExecution, preparationHolder}}),
     completeCapturedEffectRun: async (options: EffectOptions) => {
       const moon = await load();

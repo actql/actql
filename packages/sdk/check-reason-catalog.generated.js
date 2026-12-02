@@ -361,7 +361,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "packages/client-wire/index.test.mjs",
+        "file": "packages/client-wire/index.test.mts",
         "scenario": "Independent envelope admission and unknown-code handling; no currently executable public-input example is claimed for this fallback."
       }
     ]
@@ -1335,7 +1335,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "packages/client-wire/index.test.mjs",
+        "file": "packages/client-wire/index.test.mts",
         "scenario": "Independent envelope admission and unknown-code handling; no currently executable public-input example is claimed for this fallback."
       }
     ]
