@@ -515,19 +515,17 @@ pub fn[I] prepare_request_program_compilation(
   if owner.program_compilation is Some(_) {
     return Err(Preparation(WrongPhase))
   }
-  let prepared = match
-    retain_request_program_module_inputs(
-      owner,
-      input,
-      contracts,
-      None,
-      manifests~,
-      compilation_limits~,
-      retained_output~,
-      provider_factory~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+  let prepared = retain_request_program_module_inputs(
+    owner,
+    input,
+    contracts,
+    None,
+    manifests~,
+    compilation_limits~,
+    retained_output~,
+    provider_factory~,
+  ) catch {
+    issue => return Err(issue)
   }
   owner.phase = Selecting
   preparation_module_call(
@@ -665,20 +663,17 @@ fn[I] retain_request_program_module_inputs(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
   if owner.program_model is Some(_) ||
     owner.program_domain_compilation_inputs is Some(_) ||
     owner.program_body_attempted ||
     owner.program_artifact_work is Some(_) ||
     owner.program_artifact_work_issue is Some(_) {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   if owner.phase != ProgramPlanReserved {
     match reserve_request_program_plan(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
   }
@@ -686,15 +681,15 @@ fn[I] retain_request_program_module_inputs(
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if !installed_managed_run_purpose_supported(prepared) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   match (owner.program_captured, captured) {
     (Some(original), Some(plan)) if !physical_equal(original, plan) =>
-      return Err(Preparation(ForeignOriginal))
-    (Some(_), None) => return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
+    (Some(_), None) => raise Preparation(ForeignOriginal)
     _ => ()
   }
   if captured is Some(plan) {
@@ -707,7 +702,7 @@ fn[I] retain_request_program_module_inputs(
       .map(configuration => configuration.retained_output == retained_output)
       .unwrap_or(false) ||
       owner.program_source_free is Some(_) {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
     // Retain the original selected Plan before any callback/measurement can
     // fail. This adds no second compilation or cleanup owner.
@@ -728,7 +723,7 @@ fn[I] retain_request_program_module_inputs(
       !physical_equal(original_contracts, contracts) ||
       original_output != retained_output ||
       !physical_equal(original_factory, provider_factory) {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
   } else {
     owner.program_artifact_inputs = Some(
@@ -737,7 +732,7 @@ fn[I] retain_request_program_module_inputs(
       ),
     )
   }
-  Ok(prepared)
+  prepared
 }
 
 ///|
@@ -762,19 +757,17 @@ fn[I] prepare_request_program_module_body_owned(
   runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Result[Unit, ClientRequestProgramPlanIssue] {
   guard !owner.debug_plan_read else { return Err(Preparation(WrongPhase)) }
-  let prepared = match
-    retain_request_program_module_inputs(
-      owner,
-      input,
-      contracts,
-      captured,
-      manifests~,
-      compilation_limits~,
-      retained_output~,
-      provider_factory~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+  let prepared = retain_request_program_module_inputs(
+    owner,
+    input,
+    contracts,
+    captured,
+    manifests~,
+    compilation_limits~,
+    retained_output~,
+    provider_factory~,
+  ) catch {
+    issue => return Err(issue)
   }
   let selected_work = match
     client_local_source_free_max_work(source_free_max_work) {

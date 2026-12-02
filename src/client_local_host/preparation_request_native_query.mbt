@@ -171,23 +171,21 @@ pub fn[I, T] prepare_request_native_query_computation(
   declarations? : T? = None,
   public_primary? : Bool = true,
 ) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_query_computation_input(
-      owner,
-      input,
-      document,
-      format,
-      reader,
-      environment,
-      publication,
-      program_limits,
-      binding_limits=Some(request_query_binding_limits(program_limits.checking)),
-      public_primary~,
-      supplied~,
-      declarations~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  prepare_request_native_query_computation_input(
+    owner,
+    input,
+    document,
+    format,
+    reader,
+    environment,
+    publication,
+    program_limits,
+    binding_limits=Some(request_query_binding_limits(program_limits.checking)),
+    public_primary~,
+    supplied~,
+    declarations~,
+  ) catch {
+    issue => return Err(issue)
   }
   Ok(
     finish_request_original_computation(
@@ -213,12 +211,12 @@ fn[I, T] prepare_request_native_query_computation_input(
   declarations? : T? = None,
   public_primary? : Bool = true,
   lexical_work? : Int? = None,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   match
     prepare_request_native_query_input(
       owner, input, reader, supplied, declarations,
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   // Borrow the SAME immutable selection already used by the input owner.
@@ -226,7 +224,7 @@ fn[I, T] prepare_request_native_query_computation_input(
   owner.computation_limits = Some(program_limits)
   match
     parse_request_query_syntax(owner, input, document, format, lexical_work~) {
-    Err(issue) => return Err(QuerySyntax(issue))
+    Err(issue) => raise QuerySyntax(issue)
     Ok(_) => ()
   }
   match
@@ -239,10 +237,9 @@ fn[I, T] prepare_request_native_query_computation_input(
       public_primary~,
       binding_limits~,
     ) {
-    Err(issue) => return Err(QueryLowering(issue))
+    Err(issue) => raise QueryLowering(issue)
     Ok(_) => ()
   }
-  Ok(())
 }
 
 ///|
@@ -416,21 +413,25 @@ fn[I, T] prepare_request_native_source_computation_input(
     None
   }
   owner.phase = Open
-  prepare_request_native_query_computation_input(
-    owner,
-    input,
-    document,
-    selected,
-    reader,
-    environment,
-    publication,
-    program_limits,
-    binding_limits=Some(request_query_binding_limits(limits)),
-    lexical_work~,
-    public_primary~,
-    supplied~,
-    declarations~,
-  )
+  Ok(
+    prepare_request_native_query_computation_input(
+      owner,
+      input,
+      document,
+      selected,
+      reader,
+      environment,
+      publication,
+      program_limits,
+      binding_limits=Some(request_query_binding_limits(limits)),
+      lexical_work~,
+      public_primary~,
+      supplied~,
+      declarations~,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|

@@ -587,9 +587,11 @@ pub fn[I] prepare_request_model_recovery_normalization(
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
     return Err(Preparation(ForeignOriginal))
   }
-  prepare_request_model_recovery_normalization_owned(
-    owner, input, prepared, wire, compiler,
-  )
+  Ok(
+    prepare_request_model_recovery_normalization_owned(owner, input, prepared, wire, compiler),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -601,10 +603,7 @@ fn[I] prepare_request_model_recovery_normalization_owned(
   prepared : @publication_host.PreparedClientProgram,
   wire : String,
   compiler : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   let phase = owner.phase
   owner.phase = Selecting
   defer {
@@ -614,14 +613,14 @@ fn[I] prepare_request_model_recovery_normalization_owned(
   if owner.program_normalization is None {
     let base = match
       @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(value) => value
     }
     guard request_original_normalization_audit_extent_cost(prepared)
       is Some(bytes) &&
       @execution.checked_preparation_add_product(base.0, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(base.1, bytes, 1L) is Some(e) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     let codec = compiler.checking.compilation.artifacts
     owner.program_normalization = Some({
@@ -649,33 +648,41 @@ fn[I] prepare_request_model_recovery_normalization_owned(
   let state = owner.program_normalization.unwrap()
   if !physical_equal(state.original, prepared) ||
     !physical_equal(state.compiler, compiler) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if state.result is Some(result) {
     match result {
-      Err(_) => return result
+      Err(issue) => raise issue
       Ok(_) => {
         match
           @resources.check_working_preparation_capacity_current(capacity, input) {
-          Err(issue) => return Err(Preparation(Capacity(issue)))
+          Err(issue) => raise Preparation(Capacity(issue))
           Ok(_) => ()
         }
         // Exact saved bytes still matter on a cached constructor retry.
-        return @publication_host.admit_measured_prepared_client_local_normalization(
-          state.audit.unwrap(),
-          wire,
-          state.construction.unwrap(),
-        ).map_err(issue => Normalization(issue))
+        match
+          @publication_host.admit_measured_prepared_client_local_normalization(
+            state.audit.unwrap(),
+            wire,
+            state.construction.unwrap(),
+          ) {
+          Err(issue) => raise Normalization(issue)
+          Ok(value) => return value
+        }
       }
     }
   }
-  prepare_request_program_normalization_owned(
-    owner,
-    input,
-    state,
-    capacity,
-    restored_wire=Some(wire),
-  )
+  match
+    prepare_request_program_normalization_owned(
+      owner,
+      input,
+      state,
+      capacity,
+      restored_wire=Some(wire),
+    ) {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
@@ -745,20 +752,19 @@ pub fn[I] admit_request_model_recovery_materials(
         normalization_issue.val = Some(Preparation(ForeignOriginal))
         return false
       }
-      match
-        prepare_request_model_recovery_normalization_owned(
-          owner,
-          input,
-          prepared,
-          journal,
-          limits.preparation,
-        ) {
-        Err(issue) => {
+      let _ = prepare_request_model_recovery_normalization_owned(
+        owner,
+        input,
+        prepared,
+        journal,
+        limits.preparation,
+      ) catch {
+        issue => {
           normalization_issue.val = Some(issue)
-          false
+          return false
         }
-        Ok(_) => true
       }
+      true
     }),
   )
   let material = match material {
