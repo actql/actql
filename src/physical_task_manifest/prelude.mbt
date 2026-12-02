@@ -141,6 +141,51 @@ pub fn application_task_manifest(
   parameter_json : String,
   data : DataProfile?,
 ) -> Array[@strategy.CheckedTaskIdentity] raise {
+  build_application_task_manifest(
+    program_json,
+    environment_json,
+    environment_cid,
+    parameter_json,
+    data,
+    (count, reference_at) => {
+      Array::makei(count, index => {
+        @strategy.checked_task_identity(reference_at(index))
+      })
+    },
+  )
+}
+
+///|
+pub fn application_task_manifest_snapshot(
+  program_json : String,
+  environment_json : String,
+  environment_cid : String,
+  parameter_json : String,
+  data : DataProfile?,
+) -> FixedArray[@strategy.CheckedTaskIdentitySnapshot] raise {
+  build_application_task_manifest(
+    program_json,
+    environment_json,
+    environment_cid,
+    parameter_json,
+    data,
+    (count, reference_at) => {
+      FixedArray::makei(count, index => {
+        @strategy.checked_task_identity_snapshot(reference_at(index))
+      })
+    },
+  )
+}
+
+///|
+fn[R] build_application_task_manifest(
+  program_json : String,
+  environment_json : String,
+  environment_cid : String,
+  parameter_json : String,
+  data : DataProfile?,
+  build : (Int32, (Int32) -> @strategy.CheckedTaskReference) -> R,
+) -> R raise {
   let prelude = prepare_application_graph_prelude(
     program_json, environment_json, environment_cid, parameter_json, data,
   )
@@ -150,14 +195,8 @@ pub fn application_task_manifest(
     5,
     10000,
   ).unwrap()
-  Array::makei(@program_check.unit_count(prelude.checked) - 1, index => {
-    let reference = @strategy.prepare_checked_task_reference(
-      graph,
-      index + 1,
-      20,
-      1000,
-    ).unwrap()
-    @strategy.checked_task_identity(reference)
+  build(@program_check.unit_count(prelude.checked) - 1, index => {
+    @strategy.prepare_checked_task_reference(graph, index + 1, 20, 1000).unwrap()
   })
 }
 

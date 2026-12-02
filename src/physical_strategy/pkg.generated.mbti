@@ -51,6 +51,8 @@ pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_task_identity(CheckedTaskReference) -> CheckedTaskIdentity
 
+pub fn checked_task_identity_snapshot(CheckedTaskReference) -> CheckedTaskIdentitySnapshot
+
 pub fn checked_task_output_matches(CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 
 pub fn control_edge_consumer(ControlEdge) -> Int32
@@ -270,6 +272,18 @@ pub(all) struct CheckedTaskIdentity {
   output_step : Int32
   inputs : Array[CheckedTaskInputIdentity]
   controls : Array[Int32]
+}
+
+pub struct CheckedTaskIdentitySnapshot {
+  task : Int32
+  program_definition_cid : String
+  program_parameters_cid : String
+  unit_definition_cid : String
+  unit_parameters_cid : String
+  unit_contracts_cid : String
+  output_step : Int32
+  inputs : FixedArray[CheckedTaskInputIdentity]
+  controls : FixedArray[Int32]
 }
 
 #derive(Eq, @debug.Debug)

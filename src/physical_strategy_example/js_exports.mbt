@@ -170,11 +170,19 @@ pub fn application_task_reference(
 
 ///|
 #cfg(target="js")
-#export_name("applicationTaskIdentity")
 pub fn application_task_identity(
   reference : @strategy.CheckedTaskReference,
 ) -> @strategy.CheckedTaskIdentity {
   core_application_task_identity(reference)
+}
+
+///|
+#cfg(target="js")
+#export_name("applicationTaskIdentity")
+pub fn application_task_identity_snapshot(
+  reference : @strategy.CheckedTaskReference,
+) -> @strategy.CheckedTaskIdentitySnapshot {
+  @strategy.checked_task_identity_snapshot(reference)
 }
 
 ///|

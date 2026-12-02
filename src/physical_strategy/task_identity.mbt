@@ -25,6 +25,20 @@ pub(all) struct CheckedTaskIdentity {
 }
 
 ///|
+/// The same ordered metadata in the JavaScript process transport shape.
+pub struct CheckedTaskIdentitySnapshot {
+  task : Int32
+  program_definition_cid : String
+  program_parameters_cid : String
+  unit_definition_cid : String
+  unit_parameters_cid : String
+  unit_contracts_cid : String
+  output_step : Int32
+  inputs : FixedArray[CheckedTaskInputIdentity]
+  controls : FixedArray[Int32]
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct CheckedTaskInputIdentity {
   input : Int32
@@ -147,6 +161,29 @@ pub fn checked_task_identity(
     ..value.identity,
     inputs: value.identity.inputs.copy(),
     controls: value.identity.controls.copy(),
+  }
+}
+
+///|
+/// Copy the bounded arrays once while the reference owns the original metadata.
+pub fn checked_task_identity_snapshot(
+  value : CheckedTaskReference,
+) -> CheckedTaskIdentitySnapshot {
+  let identity = value.identity
+  {
+    task: identity.task,
+    program_definition_cid: identity.program_definition_cid,
+    program_parameters_cid: identity.program_parameters_cid,
+    unit_definition_cid: identity.unit_definition_cid,
+    unit_parameters_cid: identity.unit_parameters_cid,
+    unit_contracts_cid: identity.unit_contracts_cid,
+    output_step: identity.output_step,
+    inputs: FixedArray::makei(identity.inputs.length(), index => {
+      identity.inputs[index]
+    }),
+    controls: FixedArray::makei(identity.controls.length(), index => {
+      identity.controls[index]
+    }),
   }
 }
 

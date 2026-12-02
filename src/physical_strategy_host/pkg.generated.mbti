@@ -602,6 +602,8 @@ pub fn checked_task_control_operation_task(@physical_strategy.CheckedDAG, Int32,
 
 pub fn checked_task_identity(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentity
 
+pub fn checked_task_identity_snapshot(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentitySnapshot
+
 pub fn checked_task_output_matches(@physical_strategy.CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 
 pub fn cleanup_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Bool, CapturedEffectCommandKeyIssue]
@@ -1864,6 +1866,8 @@ pub using @physical_strategy {type CheckedEffectTableInputPort}
 pub using @physical_strategy {type CheckedResultOccurrence}
 
 pub using @physical_strategy {type CheckedTaskIdentity}
+
+pub using @physical_strategy {type CheckedTaskIdentitySnapshot}
 
 pub using @physical_strategy {type CheckedTaskInputIdentity}
 

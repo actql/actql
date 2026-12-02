@@ -165,6 +165,14 @@ pub fn application_task_identity(
 
 ///|
 #cfg(not(target="js"))
+pub fn application_task_identity_snapshot(
+  reference : @strategy.CheckedTaskReference,
+) -> @strategy.CheckedTaskIdentitySnapshot {
+  @strategy.checked_task_identity_snapshot(reference)
+}
+
+///|
+#cfg(not(target="js"))
 pub fn application_task_output_matches(
   reference : @strategy.CheckedTaskReference,
   output : @execution.CompletedOutput,

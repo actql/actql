@@ -6,8 +6,8 @@ pub fn application_task_manifest(
   environment_cid : String,
   parameter_json : String,
   data : @manifest.DataProfile,
-) -> Array[@strategy.CheckedTaskIdentity] raise {
-  @manifest.application_task_manifest(
+) -> FixedArray[@strategy.CheckedTaskIdentitySnapshot] raise {
+  @manifest.application_task_manifest_snapshot(
     program_json,
     environment_json,
     environment_cid,
@@ -23,8 +23,8 @@ pub fn application_task_manifest_default(
   environment_json : String,
   environment_cid : String,
   parameter_json : String,
-) -> Array[@strategy.CheckedTaskIdentity] raise {
-  @manifest.application_task_manifest(
+) -> FixedArray[@strategy.CheckedTaskIdentitySnapshot] raise {
+  @manifest.application_task_manifest_snapshot(
     program_json,
     environment_json,
     environment_cid,

@@ -73,6 +73,8 @@ pub fn application_task_content_read(Application, Int32, @execution_relation.Ret
 
 pub fn application_task_identity(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentity
 
+pub fn application_task_identity_snapshot(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentitySnapshot
+
 pub fn application_task_manifest(String, String, String, String, @physical_task_manifest.DataProfile) -> Array[@physical_strategy.CheckedTaskIdentity] raise
 
 pub fn application_task_manifest_default(String, String, String, String) -> Array[@physical_strategy.CheckedTaskIdentity] raise
