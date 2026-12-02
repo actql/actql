@@ -49,9 +49,8 @@ pub fn client_saved_run_reference_locator(
 /// Targeted saved-original selection through a same-snapshot locator. Missing
 /// coverage, ambiguity and corruption refuse; None cannot imply fresh work.
 /// The original nested Run validator remains mandatory. Explicit integrity
-/// inspection and legacy indexing stay outside ordinary read/open. A caller
-/// selecting immutable confirmation keeps the original row in this Read
-/// through nested Run validation and then checks its initial revision.
+/// inspection stays outside the ordinary read. The same original locator
+/// must have its initial revision and byte-exact canonical Reference.
 pub fn[E] read_client_saved_run_reference(
   namespace_id : String,
   authority_scope_cid : String,
@@ -63,38 +62,52 @@ pub fn[E] read_client_saved_run_reference(
   ],
   custody_lost : E,
   read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
-  confirm_original_locator? : Bool = false,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   read_client_saved_run_reference_for_original(
     namespace_id,
     authority_scope_cid,
     definition_cid,
     read,
-    (_, row) => validate_run(row),
+    (_, row, _) => {
+      validate_run(row).map(inspection => {
+        inspection,
+        complete: snapshot => Ok(snapshot),
+      })
+    },
     custody_lost,
     read_task_slots~,
-    confirm_original_locator~,
   )
 }
 
 ///|
-fn[E] read_client_saved_run_reference_for_original(
+/// The scoped selector is the only consumer of this completion callback.
+struct ClientSavedRunInspection[Original, E] {
+  inspection : ClientRunJournalInspection
+  complete : (ClientSavedSubmissionSnapshot) -> Result[Original, E]
+}
+
+///|
+/// Retain the same validator's typed original through the scoped Saved read.
+/// The original is returned only after the locator, Run, Submission and any
+/// funded material slots have passed the common selector.
+pub fn[Original, E] read_client_saved_run_reference_for_original(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  inspect : (ClientSubmissionReferenceRecord, ClientJournalPhysicalRow) -> Result[
-    ClientRunJournalInspection,
-    E,
-  ],
+  inspect : (
+    ClientSubmissionReferenceRecord,
+    ClientJournalPhysicalRow,
+    ClientSubmittedIntent,
+  ) -> Result[ClientSavedRunInspection[Original, E], E],
   custody_lost : E,
   read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
-  confirm_original_locator? : Bool = false,
   before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-) -> Result[ClientSavedSubmissionSnapshot, E] {
+  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
+) -> Result[Original, E] {
   let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,
   )
@@ -113,47 +126,72 @@ fn[E] read_client_saved_run_reference_for_original(
     @publication.publication_contract_identity(run.definition) == definition_cid &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id)
   }
-  let validate_run = row => inspect(reference, row)
-  let validate = match read_task_slots {
-    None => validate_run
-    Some(_) =>
-      row => {
-        // A selected physical batch may start only after the exact Run
-        // scope, Definition and namespace have been matched.
-        validate_run(row).bind(run => {
-          if matches(run) {
-            Ok(run)
-          } else {
-            Err(custody_lost)
-          }
-        })
+  let locator_matches = locator.revision == 0L &&
+    wire == client_submission_reference_record_wire(reference)
+  let match_before_slots = read_task_slots is Some(_) ||
+    fund_task_read is Some(_)
+  let inspected : Ref[((ClientSavedSubmissionSnapshot) -> Result[Original, E])?] = Ref(
+    None,
+  )
+  let validate = (row, intent) => {
+    inspect(reference, row, intent).bind(value => {
+      let run = value.inspection
+      // Match the original locator and Run before acquiring any material
+      // slots from the same physical Read.
+      if match_before_slots && (!locator_matches || !matches(run)) {
+        return Err(custody_lost)
       }
+      inspected.val = Some(value.complete)
+      Ok(run)
+    })
   }
+  let task_original : ClientTaskMaterialsOriginal[Unit]? = None
   let snapshot = match
-    read_client_saved_submission(
+    read_client_saved_submission_with_task_original_for_intent(
       reference,
       read,
       validate,
       custody_lost,
+      task_original,
       read_task_slots~,
       before_construction~,
+      fund_task_read~,
     ) {
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  guard snapshot.inspection is Some(run) else { return Err(custody_lost) }
-  if !matches(run) {
+  guard snapshot.inspection is Some(run) && inspected.val is Some(original) else {
     return Err(custody_lost)
   }
-  // Nested validation completed on the selected reference. Check that the
-  // same physical row still has its initial revision and exact canonical wire.
-  if confirm_original_locator &&
-    (
-      locator.revision != 0L ||
-      wire != client_submission_reference_record_wire(reference)
-    ) {
+  if !match_before_slots && (!matches(run) || !locator_matches) {
     return Err(custody_lost)
   }
-  Ok(snapshot)
+  original(snapshot)
+}
+
+///|
+/// The common Saved selector supplies these limits to the local physical point
+/// reader. The caller supplies the Run extent from its existing admitted loan.
+pub fn client_saved_run_reference_point_extent(
+  namespace_name : String,
+  run_extent : Int64,
+) -> Int64? {
+  match namespace_name {
+    "client_run_reference_index" =>
+      Some(CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64())
+    "client_submitted_intents" =>
+      Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
+    "client_runs" if run_extent > 0L => Some(run_extent)
+    "client_task_run_materials" =>
+      Some(CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64())
+    "client_cancellations" =>
+      Some(CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
+    "client_cancel_originals" => Some(64L)
+    CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
+      Some(CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES.to_int64())
+    CLIENT_REQUEST_CANCELLATION_NAMESPACE =>
+      Some(CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES.to_int64())
+    _ => None
+  }
 }

@@ -13,6 +13,7 @@ from actql_sdk._local_saved_read import OriginalSavedResultRead
 from actql_sdk._local_sdk_payload_reader import OriginalSDKPayloadReader
 from actql_sdk._local_sdk_response import OriginalLocalSDKResponseStream
 from actql_sdk._local_storage import LocalStorageCommitUnknown
+from local_abi_declaration_fixture import saved_descriptor_fixture
 import test_local_reader_facts as files_fixture
 import test_local_sdk_payload_reader as payload_fixture
 
@@ -490,12 +491,30 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
             stream = OriginalLocalSDKResponseStream(host, reader, saved_read=saved)
             original_call = core._call
             events = []
+            current = holder._observation._binding._current
+            wire = saved_descriptor_fixture(b'{"revision":"0","state":"intent"}')
+            loss = OSError('Original Saved Read return lost')
+
+            def lose_return(_):
+                raise loss
+
+            memory = SimpleNamespace(data_len=lambda _: 8 + len(wire),
+                                     read=lambda _, start, end: wire[start - 8:end - 8])
+            callbacks = SimpleNamespace(reader=SimpleNamespace(check_unchanged=lose_return),
+                                        failure=None)
 
             def call(family, name, *args):
                 if (family, name) == ('submission', 'reserve'):
                     return 10001
+                if (family, name) == ('submission', 'advance_saved_read'):
+                    self.assertEqual(args[:3], (source.handle, current.handle,
+                                               core._pending_saved_descriptors[source.ticket]))
+                    events.append(('advance', source))
+                    return len(wire) << 32 | 8
                 if (family, name) == ('submission', 'close'):
                     self.assertEqual(args, (source.handle,))
+                    self.assertEqual(core._cleanup(descriptor), 0)
+                    events.append(('source', source))
                     return core._cleanup(source.ticket)
                 if (family, name) == ('publication_commit_export', 'close') and args == (first.handle,):
                     events.append(('first-output', first))
@@ -506,25 +525,43 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
             def begin(original):
                 self.assertIs(original, source)
                 self.assertIs(core._loans[source.ticket], source)
+                self.assertEqual(core._pending_saved_descriptors, {source.ticket: descriptor})
+                self.assertIs(core._inputs[descriptor], pending_input)
+                self.assertNotIn(descriptor, core._loans)
                 events.append(('terminal', original))
 
             with patch.object(core, '_call', side_effect=call), patch.object(
                     core, 'begin_saved_read_cleanup', side_effect=begin):
+                core._pending_saved_descriptors = {}
                 source = core.reserve_submission_projection(31, request, 13, cleanup=lambda: True)
                 saved._source = source
                 host._projections = [source]
                 host._append_sources = {}
+                with (patch.object(core, '_host_current_ready', return_value=callbacks),
+                      patch.object(core, '_closed_publisher_memory', return_value=True),
+                      patch.object(core, '_bulk_memory_current'),
+                      patch.object(core, '_exports', {'memory': memory}, create=True),
+                      patch.object(core, '_store', object(), create=True)):
+                    with self.assertRaises(OSError) as caught:
+                        core.advance_saved_read_operation(source, current, descriptor=True)
+                self.assertIs(caught.exception, loss)
+                descriptor = core._pending_saved_descriptors[source.ticket]
+                pending_input = core._inputs[descriptor]
                 core._closing = True
                 try:
                     await stream.aclose()
-                    self.assertEqual(events[:2], [('terminal', source), ('first-output', first)])
+                    self.assertEqual(events, [('advance', source), ('terminal', source),
+                                              ('first-output', first), ('terminal', source),
+                                              ('source', source)])
                     self.assertNotIn(first.ticket, core._loans)
                     self.assertNotIn(source.ticket, core._loans)
+                    self.assertNotIn(descriptor, core._inputs)
+                    self.assertNotIn(descriptor, core._released)
+                    self.assertEqual(core._pending_saved_descriptors, {})
                     self.assertTrue(saved._closed)
                     self.assertNotIn(stream, host._response_streams)
                 finally:
                     if not stream._closed:
-                        begin(source)
                         await stream.aclose()
                     self.assertTrue(holder.close())
 

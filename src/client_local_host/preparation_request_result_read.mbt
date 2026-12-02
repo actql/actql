@@ -9,6 +9,7 @@ priv struct ClientRequestResultReadBudget {
   max_nodes : Int
   mut window : Int
   mut row_units : Int
+  mut preserve_window : Bool
   mut wire_work : @resources.PreparationPhaseWorkContinuation64?
   mut wire_preflight : @source.JsonSourcePreflight?
 }
@@ -193,6 +194,7 @@ pub fn[I] reserve_request_result_read(
         max_nodes,
         window,
         row_units,
+        preserve_window: false,
         wire_work: None,
         wire_preflight: None,
       })

@@ -18,6 +18,14 @@ pub fn ClientRunStateOriginal::original_manifest(
 }
 
 ///|
+pub fn ClientRunStateOriginal::is_unpublished_terminal(
+  self : ClientRunStateOriginal,
+) -> Bool {
+  self.manifest is None &&
+  self.status is (@publication.Failed | @publication.Cancelled)
+}
+
+///|
 pub fn ClientRunStateOriginal::state_wire(
   self : ClientRunStateOriginal,
 ) -> String {
@@ -232,19 +240,103 @@ pub fn ClientRetainedRunStateOriginal::matches(
 }
 
 ///|
-/// A pending diagnostic requires the authorized original Store reader.
-pub fn ClientRetainedRunStateOriginal::requires_model_proof(
-  self : Self,
+pub(all) enum ClientSavedRunStateRestoreIssue[E] {
+  InvalidSavedState
+  SavedModelProofRequired
+  SavedModelObservation(E)
+}
+
+///|
+fn ClientRetainedRunStateOriginal::requires_model_proof(
+  self : ClientRetainedRunStateOriginal,
 ) -> Bool {
   self.model_locator is Some(_)
 }
 
 ///|
-/// Select the saved operation's resolver without exposing its Entry locator.
-pub fn ClientRetainedRunStateOriginal::requires_dependent_model_unknown_proof(
-  self : Self,
-) -> Bool {
-  self.model_locator is Some(DependentModelUnknown(_, _))
+pub struct ClientSavedRunState {
+  original : ClientRunStateOriginal?
+  state_wire : String
+  control_revision : Int64
+}
+
+///|
+/// Restore the state of an already authenticated Submission/Run pair. The
+/// original state and observation coordinates must agree. An active checkpoint
+/// with no saved observation retains its own original projection and revision.
+/// The optional callbacks borrow physical Model evidence on the same Read.
+pub fn[E] restore_client_saved_run_state(
+  definition : @publication.PublicationContract,
+  control_revision : Int64,
+  checkpoint : ClientCheckpointJournalRecord?,
+  original_wire : String?,
+  observation : (Int64, String?)?,
+  retained : ClientRetainedRunStateOriginal?,
+  model? : (
+    (String, String) -> Result[@publication.BoundModelHttpFailure, E],
+    (String, String) -> Result[Unit, E],
+  )? = None,
+) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]] {
+  guard original_wire is Some(wire) &&
+    observation is Some((revision, Some(key))) else {
+    // This is live Checkpoint state. It never substitutes the Run's control
+    // revision for the original observation revision on the wire.
+    let unobserved = match observation {
+      None | Some((0L, None)) => true
+      _ => false
+    }
+    if original_wire is None && unobserved && checkpoint is Some(current) {
+      return Ok(
+        Some({
+          original: None,
+          state_wire: current.state.wire,
+          control_revision,
+        }),
+      )
+    }
+    return Ok(None)
+  }
+  guard retained is Some(selected) &&
+    selected.matches(definition, wire, revision, key) else {
+    return Err(InvalidSavedState)
+  }
+  let state = match selected.model_locator {
+    None => selected.original
+    Some(locator) => {
+      guard model is Some((read_failure, read_unknown)) else {
+        return Err(SavedModelProofRequired)
+      }
+      // Admit each result through the same retained proof resolver as every
+      // other reader. The physical supplier cannot choose the locator.
+      let result = match locator {
+        ModelFailure(attempt, raw) => {
+          let physical = match read_failure(attempt, raw) {
+            Ok(value) => value
+            Err(issue) => return Err(SavedModelObservation(issue))
+          }
+          selected.resolve(resolve_model_failure=Some((_, _) => Some(physical)))
+        }
+        DependentModelUnknown(attempt, entry_digest) => {
+          match read_unknown(attempt, entry_digest) {
+            Ok(_) => ()
+            Err(issue) => return Err(SavedModelObservation(issue))
+          }
+          selected.resolve(resolve_dependent_model_unknown=Some((_, _) => true))
+        }
+      }
+      match result {
+        Ok(value) => value
+        Err(_) => return Err(InvalidSavedState)
+      }
+    }
+  }
+  Ok(
+    Some({
+      original: Some(state),
+      state_wire: state.state_wire(),
+      control_revision,
+    }),
+  )
 }
 
 ///|

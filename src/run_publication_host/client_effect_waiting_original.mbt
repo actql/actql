@@ -62,7 +62,12 @@ pub fn[E] read_client_waiting_effect_original(
           materials_wire.length() <= 131072 else {
           return Err(custody_lost)
         }
-        match fund(wire.length() * 3 + materials_wire.length() * 6, 4128, 64) {
+        match
+          fund_client_run_nested_originals(
+            Some(wire),
+            Some(materials_wire),
+            fund,
+          ) {
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
@@ -86,10 +91,7 @@ pub fn[E] read_client_waiting_effect_original(
           !checkpoint.settlement_only &&
           read_client_effect_material_journal_packet(materials_wire)
           is Ok(materials) &&
-          materials.request_scope_cid == row.key &&
-          materials.run_definition_cid == definition_cid &&
-          materials.materials_cid ==
-          "sha256:" + @sha.hex(@utf8.encode(materials.materials_wire)) else {
+          materials.matches_run(row.key, definition_cid) else {
           return Err(custody_lost)
         }
         original.val = Some((run, checkpoint, materials))
@@ -108,9 +110,7 @@ pub fn[E] read_client_waiting_effect_original(
   }
   let record = client_saved_submission_record(submission)
   guard original.val is Some((run, checkpoint, materials)) &&
-    materials.intent_cid == client_submitted_intent_cid(record.intent) &&
-    materials.submission_reference ==
-    client_submission_reference_record_wire(record.reference) else {
+    materials.matches_submission(record) else {
     return Err(custody_lost)
   }
   match
@@ -137,6 +137,17 @@ pub fn[E] read_client_waiting_effect_original(
       row.body == expected => Ok({ submission, run, checkpoint, materials, })
     _ => Err(custody_lost)
   }
+}
+
+///|
+fn[E] fund_client_run_nested_originals(
+  checkpoint : String?,
+  materials : String?,
+  fund : (Int, Int, Int) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  let checkpoint_units = checkpoint.map(wire => wire.length()).unwrap_or(0)
+  let material_units = materials.map(wire => wire.length()).unwrap_or(0)
+  fund(checkpoint_units * 3 + material_units * 6, 4128, 64)
 }
 
 ///|
@@ -262,11 +273,26 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   self : ClientEffectWaitingOriginal,
   writer : @encode.Writer,
 ) -> Bool raise {
-  let artifact = self.checkpoint.artifact
+  write_client_run_checkpoint_summary(self.checkpoint.artifact, writer, None)
+}
+
+///|
+fn write_client_run_checkpoint_summary(
+  artifact : @checkpoint.SealedCheckpoint,
+  writer : @encode.Writer,
+  prepared_invocation_cid : String?,
+) -> Bool raise {
   let checkpoint = artifact.checkpoint
   guard checkpoint.subject
     is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) else {
     return false
+  }
+  let phase = match
+    (checkpoint.kind, checkpoint.phase, prepared_invocation_cid) {
+    (EffectSet, Commit, None) => "commit"
+    (ModelInvocation, Preflight, Some(cid)) if valid_client_request_cid(cid) =>
+      "preflight"
+    _ => return false
   }
   @encode.begin_object(writer)
   @encode.key(writer, "checkpointId")
@@ -274,9 +300,12 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   @encode.key(writer, "checkpointCid")
   @encode.string_value(writer, artifact.checkpoint_cid)
   @encode.key(writer, "kind")
-  @encode.string_value(writer, "effect_set")
+  @encode.string_value(
+    writer,
+    @checkpoint.checkpoint_kind_token(checkpoint.kind),
+  )
   @encode.key(writer, "phase")
-  @encode.string_value(writer, "commit")
+  @encode.string_value(writer, phase)
   @encode.key(writer, "subject")
   @encode.begin_object(writer)
   @encode.key(writer, "kind")
@@ -289,7 +318,10 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   @encode.key(writer, "requiredArtifact")
   @encode.begin_object(writer)
   @encode.key(writer, "type")
-  @encode.string_value(writer, "effect_set_preview")
+  @encode.string_value(
+    writer,
+    @checkpoint.checkpoint_artifact_type(checkpoint.kind),
+  )
   @encode.key(writer, "cid")
   @encode.string_value(writer, checkpoint.required_artifact_cid)
   @encode.end_object(writer)
@@ -310,6 +342,10 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   @encode.string_value(writer, checkpoint.expires_at)
   @encode.key(writer, "humanSummary")
   @encode.string_value(writer, checkpoint.human_summary)
+  if prepared_invocation_cid is Some(cid) {
+    @encode.key(writer, "preparedInvocationCid")
+    @encode.string_value(writer, cid)
+  }
   @encode.end_object(writer)
   true
 }

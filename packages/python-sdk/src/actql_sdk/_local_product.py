@@ -3787,7 +3787,8 @@ class InstalledLocalHost:
                 raise LocalProductCleanupPending(self)
             return raw
 
-    def _reserve_original_result_read(self, reference: object, result_name: str) -> _Output:
+    def _reserve_original_result_read(self, reference: object, result_name: str,
+                                      format: str, attempt_id: str, operation: str) -> _Output:
         installation = self._active()
         configuration = self._configuration
         selected = _object(wire_bytes(reference), 8192)  # type: ignore[no-untyped-call]
@@ -3797,7 +3798,8 @@ class InstalledLocalHost:
                 or not wire.bounded_text(result_name)):  # type: ignore[no-untyped-call]
             raise ValueError('Invalid original saved Local Result selection')
         with self._core._lock:
-            source = self._copy(wire_bytes({**selected, 'resultName': result_name}))  # type: ignore[no-untyped-call]
+            source = self._copy(wire_bytes({**selected, 'resultName': result_name,
+                'format': format, 'attemptId': attempt_id, 'operation': operation}))  # type: ignore[no-untyped-call]
             output = self._reserve(lambda: self._core.reserve_submission_projection(
                 configuration.handle, source,
                 _INCREMENTAL_SAVED_RESULT_KIND, cleanup=lambda: True))

@@ -122,7 +122,23 @@ pub fn issue_waiting_run_state(
   declared_results : Array[String],
   limits : WireLimits,
 ) -> Result[String, RunStateWireIssue] {
-  let artifact = checkpoint.artifact
+  prepare_waiting_run_state_body(
+    checkpoint.artifact,
+    updated_at,
+    declared_results,
+    limits,
+  )
+}
+
+///|
+/// Encode candidate Run state for an atomic Journal write. A caller may
+/// expose waiting only after it confirms the exact persisted successor.
+pub fn prepare_waiting_run_state_body(
+  artifact : SealedCheckpoint,
+  updated_at : String,
+  declared_results : Array[String],
+  limits : WireLimits,
+) -> Result[String, RunStateWireIssue] {
   // A preparation Checkpoint precedes its Run, so it has no Run state.
   let run_id = match artifact.checkpoint.run_id() {
     Some(run_id) => run_id

@@ -2,12 +2,9 @@
 /// One live named delivery. The first Store acknowledgement and the
 /// already-selected read clock are retained independently of physical Reads.
 struct LocalNodeValuesSDKDelivery {
-  first : LocalSDKReadDeliveryPreparation
+  progress : LocalSDKDeliveryPayloadProgress
   clock : @host.ClientLocalNodeReadClock
   max_bytes : Int
-  mut encoding_entered : Bool
-  mut payload_origin : LocalNodeValuesSDKPayload?
-  mut stopped : LocalSDKDeliveryTerminal?
 }
 
 ///|
@@ -15,7 +12,7 @@ pub fn LocalNodeValuesSDKDelivery::observe_first_commit(
   self : Self,
   outcome : LocalSDKFirstDeliveryOutcome,
 ) -> Bool {
-  self.first.observe_first_commit(outcome)
+  self.progress.first.observe_first_commit(outcome)
 }
 
 ///|
@@ -48,7 +45,7 @@ fn node_values_sdk_read_authorization_wire(
 ///|
 /// The physical scope has reobserved the authorized Run and Publisher.
 fn observe_node_values_sdk_read_materials(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
@@ -57,12 +54,10 @@ fn observe_node_values_sdk_read_materials(
   (@host.ClientRequestIdentity, @publication.ObservedResultReadMaterials),
   LocalSDKReadOriginalsIssue,
 ] {
-  let (snapshot, policy, _) = @host.client_local_node_values_saved_originals(
-    saved,
-  )
+  let (snapshot, policy, _) = saved.originals()
   guard @host.client_saved_submission_run_identity(snapshot)
     is Some((request, definition)) &&
-    @host.client_local_node_values_saved_publication_binding(saved) is Some(_) &&
+    saved.publication_binding() is Some(_) &&
     !result_name.is_empty() else {
     return Err(InvalidOriginal)
   }
@@ -94,7 +89,7 @@ fn observe_node_values_sdk_read_materials(
 /// result when applicable. Check its stored Run, publication chain and own
 /// finite Node retention before deriving the existing evidence and grant.
 fn prepare_node_values_sdk_read_original(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   clock : @host.ClientLocalNodeReadClock,
@@ -147,7 +142,7 @@ fn describe_node_values_sdk_read_original(
 /// Publication Write. The Host separately acknowledges the physical outcome
 /// before the original delivery can offer any bytes.
 pub fn[E] prepare_local_node_values_sdk_first_delivery(
-  saved : @host.ClientLocalNodeValuesSaved,
+  saved : @host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -305,12 +300,9 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
         current,
       )
       .map(_ => {
-        first: prepared,
+        progress: sdk_delivery_payload_progress(prepared),
         clock,
         max_bytes,
-        encoding_entered: false,
-        payload_origin: None,
-        stopped: None,
       })
   }
 }

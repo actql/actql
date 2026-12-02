@@ -337,6 +337,60 @@ test "installation rows follow the original guest Reader and its actual return" 
     Err("scope"),
   )
   assert_eq(calls, 4)
+
+  // Installation-only proof cannot cover the physical epoch point. The same
+  // Read can acquire it, and the next Read needs that exact successful return.
+  assert_eq(
+    changed.observe_installation_rows_in_read(
+      installation, 5L, 2L, observe, "scope",
+    ),
+    Ok(()),
+  )
+  assert_eq(
+    changed.observe_installation_rows_in_read(
+      installation,
+      6L,
+      5L,
+      refused,
+      "scope",
+      epoch_pinned=true,
+    ),
+    Err("inventory"),
+  )
+  assert_eq(
+    changed.observe_installation_rows_in_read(
+      installation,
+      6L,
+      5L,
+      observe,
+      "scope",
+      epoch_pinned=true,
+    ),
+    Ok(()),
+  )
+  assert_eq(
+    changed.observe_installation_rows_in_read(
+      installation,
+      7L,
+      6L,
+      refused,
+      "scope",
+      epoch_pinned=true,
+    ),
+    Ok(()),
+  )
+  assert_eq(
+    changed.observe_installation_rows_in_read(
+      installation,
+      8L,
+      0L,
+      refused,
+      "scope",
+      epoch_pinned=true,
+    ),
+    Err("inventory"),
+  )
+  assert_eq(calls, 8)
 }
 
 ///|

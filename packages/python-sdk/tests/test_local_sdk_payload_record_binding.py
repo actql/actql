@@ -75,7 +75,13 @@ class SDKPayloadRecordStoreTests(unittest.TestCase):
             calls = []
             def call(family, name, *args):
                 if name == 'bind_sdk_payload_record':
-                    frame = core._journal_callbacks(holder._observation._binding._current.ticket).reader
+                    binding = holder._observation._binding
+                    _, callbacks = core._mutation_receiver(binding, publication=True)
+                    self.assertIsNotNone(callbacks)
+                    frame = callbacks.reader
+                    self.assertIs(binding._observed_reader.owner, binding._store)
+                    self.assertIsNot(frame, binding._observed_reader)
+                    self.assertTrue(binding._store._connection.in_transaction)
                     self.assertIs(frame.owner, store)
                     self.assertTrue(store._connection.in_transaction)
                     self.assertIs(holder._payload_facts[request.ticket], fact)

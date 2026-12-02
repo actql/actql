@@ -143,7 +143,7 @@ fn client_node_delivery_stage_rows(
 /// Write. Only the physical return can acknowledge the retained preparation.
 #export_name("clientStageNodeValuesSdkFirstDelivery")
 pub fn client_stage_node_values_sdk_first_delivery(
-  saved : @publication_host.ClientLocalNodeValuesSaved,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,

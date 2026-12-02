@@ -11,6 +11,7 @@ type ScopeAnswer = Readonly<{namespaceId?: unknown; authorityScopeCid?: unknown}
 type AuthorizedLookup<Connection> = Readonly<{
   lookup(key: LookupKey, actor: LookupInput<Connection>): Found | undefined;
   authorizedScope(input: LookupInput<Connection>): ScopeAnswer | PromiseLike<ScopeAnswer>;
+  bindOwnedRequest?(original: LookupInput<Connection>, actor: LookupInput<Connection>): unknown;
 }>;
 type LookupInstallation<Control, Connection> = Readonly<{
   journal: Readonly<{lookup(key: LookupKey, control: Control): Found | undefined}>;
@@ -35,11 +36,13 @@ export function installNodeClientRequestLookup<Control extends ControlPort, Conn
   return installAuthorizedClientRequestLookup({authorizedScope, lookup: key => journal.lookup(key, control)});
 }
 
-export function installAuthorizedClientRequestLookup<Connection>({lookup, authorizedScope}: AuthorizedLookup<Connection>) {
+export function installAuthorizedClientRequestLookup<Connection>({lookup, authorizedScope,
+  bindOwnedRequest}: AuthorizedLookup<Connection>) {
   if (typeof lookup !== 'function' || typeof authorizedScope !== 'function') {
     throw new TypeError('InvalidClientRequestLookupInstallation');
   }
-  return async ({principalId, connection, requestId}: LookupInput<Connection>): Promise<WireRequestLookup> => {
+  return async (original: LookupInput<Connection>): Promise<WireRequestLookup> => {
+    const {principalId, connection, requestId} = original;
     if (!text(principalId) || !text(requestId)) {
       throw new TypeError('InvalidClientRequestLookup');
     }
@@ -48,6 +51,7 @@ export function installAuthorizedClientRequestLookup<Connection>({lookup, author
     const actor = Object.freeze({principalId, connection, requestId});
     let selected;
     try {
+      if (bindOwnedRequest?.(original, actor) !== undefined) throw denied();
       selected = await authorizedScope(actor);
     } catch {
       throw denied();

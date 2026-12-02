@@ -24,12 +24,26 @@ fn original_sdk_payload_codecs(
   context : OriginalSDKReadContext,
   observed_at_ms : Int64,
 ) -> Result[@local_run.LocalSDKPayloadEncoding, Int] {
-  guard record.sdk_delivery_first is Some(first) else { return Err(-30) }
+  guard sdk_first_delivery(record) is Some(first) else { return Err(-30) }
   with_sdk_delivery_read_phase(value, record, context, first, read => {
     sdk_payload_codecs_from_rows(
       value, record, context, first, observed_at_ms, read,
     )
   })
+}
+
+///|
+fn saved_sdk_delivery_read(
+  value : Instance,
+  configuration : StoredRunConfiguration,
+) -> @local_run.LocalSDKSavedRead? {
+  guard configuration_host_current(value, configuration)
+    is Some(
+      { installed_read: Some(journal), publication_read: Some(publication), .. }
+    ) else {
+    return None
+  }
+  Some({ journal, publication, })
 }
 
 ///|
@@ -48,11 +62,8 @@ fn sdk_payload_codecs_from_rows(
     sdk_payload_observed_at(observed_at_ms) is Some(observed_at) else {
     return Err(-30)
   }
-  let saved_read = if saved_payload is Some(_) &&
-    context.closed_saved_read &&
-    configuration_host_current(value, context.current)
-    is Some({ installed_read: Some((reader, stamp, _)), .. }) {
-    Some((reader, stamp))
+  let saved_read = if saved_payload is Some(_) && context.closed_saved_read {
+    saved_sdk_delivery_read(value, context.current)
   } else {
     None
   }
@@ -162,7 +173,8 @@ pub fn prepare_publication_sdk_payload_selection(
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
-    record.sdk_delivery_first is Some(_) &&
+    record.sdk_saved_driver is None &&
+    sdk_first_delivery(record) is Some(_) &&
     record.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
@@ -230,7 +242,8 @@ pub fn prepare_publication_sdk_saved_payload(
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_delivery_first is Some(delivery) &&
+    first.sdk_saved_driver is Some(driver) &&
+    sdk_first_delivery(first) is Some(delivery) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
     saved_result_export_parent(value, first.publication)
     is Some((parent, saved)) &&
@@ -240,16 +253,13 @@ pub fn prepare_publication_sdk_saved_payload(
     physical_equal(saved, expected_source) else {
     return -2
   }
-  if !first.produced ||
-    !first.output_closed ||
-    first.pending ||
-    first.sdk_payload_invoked {
+  if !first.produced || !first.output_closed || first.pending {
     return -33
   }
   if first.sdk_payload_record != Some((payload_record, result, binding_index)) {
     return -32
   }
-  first.sdk_payload_invoked = true
+  guard driver.begin_encoding() else { return -33 }
   first.pending = true
   let prepared = with_saved_sdk_delivery_body(
     value,
@@ -272,12 +282,16 @@ pub fn prepare_publication_sdk_saved_payload(
     },
     mode=ExactRead,
   )
-  first.sdk_payload_outcome = Some(prepared)
   let result_code = match prepared {
     Ok(encoding) =>
-      match encoding.prepare_input() {
-        Ok(_) => 0
-        Err(issue) => sdk_payload_encoding_issue(issue)
+      if !driver.retain_encoding(encoding) {
+        encoding.cancel_frames()
+        -33
+      } else {
+        match encoding.prepare_input() {
+          Ok(_) => 0
+          Err(issue) => sdk_payload_encoding_issue(issue)
+        }
       }
     Err(code) => code
   }
