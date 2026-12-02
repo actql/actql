@@ -110,7 +110,7 @@ test "same Request source-free Model module needs its original bound QueryTime" 
   ).unwrap()
   let material = issue_request_model_run_materials(
     parent, input, request, compiled, definition,
-  ).unwrap()
+  )
   let scope = prepare_request_model_read_scope(parent, input, plan).unwrap()
   complete_request_model_preparation(parent, input, plan).unwrap()
   let run = begin_request_model_managed_run(parent, request, scope).unwrap()

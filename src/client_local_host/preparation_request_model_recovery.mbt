@@ -704,13 +704,10 @@ pub fn[I] admit_request_model_recovery_materials(
   operations : @context.PureOperationProfiles,
   manifests : @publication_host.ClientCompilationManifests,
   limits : @publication_host.ClientValuesRunMaterialsLimits,
-) -> Result[
-  (
-    @publication_host.ClientTaskRunMaterials,
-    @publication_host.ClientAuthoringContextPreparation,
-  ),
-  ClientRequestModelRecoveryMaterialsIssue,
-] {
+) -> (
+  @publication_host.ClientTaskRunMaterials,
+  @publication_host.ClientAuthoringContextPreparation,
+) raise ClientRequestModelRecoveryMaterialsIssue {
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -720,7 +717,7 @@ pub fn[I] admit_request_model_recovery_materials(
     physical_equal(old_definition, definition) &&
     owner.program_capacity is None &&
     owner.effect_capacity is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
   defer {
@@ -728,7 +725,7 @@ pub fn[I] admit_request_model_recovery_materials(
   }
   match
     @resources.check_working_preparation_capacity_current(owner.capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   let normalization_issue : Ref[ClientRequestNormalizationIssue?] = Ref(None)
@@ -765,15 +762,15 @@ pub fn[I] admit_request_model_recovery_materials(
   )
   let material = match material {
     Err(issue) =>
-      return match normalization_issue.val {
-        Some(original) => Err(Normalization(original))
-        None => Err(Materials(issue))
+      match normalization_issue.val {
+        Some(original) => raise Normalization(original)
+        None => raise Materials(issue)
       }
     Ok(value) => value
   }
   let compiled = match
     @publication_host.client_task_run_materials_compiled_original(material) {
-    Err(issue) => return Err(Compilation(issue))
+    Err(issue) => raise Compilation(issue)
     Ok(value) => value
   }
   if !@publication_host.client_compiled_run_matches(compiled, material.prepared) ||
@@ -781,7 +778,7 @@ pub fn[I] admit_request_model_recovery_materials(
       compiled, definition,
     )
     is Ok(_)) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let authoring = match
     prepare_request_authoring_in_capacity(
@@ -791,10 +788,10 @@ pub fn[I] admit_request_model_recovery_materials(
       limits.preparation,
       owner.capacity,
     ) {
-    Err(issue) => return Err(Authoring(issue))
+    Err(issue) => raise Authoring(issue)
     Ok(value) => value
   }
-  Ok((material, authoring))
+  (material, authoring)
 }
 
 ///|
@@ -807,17 +804,14 @@ pub fn[I] issue_request_model_run_materials(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[
-  @publication_host.ClientCapturedInferRunMaterials,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientCapturedInferRunMaterials raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.compiled_program is Some(prepared) &&
     @publication_host.validate_client_run_binding(
       request, prepared, compiled, definition,
     )
     is Ok(_) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // The Common material holder and its two-field Host projection coexist
   // with the already funded material wire.
@@ -829,28 +823,24 @@ pub fn[I] issue_request_model_run_materials(
       owned_wire_bytes: 0L,
     })
     is Some(controls) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
-  Ok(
-    construct_request_model_run_materials_on_request(
-      owner,
-      input,
-      compiled,
-      retained_aliases=1L,
-      extra_control_bytes=controls,
-      fund => {
-        @publication_host.issue_original_client_captured_infer_run_materials(
-          request,
-          compiled,
-          definition,
-          owner.native_parameters,
-          fund,
-        ).map_err(issue => InferMaterials(issue))
-      },
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  construct_request_model_run_materials_on_request(
+    owner,
+    input,
+    compiled,
+    retained_aliases=1L,
+    extra_control_bytes=controls,
+    fund => {
+      @publication_host.issue_original_client_captured_infer_run_materials(
+        request,
+        compiled,
+        definition,
+        owner.native_parameters,
+        fund,
+      ).map_err(issue => InferMaterials(issue))
+    },
+  )
 }
 
 ///|
