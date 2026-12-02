@@ -49,12 +49,12 @@ test "Local body one-short grow retains completed metadata and the same quote wi
       local_declarations=true,
     )
     prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
-    inspect_program_check_local_tail_metadata(owner).unwrap()
+    inspect_program_check_local_tail_metadata(owner)
     let read = @checked.parsed_source_registration_read(
       owner.source_registration.unwrap(),
     )
     let metadata = @context.source_registration_local_tail_construction(read).unwrap()
-    quote_program_check_local_tail_body(owner, read).unwrap()
+    quote_program_check_local_tail_body(owner, read)
     let original = owner.source_body_quote.unwrap()
     let usage = @resources.ledger_usage(parent.ledger)
     let limits = @resources.ledger_limits(parent.ledger)
