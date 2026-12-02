@@ -2770,14 +2770,18 @@ test "multiple Model graphs retain complete original order on one Request compil
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(
-    prepare_request_models_compilation(
-      parent,
-      input,
-      [graphs[1], graphs[0]],
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-    )
+    (Ok(
+      prepare_request_models_compilation(
+        parent,
+        input,
+        [graphs[1], graphs[0]],
+        contracts,
+        manifests~,
+        compilation_limits=limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(
@@ -2791,7 +2795,7 @@ test "multiple Model graphs retain complete original order on one Request compil
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   assert_eq(compiled.infers.length(), 2)
   assert_true(physical_equal(compiled.infers[0], graphs[0]))
   assert_true(physical_equal(compiled.infers[1], graphs[1]))
@@ -2914,7 +2918,7 @@ fn request_two_model_plan_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -3299,7 +3303,7 @@ fn request_captured_models_original_case(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,

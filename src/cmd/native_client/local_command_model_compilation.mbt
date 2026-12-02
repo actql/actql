@@ -259,14 +259,18 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         compilation_limits~,
       )
     } else {
-      @local_values.prepare_request_models_compilation(
-        parent,
-        input,
-        graphs,
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits~,
-      )
+      Ok(
+        @local_values.prepare_request_models_compilation(
+          parent,
+          input,
+          graphs,
+          contracts,
+          manifests=native_request_manifests,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     }
     match result {
       Ok(compilation) =>
