@@ -275,7 +275,7 @@ test "Request native intent enters the same Program checker module and Run witho
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let held = borrow_request_program_preparation(parent).unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -977,15 +977,19 @@ fn request_numeric_100000_profile_fixture(
     artifact_peak.val = parent.program_artifact_quote
   }
   match
-    prepare_request_program_module_body(
-      parent,
-      input,
-      module_contracts,
-      manifests=module_manifests,
-      compilation_limits=module_limits,
-      retained_output=retained_file_output,
-      provider_factory=factory,
-    ) {
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        module_contracts,
+        manifests=module_manifests,
+        compilation_limits=module_limits,
+        retained_output=retained_file_output,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Ok(_) => ()
     Err(CapacityExceeded(issue)) =>
       fail("Original100000 module: " + @debug.to_string(issue))

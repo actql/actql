@@ -93,7 +93,7 @@ test "generic Request module retains its funded compilation before body and same
       factory_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   assert_true(plan.compilation is Some(_))
   let compilation = plan.compilation.unwrap()
@@ -178,15 +178,19 @@ test "funded artifact grow retains original module and measurement across both o
       },
     ).unwrap()
     assert_true(
-      prepare_request_program_module_body(
-        parent,
-        input,
-        contracts,
-        manifests~,
-        compilation_limits~,
-        retained_output=true,
-        provider_factory=factory,
-      )
+      (Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          contracts,
+          manifests~,
+          compilation_limits~,
+          retained_output=true,
+          provider_factory=factory,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_eq(factory_calls.val, 1)
@@ -221,15 +225,19 @@ test "funded artifact grow retains original module and measurement across both o
         limits.execution_bytes - quote.1 + 1L
       },
     ).unwrap()
-    let result = prepare_request_program_module_body(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      retained_output=true,
-      provider_factory=factory,
-    )
+    let result = Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Preparation(Capacity(Resource(RetentionLimit))))
@@ -249,15 +257,19 @@ test "funded artifact grow retains original module and measurement across both o
       Ok(measurement),
     )
     assert_true(
-      prepare_request_program_module_body(
-        parent,
-        input,
-        request_program_module_contracts(),
-        manifests~,
-        compilation_limits~,
-        retained_output=true,
-        provider_factory=factory,
-      )
+      (Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          request_program_module_contracts(),
+          manifests~,
+          compilation_limits~,
+          retained_output=true,
+          provider_factory=factory,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
     assert_eq(factory_calls.val, 1)
@@ -283,7 +295,7 @@ test "funded artifact grow retains original module and measurement across both o
       compilation_limits~,
       retained_output=true,
       provider_factory=factory,
-    ).unwrap()
+    )
     assert_eq(factory_calls.val, 1)
     assert_true(physical_equal(parent.program_source_free.unwrap(), installed))
     assert_true(installed.compilation is Some(_))
@@ -328,15 +340,19 @@ test "funded artifact current reentry cannot replace original module input or be
         ) else {
         return false
       }
-      guard prepare_request_program_module_body(
-          parent,
-          input,
-          contracts,
-          manifests~,
-          compilation_limits~,
-          retained_output~,
-          provider_factory=factory,
-        )
+      guard (Ok(
+        prepare_request_program_module_body(
+            parent,
+            input,
+            contracts,
+            manifests~,
+            compilation_limits~,
+            retained_output~,
+            provider_factory=factory,
+          ),
+      ) catch {
+        issue => Err(issue)
+      })
         is Err(Preparation(WrongPhase)) else {
         return false
       }
@@ -357,7 +373,7 @@ test "funded artifact current reentry cannot replace original module input or be
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_true(observed.val > 0)
   assert_eq(calls.val, 1)
   assert_true(parent.program_source_free.unwrap().compilation is Some(_))
@@ -402,7 +418,7 @@ test "actual Request compilation records original final Plan encoding node debit
       factory_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let wire = match plan.compilation.unwrap() {
     @publication_host.Values(original) =>
@@ -456,7 +472,7 @@ test "Request final Plan encoding refusal preserves its original spent phase wit
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let wire = match baseline.program_source_free.unwrap().compilation.unwrap() {
     @publication_host.Values(original) =>
       @publication_host.client_values_executable_plan_wire(
@@ -478,18 +494,22 @@ test "Request final Plan encoding refusal preserves its original spent phase wit
     max_wire_bytes: @utf8.encode(wire).length() - 1,
   }
   let calls = Ref(0)
-  let failed = prepare_request_program_module_body(
-    parent,
-    input,
-    request_program_module_contracts(),
-    manifests=request_program_module_manifests(),
-    compilation_limits=limits,
-    retained_output=true,
-    provider_factory=_ => {
-      calls.val += 1
-      []
-    },
-  )
+  let failed = Ok(
+    prepare_request_program_module_body(
+      parent,
+      input,
+      request_program_module_contracts(),
+      manifests=request_program_module_manifests(),
+      compilation_limits=limits,
+      retained_output=true,
+      provider_factory=_ => {
+        calls.val += 1
+        []
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(failed is Err(TaskCompilation(Plan(Encoding))))
   assert_eq(calls.val, 1)
   assert_true(parent.phase == ProgramBodyFailed)
@@ -545,7 +565,7 @@ test "Request module constructor retains same checked output and actual Plan bef
       }
       []
     },
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_eq(reentry.val, 3)
   assert_true(physical_equal(parent.program_capacity.unwrap(), original))
@@ -560,18 +580,22 @@ test "Request module constructor retains same checked output and actual Plan bef
     ),
   )
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=true,
-      provider_factory=_ => {
-        calls.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=true,
+        provider_factory=_ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_eq(calls.val, 1)
@@ -596,15 +620,19 @@ test "Request module callback exception unwinds its original constructor before 
   let (parent, input, prepared) = request_program_body_fixture()
   let caught = closed_module_test_catch(() => {
     ignore(
-      prepare_request_program_module_body(
-        parent,
-        input,
-        request_program_module_contracts(),
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-        retained_output=true,
-        provider_factory=_ => closed_module_test_throw(),
-      ),
+      Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          request_program_module_contracts(),
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+          retained_output=true,
+          provider_factory=_ => closed_module_test_throw(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      },
     )
   })
   assert_true(caught)
@@ -917,7 +945,7 @@ test "Request installed module keeps Unicode Text outside the old numeric constr
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -959,15 +987,19 @@ test "Request installed module preserves exact one-byte-short refusal before its
       []
     }
     assert_true(
-      prepare_request_program_module_body(
-        parent,
-        [1],
-        contracts,
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-        retained_output=true,
-        provider_factory=factory,
-      )
+      (Ok(
+        prepare_request_program_module_body(
+          parent,
+          [1],
+          contracts,
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+          retained_output=true,
+          provider_factory=factory,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
     let capacity = parent.program_capacity.unwrap()
@@ -987,15 +1019,19 @@ test "Request installed module preserves exact one-byte-short refusal before its
       },
     ).unwrap()
     assert_true(
-      prepare_request_program_module_body(
-        parent,
-        input,
-        contracts,
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-        retained_output=true,
-        provider_factory=factory,
-      )
+      (Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          contracts,
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+          retained_output=true,
+          provider_factory=factory,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     let quote = parent.program_plan_quote.unwrap()
@@ -1013,15 +1049,19 @@ test "Request installed module preserves exact one-byte-short refusal before its
         limits.execution_bytes - quote.1 + 1L
       },
     ).unwrap()
-    let declined = prepare_request_program_module_body(
-      parent,
-      input,
-      contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=true,
-      provider_factory=factory,
-    )
+    let declined = Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         declined is Err(Preparation(Capacity(Resource(RetentionLimit))))
@@ -1043,7 +1083,7 @@ test "Request installed module preserves exact one-byte-short refusal before its
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=factory,
-    ).unwrap()
+    )
     assert_eq(calls.val, 1)
     assert_eq(parent.program_plan_quote.unwrap(), quote)
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -1091,15 +1131,19 @@ test "actual Request refuses one-short measurement storage before its original g
       )
       []
     }
-    let refused = prepare_request_program_module_body(
-      parent,
-      input,
-      contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=true,
-      provider_factory=factory,
-    )
+    let refused = Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Preparation(Capacity(Resource(RetentionLimit))))
@@ -1122,7 +1166,7 @@ test "actual Request refuses one-short measurement storage before its original g
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=factory,
-    ).unwrap()
+    )
     assert_eq(calls.val, 1)
     assert_true(parent.program_source_free.unwrap().compilation is Some(_))
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -1143,15 +1187,19 @@ test "measurement storage preserves each original invalid compiler bound before 
     ] {
     let (parent, input, _) = request_program_body_fixture()
     assert_true(
-      prepare_request_program_module_body(
-        parent,
-        input,
-        request_program_module_contracts(),
-        manifests=request_program_module_manifests(),
-        compilation_limits=limits,
-        retained_output=true,
-        provider_factory=_ => [],
-      )
+      (Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          request_program_module_contracts(),
+          manifests=request_program_module_manifests(),
+          compilation_limits=limits,
+          retained_output=true,
+          provider_factory=_ => [],
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Construction(InvalidLimits)),
     )
     assert_true(parent.program_artifact_geometry is None)
@@ -1252,7 +1300,7 @@ test "actual Request compiler retains its original installed ordered contract be
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   // The exact normal caller must have bound this original before any Task
   // pipeline cache/emission. A late retrofit of unbound material refuses.
   assert_true(
@@ -1301,7 +1349,7 @@ test "one Pure constructor input holder survives source-free module completion a
       factory_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_eq(factory_calls.val, 1)
   assert_true(parent.program_source_free.unwrap().compilation is Some(_))
   assert_true(
@@ -1493,7 +1541,7 @@ test "timed invocation backing survives original Module adoption and pending pay
     compilation_limits~,
     retained_output~,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(
     @resources.ledger_usage(parent.ledger).reserved_retention_bytes >= target.0,
   )
@@ -1638,18 +1686,22 @@ test "Request Plan quote backs original checked node proof frames before factory
     limits.execution_bytes - (quote.1 - scratch),
   ).unwrap()
   let calls = Ref(0)
-  let result = prepare_request_program_module_body(
-    parent,
-    input,
-    request_program_module_contracts(),
-    manifests=request_program_module_manifests(),
-    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    retained_output=true,
-    provider_factory=_ => {
-      calls.val += 1
-      []
-    },
-  )
+  let result = Ok(
+    prepare_request_program_module_body(
+      parent,
+      input,
+      request_program_module_contracts(),
+      manifests=request_program_module_manifests(),
+      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      retained_output=true,
+      provider_factory=_ => {
+        calls.val += 1
+        []
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(result is Err(Preparation(Capacity(Resource(ExecutionLimit)))))
   assert_eq(calls.val, 0)
   assert_true(!parent.program_body_attempted)
@@ -1666,7 +1718,7 @@ test "Request Plan quote backs original checked node proof frames before factory
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_eq(parent.program_plan_quote, Some(quote))
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -1764,7 +1816,7 @@ fn public_array_preparation_host(
         ),
       ]
     },
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   // Provider quote refinements may put whole-Run maxima below this parent.
   // They remain DATA, not prepaid task capacity. Actual execution and cleanup
@@ -1990,7 +2042,7 @@ test "successful Request artifact retires returned compiler scratch before runti
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       parent.program_source_free.unwrap().compilation.unwrap(),
@@ -2060,18 +2112,22 @@ test "Request module codec retains the selected checked profile without another 
   // ordering and its original codec refusal.
   let factory_calls = Ref(0)
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits={ ..selected, max_wire_bytes: 1, },
-      retained_output=true,
-      provider_factory=_ => {
-        factory_calls.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits={ ..selected, max_wire_bytes: 1, },
+        retained_output=true,
+        provider_factory=_ => {
+          factory_calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Construction(_)),
   )
   assert_eq(factory_calls.val, 1)

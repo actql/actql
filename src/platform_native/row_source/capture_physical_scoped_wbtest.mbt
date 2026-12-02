@@ -1558,17 +1558,21 @@ fn managed_capture_fixture_work(
     }
     (plan, Some(selected), None)
   }
-  @local.prepare_request_capture_module_body(
-    parent,
-    input,
-    plan,
-    manifests~,
-    // This fixture enters the existing explicit Program checker, rather than
-    // the combined computation checker that retains its selected codec getter.
-    // Use that checker's original standard explicit compilation profile.
-    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    provider_factory=_ => [],
-  ).managed_capture_stage("original stage 226")
+  (Ok(
+    @local.prepare_request_capture_module_body(
+      parent,
+      input,
+      plan,
+      manifests~,
+      // This fixture enters the existing explicit Program checker, rather than
+      // the combined computation checker that retains its selected codec getter.
+      // Use that checker's original standard explicit compilation profile.
+      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      provider_factory=_ => [],
+    ),
+  ) catch {
+    issue => Err(issue)
+  }).managed_capture_stage("original stage 226")
   // The Run's lightweight retirement controls outlive this payload Read.
   // Construct them in the original outer control, under the SAME initial
   // owner/current; then reenter the original payload for actual Source I/O.

@@ -176,7 +176,7 @@ test "managed source-free Tasks bind original invocation before execution and pu
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   guard plan.compilation is Some(@publication_host.Tasks(artifact)) else {
     fail("the actual installed Plan must retain Tasks compilation")
@@ -258,7 +258,7 @@ test "same authored Unicode sort Program reserves publication on its original ch
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
     @publication_host.Values(artifact) =>
@@ -460,7 +460,7 @@ test "same original Request publishes nested Array Result without flat leaf proo
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
     @publication_host.Values(artifact) =>
@@ -672,7 +672,7 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
     @publication_host.Values(artifact) =>

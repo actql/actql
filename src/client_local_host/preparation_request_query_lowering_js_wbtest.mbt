@@ -415,7 +415,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let plan = parent.program_source_free.unwrap()
     let available = preparation_initial_limits(parent.initial, input).unwrap()
     let ledger = parent.ledger

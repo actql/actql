@@ -594,7 +594,7 @@ test "captured Request retains the same accounted compilation for publication wi
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let compilation = plan.compilation.unwrap()
   let spent = parent.program_artifact_work_spent
   assert_eq(spent, parent.program_artifact_plan_encoding_nodes.val)
@@ -635,7 +635,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let run = begin_request_capture_managed_run(parent, request).unwrap()
   let compiled = match
     installed_managed_run_compilation_original(run, prepared).unwrap() {
@@ -842,7 +842,7 @@ test "captured publication foreign definition leaves slot intact but semantic fa
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let run = begin_request_capture_managed_run(parent, request).unwrap()
   let compiled = match
     installed_managed_run_compilation_original(run, prepared).unwrap() {

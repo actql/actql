@@ -2251,20 +2251,24 @@ fn collection_request_publication_case(
     retained_output=false,
     provider_factory=_ => [],
     source_free_max_work~,
-  ).unwrap()
+  )
   // A second module entrance cannot replace the first selected policy or
   // construct another Plan on the same original Request.
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=false,
-      provider_factory=_ => [],
-      source_free_max_work=Some(40000000),
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=false,
+        provider_factory=_ => [],
+        source_free_max_work=Some(40000000),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   let plan = parent.program_source_free.unwrap()

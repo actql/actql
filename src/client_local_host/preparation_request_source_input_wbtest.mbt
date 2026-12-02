@@ -210,7 +210,7 @@ test "funded Source Request transfers same Source compiler to actual Run and kee
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let request = @publication_host.client_source_computation_request(
     source,
     "sha256:" + "a".repeat(64),

@@ -119,7 +119,7 @@ fn native_publication_workspace_fixture(
     compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   (parent, input, parent.compiled_program.unwrap())
 }
 

@@ -542,24 +542,28 @@ test "large Source module preserves explicit small codec refusal before its fact
     let prepared = parent.compiled_program.unwrap()
     let original = request_program_compilation_limits(parent, input)
     let calls = Ref(0)
-    let result = prepare_request_program_module_body(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=original,
-      runtime_compilation_limits=Some({
-        ..original,
-        max_nodes: nodes,
-        max_wire_bytes: bytes,
-      }),
-      retained_output=false,
-      provider_factory=_ => {
-        calls.val += 1
-        []
-      },
-      source_free_max_work=Some(30000000),
-    )
+    let result = Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=original,
+        runtime_compilation_limits=Some({
+          ..original,
+          max_nodes: nodes,
+          max_wire_bytes: bytes,
+        }),
+        retained_output=false,
+        provider_factory=_ => {
+          calls.val += 1
+          []
+        },
+        source_free_max_work=Some(30000000),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(result is Err(Installed(Unsupported)))
     assert_eq(calls.val, 0)
     assert_true(physical_equal(parent.compiled_program.unwrap(), prepared))

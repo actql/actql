@@ -91,7 +91,7 @@ test "ordinary compiler artifact precedes module and transfers once without anot
         manifests~,
         compilation_limits~,
         provider_factory=factory,
-      ).unwrap()
+      )
       assert_true(physical_equal(plan.compilation.unwrap(), artifact))
       request
     } else {
@@ -103,7 +103,7 @@ test "ordinary compiler artifact precedes module and transfers once without anot
         compilation_limits~,
         retained_output=true,
         provider_factory=factory,
-      ).unwrap()
+      )
       assert_true(
         physical_equal(
           parent.program_source_free.unwrap().compilation.unwrap(),
@@ -175,27 +175,35 @@ test "early compilation refuses changed module originals before any factory or s
   )
   let spent = parent.program_artifact_work_spent
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests~,
-      compilation_limits~,
-      retained_output=true,
-      provider_factory=factory,
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests~,
+        compilation_limits~,
+        retained_output=true,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      retained_output=false,
-      provider_factory=factory,
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        retained_output=false,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(calls.val, 0)
@@ -209,7 +217,7 @@ test "early compilation refuses changed module originals before any factory or s
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_true(
     physical_equal(
@@ -246,16 +254,20 @@ test "module throw after early compilation retains its spent artifact until orig
   assert_eq(calls.val, 0)
   assert_true(
     closed_module_test_catch(() => {
-      prepare_request_program_module_body(
-        parent,
-        input,
-        contracts,
-        manifests~,
-        compilation_limits~,
-        retained_output=true,
-        provider_factory=factory,
-      ).unwrap()
-      |> ignore
+      let result = Ok(
+        prepare_request_program_module_body(
+          parent,
+          input,
+          contracts,
+          manifests~,
+          compilation_limits~,
+          retained_output=true,
+          provider_factory=factory,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
+      result.unwrap() |> ignore
     }),
   )
   assert_eq(calls.val, 1)
@@ -325,7 +337,7 @@ test "single Values compilation uses the same original output slot through modul
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       parent.program_source_free.unwrap().compilation.unwrap(),

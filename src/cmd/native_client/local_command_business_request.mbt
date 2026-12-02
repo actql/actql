@@ -444,7 +444,9 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           retained_output=false,
           provider_factory=native_request_provider_factory,
           runtime_compilation_limits=Some(limits),
-        ).unwrap_or_else(() => stop("LocalModulePreparationUnavailable"))
+        ) catch {
+          _ => stop("LocalModulePreparationUnavailable")
+        }
         @local_values.begin_request_program_managed_run(parent, request).unwrap_or_else(() => {
             stop("LocalRequestRunUnavailable")
           },
@@ -728,6 +730,8 @@ fn[I] prepare_local_native_whole_file_request_module(
     manifests=native_request_manifests,
     compilation_limits=limits,
     provider_factory=native_request_provider_factory,
-  ).unwrap_or_else(() => stop("LocalModulePreparationUnavailable"))
+  ) catch {
+    _ => stop("LocalModulePreparationUnavailable")
+  }
   capacity
 }

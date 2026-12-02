@@ -170,7 +170,7 @@ test "source-free dispatch reads its retained Request Plan without a captured So
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -215,7 +215,7 @@ test "source-free Result placement refuses foreign missing and retired originals
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

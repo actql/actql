@@ -504,18 +504,22 @@ test "CTE forty-branch same Request continues through actual module body prepara
     is Err(@lower.SequenceLimit),
   )
   let factories = Ref(0)
-  let outcome = prepare_request_program_module_body(
-    parent,
-    input,
-    request_program_module_contracts(),
-    manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input),
-    retained_output=false,
-    provider_factory=_ => {
-      factories.val += 1
-      []
-    },
-  )
+  let outcome = Ok(
+    prepare_request_program_module_body(
+      parent,
+      input,
+      request_program_module_contracts(),
+      manifests=request_program_module_manifests(),
+      compilation_limits=request_program_compilation_limits(parent, input),
+      retained_output=false,
+      provider_factory=_ => {
+        factories.val += 1
+        []
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let typed = match outcome {
     Ok(_) => "ok"
     Err(

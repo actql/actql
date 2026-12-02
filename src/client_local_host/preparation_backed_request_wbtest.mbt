@@ -137,7 +137,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   assert_true(
     physical_equal(parent.program_capacity.unwrap(), original_capacity),

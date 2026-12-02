@@ -1639,7 +1639,7 @@ pub fn client_program_prepare_request_program_module_body(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_program_module_body(
+  @client_local_host.prepare_request_program_module_body(
     parent,
     input,
     contracts,
@@ -1650,8 +1650,13 @@ pub fn client_program_prepare_request_program_module_body(
     invocation~,
     source_free_max_work~,
     runtime_compilation_limits=Some(compilation_limits),
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(()))
 }
 
 ///|

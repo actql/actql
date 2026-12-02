@@ -598,24 +598,20 @@ pub fn[I] prepare_request_program_module_body(
     @publication.PublicationContract,
   )? = None,
   runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
-  Ok(
-    prepare_request_program_module_body_owned(
-      owner,
-      input,
-      contracts,
-      None,
-      manifests~,
-      compilation_limits~,
-      retained_output~,
-      provider_factory~,
-      invocation~,
-      source_free_max_work~,
-      runtime_compilation_limits~,
-    )
-  ) catch {
-    issue => Err(issue)
-  }
+) -> Unit raise ClientRequestProgramPlanIssue {
+  prepare_request_program_module_body_owned(
+    owner,
+    input,
+    contracts,
+    None,
+    manifests~,
+    compilation_limits~,
+    retained_output~,
+    provider_factory~,
+    invocation~,
+    source_free_max_work~,
+    runtime_compilation_limits~,
+  )
 }
 
 ///|
@@ -637,25 +633,21 @@ pub fn[I] prepare_request_capture_module_body(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard plan.configuration is Some(configuration) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
-  Ok(
-    prepare_request_program_module_body_owned(
-      owner,
-      input,
-      plan.installed_contracts,
-      Some(plan),
-      manifests~,
-      compilation_limits~,
-      retained_output=configuration.retained_output,
-      provider_factory~,
-      invocation~,
-    )
-  ) catch {
-    issue => Err(issue)
-  }
+  prepare_request_program_module_body_owned(
+    owner,
+    input,
+    plan.installed_contracts,
+    Some(plan),
+    manifests~,
+    compilation_limits~,
+    retained_output=configuration.retained_output,
+    provider_factory~,
+    invocation~,
+  )
 }
 
 ///|

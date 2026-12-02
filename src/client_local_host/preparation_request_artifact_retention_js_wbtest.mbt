@@ -77,7 +77,7 @@ test "artifact constructor fits exact output retention with wide execution and s
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       parent.program_source_free.unwrap().compilation.unwrap(),

@@ -42,7 +42,7 @@ pub fn client_program_prepare_request_capture_module_body(
     Ok(value) => value
     Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  let result = @client_local_host.prepare_request_capture_module_body(
+  @client_local_host.prepare_request_capture_module_body(
     parent,
     input,
     plan,
@@ -50,8 +50,13 @@ pub fn client_program_prepare_request_capture_module_body(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=installed_client_family_providers,
     invocation~,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(()))
 }
 
 ///|

@@ -21,7 +21,7 @@ fn original_explanation_capture_fixture(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -294,7 +294,7 @@ test "optional Facts late quote refusal restores working debit and preserves the
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       parent.program_source_free.unwrap().compilation.unwrap(),
@@ -356,7 +356,7 @@ test "working original Facts loan survives body completion and keeps same Reques
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(abort_request_preparation_after_cleanup(parent) is Err(_))
   assert_true(
     @resources.ledger_usage(parent.ledger).reserved_retention_bytes > 0L,
@@ -399,7 +399,7 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -414,7 +414,7 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let foreign_request = @publication_host.prepare_source_free_client_request_identity(
     foreign_prepared,
     "sha256:" + "a".repeat(64),

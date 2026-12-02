@@ -842,9 +842,10 @@ pub fn[I] prepare_request_whole_file_module(
     manifests~,
     compilation_limits~,
     provider_factory~,
-  )
-  .map(_ => capacity)
-  .map_err(issue => WholeFileModule(issue))
+  ) catch {
+    issue => return Err(WholeFileModule(issue))
+  }
+  Ok(capacity)
 }
 
 ///|

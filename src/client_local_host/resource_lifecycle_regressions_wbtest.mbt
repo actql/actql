@@ -75,7 +75,7 @@ fn resource_lifecycle_execute_sql(
     retained_output=true,
     provider_factory=_ => [],
     source_free_max_work~,
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   if observe_limits {
     let selected = plan.capacity_plan

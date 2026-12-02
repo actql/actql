@@ -89,7 +89,7 @@ test "whole input publication binds the same RowRun originals and one adopted in
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
-  match
+  let body_result = Ok(
     prepare_request_capture_module_body(
       parent,
       input,
@@ -97,7 +97,11 @@ test "whole input publication binds the same RowRun originals and one adopted in
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       provider_factory=_ => [],
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  match body_result {
     Ok(_) => ()
     Err(Preparation(_)) => fail("whole module: Preparation")
     Err(CapacityExceeded(_)) =>

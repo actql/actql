@@ -774,17 +774,21 @@ fn request_model_ordinary_entry_refusal(captured : Bool) -> Unit raise {
   if captured {
     let factories = Ref(0)
     assert_true(
-      prepare_request_capture_module_body(
-        parent,
-        input,
-        plan.captured.unwrap(),
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-        provider_factory=_ => {
-          factories.val += 1
-          []
-        },
-      )
+      (Ok(
+        prepare_request_capture_module_body(
+          parent,
+          input,
+          plan.captured.unwrap(),
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+          provider_factory=_ => {
+            factories.val += 1
+            []
+          },
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(factories.val, 0)

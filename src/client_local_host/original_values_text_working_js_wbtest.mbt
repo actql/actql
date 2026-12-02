@@ -127,27 +127,26 @@ test "original few long Values retain their complete text working demand" {
   assert_false(
     @syntax.program_preparation_data(parent.held_program.unwrap()).may_contain_expression_syntax,
   )
-  match
-    prepare_request_program_module_body(
-      parent,
-      input,
-      installed,
-      manifests=request_program_module_manifests(),
-      compilation_limits=request_program_compilation_limits(parent, input),
-      retained_output=false,
-      provider_factory=_ => [],
-    ) {
-    Ok(_) => ()
-    Err(Preparation(issue)) =>
-      fail("ModulePreparation:" + @debug.to_string(issue))
-    Err(Installed(Unsupported)) => fail("ModuleInstalled:Unsupported")
-    Err(Installed(ForeignOriginal)) => fail("ModuleInstalled:ForeignOriginal")
-    Err(Installed(_)) => fail("ModuleInstalled")
-    Err(CapacityExceeded(_)) => fail("ModuleCapacityExceeded")
-    Err(Construction(_)) => fail("ModuleConstruction")
-    Err(ValuesCompilation(_)) => fail("ModuleValuesCompilation")
-    Err(TaskCompilation(_)) => fail("ModuleTaskCompilation")
-    Err(_) => fail("ModuleOther")
+  let manifests = request_program_module_manifests()
+  let compilation_limits = request_program_compilation_limits(parent, input)
+  prepare_request_program_module_body(
+    parent,
+    input,
+    installed,
+    manifests~,
+    compilation_limits~,
+    retained_output=false,
+    provider_factory=_ => [],
+  ) catch {
+    Preparation(issue) => fail("ModulePreparation:" + @debug.to_string(issue))
+    Installed(Unsupported) => fail("ModuleInstalled:Unsupported")
+    Installed(ForeignOriginal) => fail("ModuleInstalled:ForeignOriginal")
+    Installed(_) => fail("ModuleInstalled")
+    CapacityExceeded(_) => fail("ModuleCapacityExceeded")
+    Construction(_) => fail("ModuleConstruction")
+    ValuesCompilation(_) => fail("ModuleValuesCompilation")
+    TaskCompilation(_) => fail("ModuleTaskCompilation")
+    _ => fail("ModuleOther")
   }
   assert_true(parent.program_source_free.unwrap().configuration is Some(_))
   assert_eq(
@@ -346,20 +345,27 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let module_result = prepare_request_program_module_body(
-    parent,
-    input,
-    contracts,
-    manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input),
-    retained_output=false,
-    provider_factory=_ => [],
-    source_free_max_work=if mode == 9 || mode == 10 {
-      Some(30000000)
-    } else {
-      None
-    },
-  )
+  let manifests = request_program_module_manifests()
+  let compilation_limits = request_program_compilation_limits(parent, input)
+  let module_result : Result[Unit, ClientRequestProgramPlanIssue] = try {
+    prepare_request_program_module_body(
+      parent,
+      input,
+      contracts,
+      manifests~,
+      compilation_limits~,
+      retained_output=false,
+      provider_factory=_ => [],
+      source_free_max_work=if mode == 9 || mode == 10 {
+        Some(30000000)
+      } else {
+        None
+      },
+    )
+    Ok(())
+  } catch {
+    issue => Err(issue)
+  }
   match module_result {
     Ok(_) => ()
     Err(Installed(issue)) => {

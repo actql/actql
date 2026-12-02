@@ -184,7 +184,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     compilation_limits~,
     provider_factory=factory,
     invocation~,
-  ).unwrap()
+  )
   assert_true(
     plan.compilation is Some(@publication_host.Tasks(actual)) &&
     physical_equal(actual, compilation),

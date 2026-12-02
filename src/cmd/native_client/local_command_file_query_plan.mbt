@@ -290,8 +290,7 @@ fn[I] prepare_local_native_file_request_module(
   let limits = local_command_query_preparation_result(
     control, selection, "LocalCompilerLimitsUnavailable",
   )
-  local_command_query_preparation_result(
-    control,
+  let module_result = Ok(
     @local_values.prepare_request_capture_module_body(
       parent,
       input,
@@ -299,8 +298,12 @@ fn[I] prepare_local_native_file_request_module(
       manifests=native_request_manifests,
       compilation_limits=limits,
       provider_factory=native_request_provider_factory,
-    ).map_err(issue => CommandBusinessQueryPlan(issue)),
-    "LocalModulePreparationUnavailable",
+    ),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
+  local_command_query_preparation_result(
+    control, module_result, "LocalModulePreparationUnavailable",
   )
   (None, Query(sources))
 }

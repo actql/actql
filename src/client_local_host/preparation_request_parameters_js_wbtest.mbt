@@ -30,7 +30,7 @@ test "Request-owned Parameters retain default and original supplied values throu
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let plan = parent.program_source_free.unwrap()
     let request = @publication_host.prepare_source_free_client_request_identity(
       prepared,

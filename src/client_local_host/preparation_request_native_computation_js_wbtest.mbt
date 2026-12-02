@@ -86,7 +86,7 @@ test "normal Native driver keeps original supplied Parameters Text compiler modu
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let holder = borrow_request_program_preparation(parent).unwrap()
     assert_true(
       physical_equal(
@@ -302,7 +302,7 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let holder = borrow_request_program_preparation(parent).unwrap()
     let plan = parent.program_source_free.unwrap()
     let request = @publication_host.prepare_source_free_client_request_identity(
@@ -672,7 +672,7 @@ test "native policy boundary finishes the same checked input without native read
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let holder = borrow_request_program_preparation(parent).unwrap()
   assert_true(
     physical_equal(
@@ -974,18 +974,22 @@ test "static Debug Plan uses the checked Request without admitting execution" {
   assert_true(wire.contains("\"provider_io\":0"), msg=wire)
   return_request_original_explanation(loan).unwrap() |> ignore
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-      retained_output=true,
-      provider_factory=_ => {
-        providers.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits=limits,
+        retained_output=true,
+        provider_factory=_ => {
+          providers.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_true(

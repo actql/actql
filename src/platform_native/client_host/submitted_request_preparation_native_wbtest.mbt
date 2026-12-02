@@ -177,15 +177,19 @@ fn submitted_request_native_work(
     issue => Err(issue)
   }
   let limits = selected_limits.native_request_stage("Native Request stage 7")
-  @local.prepare_request_program_module_body(
-    parent,
-    input,
-    contracts,
-    manifests~,
-    compilation_limits=limits,
-    retained_output=false,
-    provider_factory=_ => [],
-  ).native_request_stage("Native Request stage 8")
+  (Ok(
+    @local.prepare_request_program_module_body(
+      parent,
+      input,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+      retained_output=false,
+      provider_factory=_ => [],
+    ),
+  ) catch {
+    issue => Err(issue)
+  }).native_request_stage("Native Request stage 8")
   let request = @host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
