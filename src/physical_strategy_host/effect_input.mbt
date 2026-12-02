@@ -370,12 +370,13 @@ fn captured_effect_preview_source_available(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectPlanIssue {
   InvalidMember
   NotReady
   ForeignBinding
   Plan(@results.EffectPlanBindingIssue)
-} derive(Debug)
+}
 
 ///|
 /// Recover the checked Plan for a Preview member from the same captured Run
@@ -455,11 +456,12 @@ pub fn captured_effect_preview_plan_terminal(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectGuardIssue {
   InvalidLimits
   NotReady
   Current(@effect.EffectPreviewTargetGuardIssue)
-} derive(Debug)
+}
 
 ///|
 /// Check all current target guards while every required checked input remains
@@ -492,6 +494,7 @@ pub fn check_captured_effect_preview_target_guards(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectCurrentBindingIssue {
   InvalidLimits
   CapacityExceeded
@@ -501,7 +504,7 @@ pub(all) enum CapturedEffectCurrentBindingIssue {
   ForeignContract(Int)
   ForeignCapability(Int)
   ForeignAuthority(Int)
-} derive(Debug)
+}
 
 ///|
 /// Current physical availability is distinct from the semantic bindings in
@@ -627,10 +630,11 @@ pub fn check_effect_preview_current_bindings(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectCapabilityIssue {
   NotReady
   Current(@effect.EffectApplyCapabilityIssue)
-} derive(Debug)
+}
 
 ///|
 /// Selected-route capability must be rechecked for every member while the
@@ -660,10 +664,11 @@ pub fn check_captured_effect_preview_capabilities(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectRiskIssue {
   NotReady
   Risk(@effect.EffectRiskAcceptanceIssue)
-} derive(Debug)
+}
 
 ///|
 /// The risk body must name this exact live Preview. The Host authenticates
@@ -709,12 +714,13 @@ pub fn check_captured_effect_risk_acceptance_body(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectApplyKeyIssue {
   InvalidLimits
   CapacityExceeded
   NotReady
   Keys(@effect.EffectPreviewApplyIdentityIssue)
-} derive(Debug)
+}
 
 ///|
 /// Check the derived keys of the whole Effect Set against the same captured

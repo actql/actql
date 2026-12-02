@@ -6,6 +6,7 @@ pub(all) struct ModelTaskLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelTaskIssueKind {
   InvalidLimits
   TaskLimit
@@ -21,7 +22,7 @@ pub(all) enum ModelTaskIssueKind {
   UnknownSelector(String)
   ReferenceMismatch
   InvalidDecision(DecisionIssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ModelTaskIssue {
@@ -38,10 +39,11 @@ pub struct ModelGeneration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelTaskKind {
   StructuredGenerate
   Decision
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ModelDataHandling {

@@ -2,6 +2,7 @@
 /// Measurements of this exact original subtree, not the whole admitted arena.
 /// Selected field-name text values and all field names are inspected only for
 /// UTF-16 length. No parse, Unicode scan, normalization or semantic admission.
+#derive(Eq, Debug)
 pub(all) struct SubtreeGeometry {
   nodes : Int
   objects : Int
@@ -12,7 +13,7 @@ pub(all) struct SubtreeGeometry {
   max_selected_text_units : Int
   outer_depth : Int
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Every original index constructor appends preorder nodes, visiting one child

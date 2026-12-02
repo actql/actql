@@ -1,12 +1,13 @@
 ///|
 /// Durable ownership of one published Result generation. Physical stores
 /// persist each returned body with compare-and-swap before acting on it.
+#derive(Eq, Debug)
 pub(all) enum ResultMaterialHoldIssue {
   InvalidMaterialHold
   MaterialHoldConflict
   MaterialHoldLimit
   MaterialHoldEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 struct ResultMaterialHolds {

@@ -35,6 +35,7 @@ pub fn select_site_candidate_index(
 /// Adapter-facing result codes for pure Site candidate planning. The codes are
 /// not persistent protocol state; they keep environment wrappers from
 /// reimplementing applicability and duration rules.
+#derive(Eq, Debug)
 pub(all) enum SiteCandidatePlanResult {
   SiteCandidateAccepted(Int64)
   SiteCandidateMissingDuration
@@ -44,7 +45,7 @@ pub(all) enum SiteCandidatePlanResult {
   SiteCandidateSourceRevoked
   SiteCandidateTransferEstimateMissing
   SiteCandidateInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Decide whether one implementation placement may enter common comparison.
@@ -150,13 +151,14 @@ pub fn site_candidate_plan_projection(
 /// Common outcome when no managed placement remains for a task. A retained
 /// producer forbids silent legacy reconstruction, while a task with only
 /// legacy producers may continue through the already selected legacy path.
+#derive(Eq, Debug)
 pub(all) enum ManagedCandidateFallbackResult {
   ManagedCandidateLegacyAllowed
   ManagedCandidateEstimateUnavailable
   ManagedCandidateTransferUnavailable
   ManagedCandidateNoCompatibleStrategy
   ManagedCandidateFallbackInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classify managed-placement exclusions without making environment wrappers

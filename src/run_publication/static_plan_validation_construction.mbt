@@ -3,6 +3,7 @@
 /// physical lifetime. Input canonical values and retained generated rules are
 /// borrowed. Unique StringRule arrays compare borrowed scalar Strings after
 /// the same finite escaping/validity check, without constructing item wires.
+#derive(Eq, Debug)
 pub(all) struct StaticPlanValidationConstruction {
   owner : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
@@ -14,7 +15,7 @@ pub(all) struct StaticPlanValidationConstruction {
   unique_item_bytes : Int
   unique_item_nodes : Int
   unique_item_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 // One continuation survives each child Visit. Array/object width does not

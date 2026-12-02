@@ -10,6 +10,7 @@ pub(all) struct CalendarListLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarListIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum CalendarListIssue {
   InvalidSelection(String)
   DuplicateCalendar(String)
   InvalidCell(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // A bounded observation in the Calendar runtime, not a Source receipt or a

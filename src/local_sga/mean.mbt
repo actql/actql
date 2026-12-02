@@ -26,6 +26,7 @@ priv struct MeanState {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanIssue {
   InvalidMeanExecution
   MeanInputBinding
@@ -33,7 +34,7 @@ pub(all) enum MeanIssue {
   MeanFoldFailure(MeanFoldIssue)
   MeanOutputFailure(@graph.Issue)
   MeanExecutionFailure(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct MeanExecution {

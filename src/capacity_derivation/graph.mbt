@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum BoundUnit {
   Rows
   DistinctKeys
@@ -9,7 +10,7 @@ pub(all) enum BoundUnit {
   Edges
   Paths
   MatchesPerKey
-} derive(Eq, Debug)
+}
 
 ///|
 /// References are indices into the supplied graph, not self-authenticating IDs.
@@ -37,6 +38,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -47,7 +49,7 @@ pub(all) enum Issue {
   Overflow(Int)
   ValueMismatch(Int)
   Cycle
-} derive(Eq, Debug)
+}
 
 ///|
 /// Numerical consistency only; not authenticated evidence or a runnable limit.

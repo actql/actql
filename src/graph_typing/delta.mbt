@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaOperation {
   Difference
   Application(@row.FieldName)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The Graph contract is an expectation for semantic data admission, not a
@@ -16,6 +17,7 @@ struct CheckedDelta {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaObligation {
   AdmitDeltaGraphs
   ResolveDeltaResources
@@ -23,7 +25,7 @@ pub(all) enum DeltaObligation {
   AdmitExactlyOneDeltaRow
   AdmitDeltaActions
   VerifyDeltaBaseBeforeTarget
-} derive(Eq, Debug)
+}
 
 ///|
 fn delta_budget(source : @decode.Cursor, limits : Limits) -> Budget raise Stop {

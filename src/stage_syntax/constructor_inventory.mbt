@@ -3,6 +3,7 @@
 /// when their scopes do not overlap. Source/index backing, identifier text,
 /// inspection/control carriers and diagnostics are separate owners. This is
 /// DATA, not a semantic verdict, byte tariff or physical reservation.
+#derive(Eq, Debug)
 pub(all) struct ProgramConstructorInventory {
   retained : ProgramConstructionExtent64
   array_owners : Int64
@@ -24,7 +25,7 @@ pub(all) struct ProgramConstructorInventory {
   max_retained_name_input_utf16 : Int
   max_temporary_name_input_utf16 : Int
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ConstructorInventoryState {
@@ -382,13 +383,14 @@ fn inspect_program_constructor(
 /// retained containers and their shallow records. Do not add retained again
 /// within this peak. Text, control carriers and one diagnostic path still need
 /// their own simultaneous inventory before a caller can reserve the phase.
+#derive(Eq, Debug)
 pub struct ProgramConstructorContainerExtent {
   priv original : ProgramConstructorInventory
   retained : ProgramContainerConstructionExtent
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn constructor_add_product(
@@ -469,11 +471,12 @@ fn constructor_container_extent(
 ///|
 /// Logical control storage, with no tariff or reservation authority. The
 /// envelope observation owns these actual Cursor/read/closure counts.
+#derive(Eq, Debug)
 pub(all) struct ProgramConstructorControlExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Consume the SAME readonly container holder and its original inventory; no

@@ -1,11 +1,12 @@
 ///|
 /// Coordinator-owned progress for one exact retained-output operation. The
 /// Site still owns the physical publication and Transfer observations.
+#derive(Eq, Debug)
 pub(all) enum CoordinatorOutputProgress {
   CoordinatorOutputIntentDurable
   CoordinatorOutputUnknown
   CoordinatorOutputSucceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct CoordinatorOutputRecord {

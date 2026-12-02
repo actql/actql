@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_results : Int
   max_work : Int
   max_nodes : Int
   max_text_bytes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub type Direction = @order.Direction
@@ -31,11 +33,13 @@ pub struct OrderKey {
 
 ///|
 /// This is an obligation, never an assertion that an order has been proved.
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   TotalDeterministicOrder
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   UnresolvedOrder
   InvalidLimits
@@ -53,7 +57,7 @@ pub(all) enum IssueKind {
   InvalidMetadata
   ReservedMetadataKey(String)
   Decode(@decode.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

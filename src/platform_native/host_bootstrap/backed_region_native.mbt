@@ -34,10 +34,11 @@ extern "C" fn return_region_ffi(
 ) -> Int = "actql_bootstrap_return_region"
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeBackedExecutionIssue {
   Bootstrap(NativeBootstrapIssue)
   Accounting(@resources.BackedExecutionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Nominal projection of the same Host/allocation, never another byte reserve.

@@ -2,13 +2,14 @@
 /// Physical source-text conversion, separate from strict canonical wire
 /// admission. This is the existing Salesforce digit/exponent algorithm shared
 /// with other Connector observations; it neither rounds nor uses binary64.
+#derive(Eq, Debug)
 pub(all) enum DecimalTextIssue {
   InvalidLimits
   InputLimit
   InvalidFormat
   OutOfRange
   BeyondScale
-} derive(Eq, Debug)
+}
 
 ///|
 /// Return the Common fixed-scale spelling of the supplied decimal number text.

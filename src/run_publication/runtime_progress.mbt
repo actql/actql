@@ -2,6 +2,7 @@
 /// Portable progression for one publication attempt after no committed index
 /// was found. Environment adapters perform the selected Store or clock
 /// operation, then report the resulting observation to this planner.
+#derive(Eq, Debug)
 pub(all) enum PublicationAttemptRuntimeAction {
   PublicationAppendPreparing
   PublicationCheckActive
@@ -12,12 +13,13 @@ pub(all) enum PublicationAttemptRuntimeAction {
   PublicationRejectMissingIndex
   PublicationRejectTerminal
   PublicationAttemptInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Setup progression before an attempt record is entered. An existing durable
 /// commit is always reconciled before cancellation or new writes, while a new
 /// attempt must cross its cancellation boundary before persisting contracts.
+#derive(Eq, Debug)
 pub(all) enum PublicationSetupAction {
   PublicationCheckExistingCommit
   PublicationValidateExistingEvidence
@@ -28,7 +30,7 @@ pub(all) enum PublicationSetupAction {
   PublicationCreateAttempt
   PublicationEnterAttemptProgress
   PublicationSetupInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_publication_setup_step(
@@ -161,11 +163,12 @@ pub fn publication_attempt_runtime_action_code(
 /// Cancellation only appends a terminal record while the exact attempt is in
 /// an active state. A committing attempt requires durable confirmation that
 /// no publication commit exists before cancellation can become terminal.
+#derive(Eq, Debug)
 pub(all) enum PublicationCancellationAction {
   PublicationCancellationRethrow
   PublicationCancelPreparing
   PublicationCancelCommitting
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_publication_cancellation_step(
@@ -197,13 +200,14 @@ pub fn publication_cancellation_action_code(
 /// Finalization is separate from index commit. The public index can already
 /// be durable while the append-only attempt record still needs its terminal
 /// observation, including after a lost response and reconciliation.
+#derive(Eq, Debug)
 pub(all) enum PublicationFinalizationAction {
   PublicationFinalizationFinished
   PublicationAppendSucceeded
   PublicationAppendSuperseded
   PublicationSupersededConfirmed
   PublicationFinalizationInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_committed_publication_finalization(
@@ -256,6 +260,7 @@ pub fn publication_finalization_action_code(
 /// adapter reports whether an authoritative lookup failed, confirmed absence,
 /// or found the exact commit. A failed lookup must first persist uncertainty;
 /// it never authorizes a second commit attempt.
+#derive(Eq, Debug)
 pub(all) enum PublicationCommitFailureAction {
   PublicationReconcileCommit
   PublicationAppendUnknown
@@ -263,7 +268,7 @@ pub(all) enum PublicationCommitFailureAction {
   PublicationConfirmUncommittedFailure
   PublicationAdoptCommittedIndex
   PublicationCommitFailureInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_publication_commit_failure_step(
@@ -311,12 +316,13 @@ pub fn publication_commit_failure_action_code(
 /// Retry progression for an unknown publication outcome. Reconciliation is
 /// always performed before an independent upstream cleanup retry. Historical
 /// retry errors are diagnostics and do not become current cleanup ownership.
+#derive(Eq, Debug)
 pub(all) enum PublicationUnknownRetryAction {
   PublicationRetryReconcile
   PublicationRetryUpstreamCleanup
   PublicationUnknownRetryFinished
   PublicationUnknownRetryInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_publication_unknown_retry_step(

@@ -29,6 +29,7 @@ priv struct LogicalRoot {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LogicalBudgetIssue {
   InvalidLogicalLimits
   FailedLogicalBudget
@@ -37,7 +38,7 @@ pub(all) enum LogicalBudgetIssue {
   LiveValueLimit
   InvalidRootLifetime
   ValueMeasure(LogicalMeasureIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn logical_budget(

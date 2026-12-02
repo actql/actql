@@ -1,18 +1,20 @@
 ///|
 // Authored field coverage only. A template still needs its actual JoinRight
 // consumers; neither form grants completeness, capacity or execution authority.
+#derive(Eq, Debug)
 pub(all) enum RequestForm {
   DirectForm
   KeyedTemplate
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RequestFormIssue {
   InvalidLimits
   ForeignRequests
   WorkLimit
   PartialCorrelation
-} derive(Eq, Debug)
+}
 
 ///|
 struct RequestFormCheck {

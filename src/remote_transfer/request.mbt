@@ -1,16 +1,18 @@
 ///|
 /// The route changes physical transport, not the logical Transfer request.
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferRoute {
   DirectStream
   TransferStore
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferIssue {
   InvalidTransfer
   TransferIdentityMismatch
   TransferCapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// One explicit preservation Transfer occurrence. The destination material is

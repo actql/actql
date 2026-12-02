@@ -1,7 +1,8 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphConstructionIssue {
   InvalidGraphConstruction
-} derive(Eq, Debug)
+}
 
 ///|
 fn begin_graph_construction_node(

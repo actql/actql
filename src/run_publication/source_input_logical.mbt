@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceInputLogicalIssue {
   SourceInputWrongContract
   SourceInputIncomplete
   SourceInputOwnerMismatch(String)
   SourceInputInvalidOrdering
-} derive(Eq, Debug)
+}
 
 ///|
 /// Match a sealed logical input to identities issued by the completed
@@ -64,12 +65,13 @@ pub fn admit_completed_source_input_logical(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceInputObservationIssue {
   WrongContract
   Incomplete
   Mismatch(String)
   InvalidOrdering
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind an observed source to the completed logical input and the checked

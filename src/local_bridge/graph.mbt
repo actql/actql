@@ -17,6 +17,7 @@ pub enum RowsToGraphPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphBridgeIssue {
   InvalidGraphKernel
   GraphInputUnavailable
@@ -28,7 +29,7 @@ pub(all) enum GraphBridgeIssue {
   GraphExecution(@bounded.Issue)
   GraphSnapshot(@snapshot.Issue)
   GraphSnapshotOutput(@graph.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn graph_checked_cell(

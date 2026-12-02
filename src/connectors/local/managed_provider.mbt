@@ -114,10 +114,11 @@ struct ManagedProviderExecution {
 
 ///|
 /// A diagnostic accounting failure, not permission to bill or resume Compute.
+#derive(Eq, Debug)
 pub(all) enum ManagedProviderWorkIssue {
   InvalidReport
   CounterOverflow
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ManagedProviderPoll {

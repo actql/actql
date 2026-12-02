@@ -30,6 +30,7 @@ pub fn salesforce_implementation(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeclarationExclusionReason {
   /// The describe does not confirm nullability, so no exact carrier type.
   UnconfirmedNullability
@@ -45,14 +46,15 @@ pub(all) enum DeclarationExclusionReason {
   CreateRequirementUnknown(String)
   /// The Resource has no described, non-null `Id` of type `id`.
   NoRecordIdentity
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub struct DeclarationExclusion {
   resource : String
   field : String
   reason : DeclarationExclusionReason
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct DeclaredView {
@@ -122,13 +124,14 @@ pub struct StaticDeclaration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeclarationIssue {
   InvalidConnectorId
   InvalidSelection
   ForeignImplementation
   Observation(CatalogObservationIssue)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct DeclarationLimits {
@@ -837,6 +840,7 @@ fn generate_owned_static_declaration(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeclarationUseIssue {
   /// The declaration was generated for another namespace_id, principal,
   /// environment, org, connection, Site, generation, origin or revision.
@@ -849,7 +853,7 @@ pub(all) enum DeclarationUseIssue {
   SchemaChanged(String)
   /// A row omits a field its Mapping does not omit.
   OmittedField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Every described member a declaration or its use depends on.
@@ -1096,14 +1100,16 @@ pub fn static_declaration_json(
 
 ///|
 /// The Result field feeding one target field of a Result-backed create.
+#derive(Eq, Debug)
 pub(all) struct RowSource {
   target : String
   source : String
   null_behavior : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One Effect's write, as the Program will state it.
+#derive(Eq, Debug)
 pub(all) enum ExecutionWrite {
   /// `create` with an inline `payload` naming these fields.
   CreatePayload(Array[String])
@@ -1113,9 +1119,10 @@ pub(all) enum ExecutionWrite {
   UpdateById(Array[String])
   /// `upsert` on this external ID of exactly these body fields.
   UpsertByExternalId(String, Array[String])
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExecutionMappingIssue {
   NotWritable(String)
   OperationNotDeclared
@@ -1127,7 +1134,7 @@ pub(all) enum ExecutionMappingIssue {
   MissingRequiredField(String)
   InvalidNullBehavior(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// The executable Mapping for one declared write. Its single permission rule

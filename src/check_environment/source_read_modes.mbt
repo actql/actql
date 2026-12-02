@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceReadModeKind {
   SnapshotMode
   ChangesMode
   WatchMode
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceReadModeIssueKind {
   InvalidLimits
   WorkLimit
@@ -13,7 +15,7 @@ pub(all) enum SourceReadModeIssueKind {
   UndeclaredDefault
   InvalidBoundedness(SourceReadModeKind)
   MissingCheckpoint(SourceReadModeKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct SourceReadModeIssue {

@@ -17,13 +17,14 @@ pub(all) struct DemandLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DemandUsage {
   roots : Int
   nodes : Int
   work : Int
   text_bytes : Int
   links : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum DemandIssue {

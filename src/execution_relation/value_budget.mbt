@@ -1,19 +1,22 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct ValueLimits {
   max_nodes : Int
   max_text_bytes : Int
   max_depth : Int
   max_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ValueUsage {
   nodes : Int
   text_bytes : Int
   work : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CaptureIssue {
   InvalidCaptureLimits
   CaptureLimit
@@ -32,13 +35,14 @@ pub(all) enum CaptureIssue {
   // The bounded UTF8 probe proves only that demand exceeds this remaining
   // allowance. It does not scan again to invent a complete required length.
   CaptureWorkRefusal(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CaptureOrigin {
   ValuesNode(Int)
   SuppliedInput(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ValueBudget {

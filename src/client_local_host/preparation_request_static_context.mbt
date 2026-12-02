@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum ClientRequestStaticContextIssue {
   Preparation(ClientRequestPreparationIssue)
   Context(@publication_host.ClientStaticExplanationSourceIssue)
@@ -6,7 +7,7 @@ pub(all) enum ClientRequestStaticContextIssue {
   Encoding(@encode.EncodeFailure)
   Contract(@publication.PublicationContractIssue)
   Presentation(@publication_host.ClientExplanationNarrativeIssue)
-} derive(Debug)
+}
 
 ///|
 // Use the normal original for lowering and borrow only a disposable Debug

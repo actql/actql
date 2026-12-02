@@ -1,6 +1,7 @@
 ///|
 /// One current publication observation, separate from immutable Run outcome
 /// and current per-Result availability.
+#derive(Eq, Debug)
 pub(all) enum PublicationSnapshotState {
   NotStarted
   Preparing
@@ -9,7 +10,7 @@ pub(all) enum PublicationSnapshotState {
   Succeeded
   Failed
   Cancelled
-} derive(Eq, Debug)
+}
 
 ///|
 /// An index query failure is not evidence that the index is absent.
@@ -53,6 +54,7 @@ pub fn publication_snapshot_state_text(value : PublicationSnapshot) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationSnapshotIssue {
   IndexObservationUnknown
   WrongRecord
@@ -61,7 +63,7 @@ pub(all) enum PublicationSnapshotIssue {
   AttemptMismatch
   IndexMismatch
   ContradictoryRecord
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project the latest admitted attempt record after an authoritative index

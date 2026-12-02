@@ -1,12 +1,14 @@
 ///|
 /// Fixed physical request branch DATA, selected from one complete original
 /// unique Text-key lookup. It is not approval, current authority or an ACK.
+#derive(Eq, Debug)
 pub(all) enum RecordKeyUpsertOperation {
   Insert
   Update
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordKeyUpsertIssue {
   InvalidLimits
   BudgetExceeded
@@ -16,7 +18,7 @@ pub(all) enum RecordKeyUpsertIssue {
   MissingRequiredField(String)
   Write(RecordWriteIssue)
   Request(RecordMutationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retain the same original lookup and intended values beside the existing

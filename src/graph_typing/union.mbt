@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionPropertyStrategy {
   UnionExactEqual
   UnionSetUnion
@@ -7,7 +8,7 @@ pub(all) enum UnionPropertyStrategy {
   UnionNumberMean
   UnionNumberMax
   UnionNumberMin
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct UnionField {
@@ -43,6 +44,7 @@ struct CheckedUnion {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionObligation {
   AdmitUnionInputs
   PreserveUnionIdentities
@@ -50,7 +52,7 @@ pub(all) enum UnionObligation {
   ApplyUnionPropertyStrategies
   CanonicalUnionOrder
   ResolveUnionResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn union_pending_count(_ : CheckedUnion) -> Int {

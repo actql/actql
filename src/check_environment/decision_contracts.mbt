@@ -8,6 +8,7 @@ pub(all) struct DecisionLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DecisionIssueKind {
   InvalidLimits
   WorkLimit
@@ -20,7 +21,7 @@ pub(all) enum DecisionIssueKind {
   Distribution
   ChoiceMaximum
   ScoreConsistency
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct DecisionIssue {

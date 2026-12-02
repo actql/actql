@@ -1,32 +1,36 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Algorithm {
   LeftFold
   AdjacentPairs
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   IdentityMismatch
   UnsupportedProfile
   UnknownMember
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Sum
   Average
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReductionIssue {
   InvalidLimits
   ContributorLimit
   WorkLimit
   NonfiniteContributor(Int)
   NonfiniteIntermediate
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Outcome {

@@ -43,19 +43,21 @@ pub struct EffectCreateRowTerminal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanTerminalIssue {
   InvalidLimits
   FieldLimit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanBindingIssue {
   InvalidLimits
   WorkLimit
   InvalidMember
   MissingRule
   Terminal(EffectPlanTerminalIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Select the Plan from one member of the rules' own checked Result inventory.
@@ -236,6 +238,7 @@ pub fn prepare_effect_plan_terminal(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanInventoryIssue {
   InvalidLimits
   InvalidStage
@@ -245,16 +248,17 @@ pub(all) enum EffectPlanInventoryIssue {
   ForeignPlan(String)
   OutputLimit
   InvalidEncoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct EffectPlanIdentityLimits {
   max_work : Int
   max_fields : Int
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Recompute each correlated member's AoA identity from its checked Mapping

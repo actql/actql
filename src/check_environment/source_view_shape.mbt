@@ -14,6 +14,7 @@ pub(all) struct SourceViewShapeLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceViewShapeIssueKind {
   InvalidLimits
   WorkLimit
@@ -22,7 +23,7 @@ pub(all) enum SourceViewShapeIssueKind {
   MissingField(String)
   UnknownField(String)
   DuplicateItem(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct SourceViewShapeIssue {

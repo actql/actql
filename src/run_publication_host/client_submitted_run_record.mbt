@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientSubmittedRunRecordIssue {
   Encoding
   CustodyLost
-} derive(Eq, Debug)
+}
 
 ///|
 fn submitted_run_record_text(

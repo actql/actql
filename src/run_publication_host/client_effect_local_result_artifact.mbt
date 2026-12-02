@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectLocalResultArtifactIssue {
   ForeignOwner
   MissingInput
@@ -10,7 +11,7 @@ pub(all) enum ClientEffectLocalResultArtifactIssue {
   Evidence(@publication.ResultEvidenceIssuanceIssue)
   Artifact(@publication.ResultArtifactIssuanceIssue)
   Scope(@publication.PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local semantic Artifact and its exact witnesses. Store custody and the

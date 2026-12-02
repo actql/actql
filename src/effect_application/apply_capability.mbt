@@ -2,38 +2,43 @@
 /// The selected physical route is distinct from the authored row policy.
 /// A collection route cannot implement ordered halt by relying on a batch
 /// response, even if that response preserves its input order.
+#derive(Debug, Eq)
 pub(all) enum EffectApplyRoute {
   SingleSerial
   CollectionContinue
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectMutationAtomicity {
   PerItem
   ProviderBatchAtomic
   UnknownAtomicity
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectFailureGranularity {
   PerItemFailure
   WholeRequestFailure
   UnknownFailureGranularity
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectUnknownReconciliation {
   ExactReconciliation
   ManualReconciliation
   NoReconciliation
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectIdempotencySupport {
   NativeIdempotency
   EmulatedIdempotency
   UnavailableIdempotency
-} derive(Debug, Eq)
+}
 
 ///|
 pub struct EffectApplyCapabilityObservation {
@@ -48,6 +53,7 @@ pub struct EffectApplyCapabilityObservation {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum EffectApplyCapabilityIssue {
   InvalidEvidence
   InvalidCode
@@ -57,7 +63,7 @@ pub(all) enum EffectApplyCapabilityIssue {
   ForeignEvidence(Int)
   UnsupportedPolicy(Int)
   UnknownWithoutReconciliation(Int)
-} derive(Debug)
+}
 
 ///|
 /// The caller must obtain this observation from the currently registered

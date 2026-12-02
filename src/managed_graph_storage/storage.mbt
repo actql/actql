@@ -1,9 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Mode {
   DeclaredNodes
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_input_rows : Int
   max_nodes : Int
@@ -16,9 +18,10 @@ pub(all) struct Limits {
   max_contract_work : Int
   max_work : Int
   max_workspace_slots : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   WrongCarrier
@@ -35,7 +38,7 @@ pub(all) enum Issue {
   DuplicateEdgeKey
   MissingEndpoint
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Node {

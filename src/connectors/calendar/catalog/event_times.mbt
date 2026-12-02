@@ -7,6 +7,7 @@ pub(all) struct CalendarEventTimeLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarEventTimeIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum CalendarEventTimeIssue {
   TimeZoneUnavailable
   TimeZoneCoverage
   ResolutionWorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Checked provider DATA only. A selected CalendarProfile is not a Calendar

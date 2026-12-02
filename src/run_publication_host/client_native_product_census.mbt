@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientNativeProductCensusKind {
   ProductFile
   ProductDirectory
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ClientNativeProductCensusMember {
   name : String
   kind : ClientNativeProductCensusKind
-} derive(Eq, Debug)
+}
 
 ///|
 /// Derived expected metadata only. No Root, physical observation, resource

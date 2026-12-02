@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupExecutionCeiling {
   NetworkAttemptsPerRequest
   RequestBytesPerAttempt
@@ -6,7 +7,7 @@ pub(all) enum LookupExecutionCeiling {
   TotalResponseWireBytes
   TotalResponseDecodedBytes
   TotalDurationMs
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct LookupExecutionLimits {
@@ -15,12 +16,13 @@ pub(all) struct LookupExecutionLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupExecutionIssueKind {
   InvalidLimits
   WorkLimit
   InvalidComponent
   ByteLimit
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct LookupExecutionIssue {

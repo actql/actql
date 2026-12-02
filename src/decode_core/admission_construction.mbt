@@ -1,22 +1,24 @@
 ///|
 /// Logical constructor records/slots only. Shared Source Strings and Spans
 /// are borrowed by the index; they remain funded by their original owner.
+#derive(Eq, Debug)
 pub(all) struct AdmissionConstructionUnits {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing logical JS construction envelope. Immutable index, key owners,
 /// active ancestry and fixed decoder controls are separate lifetimes. This is not a byte quote, parse, admission
 /// receipt or backend/allocator supply proof.
+#derive(Eq, Debug)
 pub(all) struct AdmissionConstructionInventory {
   indexed : AdmissionConstructionUnits
   keys : AdmissionConstructionUnits
   ancestry : AdmissionConstructionUnits
   controls : AdmissionConstructionUnits
-} derive(Eq, Debug)
+}
 
 ///|
 /// Pre-construction rejection bounds for the existing Node-tree admission.

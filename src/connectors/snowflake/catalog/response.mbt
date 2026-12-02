@@ -14,6 +14,7 @@ pub(all) struct ResponseLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResponseIssue {
   InvalidLimits
   BudgetExceeded
@@ -29,7 +30,7 @@ pub(all) enum ResponseIssue {
   ValueOutOfRange(String)
   ValueBeyondScale(String)
   ValueAdmission(String, @admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Column {

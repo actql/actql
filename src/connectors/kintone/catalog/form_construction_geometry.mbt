@@ -1,11 +1,12 @@
 ///|
 /// Scalar geometry of the SAME observed catalog. No path vector, metadata
 /// clone, parser, contract or replacement observation is constructed.
+#derive(Eq, Debug)
 pub(all) struct FormConstructionGeometry {
   fields : Int
   path_slots : Int64
   max_path_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn form_construction_geometry(
@@ -27,13 +28,14 @@ pub fn form_construction_geometry(
 ///|
 /// Scalar shape of the original selected trees, including descendants of an
 /// empty SUBTABLE. Names and metadata are borrowed, not reconstructed.
+#derive(Eq, Debug)
 pub(all) struct SelectedFormConstructionGeometry {
   fields : Int
   tables : Int
   max_children : Int
   max_code_units : Int
   code_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn selected_form_construction_geometry(

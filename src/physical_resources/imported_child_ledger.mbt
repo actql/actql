@@ -42,6 +42,7 @@ pub struct ImportedChildLedger {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ImportedChildLedgerIssue {
   Unavailable
   Unknown
@@ -49,7 +50,7 @@ pub(all) enum ImportedChildLedgerIssue {
   AlreadyConsumed
   InvalidOriginal
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn imported_child_status(code : Int) -> Result[Unit, ImportedChildLedgerIssue] {

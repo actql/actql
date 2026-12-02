@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Derive
   Filter
@@ -20,9 +21,10 @@ pub(all) enum Operation {
   TopKBy
   Lag
   WatermarkRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Form {
   DeriveMap
   DeriveArray
@@ -31,18 +33,20 @@ pub(all) enum Form {
   RowOperation
   Reshape
   Aggregation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_work : Int
   max_text_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_tokens : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidBody
@@ -77,7 +81,7 @@ pub(all) enum IssueKind {
   InvalidEventIdentity
   DuplicatePatternLabel(String)
   Temporal(@temporal.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -90,10 +94,11 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceTarget {
   InputField(@schema.FieldName)
   PriorSlot(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Reference {

@@ -13,6 +13,7 @@ pub(all) struct RowSourceGetReadLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowSourceGetReadIssue {
   InvalidLimits
   InvalidRead
@@ -23,7 +24,7 @@ pub(all) enum RowSourceGetReadIssue {
   InvalidHeader
   InvalidCursor
   ForeignRead
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retained original parser backing and checked request fields in this SAME

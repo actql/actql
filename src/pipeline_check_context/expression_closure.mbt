@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionClosureIssue {
   InvalidLimits
   BudgetExceeded
   IncompleteResolution(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// References existing owned resolutions, not independently attachable proofs.

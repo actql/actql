@@ -1,9 +1,10 @@
 ///|
 /// Immutable selected compiler DATA, not an execution mode or an admission.
+#derive(Eq, Debug)
 pub(all) enum ClientRequestComputationKind {
   Pure
   Effect
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read the original selected compiler branch without another checker/current.

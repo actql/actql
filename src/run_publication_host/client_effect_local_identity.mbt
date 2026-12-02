@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectLocalIdentityIssue {
   ForeignInput
   MissingMember
@@ -9,7 +10,7 @@ pub(all) enum ClientEffectLocalIdentityIssue {
   WorkLimit
   Capacity
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// One checked local Effect occurrence. This is semantic identity, not a

@@ -12,6 +12,7 @@ pub(all) struct NotionPropertyItemLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionPropertyItemIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum NotionPropertyItemIssue {
   RepeatedCursor
   Incomplete
   Admission(@admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original row/property occurrence and prior response chain. This DATA request

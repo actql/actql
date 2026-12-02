@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObservedPublicationRunStateIssue {
   Commit(PublicationCommitIssue)
   Projection(DeliveryIssuanceIssue)
   State(RunStateIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project the original completed computation after full stored-chain validation.

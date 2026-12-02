@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelExecutionCeiling {
   AttemptsPerSlot
   TotalAttempts
@@ -6,7 +7,7 @@ pub(all) enum ModelExecutionCeiling {
   TotalDurationMs
   TotalWireBytes
   TotalTokenReservation
-} derive(Eq, Debug)
+}
 
 ///|
 struct ModelExecutionContract {

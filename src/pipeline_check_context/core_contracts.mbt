@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct CoreContractLimits {
   // Work performed by this collection, excluding previously checked inputs.
   max_work : Int
   max_roots : Int
   max_bodies : Int
   max_edges : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CoreContractIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,9 +24,10 @@ pub(all) enum CoreContractIssue {
   UnsupportedIncoming(Int)
   UnclosedModelAcquisition(Int, Int)
   LocalTypeEncoding(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CoreContractBody {
   ExpressionBody(@environment.ExpressionContractBody)
   AdoptedBody(@pipeline.AdoptedOperationLaw)
@@ -56,9 +59,10 @@ pub(all) enum CoreContractBody {
   SourceResponsePolicyRules
   EffectiveDataPolicyRules
   ModelAcquisitionContract(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CoreContractSite {
   StageExpression(Int)
   OperationLaw(Int, Int, Int, Int, Int)
@@ -90,7 +94,7 @@ pub(all) enum CoreContractSite {
   StagePublicationRules(Int, Int)
   StageSourceResponsePolicyRules(Int, Int)
   StageEffectiveDataPolicyRules(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CoreContractRoot {

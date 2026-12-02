@@ -2,12 +2,13 @@
 /// Logical Node-JS construction inventory for parse_json_literal, including
 /// rejected input. It does not price bytes, grant capacity, parse the input or
 /// describe a Native allocator/GC. The original input String is borrowed.
+#derive(Eq, Debug)
 pub(all) struct JsonLiteralConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bound the actual non-normalizing Parser/JsonDocument/JsonString family.

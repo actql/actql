@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CandidateIssue {
   WorkLimit
   WrongUnit
@@ -7,7 +8,7 @@ pub(all) enum CandidateIssue {
   MissingHostCandidate
   MissingProgramCandidate(Int)
   MissingProgramEvidence
-} derive(Eq, Debug)
+}
 
 ///|
 // Shared applicability scan, not a caller-supplied proof policy. Public

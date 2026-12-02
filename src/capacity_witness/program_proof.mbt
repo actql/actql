@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramProofForm {
   DerivedInputs
   ProgramDependencies(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Integrity-bound Program proof claim, not a verified operation or source fact.

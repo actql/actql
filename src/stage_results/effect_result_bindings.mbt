@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectResultBindingIssueKind {
   InvalidLimits
   WorkLimit
@@ -10,7 +11,7 @@ pub(all) enum EffectResultBindingIssueKind {
   InvalidCommandIdentifier
   UnsupportedTableInput
   InvalidCommandInputKey
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectResultBindingIssue {
@@ -57,6 +58,7 @@ pub struct EffectResultBinding {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectResultFieldRole {
   EffectSelector
   EffectUpsertKey
@@ -65,7 +67,7 @@ pub(all) enum EffectResultFieldRole {
   EffectCommandIdentifier
   EffectValue(String)
   EffectCommandInputKey
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectResultFieldBinding {

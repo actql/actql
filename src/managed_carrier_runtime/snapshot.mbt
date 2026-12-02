@@ -1,13 +1,14 @@
 ///|
 /// Stable common failures. A family's diagnostic is not a public error code
 /// and cannot grant producer authority or replace the checked port.
+#derive(Eq, Debug)
 pub(all) enum SnapshotIssue {
   SnapshotUnavailable
   SnapshotAlreadyClaimed
   SnapshotForeignGeneration
   SnapshotByteLimit
   SnapshotFamilyFailure(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Cumulative values for this save or reload stage, not per-resume deltas.

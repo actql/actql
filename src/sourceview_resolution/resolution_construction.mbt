@@ -2,12 +2,13 @@
 /// Original resolver constructor DATA. Returned bounds include growing backing
 /// and success/failure alternatives, not a minimum or a partial Resolved.
 /// Original Inputs/Catalog/tree/contract and supplied Limits stay borrowed.
+#derive(Eq, Debug)
 pub(all) struct ResolutionConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn resolution_geometry_fits(g : ResolutionConstructionGeometry) -> Bool {

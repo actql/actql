@@ -8,11 +8,12 @@ struct LocalSigningPublicKey {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalSigningPublicKeyIssue {
   InvalidPublicKey
   PublicKeyEncoding
   PublicKeyIdentityMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_signing_public_key_body(

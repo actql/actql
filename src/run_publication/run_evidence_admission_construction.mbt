@@ -2,6 +2,7 @@
 /// Constructor quantities for ONE bounded admit_run_evidence_value call.
 /// This is DATA in the existing preparation units, not capacity or authority.
 /// The caller separately retains its input and prices these original units.
+#derive(Eq, Debug)
 pub(all) struct RunEvidenceAdmissionConstruction {
   retained : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
@@ -10,7 +11,7 @@ pub(all) struct RunEvidenceAdmissionConstruction {
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual nonpreserving parse_contract_wire, generated shape, complete and

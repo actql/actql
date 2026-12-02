@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewIdentityIssue {
   PreviewShape(PublicationContractIssue)
   InvalidMember
@@ -10,21 +11,23 @@ pub(all) enum EffectPreviewIdentityIssue {
   AuthoringBindingMismatch
   AuthoringIdentityMismatch
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewResolvedContract {
   Mapping(String, String)
   Command(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Distinct authored namespaces. Neither variant grants write authority or
 /// implies live custody of the Artifact named by the same Preview member.
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewRelationSource {
   Result(String)
   TableInput(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // One scalar per row in the original Preview inventory, never serialized.

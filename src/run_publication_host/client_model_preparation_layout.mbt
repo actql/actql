@@ -21,6 +21,7 @@ pub(all) struct ClientNodeModelPreparationLayout {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelPreparationLayoutIssue {
   Unavailable
   InvalidLayout
@@ -30,7 +31,7 @@ pub(all) enum ClientModelPreparationLayoutIssue {
   PreparedRowsLimit
   Profile(@environment.ModelTaskIssueKind)
   Read(ClientModelReadPreparationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Selected installation/runtime/layout originals come from the existing trusted

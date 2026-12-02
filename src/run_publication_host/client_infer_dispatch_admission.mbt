@@ -16,13 +16,14 @@ pub struct ClientInferDispatchAdmission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientInferDispatchIssue {
   ForeignRun
   Expired
   Authorization(@authorization.DispatchBindingIssue)
   Evidence(@publication.RunEvidenceValueIssue)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn issue_client_infer_dispatch_admission(

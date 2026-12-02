@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectRowReconciliationIssue {
   Receipt(PublicationContractIssue)
   ForeignSet
@@ -8,7 +9,7 @@ pub(all) enum EffectRowReconciliationIssue {
   ForeignDispatch
   ForeignOutcome
   Encoding
-} derive(Debug)
+}
 
 ///|
 /// Admit one reconciliation observation for an unresolved row of the original

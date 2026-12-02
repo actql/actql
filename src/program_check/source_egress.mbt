@@ -1,6 +1,7 @@
 ///|
 /// Rechecked against bound egress requirements immediately before access.
 /// These axes are not inferred grants or evidence of completed validation.
+#derive(Eq, Debug)
 pub(all) enum SourceEgressAxis {
   Sensitivity
   Completeness
@@ -10,7 +11,7 @@ pub(all) enum SourceEgressAxis {
   ProviderAccountBoundary
   Region
   CurrentHostPolicy
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn source_egress_axis_count(value : SourceExecution) -> Int {

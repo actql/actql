@@ -13,6 +13,7 @@ struct OriginalStateComparison[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateComparisonIssue {
   InvalidBounds
   InvalidQuantum
@@ -20,7 +21,7 @@ pub(all) enum OriginalStateComparisonIssue {
   Original(OriginalReadIssue)
   RecordMismatch
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum OriginalStateComparisonPoll {

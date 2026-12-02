@@ -40,6 +40,7 @@ pub enum CalendarSeriesPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarSeriesExecutionIssue {
   InvalidCalendarKernel
   InvalidCalendarExecutionLimits
@@ -49,7 +50,7 @@ pub(all) enum CalendarSeriesExecutionIssue {
   CalendarOutput(@execution.CaptureIssue)
   CalendarCompletion(@execution.TrustedOutputIssue)
   CalendarExecution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn calendar_series_step(

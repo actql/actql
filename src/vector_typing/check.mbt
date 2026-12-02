@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   ToVectors
   NormalizeVectors
   ScoreVectors
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateVectorValues
   ValidateUniqueIdentities
@@ -16,7 +18,7 @@ pub(all) enum Obligation {
   ScoreOrder
   BindQuery(String)
   MatchDimensions
-} derive(Eq, Debug)
+}
 
 ///|
 struct Query {

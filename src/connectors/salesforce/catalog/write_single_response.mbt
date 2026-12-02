@@ -1,17 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteSingleKind {
   SingleCreate
   SingleUpdateById(String)
   SingleUpsert
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteSingleResponseIssue {
   InvalidLimits
   BudgetExceeded
   UnexpectedStatus
   InvalidResponse
-} derive(Eq, Debug)
+}
 
 ///|
 /// One complete classified single-record REST response: a success, or a

@@ -39,6 +39,7 @@ struct RelationDocumentPreparedKey {
 ///|
 /// Bounded cumulative observations, not a capacity quotation or retirement
 /// receipt. Construction must be funded before receiving the original bytes.
+#derive(Eq, Debug)
 pub(all) struct RelationDocumentUsage {
   raw_bytes : Int
   raw_nodes : Int
@@ -49,7 +50,7 @@ pub(all) struct RelationDocumentUsage {
   projected_rows : Int64
   projected_cells : Int64
   remaining_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Owned, schema-admitted relation DATA from a JSON document. This supplies no

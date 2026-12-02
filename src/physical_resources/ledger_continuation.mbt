@@ -8,6 +8,7 @@ struct LedgerContinuationState {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LedgerContinuationIssue {
   InvalidRecord
   PendingOriginal
@@ -17,7 +18,7 @@ pub(all) enum LedgerContinuationIssue {
   NotPristine
   Encoding
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn continuation_state_valid(state : OriginalLedgerSnapshot) -> Bool {

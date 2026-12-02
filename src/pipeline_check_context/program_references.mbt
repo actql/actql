@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramReferenceIssue {
   InvalidLimits
   ForeignSource
   ForeignValues
   ForeignPipeline(Int)
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramReferences {

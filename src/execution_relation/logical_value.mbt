@@ -5,13 +5,14 @@ priv struct LogicalValueMeasure {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LogicalMeasureIssue {
   InvalidMeasureLimits
   LogicalWorkLimit
   HostMeasureLimit
   WireMeasureFailure
   ReferenceUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resumable logical measurement: one traversal frame per advance for the

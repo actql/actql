@@ -4,6 +4,7 @@
 /// Nested step-key hash/stringify and port-key parse/seal constructors must be
 /// funded separately using these closed-shape geometry bounds and their owner
 /// recipes. They are sequential; no key body is retained in the binding maps.
+#derive(Eq, Debug)
 pub(all) struct InteractiveLogicalMapBindingConstruction {
   owner : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
@@ -18,7 +19,7 @@ pub(all) struct InteractiveLogicalMapBindingConstruction {
   step_key_preimage_fields : Int
   port_body : (Int, Int, Int)
   port_complete : (Int, Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 // Division toward zero also handles Int64::MIN without negating/overflowing.

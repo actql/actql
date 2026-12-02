@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   NonFinite
   NegativeWeight
@@ -6,7 +7,7 @@ pub(all) enum Issue {
   BitLimit
   Overflow
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// One exact integer multiplied by a power of two. The coefficient is kept

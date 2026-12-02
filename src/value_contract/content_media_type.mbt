@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContentMediaTypeIssue {
   Utf8(@scalar.Utf8AdmissionIssue)
   InvalidSyntax
   NonCanonicalCase
-} derive(Eq, Debug)
+}
 
 ///|
 fn content_media_token(unit : Int) -> Bool {

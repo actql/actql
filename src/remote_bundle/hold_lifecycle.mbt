@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteBundleHoldObservation {
   BundleHoldRetained
   BundleHoldFenced
   BundleHoldUnresolved
   BundleHoldUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 /// The Store supplies its physical catalog incarnation and whether the exact

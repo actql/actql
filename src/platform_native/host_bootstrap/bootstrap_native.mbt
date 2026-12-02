@@ -89,6 +89,7 @@ extern "C" fn enter_scope_ffi(backing : Backing) -> Int = "actql_bootstrap_enter
 extern "C" fn leave_scope_ffi(backing : Backing) -> Int = "actql_bootstrap_leave_scope"
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeBootstrapIssue {
   Unavailable
   ForeignOriginal
@@ -97,7 +98,7 @@ pub(all) enum NativeBootstrapIssue {
   ReadersPending
   Physical(Int)
   Resource(@resources.LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Trusted installation entry, not an SDK profile or an authority issuer.

@@ -18,6 +18,7 @@ pub(all) struct ReferencedNode {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceIssue {
   InvalidReferenceLimits
   ReferenceBudgetExceeded
@@ -26,7 +27,7 @@ pub(all) enum ReferenceIssue {
   DuplicateIdentity(Int)
   MissingReference(Int, String)
   ArithmeticFailure(Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Complete numeric closure only. IDs are not checked against source bodies.

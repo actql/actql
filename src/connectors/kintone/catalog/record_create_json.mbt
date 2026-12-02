@@ -1,13 +1,14 @@
 ///|
 /// Typed DATA refusal at the mapped-value/native-request boundary. No grant,
 /// target observation or acknowledged provider outcome is constructed here.
+#derive(Eq, Debug)
 pub(all) enum RecordCreateJsonIssue {
   InvalidLimits
   BudgetExceeded
   InvalidRecords
   Write(RecordWriteIssue)
   Request(RecordMutationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn create_json_issue(issue : RecordWriteJsonIssue) -> RecordCreateJsonIssue {

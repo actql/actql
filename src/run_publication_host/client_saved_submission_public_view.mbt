@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientSavedSubmissionViewIssue {
   NotAdmitted
   CustodyLost
   UnrepresentableRevision
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project the original saved admission after the existing retained-Run

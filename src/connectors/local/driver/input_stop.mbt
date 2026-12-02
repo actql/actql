@@ -1,9 +1,10 @@
 ///|
+#derive(Eq)
 priv enum LocalManagedInputStopPhase {
   Bridges
   Imports
   Stopped
-} derive(Eq)
+}
 
 ///|
 /// Progress over existing input owners; revocation does not release their roots.

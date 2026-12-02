@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubgraphExecutionRule {
   AdmitSubgraphGraph
   InduceSubgraphEndpoints
@@ -6,7 +7,7 @@ pub(all) enum SubgraphExecutionRule {
   PreserveSubgraphIdentities
   PreserveSubgraphPolicy
   EnforceSubgraphResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct SubgraphExecutionCheck {

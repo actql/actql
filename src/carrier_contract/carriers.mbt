@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Kind {
   RelationKind
   GraphKind
   EventsKind
   VectorsKind
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   LimitExceeded
@@ -18,7 +20,7 @@ pub(all) enum Issue {
   InvalidLabel(String)
   DuplicateLabel(String)
   UnsupportedGraphProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct Graph {
@@ -27,10 +29,11 @@ struct Graph {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClockEncoding {
   Milliseconds
   UtcTimestamp
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Events {

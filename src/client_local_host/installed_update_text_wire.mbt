@@ -1,10 +1,11 @@
 ///|
 /// The four original writers of a single-text-field UPDATE have distinct
 /// wire extents. The rendered request body alone crosses HTTP.
+#derive(Eq, Debug)
 pub(all) struct InstalledUpdateTextWireExtent {
   bytes : Int64
   utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct InstalledUpdateTextWireExtents {

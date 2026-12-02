@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GuardBindingIssue {
   InvalidLimits
   WorkLimit
   BindingMismatch(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local proof bindings agree with one already bound guard context.

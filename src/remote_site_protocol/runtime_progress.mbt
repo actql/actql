@@ -2,18 +2,20 @@
 /// Physical adapters execute these actions but do not choose state progress.
 /// A transition must be durably committed at the position implied by the
 /// action before the adapter asks for another step.
+#derive(Eq, Debug)
 pub(all) enum RemoteRuntimeAction {
   RuntimeAwaitStop
   RuntimePersistTransition
   RuntimeSettleThenPersist
   RuntimeReclaimResources
   RuntimeFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common admission result for a physical remote runtime. Environment
 /// adapters report installed resources and current Site observations; they do
 /// not choose whether a request may start or reuse an active occurrence.
+#derive(Eq, Debug)
 pub(all) enum RemoteRuntimeAdmission {
   RuntimeAdmissionReady
   RuntimeAdmissionReuseActive
@@ -24,12 +26,13 @@ pub(all) enum RemoteRuntimeAdmission {
   RuntimeAdmissionSiteUnavailable
   RuntimeAdmissionCapacityUnsupported
   RuntimeAdmissionAlreadyStarted
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common success progression. Environment adapters perform the selected
 /// physical action and report its exact ownership fact before asking for the
 /// next step.
+#derive(Eq, Debug)
 pub(all) enum RemoteRuntimeSuccessAction {
   RuntimeAcquireBundle
   RuntimePersistProvisioning
@@ -42,7 +45,7 @@ pub(all) enum RemoteRuntimeSuccessAction {
   RuntimePersistRetained
   RuntimePersistEvidence
   RuntimeSuccessFinished
-} derive(Eq, Debug)
+}
 
 ///|
 // The same custody has distinct readable and cleanup-only reconstruction

@@ -13,13 +13,14 @@ struct PreparedAsOfJoin {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AsOfJoinIssue {
   InvalidAsOfJoinLimits
   InvalidAsOfJoinShape
   AsOfJoinPreparationLimit
   MissingAsOfJoinParameter(String)
   InvalidAsOfJoinParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_asof_join(

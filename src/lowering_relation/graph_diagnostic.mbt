@@ -16,6 +16,7 @@ struct PreparedGraphDiagnostic {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDiagnosticKind {
   BoundsDiagnostic
   IncomingDegreeDiagnostic
@@ -23,7 +24,7 @@ pub(all) enum GraphDiagnosticKind {
   TotalDegreeDiagnostic
   WeakComponentsDiagnostic
   StrongComponentsDiagnostic
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn graph_diagnostic_kind(
@@ -71,13 +72,14 @@ pub fn graph_diagnostic_output_schema(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDiagnosticIssue {
   InvalidGraphDiagnosticLimits
   InvalidGraphDiagnosticWiring
   GraphDiagnosticPreparationLimit
   MissingGraphDiagnosticParameter(String)
   InvalidGraphDiagnosticParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_graph_diagnostic_node(

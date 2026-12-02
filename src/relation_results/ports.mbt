@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct PortLimits {
   max_results : Int
   max_work : Int
   max_nodes : Int
   max_text_bytes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum PortIssue {

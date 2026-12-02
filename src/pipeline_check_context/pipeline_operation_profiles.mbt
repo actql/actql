@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PipelineOperationProfilesIssue {
   InvalidLimits
   BudgetExceeded
   UnsupportedProfile(Int, @pipeline.OperationProfile)
-} derive(Eq, Debug)
+}
 
 ///|
 struct PipelineOperationProfileChecks {

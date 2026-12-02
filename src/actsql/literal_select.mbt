@@ -8,26 +8,29 @@ pub(all) struct LiteralSelectLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LiteralSelectIssue {
   InvalidLimits
   UnsupportedSyntax(Int)
   DuplicateColumn(Int)
   InvalidInteger(Int)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LiteralColumnSource {
   name : String
   literal_offset : Int
   alias_offset : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LiteralSelectProgram {
   document : String
   columns : Array[LiteralColumnSource]
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Token {

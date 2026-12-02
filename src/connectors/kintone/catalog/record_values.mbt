@@ -8,6 +8,7 @@ pub(all) struct RecordValueLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordValueIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum RecordValueIssue {
   InvalidValue(String)
   DecimalValue(String, @admitted.DecimalTextIssue)
   ValueAdmission(String, @admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CheckedRecordPage {

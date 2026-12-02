@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TargetRowsIssue {
   InvalidLimits
   InvalidTarget
@@ -6,7 +7,7 @@ pub(all) enum TargetRowsIssue {
   WorkLimit
   MissingProducer
   UnrelatedBound
-} derive(Eq, Debug)
+}
 
 ///|
 struct TargetRows {

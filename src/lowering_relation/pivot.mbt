@@ -20,12 +20,13 @@ pub enum PreparedPivotFill {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PivotIssue {
   NotPivot
   InvalidLimits
   PreparationLimit
   MissingFillParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_pivot(

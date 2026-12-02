@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum GraphEqualityPhase {
   CompareCounts
   FindNode
@@ -11,7 +12,7 @@ priv enum GraphEqualityPhase {
   CompareEdgeProperty
   EmitResult
   FinishResult
-} derive(Eq)
+}
 
 ///|
 priv struct GraphEqualityState {
@@ -53,6 +54,7 @@ struct GraphEqualityExecution {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphEqualityIssue {
   InvalidGraphEqualityKernel
   GraphEqualityInputUnavailable
@@ -62,7 +64,7 @@ pub(all) enum GraphEqualityIssue {
   GraphEqualityOutput(@execution.CaptureIssue)
   GraphEqualityCompletion(@execution.TrustedOutputIssue)
   GraphEqualityExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum GraphEqualityPoll {

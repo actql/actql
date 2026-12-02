@@ -4,6 +4,7 @@
 /// companion retains its own original and reuses this sizing DATA only.
 /// Every wire extent comes from the original codec, never an issued Plan,
 /// admission, work receipt or capacity reservation.
+#derive(Eq, Debug)
 pub(all) struct ClientPureCompilationConstruction {
   limits : ClientPureCompilationLimits
   parser_geometry : ClientPureCompilationParserGeometry
@@ -23,18 +24,19 @@ pub(all) struct ClientPureCompilationConstruction {
   witnesses : ClientPublicationWitnessGeometry
   fact_manifest : (Int, Int, Int)
   executable_plan : (Int, Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Existing installed pure compiler codec configuration. These rejection
 /// bounds are independent of Resource capacity and are never work consumed.
+#derive(Eq, Debug)
 pub(all) struct ClientPureCompilationLimits {
   max_facts : Int
   max_witnesses : Int
   max_wire_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_standard_pure_compilation_limits() -> ClientPureCompilationLimits {
@@ -733,6 +735,7 @@ fn measure_client_compilation_final_construction(
 ///|
 /// Named construction companions from the SAME emitting invocation. Missing
 /// shape is deliberately conservative; equal dimensions never identify a role.
+#derive(Eq, Debug)
 pub(all) struct ClientPureCompilationParserGeometry {
   nodes : @encode.EncodingConstructionGeometry?
   edges : @encode.EncodingConstructionGeometry?
@@ -742,7 +745,7 @@ pub(all) struct ClientPureCompilationParserGeometry {
   material : @encode.EncodingConstructionGeometry?
   executable_plan : @encode.EncodingConstructionGeometry?
   borrowed_inputs : Array[@encode.EncodingConstructionGeometry?]
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ClientMeasuredCompilationGeometry {

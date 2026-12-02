@@ -11,6 +11,7 @@ struct CapturedEffectCheckedProposalRow {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectCheckedProposalIssue {
   NotReady
   ForeignExport
@@ -19,7 +20,7 @@ pub(all) enum CapturedEffectCheckedProposalIssue {
   ConversionUnavailable
   OriginalRow(@execution.CompletedExportOriginalRowIssue)
   Projection(@results.EffectPlanCheckedRowIssue)
-} derive(Debug)
+}
 
 ///|
 fn captured_effect_checked_proposal_plan_retained(

@@ -11,6 +11,7 @@ struct CheckedTaskReference {
 ///|
 /// Bounded local-transport projection of existing canonical identities. These
 /// fields do not define a new canonical preimage or prove an execution occurred.
+#derive(Eq, Debug)
 pub(all) struct CheckedTaskIdentity {
   task : Int
   program_definition_cid : String
@@ -21,23 +22,25 @@ pub(all) struct CheckedTaskIdentity {
   output_step : Int
   inputs : Array[CheckedTaskInputIdentity]
   controls : Array[Int]
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CheckedTaskInputIdentity {
   input : Int
   producer : Int
   producer_target_is_input : Bool
   producer_target_index : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckedTaskReferenceIssue {
   InvalidLimits
   InvalidTask
   WorkLimit
   ReferenceLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common projection of the owned graph. No operation-name/step-count profile

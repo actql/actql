@@ -107,10 +107,11 @@ pub fn binding_read_current_construction(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct BindingReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 /// One fact vector for actual original declaration width. Each entry keeps

@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum JsonLiteralIssue {
   JsonLiteralParse(@source.ParseError)
   JsonLiteralAdmission(Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admit a typed JSON literal in the common Value owner, including JSON null.

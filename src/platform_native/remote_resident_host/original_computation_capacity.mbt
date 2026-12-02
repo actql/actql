@@ -2,13 +2,14 @@
 /// A trusted Host representation bound, not a wire-size estimate or a new
 /// Ledger limit. Selecting numeric layout coefficients remains an installation
 /// obligation. No production profile is inferred from a positive envelope.
+#derive(Eq)
 pub(all) struct ResidentEffectComputationCapacity {
   contract_bytes : Int64
   control_bytes : Int64
   workspace_bytes : Int64
   max_utf16_units : Int
   layout : ResidentEffectComputationLayout
-} derive(Eq)
+}
 
 ///|
 fn original_computation_capacity_valid(

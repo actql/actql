@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EventExecutionRule {
   AdmitEventValues
   ValidateEventIdentities
   ConvertEventClock
   ClassifyEventWatermark
   SelectEventRepresentative
-} derive(Eq, Debug)
+}
 
 ///|
 /// An owned future check, not successful admission, selection or resource proof.

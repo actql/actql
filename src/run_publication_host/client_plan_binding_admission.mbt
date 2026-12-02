@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 struct ClientPublicationBindingFields {
   binding_cid : String
   effective_max : Int64
@@ -10,15 +11,16 @@ struct ClientPublicationBindingFields {
   unit_definition_cid : String
   unit : String
   version : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationBindingAdmissionIssue {
   MissingPublication
   InvalidBinding
   MismatchedBinding
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn binding_text(object : @decode.ObjectView, key : String) -> String? {
@@ -160,6 +162,7 @@ pub fn admit_prepared_client_publication_binding(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationBindingSetIssue {
   InvalidLimit
   BudgetExceeded
@@ -169,7 +172,7 @@ pub(all) enum ClientPublicationBindingSetIssue {
   UnexpectedBinding
   DuplicateBinding
   MissingBinding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check the complete Result publication binding set against every checked

@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct EffectCommandInputLimits {
   max_work : Int
   max_nodes : Int
   max_depth : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCommandInputIssueKind {
   InvalidLimits
   WorkLimit
@@ -15,7 +17,7 @@ pub(all) enum EffectCommandInputIssueKind {
   UnknownField(String)
   IncompatibleField(String)
   IncompatibleLiteral(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectCommandInputIssue {

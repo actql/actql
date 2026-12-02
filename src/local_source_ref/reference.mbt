@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimit
   LimitExceeded
   InvalidReference
   NonCanonicalName
-} derive(Eq, Debug)
+}
 
 ///|
 struct Reference {

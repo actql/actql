@@ -10,6 +10,7 @@ pub(all) struct RecordRequestLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordRequestIssue {
   InvalidLimits
   BudgetExceeded
@@ -25,7 +26,7 @@ pub(all) enum RecordRequestIssue {
   DuplicateTrace
   InvalidMarker
   MarkerConflict
-} derive(Eq, Debug)
+}
 
 ///|
 /// A typed selector observation under the original Catalog, never a grant or

@@ -2,6 +2,7 @@
 /// Failures while issuing evidence for one exact checked Result occurrence.
 /// The output identity and schema are supplied by the completed Relation
 /// export; this API never accepts an adapter-produced replacement body.
+#derive(Eq, Debug)
 pub(all) enum ResultEvidenceIssuanceIssue {
   IssuanceWrongDefinition
   IssuanceInvalidIdentity
@@ -10,7 +11,7 @@ pub(all) enum ResultEvidenceIssuanceIssue {
   IssuanceEncoding
   IssuanceContract(PublicationContractIssue)
   IssuanceEvidence(ResultOrderingEvidenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn issuance_cids(

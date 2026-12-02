@@ -8,10 +8,11 @@ struct CheckedNormalize {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NormalizeObligation {
   AdmitNormalizeGraph
   ResolveNormalizeResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn check_normalize(

@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Metric {
   Cosine
   Dot
   L2
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -38,7 +40,7 @@ pub(all) enum IssueKind {
   MissingScoreContract
   ScoreContractMismatch
   RankingInputMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -56,8 +58,9 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}

@@ -1,5 +1,6 @@
 ///|
 /// Original compiler-construction boundaries, not permission or resource grants.
+#derive(Eq, Debug)
 pub(all) enum LocalProgramReadPhase {
   LocalInputs
   Imports
@@ -27,7 +28,7 @@ pub(all) enum LocalProgramReadPhase {
   Failed
   Taken
   Cleared
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum LocalProgramStageRead {

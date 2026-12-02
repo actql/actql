@@ -3,6 +3,7 @@
 /// runtime header/alignment and backing representation. These are installation
 /// inputs, not inferred from candidate wire or from a positive byte envelope.
 /// This type selects no numeric Native profile.
+#derive(Eq)
 pub(all) struct ResidentEffectComputationLayout {
   contract_record_bytes : Int64
   canonical_node_bytes : Int64
@@ -15,7 +16,7 @@ pub(all) struct ResidentEffectComputationLayout {
   frame_slot_bytes : Int64
   measurement_fixed_bytes : Int64
   capture_control_bytes : Int64
-} derive(Eq)
+}
 
 ///|
 fn original_computation_layout_valid(

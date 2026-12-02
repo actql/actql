@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationOrderIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner(Int)
   MissingResolution(Int, @pipeline.OperationOrderDemand)
   AmbiguousResolution(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationOrderLink {

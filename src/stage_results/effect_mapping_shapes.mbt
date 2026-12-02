@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingShapeIssueKind {
   InvalidLimits
   WorkLimit
   MissingMapping
   TargetMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectMappingShapeIssue {

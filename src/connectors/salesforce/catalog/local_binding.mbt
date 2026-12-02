@@ -2,6 +2,7 @@
 /// Identity of an authorized Direct Local Catalog observation. These are
 /// original Host/account/request facts, not Site/Dispatch substitutes or a
 /// credential/approval permit. Current authority is checked by Host assembly.
+#derive(Eq, Debug)
 pub(all) struct LocalCatalogObservationBinding {
   account_configuration_cid : String
   account_id : String
@@ -19,15 +20,16 @@ pub(all) struct LocalCatalogObservationBinding {
   resource_origin : String
   run_invocation_cid : String
   sync_occurrence : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Closed alternatives within the existing Catalog/projection/request Owner.
 /// The existing Site body is emitted unchanged; Local has its own exact body.
+#derive(Eq, Debug)
 pub(all) enum CatalogExecutionBinding {
   SiteCatalog(CatalogObservationBinding)
   DirectLocalCatalog(LocalCatalogObservationBinding)
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_observation_binding_valid(

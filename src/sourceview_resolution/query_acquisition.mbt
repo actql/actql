@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum QueryAcquisitionIssue {
   InvalidLimits
   WorkLimit
   UnsupportedShape
   UnboundRequest
-} derive(Eq, Debug)
+}
 
 ///|
 /// A semantic scan/filter/select boundary, never a backend completion claim.
@@ -295,6 +296,7 @@ pub fn query_acquisition_work(v : QueryAcquisition) -> Int {
 
 ///|
 /// These obligations are retained, not discharged by deriving the boundary.
+#derive(Eq, Debug)
 pub(all) enum QueryAcquisitionRequirement {
   SourceAuthorityAndPolicy
   WholeScanAdmission
@@ -304,7 +306,7 @@ pub(all) enum QueryAcquisitionRequirement {
   PhysicalLimits
   CompleteSourceCoverage
   ImmutableProcessCapture
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn query_acquisition_requirement_count(_v : QueryAcquisition) -> Int {

@@ -2,12 +2,13 @@
 /// Existing typed and nested reference-emission continuation constructors.
 /// Values, FrozenArray backing and reference envelopes are borrowed. Writer,
 /// output fragments and their final concatenation remain separate owners.
+#derive(Eq, Debug)
 pub(all) struct WireEmitConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn wire_emit_construction_inventory(

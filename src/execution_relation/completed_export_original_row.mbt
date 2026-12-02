@@ -10,6 +10,7 @@ struct CompletedOutputExportOriginalRow {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompletedExportOriginalRowIssue {
   InvalidLimits
   Unavailable
@@ -17,7 +18,7 @@ pub(all) enum CompletedExportOriginalRowIssue {
   WorkLimit
   MissingField
   InvalidValue
-} derive(Eq, Debug)
+}
 
 ///|
 fn completed_export_original_row_retained(

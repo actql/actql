@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceCoverageIssue {
   InvalidLimits
   ForeignClaims
   WorkLimit
   UnsupportedSource(Int)
   ForeignOutputOwner(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Source application coverage for the Host/Program/Graph-preflight subset.

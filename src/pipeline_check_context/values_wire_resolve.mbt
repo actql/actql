@@ -1,10 +1,11 @@
 ///|
+#derive(Debug)
 pub(all) enum ValuesWireResolutionIssue {
   Measurement(ValuesMeasurementIssue)
   Encoding(@encode.EncodeFailure)
   Proof(@wire.Issue)
   Limit(ValuesWireLimitIssue)
-} derive(Debug)
+}
 
 ///|
 fn emit_values_measurement_proof(

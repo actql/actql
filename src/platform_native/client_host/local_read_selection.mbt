@@ -77,12 +77,13 @@ priv enum NativeLocalReadPolicySelection {
 ///|
 /// An original destination choice only. Material still requires the actual
 /// same-Host receiver and funded workspace before any read or allocation.
+#derive(Eq, Debug)
 pub(all) enum NativeLocalReadSink {
   Stdout
   Material
   File
   SDKRows
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum NativeLocalReadExpiry {
@@ -100,13 +101,14 @@ priv struct NativeLocalReadRunRoles {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeLocalReadPolicyIssue {
   InvalidOriginal
   InvalidLimits
   UnsupportedSink
   UnsupportedFormat
   InvalidPolicyReference
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror LocalReadPolicyStop {

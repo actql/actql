@@ -10,6 +10,7 @@ pub(all) struct DescribeLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DescribeIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum DescribeIssue {
   ResourceMismatch
   DuplicateField(String)
   InvalidField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct FieldMetadata {

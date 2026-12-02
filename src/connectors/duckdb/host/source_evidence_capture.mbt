@@ -59,6 +59,7 @@ pub fn native_host_source_capture_identity_matches(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum NativeSourceEvidenceIssue {
   ObservationUnavailable
   ObservationMismatch
@@ -67,7 +68,7 @@ pub(all) enum NativeSourceEvidenceIssue {
   InvalidPolicy
   Encoding(@encode.EncodeFailure)
   Evidence(@publication.RunEvidenceValueIssue)
-} derive(Debug)
+}
 
 ///|
 /// Resolve checked Catalog maps in the runtime that owns the Query. The

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubgraphObligation {
   AdmitSubgraphInput
   InduceSelectedEndpoints
@@ -7,7 +8,7 @@ pub(all) enum SubgraphObligation {
   PreserveSubgraphPolicyAndScope
   ResolveSubgraphResources
   ResolveSubgraphProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSubgraph {

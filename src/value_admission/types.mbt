@@ -365,13 +365,15 @@ pub fn[T] element_count(value : FrozenArray[T]) -> Int {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_nodes : Int
   max_depth : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   WrongType
@@ -391,13 +393,14 @@ pub(all) enum IssueKind {
   BudgetExceeded
   InvalidSigned64
   InvalidBytes
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   Decode(@decode.Issue)
   ValueIssue(IssueKind, path~ : Array[@decode.PathSegment], span~ : @span.Span)
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Abort {

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationFillIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner(Int)
   InvalidFill(Int)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationFillResolution {

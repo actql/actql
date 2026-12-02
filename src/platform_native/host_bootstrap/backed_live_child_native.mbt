@@ -1,10 +1,11 @@
 ///|
+#derive(Eq)
 priv enum NativeBackedLiveChildPurpose {
   Worker
   Read
   Initialization
   Request
-} derive(Eq)
+}
 
 ///|
 /// Same parent domain and Common live access. R is an original installed

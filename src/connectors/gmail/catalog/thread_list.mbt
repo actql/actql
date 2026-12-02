@@ -9,12 +9,13 @@ pub(all) struct GmailThreadListLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GmailThreadListIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
   DuplicateThread
-} derive(Eq, Debug)
+}
 
 ///|
 // List observations select dependent get targets. They contain no messages

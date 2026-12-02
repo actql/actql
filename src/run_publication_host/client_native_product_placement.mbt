@@ -1,9 +1,10 @@
 ///|
 /// Selected package role in the existing formal inventory. No I/O or authority.
+#derive(Eq, Debug)
 pub(all) enum ClientNativeProductPart {
   LauncherProduct
   PlatformProduct
-} derive(Eq, Debug)
+}
 
 ///|
 /// Closed metadata traversal for the exact two package Roots. Physical Roots,

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceExecutionRule {
   AdmitSequenceValues
   ValidateSequenceIdentities
   OrderSequenceEvents
-} derive(Eq, Debug)
+}
 
 ///|
 /// Matcher-input duties, not successful admission or an input total-order claim.

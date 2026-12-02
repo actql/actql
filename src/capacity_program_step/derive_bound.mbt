@@ -7,13 +7,14 @@ pub(all) struct DeriveBoundLimits {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum DeriveBoundIssue {
   InvalidLimits
   ReferenceWorkLimit
   Application(Issue)
   Encoding(@encode.EncodeFailure)
   Admission(@wire.Issue)
-} derive(Debug)
+}
 
 ///|
 /// An operation application constructed from checked operands. Metadata usage

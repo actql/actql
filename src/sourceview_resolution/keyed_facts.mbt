@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedFactsIssue {
   InvalidLimits
   ForeignFacts
@@ -6,7 +7,7 @@ pub(all) enum KeyedFactsIssue {
   MissingFacts(Int)
   MissingCapacity(Int)
   IncompleteResponse(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct KeyedSourceFacts {

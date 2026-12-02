@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeDecisionAnswerIssue {
   ForeignRequest
   Malformed
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct NativeAnswerBudget {

@@ -10,6 +10,7 @@ struct PreparedTimeSeries {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TimeSeriesIssue {
   InvalidTimeSeriesLimits
   InvalidTimeSeriesWiring
@@ -17,7 +18,7 @@ pub(all) enum TimeSeriesIssue {
   MissingTimeSeriesParameter(String)
   InvalidTimeSeriesParameter(String)
   InvalidTimeSeriesRange
-} derive(Eq, Debug)
+}
 
 ///|
 fn resolve_time_series_endpoint(

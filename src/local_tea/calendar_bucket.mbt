@@ -57,6 +57,7 @@ pub enum CalendarBucketPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarBucketExecutionIssue {
   InvalidCalendarBucketKernel
   InvalidCalendarBucketLimits
@@ -67,7 +68,7 @@ pub(all) enum CalendarBucketExecutionIssue {
   CalendarBucketOutput(@execution.CaptureIssue)
   CalendarBucketCompletion(@execution.TrustedOutputIssue)
   CalendarBucketExecution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn calendar_bucket_step(

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct MappingSource {
   target : String
   field : String
   null_behavior : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct MappingLimits {
@@ -16,6 +17,7 @@ pub(all) struct MappingLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingIssue {
   InvalidLimits
   BudgetExceeded
@@ -25,7 +27,7 @@ pub(all) enum MappingIssue {
   Property(PropertyIssue)
   InvalidNullBehavior(String)
   Body(WriteBodyIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Provider-owned derivation of existing mapping_contract DATA. The Host must

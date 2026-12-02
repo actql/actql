@@ -5,12 +5,14 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   fields : Int
   name_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   LimitExceeded
@@ -22,7 +24,7 @@ pub(all) enum IssueKind {
   MissingKeyField(String)
   InvalidKeyType(String)
   InputContractMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -51,6 +53,7 @@ fn plain_key_field(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyOrigin {
   InputDeclaration
   GroupResult
@@ -78,7 +81,7 @@ pub(all) enum KeyOrigin {
   TextRankResult
   SetDistinctResult
   InferResult
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum KeyProducer {

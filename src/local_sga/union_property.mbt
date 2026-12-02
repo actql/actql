@@ -48,6 +48,7 @@ priv struct UnionProperty {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionPropertyIssue {
   InvalidUnionProperty
   UnionPropertyConflict
@@ -55,7 +56,7 @@ pub(all) enum UnionPropertyIssue {
   UnionPropertyComparison(@value.CompleteEqualityIssue)
   UnionPropertyOrder(@value.CompleteOrderIssue)
   UnionPropertyArithmetic(@exact.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum UnionPropertyPoll {

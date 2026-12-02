@@ -153,19 +153,21 @@ priv enum PreparedVectorParams {
 
 ///|
 /// Runtime score decision retained by checked lowering.
+#derive(Eq, Debug)
 pub(all) enum PreparedVectorMetric {
   CosineScore
   DotScore
   L2Score
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolved pooling reduction retained by checked lowering.
+#derive(Eq, Debug)
 pub(all) enum PreparedVectorPoolMethod {
   PoolMean
   PoolSum
   PoolMax
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact checked output Carrier for this prepared vector operation.
@@ -483,13 +485,14 @@ pub fn vector_ranking_tie_break_at(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum VectorIssue {
   InvalidVectorLimits
   InvalidVectorWiring
   VectorPreparationLimit
   MissingVectorParameter(String)
   InvalidVectorParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn checked_query_values(

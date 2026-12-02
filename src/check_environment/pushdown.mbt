@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct PushdownLimits {
   max_work : Int
   max_contracts : Int
   max_operations : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PushdownIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -13,7 +15,7 @@ pub(all) enum PushdownIssueKind {
   UnsupportedBody
   CarrierMismatch
   OperationMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct PushdownIssue {

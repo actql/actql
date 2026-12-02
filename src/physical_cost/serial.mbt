@@ -7,12 +7,14 @@ pub(all) struct SerialEstimateLine {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DurationEstimate {
   Complete(Int64)
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub enum CostIssue {
   InvalidLimit
   PlanningLimit
@@ -22,16 +24,17 @@ pub enum CostIssue {
   NegativeDuration(Int)
   DurationOverflow
   InvalidPreference
-} derive(Eq, Debug)
+}
 
 ///|
 /// A cost decision is NOT semantic admission, a reservation or a dispatch token.
+#derive(Eq, Debug)
 pub enum CostChoice {
   NoCandidates
   EstimatedFastest(Int, Int64)
   HostPreferred(Int)
   Deferred
-} derive(Eq, Debug)
+}
 
 ///|
 /// Compose estimates for serial work, with no overlap/streaming assumed.

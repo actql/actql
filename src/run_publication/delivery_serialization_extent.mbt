@@ -1,11 +1,12 @@
 ///|
 /// Observations of the SAME already prepared serializer, not another schema
 /// parser, receipt or capacity. Traversal frames are construction scratch.
+#derive(Eq, Debug)
 pub(all) struct ResultDeliverySerializerExtent {
   schema : @json.CanonicalRepresentationExtent
   field_backing_slots : Int64
   field_text_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn result_delivery_serializer_extent(

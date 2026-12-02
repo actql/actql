@@ -54,12 +54,13 @@ pub fn prepare_row_delete_mapping_from_writes(
 }
 
 ///|
+#derive(Eq)
 priv enum FileMappingKind {
   FileCreate
   FileUpdate
   FileDelete
   FileUpsert
-} derive(Eq)
+}
 
 ///|
 /// Select an insert-capable Mapping for the same original complete File row.

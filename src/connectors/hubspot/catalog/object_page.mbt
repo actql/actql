@@ -11,6 +11,7 @@ pub(all) struct ObjectPageLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum ObjectPageIssue {
   DecimalCell(String, @admitted.DecimalTextIssue)
   ValueAdmission(String, @admitted.Issue)
   InvalidCursor
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observed provider identity and Common-admitted cells, not a Relation,

@@ -138,6 +138,7 @@ struct PendingSourceStateAdvance {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedRunIssuanceIssue {
   CaptureIssuanceWrongContract(String)
   CaptureIssuanceReferenceMismatch(String)
@@ -148,7 +149,7 @@ pub(all) enum CapturedRunIssuanceIssue {
   CaptureIssuanceEncoding
   CaptureIssuanceContract(PublicationContractIssue)
   CaptureIssuanceChain(RunEvidenceChainIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn captured_relation_cid(

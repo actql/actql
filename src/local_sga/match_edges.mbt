@@ -90,6 +90,7 @@ pub enum MatchEdgesPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MatchEdgesIssue {
   InvalidMatchEdgesKernel
   InvalidMatchEdgesLimits
@@ -101,7 +102,7 @@ pub(all) enum MatchEdgesIssue {
   MatchEdgesOutput(@execution.CaptureIssue)
   MatchEdgesCompletion(@execution.TrustedOutputIssue)
   MatchEdgesExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn checked_match_edges_add(left : Int, right : Int) -> Int? {

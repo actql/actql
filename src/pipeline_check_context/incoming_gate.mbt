@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct IncomingGateLimits {
   max_work : Int
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum IncomingGateIssue {

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteCredentialIssue {
   InvalidCredentialGrant
   InvalidCredentialSignature
   CredentialGrantIdentityMismatch
   CredentialGrantInactive
   CredentialUseCollision
-} derive(Eq, Debug)
+}
 
 ///|
 /// A credential grant authorizes one registered operation scope. It never
@@ -70,12 +71,13 @@ let credential_signature_units = 86
 let credential_signature_domain = "actql-remote-credential-grant-signature/0.1"
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CredentialGrantConstructionProfile {
   grant : @source.ParseLimits
   cid_units : Int
   signature_units : Int
   signature_preimage_prefix_units : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original codec bounds for constructor accounting only. No grant, scope,

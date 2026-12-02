@@ -7,12 +7,13 @@ pub type DiagnosticSource = @builder.Source
 /// The transport spelling is distinct from the structured Program parser's
 /// JSON/YAML enum. Installed Hosts provide a checked source context for query
 /// forms; the frontend itself never fetches Catalog facts or grants authority.
+#derive(Eq, Debug)
 pub(all) enum Format {
   Json
   Yaml
   Text
   Sql
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Lowered {

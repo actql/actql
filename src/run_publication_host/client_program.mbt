@@ -277,10 +277,11 @@ pub(all) enum ClientStageOwnerIssue {
 /// Checked identity components of one prepared Program. Request admission
 /// additionally binds scope, authority, grants, owner and durability; these
 /// two CIDs alone are not a complete Client request fingerprint.
+#derive(Eq, Debug)
 pub(all) struct ClientProgramIdentity {
   program_definition_cid : String
   parameter_values_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepared_client_identity(
@@ -515,10 +516,11 @@ pub(all) enum ClientPublicationLimitScope {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationLimitIssue {
   MissingPublication
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Emit the already checked publication limit for one Unit Result. Its

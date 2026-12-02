@@ -1,19 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct EffectMappingLiteralLimits {
   max_work : Int
   max_value_nodes : Int
   max_value_depth : Int
   max_value_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingLiteralIssueKind {
   InvalidLimits
   WorkLimit
   IncompatibleLiteral(String)
   RejectedNull(String)
   RequiredOmission(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectMappingLiteralIssue {
@@ -44,11 +46,12 @@ pub fn effect_mapping_literal_issue_effect(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingLiteralOrigin {
   InlineCreate
   InlineSet
   ContractRow
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum EffectMappingLiteralValue {

@@ -2,12 +2,13 @@
 // It is not absence, a write grant, an apply outcome or a physical cleanup ACK.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectTargetReadIssue {
   InvalidName
   InvalidResponse
   CapacityExceeded
   Metadata(ObjectMetadataIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Current target metadata GET, not a versioned Content request. The resulting

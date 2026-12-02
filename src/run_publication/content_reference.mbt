@@ -30,12 +30,13 @@ struct GeneratedContentReference {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GeneratedContentReferenceIssue {
   GenerationIncomplete
   InvalidBinding(String)
   Encoding
   Issuance(@admitted.ReferenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn seal_content_identity(

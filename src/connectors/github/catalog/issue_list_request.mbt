@@ -1,9 +1,10 @@
 ///|
 /// Refuse the first locator before the Site asks for read authority.
+#derive(Eq, Debug)
 pub(all) enum IssueListStartIssue {
   InvalidRepository
   InvalidPageSize
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original plain owner/repository names are in the same domain as

@@ -2,12 +2,13 @@
 /// Read-only facts of the same admitted contract. These are not heap bytes,
 /// serialization size, a lifetime transfer or authority. A Host funds its
 /// adopted representation before retaining the contract beyond its producer.
+#derive(Eq, Debug)
 pub(all) struct PublicationRepresentationExtent {
   contract_records : Int64
   contract_strings : Int64
   contract_text_utf16_units : Int64
   canonical : @json.CanonicalRepresentationExtent
-} derive(Eq, Debug)
+}
 
 ///|
 /// Include all four contract strings and the original canonical backing tree.

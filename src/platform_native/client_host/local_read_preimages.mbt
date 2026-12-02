@@ -71,6 +71,7 @@ priv struct NativeLocalReadMaterialOriginal {
 ///|
 // Historical comparison DATA only. A live File binding separately retains its
 // actual Root/Writer and cannot be reconstructed from these saved strings.
+#derive(Eq)
 priv struct NativeLocalReadFileOriginal {
   path : String
   name : String
@@ -79,7 +80,7 @@ priv struct NativeLocalReadFileOriginal {
   parent_inode : String
   writer_device : String
   writer_inode : String
-} derive(Eq)
+}
 
 ///|
 // These are private originals, not an admission or a continuing capability.

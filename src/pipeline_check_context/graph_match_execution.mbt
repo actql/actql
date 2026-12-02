@@ -2,11 +2,12 @@
 // These resources do not authorize the retired binary Graph equality consumer.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphComparisonResource {
   ComparisonWork
   RetainedComparisonState
   InputAndTemporaryBytes
-} derive(Eq, Debug)
+}
 
 ///|
 fn graph_comparison_resource(index : Int) -> GraphComparisonResource? {
@@ -19,6 +20,7 @@ fn graph_comparison_resource(index : Int) -> GraphComparisonResource? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphMatchRule {
   AdmitGraph
   SelectExistingIdentities
@@ -26,7 +28,7 @@ pub(all) enum GraphMatchRule {
   EvaluatePredicate
   OrderMatches
   EnforceMatchResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct GraphMatchCheck {

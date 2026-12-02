@@ -8,11 +8,12 @@ struct ProgramJsonInput {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramJsonInputIssue {
   Preflight(@source.JsonSourcePreflightIssue)
   Parser(@source.JsonParseControlIssue)
   Syntax(SyntaxError)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The fixed producer funds Source's original initial inventory plus the

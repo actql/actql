@@ -18,6 +18,7 @@ pub struct EffectRiskAcceptanceBody {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum EffectRiskAcceptanceIssue {
   InvalidLimits
   InvalidWire
@@ -35,7 +36,7 @@ pub(all) enum EffectRiskAcceptanceIssue {
   ForeignAuthentication
   MissingScopeAcceptance
   MissingPartialAcceptance
-} derive(Debug)
+}
 
 ///|
 fn risk_text(value : @json.CanonicalValue, field : String) -> String? {

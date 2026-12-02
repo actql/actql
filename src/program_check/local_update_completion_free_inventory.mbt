@@ -25,11 +25,12 @@ fn audit_local_update_completion_free(
 }
 
 ///|
+#derive(Eq)
 priv enum LocalMappedWriteProfile {
   UpdateOnly
   ScalarFile
   OrderedFile
-} derive(Eq)
+}
 
 ///|
 fn audit_local_mapped_write(

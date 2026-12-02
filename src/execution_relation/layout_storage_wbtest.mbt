@@ -1,11 +1,12 @@
 ///|
 // Experimental physical storage only. No product dispatch or semantic opcode.
 // All mutable buffers are sealed before a LayoutStorage is returned.
+#derive(Eq)
 priv enum LayoutCandidate {
   RowLayout
   ValueColumns
   TypedColumns
-} derive(Eq)
+}
 
 ///|
 priv enum LayoutColumn {

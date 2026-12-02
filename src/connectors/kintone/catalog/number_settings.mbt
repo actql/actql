@@ -6,11 +6,12 @@ pub(all) struct NumberSettingsLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NumberSettingsIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original live General Settings, not display metadata or authorization.

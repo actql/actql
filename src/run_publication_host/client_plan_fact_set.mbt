@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationLimitSetIssue {
   InvalidLimit
   BudgetExceeded
@@ -7,7 +8,7 @@ pub(all) enum ClientPublicationLimitSetIssue {
   UnexpectedLimit
   DuplicateLimit
   MissingLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check every Result publication limit against its canonical checked body.
@@ -69,10 +70,11 @@ pub fn admit_prepared_client_publication_limit_set(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationPlanFactIssue {
   Limits(ClientPublicationLimitSetIssue)
   Bindings(ClientPublicationBindingSetIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Owner-issued Result publication material for a private Executable Plan.
@@ -187,13 +189,14 @@ pub fn issue_prepared_client_publication_plan_facts(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationFactEntryIssue {
   BudgetExceeded
   CheckedFacts(ClientPublicationPlanFactIssue)
   UnexpectedEntry
   DuplicateEntry
   MissingEntry
-} derive(Eq, Debug)
+}
 
 ///|
 /// Validate the saved Executable Plan's Result-publication fact entries

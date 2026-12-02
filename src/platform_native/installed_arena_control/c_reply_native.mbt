@@ -1,11 +1,12 @@
 ///|
 /// Private transport tags. Prepare success is an intent, not acquired funding.
+#derive(Eq)
 pub(all) enum InstalledArenaOperation {
   Prepare
   Acquire
   Current
   Close
-} derive(Eq)
+}
 
 ///|
 /// Immutable projection of an original typed result. This is not a lifecycle

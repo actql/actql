@@ -7,10 +7,11 @@ struct ClientSourceFreeProjectBindings {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectBindingsIssue {
   InvalidBindings
   BindingsUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 // The caller already retains this exact input under its finite intake owner.

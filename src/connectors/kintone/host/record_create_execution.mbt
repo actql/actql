@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordCreateExecutionIssue {
   Catalog(@catalog.RecordCreateJsonIssue)
   MappingMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original mapped rows and same Form are checked before exposing a raw

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq)
 priv enum BoundedSequenceComparisonKind {
   IdentityComparison
   PartitionComparison
   OrderedComparison
-} derive(Eq)
+}
 
 ///|
 /// Pair and purpose remain fixed while the shared value cursor is pending.

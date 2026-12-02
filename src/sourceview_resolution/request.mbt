@@ -6,6 +6,7 @@ pub(all) struct RequestLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RequestIssueKind {
   InvalidLimits
   ForeignSource
@@ -20,7 +21,7 @@ pub(all) enum RequestIssueKind {
   IncompatibleBinding(String)
   InvalidFileListSelector
   Literal(@value.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RequestIssue {

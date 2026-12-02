@@ -10,6 +10,7 @@ struct RunStateObservation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunStateObservationIssue {
   InvalidObservation
   ForeignRun
@@ -17,7 +18,7 @@ pub(all) enum RunStateObservationIssue {
   RevisionExhausted
   InvalidPriorObservation
   ObservationEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_observation_revision(revision : Int64) -> Bool {

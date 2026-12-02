@@ -8,12 +8,13 @@
 /// cover the whole co-held fixed document forest, including literal controls;
 /// actual output String domains remain separate. This is neither one global
 /// Host fee nor an allowance for arbitrary provider callbacks.
+#derive(Eq, Debug)
 pub(all) struct TextWriterConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original emission bytes/nodes/open-container depth, not a policy ceiling.

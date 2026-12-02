@@ -116,6 +116,7 @@ pub enum EventWindowPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EventWindowIssue {
   InvalidEventWindowKernel
   InvalidEventWindowLimits
@@ -127,7 +128,7 @@ pub(all) enum EventWindowIssue {
   EventWindowWorkspaceLimit
   EventWindowOutput(@records.Issue)
   EventWindowExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn event_window_coordinate(

@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectSetApplyReceiptBindingIssue {
   SetReceipt(PublicationContractIssue)
   MemberReceipt(Int, EffectApplyReceiptBindingIssue)
@@ -10,16 +11,17 @@ pub(all) enum EffectSetApplyReceiptBindingIssue {
   ForeignMemberReceipt(Int)
   MemberStateMismatch(Int)
   SetStatusMismatch
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectSetApplyReceiptIssuanceIssue {
   InvalidInventory
   MemberReceipt(Int, EffectApplyReceiptBindingIssue)
   Receipt(PublicationContractIssue)
   References(EffectSetApplyReceiptBindingIssue)
   Encoding
-} derive(Debug)
+}
 
 ///|
 fn effect_receipt_has_state(

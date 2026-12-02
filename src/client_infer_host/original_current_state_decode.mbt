@@ -22,6 +22,7 @@ struct OriginalModelCurrentStateDecode {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalModelCurrentStateDecodeIssue {
   Original(@resources.OriginalReadIssue)
   Parse(@source.ParseError)
@@ -32,7 +33,7 @@ pub(all) enum OriginalModelCurrentStateDecodeIssue {
   InvalidRecord
   WorkLimit
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum OriginalModelCurrentStateDecodePoll {

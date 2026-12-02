@@ -1,15 +1,17 @@
 ///|
 /// Cumulative work budgets, independent of retained output-tree admission.
 /// Nodes include visited nodes and temporary allocations inside text parsing.
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_nodes : Int
   max_depth : Int
   max_text_bytes : Int
   max_tokens : Int
   tree : @decode.Limits
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   Decode(@decode.IssueKind)
@@ -23,17 +25,18 @@ pub(all) enum IssueKind {
   InvalidItemContract
   BudgetExceeded
   Text(@text.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 /// range is relative to a decoded expression string, never a JSON/YAML byte
 /// offset. path/span identify the original containing source slot.
+#derive(Eq, Debug)
 pub(all) struct Issue {
   kind : IssueKind
   path : Array[@source.PathSegment]
   span : @source.Span
   range : @text.Range?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original source handle. Range is decoded Unicode scalars, never file bytes.
@@ -75,11 +78,12 @@ struct Expression {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   nodes : Int
   text_bytes : Int
   tokens : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn usage(expression : Expression) -> Usage {

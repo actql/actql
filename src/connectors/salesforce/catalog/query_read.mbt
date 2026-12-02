@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum QueryReadIssue {
   InvalidLimits
   InvalidQuery
@@ -10,7 +11,7 @@ pub(all) enum QueryReadIssue {
   PageLimit
   RowLimit
   Page(QueryPageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One query and its locator chain. A new query is a new observation, even

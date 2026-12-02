@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReconciledIssue {
   InvalidLimits
   ForeignProgram
@@ -12,7 +13,7 @@ pub(all) enum ReconciledIssue {
   ForeignSourceEnvironment
   SourceViewAttachment(Int, @sourceviews.PipelineIssue)
   SourceViewUses(Int, @sourceviews.UseIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct ReconciledContexts {

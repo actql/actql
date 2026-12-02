@@ -1,6 +1,7 @@
 ///|
 /// Internal transitions of the existing pause/resume interval. These are not
 /// public receipts or Run status: terminal Result publication stays upstream.
+#derive(Eq, Debug)
 pub(all) enum CapturedTaskControlPhase {
   Paused
   Running
@@ -9,17 +10,19 @@ pub(all) enum CapturedTaskControlPhase {
   PausePending
   Completed
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedTaskControlCommand {
   Pause
   ResumeStep
   ResumeBefore(Int, Int)
   ResumeTerminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedTaskControlIssue {
   NotPrepared
   ForeignOwner
@@ -32,7 +35,7 @@ pub(all) enum CapturedTaskControlIssue {
   ControlRevisionExhausted
   InvalidTransition
   Resource(@resources.LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Only the SAME installed hook retains this state, never an exported alias.

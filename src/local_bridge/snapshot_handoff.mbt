@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum GraphSnapshotHandoffPhase {
   Saving
   Saved
@@ -8,7 +9,7 @@ priv enum GraphSnapshotHandoffPhase {
   Taken
   Rejected
   Closed
-} derive(Eq)
+}
 
 ///|
 /// An operation on the existing Graph retention owner. The trusted checked

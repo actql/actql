@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum BindingsIssue {
   InvalidLimits
   WorkLimit
   ProgramBinding(@references.BindingIssue)
   StageBinding(Int, @references.BindingIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct BoundOperations {

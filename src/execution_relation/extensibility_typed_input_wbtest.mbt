@@ -7,12 +7,13 @@ priv struct ExtNumberInput {
 }
 
 ///|
+#derive(Eq, Debug)
 priv enum ExtInputIssue {
   Shape
   UnsupportedColumn(Int)
   InvalidCell(Int, Int)
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 // Account the retained inlet buffers separately from the sealed destination.

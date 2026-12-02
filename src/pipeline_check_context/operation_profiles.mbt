@@ -1,20 +1,22 @@
 ///|
 /// Additional checker declarations for pure operations. VecA and text-time
 /// declarations are shared with the preparation's expression profile checks.
+#derive(Eq, Debug)
 pub(all) struct PureOperationProfiles {
   rela : Bool
   sga : Bool
   tea : Bool
   calendar : Bool
   text_rank : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationProfilesIssue {
   InvalidLimits
   BudgetExceeded
   UnsupportedProfile(Int, Int, Int, @pipeline.OperationProfile)
-} derive(Eq, Debug)
+}
 
 ///|
 struct OperationProfileChecks {

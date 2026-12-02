@@ -11,13 +11,15 @@ struct TraversalHop {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphPathMode {
   Walk
   Trail
   Acyclic
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraverseObligation {
   AdmitTraversalGraph
   RespectTraversalHopBounds
@@ -31,7 +33,7 @@ pub(all) enum TraverseObligation {
   ResolveTraversalResources
   ResolveGraphTraversalProfile
   ShortestRequirement(ShortestObligation)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedTraverse {

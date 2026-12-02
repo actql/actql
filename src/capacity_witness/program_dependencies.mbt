@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramDependencyIssue {
   InvalidLimits
   BudgetExceeded
@@ -7,7 +8,7 @@ pub(all) enum ProgramDependencyIssue {
   ConflictingIdentity(String)
   InvalidMinimum(String)
   Extension(ProgramExtensionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A closed union of admitted bodies, with its exact source collections retained.

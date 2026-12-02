@@ -1,6 +1,7 @@
 ///|
 // Shapes fixed in columnar-experiment.json. These are workload fixtures, not
 // alternative semantic rules or a backend-specific source program.
+#derive(Eq)
 priv enum NumericLayoutWorkload {
   NarrowProjection
   NullableProjection
@@ -15,7 +16,7 @@ priv enum NumericLayoutWorkload {
   ConditionalFrames
   OrderedFrames
   LongFrames
-} derive(Eq)
+}
 
 ///|
 fn numeric_layout_fixture(

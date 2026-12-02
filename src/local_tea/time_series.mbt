@@ -40,6 +40,7 @@ pub enum TimeSeriesPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TimeSeriesExecutionIssue {
   InvalidSeriesKernel
   InvalidSeriesLimits
@@ -48,7 +49,7 @@ pub(all) enum TimeSeriesExecutionIssue {
   SeriesOutput(@execution.CaptureIssue)
   SeriesCompletion(@execution.TrustedOutputIssue)
   SeriesExecution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn time_series_step(

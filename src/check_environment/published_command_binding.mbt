@@ -1,11 +1,13 @@
 ///|
 /// An explicit interpretation mode, never a target value or authority.
+#derive(Eq, Debug)
 pub(all) enum PublishedCommandBindingMode {
   Installation
   Identifier
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublishedCommandBindingIssue {
   InvalidLimit
   WorkLimit
@@ -14,7 +16,7 @@ pub(all) enum PublishedCommandBindingIssue {
   InvalidIdentifierType(@value_contract.AdmissionError)
   UnsupportedIdentifierDomain
   Command(CommandTargetIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retains the exact original Command/Catalog/environment and checked domain.

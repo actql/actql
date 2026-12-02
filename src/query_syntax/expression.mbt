@@ -7,14 +7,16 @@ pub(all) struct ExpressionLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct NamePart {
   value : String
   quoted : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 // This source AST is not a checked expression or an execution capability.
 // Child indices belong to the containing Expression owner, never another AST.
+#derive(Eq, Debug)
 pub(all) enum ExpressionKind {
   Null
   Boolean(Bool)
@@ -45,9 +47,10 @@ pub(all) enum ExpressionKind {
   SimpleCase(Int, Array[(Int, Int)], Int)
   Cast(Int, CastType)
   Interval(Int, String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ArrayElementType {
   Boolean
   String
@@ -55,9 +58,10 @@ pub(all) enum ArrayElementType {
   Timestamp
   Json
   Signed64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CastType {
   Boolean
   String
@@ -66,7 +70,7 @@ pub(all) enum CastType {
   Timestamp
   Decimal(Int, Int)
   Array(ArrayElementType)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ExpressionNode {

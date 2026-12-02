@@ -1,25 +1,29 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_work : Int
   max_text_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   text_bytes : Int
   nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContractSegment {
   Item
   Field(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -27,7 +31,7 @@ pub(all) enum IssueKind {
   InvalidName(String)
   MissingField(@schema.Side, @schema.FieldName)
   IncompatibleContracts(@schema.FieldName, Array[ContractSegment])
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -38,12 +42,13 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateInputRows
   PreserveLeftThenRightOrder
   ResolveOutputEnvelope
   ResolveIdentityAndCompleteness
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local schema positions, not physical row offsets or semantic identities.

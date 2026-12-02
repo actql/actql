@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeSignatureIssue {
   UnsupportedTarget
   InvalidInput
@@ -10,7 +11,7 @@ pub(all) enum NativeSignatureIssue {
   Signing(String)
   CleanupPending
   CloseUnconfirmed(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Both ready and partial receivers remain with the same installed owner until

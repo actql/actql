@@ -85,29 +85,32 @@ pub enum Payload {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_nodes : Int
   max_references : Int
   max_work : Int
   max_identifier_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   nodes : Int
   references : Int
   work : Int
   identifier_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
   OperationNotImplemented
   InvalidCheckedWiring
   IdentifierCollision
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

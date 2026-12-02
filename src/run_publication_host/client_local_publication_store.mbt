@@ -1,11 +1,12 @@
 ///|
 /// The physical Host observes these identities for the generated Publication
 /// Store location while it owns the original installation. DB size is mutable.
+#derive(Eq)
 pub(all) struct ClientLocalPublicationStorePhysical {
   installation_root : (UInt64, UInt64)
   managed_root : (UInt64, UInt64)
   database : (UInt64, UInt64)
-} derive(Eq)
+}
 
 ///|
 /// The selected Publication Store retains the admitted installation and the
@@ -19,11 +20,12 @@ struct ClientLocalPublicationStoreOriginal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalPublicationStoreIssue {
   ForeignInstallation
   ForeignStore
   InvalidBinding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Expected namespace/authority come from the existing admitted Runtime;

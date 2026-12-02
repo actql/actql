@@ -1,19 +1,22 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_work : Int
   max_text_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   text_bytes : Int
   nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -29,7 +32,7 @@ pub(all) enum IssueKind {
   NotAuthorOrderable(String)
   InvalidGuard
   UnknownParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -63,12 +66,14 @@ pub struct OrderTerm {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Guard {
   Literal(Int64)
   Parameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ResolveTotalOrder
   ResolveItemLimit
@@ -76,7 +81,7 @@ pub(all) enum Obligation {
   ValidateOutputsBeforeConsumers
   PropagatePolicyAndCompleteness
   BindGuard(String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedNest {

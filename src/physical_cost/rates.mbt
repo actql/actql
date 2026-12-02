@@ -15,12 +15,13 @@ struct RateSchedule {
 }
 
 ///|
+#derive(Eq, Debug)
 pub enum RateIssue {
   InvalidQuantity
   InvalidCoefficient
   Overflow
   Coverage(CostIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The implementation supplies its work inventory. Validate before copying;

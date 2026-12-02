@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ValueEncodingPhase {
   ResolveValueEncoding
   BeginValueEncoding
@@ -7,7 +8,7 @@ priv enum ValueEncodingPhase {
   EndValueEncoding
   FinishValueEncoding
   ValueEncodingFinished
-} derive(Eq)
+}
 
 ///|
 /// A staged operation of this Storage owner's existing bounded wire sink.

@@ -11,6 +11,7 @@ struct RunEvidenceValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunEvidenceValueIssue {
   UnknownRunEvidence
   RunEvidenceInvalidLimits
@@ -22,7 +23,7 @@ pub(all) enum RunEvidenceValueIssue {
   RunEvidenceEncoding
   RunEvidenceReferenceMismatch(String)
   RunEvidenceContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn run_evidence_identity_field(name : String) -> String? {

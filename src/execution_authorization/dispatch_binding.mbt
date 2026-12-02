@@ -11,12 +11,13 @@ pub struct DispatchAuthorization {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DispatchBindingIssue {
   InvalidSubject
   Denied
   UnresolvedDelegation
   ForeignDecision
-} derive(Eq, Debug)
+}
 
 ///|
 /// Re-evaluate the exact tuple. A Host permit cannot override account denial,

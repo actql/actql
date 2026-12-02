@@ -84,6 +84,7 @@ pub enum MatchNodesPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MatchNodesIssue {
   InvalidMatchNodesKernel
   InvalidMatchNodesLimits
@@ -96,7 +97,7 @@ pub(all) enum MatchNodesIssue {
   MatchNodesOutput(@execution.CaptureIssue)
   MatchNodesCompletion(@execution.TrustedOutputIssue)
   MatchNodesExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn checked_match_nodes_add(left : Int, right : Int) -> Int? {

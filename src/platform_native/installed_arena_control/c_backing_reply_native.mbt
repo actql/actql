@@ -1,12 +1,13 @@
 ///|
 /// Private loan transport tags; these are not Run or execution outcomes.
+#derive(Eq)
 pub(all) enum InstalledArenaBackingOperation {
   BorrowBacking
   ObserveBacking
   ReturnBacking
   EnterBackingScope
   LeaveBackingScope
-} derive(Eq)
+}
 
 ///|
 /// Data projection retaining the existing nominal Host and SharedBorrow. It

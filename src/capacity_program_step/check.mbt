@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   MissingStep
   SubjectMismatch
@@ -27,7 +28,7 @@ pub(all) enum Issue {
   OperandWorkLimit
   MissingJoinUniqueness
   InvalidSeriesCount(@series.CountIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// An owner-relative operation application, not a Program identity or Plan.

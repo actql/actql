@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_work : Int
   max_slots : Int
   max_references : Int
   max_pointer_units : Int
   max_direct_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   ForeignRoot
@@ -15,7 +17,7 @@ pub(all) enum Issue {
   Slots(@pipeline.ExpressionSlotIssue)
   Syntax(@expression.Issue)
   References(@references.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct Collected {

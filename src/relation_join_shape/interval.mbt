@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalMode {
   PointInInterval
   Overlap
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TemporalOperand {
   Point(@schema.FieldName)
   Interval(@schema.FieldName, @schema.FieldName)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedIntervalJoin {

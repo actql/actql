@@ -1,11 +1,12 @@
 ///|
 /// Immutable transport of the existing Runtime Owner's result. This is not a
 /// new installation, resource, current-policy or cleanup authority.
+#derive(Eq)
 pub(all) enum NativeLocalPackagedRuntimeOperation {
   CapturePackagedRuntime
   ObservePackagedRuntime
   ClosePackagedRuntime
-} derive(Eq)
+}
 
 ///|
 struct NativeLocalPackagedRuntimeReply {

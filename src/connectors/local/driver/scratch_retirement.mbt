@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum LocalManagedScratchPhase {
   Bridges
   Imports
@@ -6,7 +7,7 @@ priv enum LocalManagedScratchPhase {
   Cids
   Issuers
   Retired
-} derive(Eq)
+}
 
 ///|
 /// Cursor over the existing driver's roots, not a new custody owner or ledger.

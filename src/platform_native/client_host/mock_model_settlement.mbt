@@ -8,12 +8,13 @@ let native_mock_model_evidence_key_codec_limits : (Int, Int, Int) = (
 ///|
 // One closed scalar in the existing settlement. Prelude is sticky (no retry)
 // but has not entered a Store constructor; its captured Read owns any failure.
+#derive(Eq)
 priv enum NativeMockModelStorePhase {
   ModelStoreUnstarted
   ModelStorePrelude
   ModelStoreEntered
   ModelStoreAcknowledged
-} derive(Eq)
+}
 
 ///|
 // A retained child of the existing Native Model caller. Store children own

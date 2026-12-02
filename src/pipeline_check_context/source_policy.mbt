@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourcePolicyIssue {
   InvalidLimits
   ForeignContext
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct SourcePolicyContext {

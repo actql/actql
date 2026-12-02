@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConsumerCoverageIssue {
   InvalidLimits
   WorkLimit
@@ -7,7 +8,7 @@ pub(all) enum ConsumerCoverageIssue {
   ForeignPolicy
   DuplicateConsumer(Int)
   UnconsumedLimit(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Consumption for Graph input, sequence, join and traversal.

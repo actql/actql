@@ -1,12 +1,13 @@
 ///|
 // Original checked Row Source and Local Task owners. The byte-only pressure
 // reproduces a fixed ordinary Host prefix, not an execution/permission grant.
+#derive(Eq)
 priv enum ManagedImportDataCase {
   Complete
   RefuseImport
   CancelImport
   RefuseCapture
-} derive(Eq)
+}
 
 ///|
 fn managed_import_data_chain(

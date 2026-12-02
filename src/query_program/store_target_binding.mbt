@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum StoreTargetIssue {
   InvalidPublication
   ForeignEnvironment
@@ -7,7 +8,7 @@ pub(all) enum StoreTargetIssue {
   UnresolvedMapping
   AmbiguousMapping
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct StoreTargetCandidate {

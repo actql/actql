@@ -1,13 +1,14 @@
 ///|
 /// A response to an exact Output observation, not execution or release
 /// authority. Issuers must commit acceptance before emitting Accepted.
+#derive(Eq, Debug)
 pub(all) enum RemoteOutputReportReply {
   Accepted
   Refused(String)
   /// Internal durable marker: retry the original report while retaining the
   /// last checked refusal for inspection. This is never a wire ACK.
   Retry(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn output_report_reply_reason_valid(reason : String) -> Bool {

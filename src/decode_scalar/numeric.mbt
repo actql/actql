@@ -69,11 +69,12 @@ pub fn read_hex_uint64(text : String) -> UInt64? {
 
 ///|
 /// Local errors for canonical signed decimal Int64 text, not the Decimal type.
+#derive(Eq, Debug)
 pub(all) enum DecimalIssue {
   InvalidSyntax
   NonCanonical
   RangeExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check syntax, canonical spelling, then Int64 range before arithmetic.

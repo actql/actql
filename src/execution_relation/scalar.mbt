@@ -10,11 +10,12 @@ pub(all) enum Value {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ScalarIssue {
   InvalidOperand
   ArithmeticFailure
   ComparisonDomainNotImplemented
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum ComparisonChargeIssue {

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum WiringIssue {
   InvalidLimits
   ForeignSource
   ForeignOrders(Int)
   InconsistentUsage
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct WiredStages {

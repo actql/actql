@@ -1,21 +1,24 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObservationIssue {
   InvalidObservationBudget
   ObservationBudgetUnavailable
   ForeignObservationCustody
   ObservationRecordLimit
   ObservationRunLimit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObservationCharge {
   ObservationCharged
   ObservationRepeated
-} derive(Eq, Debug)
+}
 
 ///|
 /// Optional storage copies these finite fields exactly. Missing custody is not
 /// a zero balance. Run/request identity is independent of observation scope.
+#derive(Eq, Debug)
 pub(all) struct ObservationBudgetSnapshot {
   scope_key : String
   request_key : String
@@ -24,7 +27,7 @@ pub(all) struct ObservationBudgetSnapshot {
   records : Int
   bytes : Int
   fact_hashes : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 struct ObservationBudget {

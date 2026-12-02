@@ -1,8 +1,9 @@
 ///|
 /// A normalization failure at a zero-based UTF-16 code-unit offset.
+#derive(Eq, Debug)
 pub(all) enum TextNormalizationError {
   UnpairedSurrogate(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 fn lookup_int(keys : FixedArray[Int], needle : Int) -> Int? {

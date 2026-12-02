@@ -9,6 +9,7 @@ pub(all) struct DescriptionLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DescriptionIssue {
   InvalidLimits
   DescriptionLimit
@@ -22,7 +23,7 @@ pub(all) enum DescriptionIssue {
   UnknownColumn(String)
   UnsupportedColumn(String, String)
   InvalidContract(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Configured names are routing DATA, never an adopted installation or grant.

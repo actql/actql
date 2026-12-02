@@ -3,6 +3,7 @@
 /// issuer capability: consumers must obtain it from their bound read, rather
 /// than accept a caller-supplied record as evidence. Depth is a conservative
 /// successful admission depth, not a measured exact maximum.
+#derive(Eq, Debug)
 pub(all) struct ManagedColumnMeasurement {
   rows : Int
   bytes : Int
@@ -10,7 +11,7 @@ pub(all) struct ManagedColumnMeasurement {
   max_value_bytes : Int
   null_rows : Int
   admitted_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Finite checked projection/rename/copy only. No row selection is inferred.

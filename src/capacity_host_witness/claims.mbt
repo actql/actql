@@ -7,13 +7,14 @@ pub(all) struct BindingLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BindingIssue {
   InvalidBindingLimits
   BindingBudgetExceeded
   DuplicatePolicy(String)
   MissingPolicy(Int, String)
   InvalidHostSource(Int, Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Host-source bodies bound within a dependency-checked collection. Other

@@ -1,9 +1,10 @@
 ///|
 /// Exact file identity supplied by the admitted physical adapter.
+#derive(Eq)
 pub(all) struct ClientJournalPhysicalDatabaseIdentity {
   device : UInt64
   inode : UInt64
-} derive(Eq)
+}
 
 ///|
 /// The existing Store adapter binds one token per admitted physical open.

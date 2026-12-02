@@ -13,6 +13,7 @@ priv struct ActionSet {
 }
 
 ///|
+#derive(Eq)
 priv enum ApplyPhase {
   AdmitNodeActions
   AdmitEdgeActions
@@ -24,7 +25,7 @@ priv enum ApplyPhase {
   AppendRecord
   TargetSnapshot
   ApplyFinished
-} derive(Eq)
+}
 
 ///|
 /// One provisional builder from the existing Graph storage owner. No result is

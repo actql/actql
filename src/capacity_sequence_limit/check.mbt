@@ -1,10 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Scope {
   MatchesPerKey
   OutputRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   WorkLimit
@@ -19,7 +21,7 @@ pub(all) enum Issue {
   CandidateScopeMismatch(Scope, Int)
   ForeignGuardOwner
   MissingGuard(Scope)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local consumer association, not Host authority or runtime enforcement.

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TableContractIssue {
   InvalidLimits
   InvalidWire
@@ -6,7 +7,7 @@ pub(all) enum TableContractIssue {
   InvalidIdentity
   ForeignOperation
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Content admission only. This is not approval, a dispatch claim, current

@@ -16,6 +16,7 @@ struct RetainedCompletionEvidence {
 /// Transportable facts only, not a completion/retention/admission grant. An
 /// installed Host must separately bind the issuing execution, exact producer,
 /// output occurrence and physical holding. Equal descriptors confer no rights.
+#derive(Eq, Debug)
 pub(all) struct RetainedCompletionDescriptor {
   registry_cid : String
   values_contract_cid : String
@@ -28,15 +29,16 @@ pub(all) struct RetainedCompletionDescriptor {
   nodes : Int
   depth : Int
   values : ValueUsage
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RetainedCompletionEvidenceIssue {
   Unavailable
   NotRetained
   MetadataLimit
   InvalidTarget
-} derive(Eq, Debug)
+}
 
 ///|
 /// Snapshot only while the exact result and retained copy remain available.

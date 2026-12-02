@@ -1,22 +1,24 @@
 ///|
 /// Closed original-identity projection only. Neither these fields nor their
 /// CID prove durable first start, current permission or Provider entry.
+#derive(Eq, Debug)
 pub(all) struct LocalPreparationFenceFields {
   client_request_intent_cid : String
   client_request_scope_cid : String
   operation_occurrence_cid : String
   run_invocation_cid : String
   unit_definition_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 // An admitted value identity, not the operational token retained by Native
 // Work. Reading a public preimage cannot mint or reconstruct that token.
+#derive(Eq, Debug)
 struct LocalPreparationFenceIdentity {
   fields : LocalPreparationFenceFields
   body : String
   cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_local_preparation_fence_identity(

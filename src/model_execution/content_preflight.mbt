@@ -15,6 +15,7 @@ pub struct ModelContentInput {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelContentIssue {
   Request
   Role
@@ -30,7 +31,7 @@ pub(all) enum ModelContentIssue {
   ChunkLimit
   ContentIdentity
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Incremental exact-byte validation; the existing physical cursor retains

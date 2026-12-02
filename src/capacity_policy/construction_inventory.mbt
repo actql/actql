@@ -3,6 +3,7 @@
 /// writer/hash scratch are separate phases, never a zero-cost implication of
 /// these retained facts. This inventory uses the selected logical record model,
 /// not a backend allocator or process-memory claim.
+#derive(Eq, Debug)
 pub(all) struct PolicyConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
@@ -18,7 +19,7 @@ pub(all) struct PolicyConstructionInventory {
   source_depth_upper : Int
   map_entries_upper : Int
   map_backing_slots_upper : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Quote before serializing or readmitting the installed scalar-only policy.

@@ -16,10 +16,11 @@ pub enum Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ScanMode {
   Snapshot
   Changes
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Declaration {

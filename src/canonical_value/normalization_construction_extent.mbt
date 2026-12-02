@@ -4,6 +4,7 @@
 /// representation units, not byte prices, an allocator/RSS claim or a grant.
 /// The pinned JS concat and non-JS UInt16-buffer recipes have the same bound;
 /// their different backing overlaps are justified separately below.
+#derive(Eq, Debug)
 pub(all) struct NormalizationConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
@@ -12,7 +13,7 @@ pub(all) struct NormalizationConstructionExtent {
   // A retained-output bound, not an additional scratch charge. This lets
   // callers inventory all returned keys without copying the Unicode rule.
   max_output_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bound the existing Unicode 16 NFC constructor, followed by LF folding.

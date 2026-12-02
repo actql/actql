@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedRowResponseIssue {
   InvalidLimits
   CorrelationArity
@@ -7,7 +8,7 @@ pub(all) enum KeyedRowResponseIssue {
   CorrelationMismatch(Int)
   Equality(@value.CompleteEqualityIssue)
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Validation of one physical response against one retained request. This

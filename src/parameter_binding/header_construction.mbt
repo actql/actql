@@ -2,10 +2,11 @@
 /// Actual Header constructor storage plus its selected name-sort width. The
 /// sorting algorithm belongs to its existing pinned builtin owner. These are
 /// DATA quantities, never a substitute for the Header's original typed result.
+#derive(Eq, Debug)
 pub(all) struct DeclarationHeaderConstructionInventory {
   storage : @shape.CollectionConstructionExtent
   sort_fields : Int
-} derive(Eq, Debug)
+}
 
 ///|
 // Sole original empty/count guard, shared with its constructor selection.

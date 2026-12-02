@@ -12,11 +12,12 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
 ///|
 /// The adopted role inventory selects the command's settings input. Its
 /// physical contents and the current Account still belong to their Read.
+#derive(Eq, Debug)
 pub(all) enum ClientLocalRetainedProductSettings {
   SdkProduct
   SdkEffectProduct(Array[String])
   OperatorProduct(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_product_manifest_names(

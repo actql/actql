@@ -51,6 +51,7 @@ struct CapturedEffectProposalPlan {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectProposalIssue {
   InvalidMember
   NotReady
@@ -64,7 +65,7 @@ pub(all) enum CapturedEffectProposalIssue {
   Create(@results.EffectCreateRowIssue)
   Command(@results.EffectCommandRowIssue)
   SelectorEncoding
-} derive(Debug)
+}
 
 ///|
 /// Select the checked Plan once for a live captured source before the private
@@ -418,13 +419,14 @@ pub fn cancel_captured_effect_proposal_plan(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectPlanInventoryIssue {
   InvalidLimits
   CapacityExceeded
   ForeignProof(Int)
   DuplicateProof(Int)
   MissingProof(Int)
-} derive(Debug)
+}
 
 ///|
 pub(all) enum CapturedEffectPlanVerifyIssue {

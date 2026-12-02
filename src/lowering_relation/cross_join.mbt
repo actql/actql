@@ -16,12 +16,13 @@ pub struct CrossJoinField {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CrossJoinIssue {
   InvalidLimits
   PreparationLimit
   InvalidCheckedShape
   InvalidGuard
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_cross_join(

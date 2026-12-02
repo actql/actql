@@ -5,12 +5,13 @@ pub(all) struct ClosureLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClosureIssue {
   InvalidClosureLimits
   ClosureBudgetExceeded
   UnresolvedEnforcement(Int, String)
   InvalidArithmetic(@arithmetic.ReferenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Canonical claims with a complete checked arithmetic graph. External sources,

@@ -12,6 +12,7 @@ pub struct ClientProjectLocalFileCheck {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientProjectLocalFileCheckIssue {
   InvalidCatalog
   ConstructionQuote
@@ -20,7 +21,7 @@ pub(all) enum ClientProjectLocalFileCheckIssue {
   PublicationLimit
   PublicationAlias
   Publication
-} derive(Debug)
+}
 
 ///|
 /// Quote generated aliases before projecting any Account-visible member. This

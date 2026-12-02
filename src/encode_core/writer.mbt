@@ -1,13 +1,14 @@
 ///|
 /// Stateful bounded JSON emission. A failed operation closes the writer.
 /// Errors are typed; partial output is never available through finalization.
+#derive(Eq, Debug)
 pub(all) suberror EncodeFailure {
   InvalidStructure
   InvalidUnicode
   InvalidNumber
   OutputLimit
   ClosedWriter
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum Frame {

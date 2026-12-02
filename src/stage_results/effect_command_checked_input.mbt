@@ -10,6 +10,7 @@ struct EffectCommandCheckedInput {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCommandCheckedInputIssue {
   InvalidLimits
   FieldLimit
@@ -19,7 +20,7 @@ pub(all) enum EffectCommandCheckedInputIssue {
   InvalidReadUsage
   InvalidInputContract
   ValueLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Materialize only the authored, present inputs of the original binding.

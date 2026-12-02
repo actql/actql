@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectImportedEvidenceIssue {
   Invocation(ClientEffectLocalInvocationIssue)
   MissingScope
   IncompatibleScope
   Relation(@publication.AcquisitionRelationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Dependency edges originate in actual retained import observations. This

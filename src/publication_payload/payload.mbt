@@ -1,13 +1,15 @@
 ///|
+#derive(Debug)
 pub(all) enum PublicationPayloadIssue {
   InvalidRequest
   InvalidRecord
   InvalidTransition
   IdentityMismatch
   StateCollision
-} derive(Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationPayloadState {
   Intent
   Reserved
@@ -15,7 +17,7 @@ pub(all) enum PublicationPayloadState {
   Sealed
   Reclaiming
   Reclaimed
-} derive(Eq, Debug)
+}
 
 ///|
 struct PublicationPayloadRequest {
@@ -34,17 +36,19 @@ struct PublicationPayloadRequest {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PublicationPayloadGeneration {
   device : UInt64
   inode : UInt64
   size : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PublicationPayloadOwnership {
   device : UInt64
   inode : UInt64
-} derive(Eq, Debug)
+}
 
 ///|
 struct PublicationPayloadRecord {

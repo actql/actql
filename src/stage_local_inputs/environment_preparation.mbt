@@ -2,6 +2,7 @@
 /// Actual Local constructor progress, not Resource ownership, permission or
 /// physical retirement. Fund each selected step and its borrowed frame before
 /// entry. A nested failure has no invented zero work or completed Usage.
+#derive(Eq, Debug)
 pub(all) enum LocalEnvironmentPhase {
   LocalEnvironmentIndex
   LocalEnvironmentGroups
@@ -13,7 +14,7 @@ pub(all) enum LocalEnvironmentPhase {
   LocalEnvironmentFailed
   LocalEnvironmentTransferred
   LocalEnvironmentRetired
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct LocalEnvironmentArguments {

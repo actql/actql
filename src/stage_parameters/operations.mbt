@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationsIssue {
   InvalidLimits
   PipelineCountMismatch
@@ -6,16 +7,17 @@ pub(all) enum OperationsIssue {
   WorkLimit
   Stage(Int, Issue)
   References(@references.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct OperationsUsage {
   work : Int
   slots : Int
   references : Int
   pointer_units : Int
   direct_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct CollectedOperations {

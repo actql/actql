@@ -1,11 +1,12 @@
 ///|
+#derive(Debug)
 pub enum RecordCreateOutcomeIssue {
   MappingMismatch
   ForeignPreview
   Values(@catalog.RecordCreateJsonIssue)
   Response(@catalog.RecordMutationIssue)
   Preview(@publication.EffectRowOutcomeIssue)
-} derive(Debug)
+}
 
 ///|
 /// One typed projection retaining the same admitted Preview, original Mapping,

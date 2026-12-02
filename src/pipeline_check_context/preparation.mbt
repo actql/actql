@@ -1,5 +1,6 @@
 ///|
 /// Independent accounting dimensions; none is a physical heap ceiling.
+#derive(Eq, Debug)
 pub(all) struct PreparationBudget {
   work : Int
   text_bytes : Int
@@ -9,15 +10,16 @@ pub(all) struct PreparationBudget {
   local_input_nodes : Int
   pattern_ast_bytes : Int
   pattern_ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   ForeignSelectedPolicy
   ForeignExpressionProfiles
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Owned assembly, not a lowering-ready Program or an execution permit.

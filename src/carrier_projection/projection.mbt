@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Events
   Vectors
   NodeRows
   EdgeRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +20,7 @@ pub(all) enum IssueKind {
   OutputTypeConflict(@row.FieldName)
   UnknownDefinition(String)
   UnknownLabel(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -36,11 +38,12 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedProjection {

@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TargetMembershipIssue {
   InvalidVisit
   InvalidClaim
   ForeignConsumer
   ForeignBound
-} derive(Eq, Debug)
+}
 
 ///|
 struct TargetMembership {

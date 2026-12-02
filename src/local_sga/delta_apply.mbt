@@ -25,6 +25,7 @@ struct DeltaApplyExecution {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaApplyIssue {
   InvalidDeltaApplyKernel
   DeltaApplyInvalidInput
@@ -34,7 +35,7 @@ pub(all) enum DeltaApplyIssue {
   DeltaApplyKernel(@delta.Issue)
   DeltaApplyOutput(@graph.Issue)
   DeltaApplyExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum DeltaApplyPoll {

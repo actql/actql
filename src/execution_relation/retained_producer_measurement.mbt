@@ -261,6 +261,7 @@ fn project_retained_value_measurement(
 /// Canonical per-value facts for one receiving column of a reused retained read.
 /// The bound is a successful ceiling over the measured values, not an exact
 /// maximum; depth is a conservative admission depth. Not an issuer capability.
+#derive(Eq, Debug)
 pub(all) struct RetainedColumnMeasurement {
   rows : Int
   bytes : Int
@@ -268,7 +269,7 @@ pub(all) struct RetainedColumnMeasurement {
   null_rows : Int
   value_bytes_bound : Int
   depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Facts only from the live exact representation this scan is already bound to

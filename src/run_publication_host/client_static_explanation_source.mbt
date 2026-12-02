@@ -10,13 +10,14 @@ struct ClientStaticEffectExplanationOriginal {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientStaticExplanationSourceIssue {
   Plan(ClientEffectfulStaticPlanIssue)
   ComputationPlan(ClientInteractivePlanIssue)
   ForeignOriginal
   WorkLimit
   Encoding(@encode.EncodeFailure)
-} derive(Debug)
+}
 
 ///|
 /// Borrow the logical map emitted by the existing static Plan issuer. The

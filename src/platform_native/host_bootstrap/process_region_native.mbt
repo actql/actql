@@ -48,11 +48,12 @@ struct NativeBackedProcessRegion[T, C] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeBackedProcessRegionIssue {
   Domain(NativeBackedExecutionIssue)
   Process(@executor.NativeExecutorSlotIssue)
   OriginalChild(@resources.ImportedChildLedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum NativeBackedProcessRegionAcquisition[T, C] {

@@ -9,11 +9,12 @@ pub struct ClientProjectLocalFiles {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectLocalFilesIssue {
   InvalidLocalFilesConnection
   LocalFilesVersionUnavailable
   CsvTable(@row_host.LocalCsvTableIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_project_local_files_issue_code(

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectAcquiredEvidenceIssue {
   Invocation(ClientEffectLocalInvocationIssue)
   Relation(@publication.AcquisitionRelationIssue)
   Dependency(@checked.LocalDependencyBodyIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The old single-Source Artifact entry must not accept an individual Source

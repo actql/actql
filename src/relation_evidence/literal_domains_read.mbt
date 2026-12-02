@@ -1,12 +1,13 @@
 ///|
 /// States of the original literal admission, not another type or resource Owner.
+#derive(Eq, Debug)
 pub(all) enum LiteralDomainsReadPhase {
   Pending
   Complete
   Failed
   Taken
   Cleared
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct LiteralDomainsReadBody {

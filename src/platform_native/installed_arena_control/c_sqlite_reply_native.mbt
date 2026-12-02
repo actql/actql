@@ -1,11 +1,12 @@
 ///|
 /// Immutable physical operation projection. It keeps the original Host/domain
 /// and partial Library carrier; transport success is not Store/funding authority.
+#derive(Eq)
 pub(all) enum InstalledArenaSqliteOperation {
   PrepareSqlite
   ObserveSqlite
   CloseSqlite
-} derive(Eq)
+}
 
 ///|
 struct InstalledArenaSqliteReply {

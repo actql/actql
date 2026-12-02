@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum Issue {
   InvalidLimits
   ResourceLimit(Resource)
@@ -8,13 +9,14 @@ pub(all) enum Issue {
   Json(@source.ParseIssue)
   Construction(@builder.Issue)
   Admission(@syntax.SyntaxError)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) struct Diagnostic {
   issue : Issue
   span : @span.Span?
-} derive(Debug)
+}
 
 ///|
 priv suberror Abort {

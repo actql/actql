@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientCompiledRunPlanIssue {
   ForeignCompilation
   UnsupportedCompilation
   Projection(ClientInteractivePlanIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The Request already retains this compiler artifact before Run admission.

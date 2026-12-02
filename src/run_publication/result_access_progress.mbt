@@ -1,9 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultAccessProgressIssue {
   ResultAccessInvalidState
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultAccessProgressAction {
   ResultAccessAuthorizeRequest
   ResultAccessResolveCommittedResult
@@ -12,7 +14,7 @@ pub(all) enum ResultAccessProgressAction {
   ResultAccessIssueGrant
   ResultAccessStartDelivery
   ResultAccessReject
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum ResultAccessProgressState {

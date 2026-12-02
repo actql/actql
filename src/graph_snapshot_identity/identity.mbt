@@ -7,6 +7,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidContractIdentity
@@ -16,16 +17,17 @@ pub(all) enum Issue {
   InvalidPropertyOrder
   EncodingLimit
   KeyOrder(@value.KeyOrderIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq)
 priv enum Phase {
   Nodes
   NodeProperties
   Edges
   EdgeProperties
   Finished
-} derive(Eq)
+}
 
 ///|
 struct Builder {

@@ -1,10 +1,11 @@
 ///|
 /// Input admission limits and semantic preparation limits measure different
 /// resources. Reusing an admitted Program does not repeat input admission.
+#derive(Eq, Debug)
 pub(all) struct CheckLimits {
   input : @syntax.Limits
   compilation : CompileLimits
-} derive(Eq, Debug)
+}
 
 ///|
 // Configuration owns exact admitted handles. It is not an admitted execution

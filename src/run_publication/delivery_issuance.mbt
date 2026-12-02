@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeliveryIssuanceIssue {
   DeliveryIssuanceWrongContract(String)
   DeliveryIssuanceReferenceMismatch(String)
@@ -11,7 +12,7 @@ pub(all) enum DeliveryIssuanceIssue {
   DeliveryIssuanceEncoding
   DeliveryIssuanceContract(PublicationContractIssue)
   DeliveryIssuanceTransition(DeliveryTransitionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct GrantedResult {

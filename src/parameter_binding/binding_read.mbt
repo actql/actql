@@ -1,13 +1,14 @@
 ///|
 /// Constructor boundaries of the SAME original binding read. These are DATA
 /// observations, not caller-supplied transitions, resource grants or validation.
+#derive(Eq, Debug)
 pub(all) enum BindingReadPhase {
   BindingHeader
   BindingSelection
   BindingPreflight
   BindingValue
   BindingComplete
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum BindingReadState {

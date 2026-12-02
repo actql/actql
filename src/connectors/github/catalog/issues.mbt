@@ -1,15 +1,17 @@
 ///|
 /// Limits on one listing page body.
+#derive(Eq, Debug)
 pub(all) struct PageLimits {
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_rows : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// One Issue row of the `issues` Resource. Nullable provider fields keep
 /// their explicit null; a missing required field refuses the page.
+#derive(Eq, Debug)
 pub(all) struct IssueRow {
   number : Int64
   node_id : String
@@ -26,9 +28,10 @@ pub(all) struct IssueRow {
   created_at : String
   updated_at : String
   closed_at : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssuePageIssue {
   InvalidLimits
   BudgetExceeded
@@ -36,16 +39,17 @@ pub(all) enum IssuePageIssue {
   MissingRequiredField(String)
   NullRequiredField(String)
   InvalidField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One projected listing page. Pull requests are Issues in GitHub's listing;
 /// they are excluded here and counted, never returned as Issue rows.
+#derive(Eq, Debug)
 pub(all) struct IssuePage {
   rows : Array[IssueRow]
   excluded_pull_requests : Int
   provider_items : Int
-} derive(Eq, Debug)
+}
 
 ///|
 fn required_field(

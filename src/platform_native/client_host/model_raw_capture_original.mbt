@@ -7,13 +7,14 @@ pub(all) enum NativeClientModelRawIssue {
 }
 
 ///|
+#derive(Eq)
 priv enum NativeModelRawCapturePhase {
   Prepared
   Checking
   StoreAttempted
   StoreConfirmed
   ReceiptReady
-} derive(Eq)
+}
 
 ///|
 // A single Call's captured Store child. A failure leaves this same object in

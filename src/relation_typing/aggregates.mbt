@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum AggregateFunction {
   Count
   CountIf
@@ -17,7 +18,7 @@ pub(all) enum AggregateFunction {
   VarSamp
   StddevPop
   StddevSamp
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum AggregateArgument {
@@ -28,10 +29,11 @@ pub enum AggregateArgument {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum FractionValue {
   Fraction(Double)
   ParameterFraction(String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedAggregate {

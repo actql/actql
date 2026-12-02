@@ -19,6 +19,7 @@ fn take_mean_arithmetic(value : MeanArithmeticBudget) -> Bool {
 }
 
 ///|
+#derive(Eq)
 priv enum MeanFoldPhase {
   AdmitMeanSamples
   ResetMeanPositions
@@ -42,9 +43,10 @@ priv enum MeanFoldPhase {
   AppendMeanRecord
   FinishMeanFold
   MeanFoldTerminal
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanFoldIssue {
   InvalidMeanFold
   MeanInputUnavailable
@@ -54,7 +56,7 @@ pub(all) enum MeanFoldIssue {
   MeanFoldProperty(MeanPropertyIssue)
   MeanFoldArithmetic(@exact.Issue)
   MeanFoldStorage(@storage.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum MeanFoldPoll {

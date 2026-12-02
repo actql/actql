@@ -1,11 +1,12 @@
 ///|
 /// Policy output only, not proof that its inputs belong to a checked pipeline.
+#derive(Eq, Debug)
 pub(all) enum Strategy {
   Authored
   Inherited
   CandidateKey
   ProjectedFields
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct AuthoredTerm {
@@ -34,12 +35,13 @@ pub struct Decision[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidInput
   BudgetExceeded
   UnresolvedOrder
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

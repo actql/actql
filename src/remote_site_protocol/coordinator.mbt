@@ -32,11 +32,12 @@ struct CoordinatorDispatchIntentRecord {
 ///|
 /// Transport uncertainty and authenticated Site observation are Coordinator
 /// facts. They do not replace the Site-owned physical state.
+#derive(Eq, Debug)
 pub(all) enum CoordinatorDispatchProgress {
   CoordinatorIntentDurable
   CoordinatorOutcomeUnknown
   CoordinatorSiteObserved
-} derive(Eq, Debug)
+}
 
 ///|
 struct CoordinatorDispatchTransition {
@@ -837,6 +838,7 @@ pub fn restore_coordinator_dispatch_record(
 /// A projection of an admitted Site observation, never permission to execute.
 /// Terminal execution, rejected evidence and physical cleanup remain
 /// independent facts. Rejection is not a failed physical execution or release.
+#derive(Eq, Debug)
 pub(all) struct CoordinatorExecutionObservation {
   execution : RemoteExecutionState?
   cleanup : RemoteCleanupState?
@@ -844,7 +846,7 @@ pub(all) struct CoordinatorExecutionObservation {
   revision : Int
   execution_terminal : Bool
   cleanup_complete : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind the observation to the exact Run and task before projecting it. A

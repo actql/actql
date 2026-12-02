@@ -2,6 +2,7 @@
 /// Wire geometry observed during the SAME original Unicode/byte preflight.
 /// This is not grammar validation, decoded/normalized text size, a resource
 /// grant or a checked Program. Escaped spelling stays raw in these counts.
+#derive(Eq, Debug)
 pub(all) struct JsonSourceGeometry {
   input_bytes : Int
   input_utf16_units : Int
@@ -15,7 +16,7 @@ pub(all) struct JsonSourceGeometry {
   longest_atom_utf16 : Int
   depth_upper : Int
   node_upper : Int
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct JsonGeometryState {
@@ -49,11 +50,12 @@ struct JsonSourcePreflight {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JsonSourcePreflightIssue {
   InvalidQuantum
   Consumed
   NotReady
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum JsonSourcePreflightPoll {
@@ -300,11 +302,12 @@ pub fn cancel_json_source_preflight(value : JsonSourcePreflight) -> Unit {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct JsonSourcePreflightControlExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Fixed initial controls BEFORE any preflight: Parser/Document/JsonParse

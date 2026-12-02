@@ -1,10 +1,11 @@
 ///|
+#derive(Debug)
 pub(all) enum ValuesMeasurementIssue {
   InvalidRequirement
   ForeignOwner
   NeedsBinding(Int, Int)
   Encoding(@encode.EncodeFailure)
-} derive(Debug)
+}
 
 ///|
 /// Measure the execution params' complete /rows JSON value for one owned values

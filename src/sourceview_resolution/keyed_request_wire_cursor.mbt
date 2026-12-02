@@ -15,6 +15,7 @@ struct KeyedRequestWireCursor {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct KeyedRequestWireInventory {
   generation : Int64
   fragment_bytes : Int
@@ -22,7 +23,7 @@ pub(all) struct KeyedRequestWireInventory {
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum KeyedRequestWirePoll {

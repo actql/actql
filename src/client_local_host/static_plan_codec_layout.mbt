@@ -4,6 +4,7 @@
 /// step/port maps, arrays, concatenations and physical controls. `scratch`
 /// conservatively includes sequential constructor alternatives and their
 /// output-tree overlap; add `retained` when selecting an execution footprint.
+#derive(Eq)
 pub(all) struct ClientStaticPlanCodecLayout {
   retained : @execution.PreparationRepresentationUnits
   scratch : @execution.PreparationRepresentationUnits
@@ -15,7 +16,7 @@ pub(all) struct ClientStaticPlanCodecLayout {
   reference_array_slots : Int64
   scalar_array_items : Int64
   map_bucket_slots : Int64
-} derive(Eq)
+}
 
 ///|
 /// Parse/canonicalize, seal/hash and read back ONE complete bounded artifact.

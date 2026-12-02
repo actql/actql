@@ -10,6 +10,7 @@ struct ResultDefinition {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultDefinitionIssue {
   InvalidProgramDefinitionCid
   EmptyResultName
@@ -17,7 +18,7 @@ pub(all) enum ResultDefinitionIssue {
   ResultNameLimit
   Contract(PublicationContractIssue)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_cid(value : String) -> Bool {

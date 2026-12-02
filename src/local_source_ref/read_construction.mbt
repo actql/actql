@@ -2,12 +2,13 @@
 /// Original read's logical constructor storage. The supplied input String is
 /// borrowed; successful output owns decoded names and reconstructed text.
 /// Quantities do not admit a Reference or issue bytes/resources/permission.
+#derive(Eq, Debug)
 pub(all) struct ReferenceReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Use the SAME actual source_ref UTF16 length, not max_bytes or another field.

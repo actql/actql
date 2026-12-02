@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Dependency {
   UnicodeData
   CompositionExclusions
@@ -8,7 +9,7 @@ pub(all) enum Dependency {
   License
   TokenizerVectors
   NumericVectors
-} derive(Eq, Debug)
+}
 
 ///|
 fn index(d : Dependency) -> Int {
@@ -47,6 +48,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -61,7 +63,7 @@ pub(all) enum Issue {
   UnsupportedVersion
   UnsupportedLaw
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
 struct Profile {

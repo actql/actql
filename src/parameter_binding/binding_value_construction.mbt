@@ -34,11 +34,12 @@ pub fn binding_preflight_construction_inventory(
 /// Constructed output of the original binding Value step. Default CheckedValue
 /// stays borrowed from its declaration; only a supplied value selects the SAME
 /// Value/constraints constructor owners. Neither quantity admits a value.
+#derive(Eq, Debug)
 pub(all) struct BindingValueConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   constraints : @shape.CollectionConstructionExtent
   value : @value.ParameterValuePhaseConstructionInventory?
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn binding_value_construction_inventory(

@@ -99,6 +99,7 @@ pub enum WatermarkPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WatermarkIssue {
   InvalidKernel
   InvalidLimits
@@ -109,7 +110,7 @@ pub(all) enum WatermarkIssue {
   ControlWorkLimit
   Output(@records.Issue)
   Execution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn output_contract(

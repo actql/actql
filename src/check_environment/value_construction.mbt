@@ -1,6 +1,7 @@
 ///|
 /// Constructor DATA from the same original policy/registry. All retained
 /// Contracts coexist; one original reader/Field assembler workspace is reused.
+#derive(Eq, Debug)
 pub(all) struct ProtocolValueConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
@@ -8,7 +9,7 @@ pub(all) struct ProtocolValueConstructionInventory {
   envelopes : Int
   command_inputs : Int
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn protocol_value_construction_inspection_bound(

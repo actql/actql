@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum InstalledTaskContinuationOutputIssue {
   ForeignOriginal
   DriverOutputUnavailable
@@ -6,7 +7,7 @@ pub(all) enum InstalledTaskContinuationOutputIssue {
   BindingEncoding
   Resource(@resources.LedgerIssue)
   Capture(@strategy.CapturedTaskContinuationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A live export binding for the original Store owner. The manifest CID

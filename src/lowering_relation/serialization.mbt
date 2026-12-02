@@ -12,13 +12,14 @@ struct PreparedSerialization {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SerializationPreparationIssueKind {
   InvalidLimits
   BudgetExceeded
   NotSerialization
   UnprovedInputOrder
   InvalidCountGuard(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct SerializationPreparationIssue {

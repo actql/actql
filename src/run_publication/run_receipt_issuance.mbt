@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceWrongContract(String)
   ReceiptIssuanceReferenceMismatch(String)
@@ -8,7 +9,7 @@ pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceEncoding
   ReceiptIssuanceContract(PublicationContractIssue)
   ReceiptIssuanceChain(RunPublicationChainIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ReceiptBinding {

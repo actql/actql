@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LiteralValue {
   Text(String)
   Number(Double)
   Boolean(Bool)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum LiteralOrigin {

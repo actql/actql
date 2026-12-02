@@ -1,15 +1,17 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Side {
   Left
   Right
-} derive(Eq, Debug)
+}
 
 ///|
 /// A relation field reference, not a nested object path or an identity.
+#derive(Eq, Debug)
 pub(all) enum FieldName {
   Unqualified(String)
   Qualified(Side, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Field {
@@ -20,19 +22,21 @@ pub struct Field {
 
 ///|
 /// A row-level existence guarantee, independent of the value's nullability.
+#derive(Eq, Debug)
 pub(all) enum Presence {
   Required
   Conditional
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidRowContract
   InvalidLimits
   LimitExceeded
   DuplicateField(FieldName)
   InvalidField(FieldName, @contract.ConstructionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum Representation {

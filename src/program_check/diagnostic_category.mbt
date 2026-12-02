@@ -1,6 +1,7 @@
 ///|
 /// Stable caller decisions, independent of preparation phases and source domains.
 /// UnclassifiedFailure makes no claim that the author or configuration is wrong.
+#derive(Eq, Debug)
 pub(all) enum DiagnosticCategory {
   InvalidInput
   InvalidConfiguration
@@ -8,7 +9,7 @@ pub(all) enum DiagnosticCategory {
   CompileLimit
   MissingInput
   UnclassifiedFailure
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classification never changes the outcome, detailed cause or source location.

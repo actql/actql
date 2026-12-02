@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   source : @source.ParseLimits
   tree : @wire.Limits
   max_origin_entries : Int
   max_output_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InputLimit
@@ -22,7 +24,7 @@ pub(all) enum Issue {
   InvalidScalar
   DuplicateKey(String)
   Admission(@wire.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Failure {

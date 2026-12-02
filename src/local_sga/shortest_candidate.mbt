@@ -7,13 +7,14 @@ priv enum ShortestCost {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ShortestCandidateIssue {
   InvalidShortestCost
   ShortestCandidateInputUnavailable
   ShortestCandidateWorkLimit
   InvalidShortestCandidateCursor
   SelectedShortestOverrange
-} derive(Eq, Debug)
+}
 
 ///|
 fn shortest_cost_add(

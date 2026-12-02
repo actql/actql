@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum FrameBoundary {
   UnboundedPreceding
   Preceding(CountValue)
   CurrentRow
   Following(CountValue)
   UnboundedFollowing
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RowsFrame {

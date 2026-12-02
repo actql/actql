@@ -1,11 +1,12 @@
 ///|
+#derive(Debug)
 pub(all) enum ValuesWireBoundIssue {
   Measurement(ValuesMeasurementIssue)
   SubjectMismatch
   LawMismatch
   InvalidProof
   ValueMismatch
-} derive(Debug)
+}
 
 ///|
 /// An applied wire-payload proof with its exact Values occurrence retained.

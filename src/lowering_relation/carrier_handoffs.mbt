@@ -17,12 +17,13 @@ struct CarrierHandoffIndex {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CarrierHandoffIssue {
   InvalidCarrierHandoffLimits
   CarrierHandoffWorkLimit
   CarrierHandoffEdgeLimit
   InvalidCarrierHandoff(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_carrier_handoffs(

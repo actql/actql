@@ -1,6 +1,7 @@
 ///|
 /// Original submitted content before checking. No execution identity, source
 /// authorization or verified conclusion is manufactured by this admission.
+#derive(Eq, Debug)
 struct ClientSubmittedIntent {
   wire : String
   // Exact byte count from the SAME canonical text emission. Journal
@@ -11,15 +12,16 @@ struct ClientSubmittedIntent {
   // high bits count before-Run breakpoints. The original wire keeps their order.
   // Replace two scalar flags with one word; no new Normal holder/Option.
   choices : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientSubmittedIntentIssue {
   InvalidLimits
   Limit
   InvalidEnvelope
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_submitted_intent_wire(value : ClientSubmittedIntent) -> String {
@@ -51,12 +53,13 @@ pub fn client_submitted_intent_cid(value : ClientSubmittedIntent) -> String {
 /// A decision over admitted original content and its already authenticated
 /// retained phase. This is not a current grant, COMMIT acknowledgement, Run
 /// admission or permission to prepare/resend when history is missing.
+#derive(Eq, Debug)
 pub(all) enum ClientSubmittedIntentObservation {
   SubmissionMissing
   SubmissionConflict
   SubmissionPending
   SubmissionSatisfied
-} derive(Eq, Debug)
+}
 
 ///|
 /// Both bindings use this same retained-original decision. The physical Host

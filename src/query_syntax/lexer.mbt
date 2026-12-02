@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Lexeme {
   Word(String)
   QuotedName(String)
@@ -9,25 +10,28 @@ pub(all) enum Lexeme {
   Symbol(Int)
   Pipe
   End
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub struct Token {
   value : Lexeme
   start : Int
   end : Int
   string_origin : StringLiteralOrigin?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Source spelling facts for one STRING chunk, before SQL escape decoding.
 /// These are not value semantics and do not apply to parameter/JSON data.
+#derive(Eq, Debug)
 pub struct StringLiteralOrigin {
   raw : Bool
   backslash : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LexicalIssue {
   UnexpectedEnd
   UnexpectedToken
@@ -37,12 +41,13 @@ pub(all) enum LexicalIssue {
   UnterminatedComment
   InvalidNumber
   InvalidParameter
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 priv suberror LexicalAbort {
   LexicalAbort(LexicalIssue, Int)
-} derive(Debug)
+}
 
 ///|
 // Only constructed after the complete input passes original-Unicode admission.

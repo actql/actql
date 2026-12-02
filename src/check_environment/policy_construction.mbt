@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct DataPolicyConstructionGeometry {
   envelopes : Int
   policies : Int
   references : Int
   policy_references : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only original registry kind and admitted reference-role DATA. No policy

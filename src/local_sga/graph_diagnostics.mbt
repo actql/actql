@@ -99,6 +99,7 @@ pub enum GraphDegreePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphBoundsIssue {
   InvalidGraphBoundsKernel
   GraphBoundsInputUnavailable
@@ -108,7 +109,7 @@ pub(all) enum GraphBoundsIssue {
   GraphBoundsOutput(@execution.CaptureIssue)
   GraphBoundsCompletion(@execution.TrustedOutputIssue)
   GraphBoundsExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn checked_graph_bounds_add(left : Int, right : Int) -> Int? {

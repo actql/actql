@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogObservationRecoveryIssue {
   InvalidInventory
   ResponseMismatch
@@ -6,7 +7,7 @@ pub(all) enum CatalogObservationRecoveryIssue {
   Listing(ListingIssue)
   Sync(CatalogSyncIssue)
   Observation(CatalogObservationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Reproject retained provider bytes under the original exact observation.

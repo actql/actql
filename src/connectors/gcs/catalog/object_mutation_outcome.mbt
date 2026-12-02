@@ -3,11 +3,12 @@
 // A later GET/404 never proves a delete or authorizes another physical send.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectMutationOutcome {
   Applied
   Conflict
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 fn mutation_request_marker(request : ObjectMutationRequest) -> String? {

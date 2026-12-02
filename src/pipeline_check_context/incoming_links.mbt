@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingLinksIssue {
   InvalidLimits
   ForeignIdentity
   BudgetExceeded
   OperationCoverage(OperationResolutionIndexIssue)
   LocalInputOwner(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Owned incoming requirements and operation checks, not an executable Program.

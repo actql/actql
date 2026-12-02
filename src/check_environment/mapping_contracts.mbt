@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingShapeIssue {
   InvalidLimits
   MappingLimit
@@ -13,7 +14,7 @@ pub(all) enum MappingShapeIssue {
   ManifestUnresolved(Int)
   /// `target_ref` is not a Resource of the referenced entry's connection.
   ForeignTarget(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MappingContractShape {

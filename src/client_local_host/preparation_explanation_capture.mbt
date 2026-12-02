@@ -21,6 +21,7 @@ struct ClientOriginalExplanationCapture {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientOriginalExplanationCaptureIssue {
   ForeignOriginal
   InvalidReadLimits
@@ -32,7 +33,7 @@ pub(all) enum ClientOriginalExplanationCaptureIssue {
     ClientOriginalExplanationCaptureIssue,
     @resources.PreparationCapacityIssue
   )
-} derive(Eq, Debug)
+}
 
 ///|
 fn original_explanation_capture_body(

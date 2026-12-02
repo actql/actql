@@ -28,6 +28,7 @@ pub struct ClientOperationExplanation {
 ///|
 /// Coordinates use the same original Plan and occurrence domain as the
 /// existing logical map. This DATA introduces no new Story/Step identity.
+#derive(Eq, Debug)
 pub(all) struct ClientExplanationOccurrence {
   compiled_plan_cid : String
   program_definition_cid : String
@@ -35,7 +36,7 @@ pub(all) struct ClientExplanationOccurrence {
   stage_ordinal : Int
   occurrence_ordinal : Int
   input_only : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_task_operation_explanation(

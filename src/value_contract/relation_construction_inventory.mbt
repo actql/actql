@@ -1,10 +1,11 @@
 ///|
 /// Same original comparison/join stacks. Input Contract bodies and their
 /// Strings remain borrowed. Joined records can coexist with those originals.
+#derive(Eq, Debug)
 pub(all) struct RelationConstructionInventory {
   joined : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn relation_construction_inventory(

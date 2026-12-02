@@ -2,22 +2,24 @@
 /// Per-original wire geometry, in the same Unit/Result/scope order as the
 /// publication fact issuer. These are construction DATA, not admitted facts,
 /// a capacity reservation, or authority to skip any saved-body validation.
+#derive(Eq, Debug)
 pub(all) struct ClientPublicationPlanFactGeometry {
   limits : Array[(Int, Int, Int)]
   bindings : Array[(Int, Int, Int)]
   entries : Array[(Int, Int, Int)]
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bodies are held once per identity. Emitter totals include every original
 /// occurrence, including bodies later deduplicated; these are logical wire/
 /// node work dimensions, not CPU time or the complete constructor work quote.
+#derive(Eq, Debug)
 pub(all) struct ClientPublicationWitnessGeometry {
   bodies : Array[(Int, Int, Int)]
   occurrences : Int64
   emitted_bytes : Int64
   emitted_nodes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn measure_client_publication_binding(

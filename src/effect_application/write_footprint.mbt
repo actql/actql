@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectFootprintKind {
   ExactTargets
   Collection
   Opaque
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct EffectMemberFootprint {
@@ -17,6 +18,7 @@ pub(all) struct EffectMemberFootprint {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectFootprintIssue {
   InvalidLimits
   InvalidMember
@@ -24,7 +26,7 @@ pub(all) enum EffectFootprintIssue {
   CapacityExceeded
   UnprovenIndependence
   OverlappingTarget
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check every member's footprint as one set before any mutation. This is

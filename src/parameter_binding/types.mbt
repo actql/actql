@@ -52,10 +52,11 @@ pub fn declaration_source(value : Declaration) -> @decode.Cursor {
 }
 
 ///|
+#derive(Eq, Debug)
 pub enum Origin {
   Supplied
   Default
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct BoundParameter {
@@ -147,14 +148,16 @@ pub fn missing_declaration_owner(value : MissingNames) -> Declarations {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DeclarationLimits {
   max_parameters : Int
   max_nodes : Int
   max_depth : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   EmptyDeclarations
@@ -169,9 +172,10 @@ pub(all) enum IssueKind {
   DurationConstraint
   LengthConstraint
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   BindingInput(Origin, Issue)
   Decode(@decode.Issue)
@@ -183,7 +187,7 @@ pub(all) enum Issue {
     span~ : @span.Span
   )
   InvalidLimits
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Abort {

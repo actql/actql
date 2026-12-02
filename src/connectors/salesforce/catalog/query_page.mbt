@@ -8,6 +8,7 @@ pub(all) struct QueryPageLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum QueryPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,7 +22,7 @@ pub(all) enum QueryPageIssue {
   ValueOutOfRange(String)
   /// A decimal reply with a nonzero digit beyond its declared scale.
   ValueBeyondScale(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One bounded Salesforce query batch. This is provider observation material,
@@ -586,12 +587,13 @@ pub fn query_page_total_size(page : QueryPage) -> Int64 {
 /// A provider value that is not a value of its declared ActQL type. It names
 /// the Resource, the field, the declared type and the kind of violation;
 /// the value itself is never part of it.
+#derive(Eq, Debug)
 pub(all) struct QueryValueViolation {
   resource : String
   field : String
   expected_type : String
   kind : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// The value violation behind a page failure, if the failure is one: the

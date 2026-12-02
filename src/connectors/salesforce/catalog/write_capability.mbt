@@ -1,17 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteCapabilityRoute {
   SerialRows
   ContinueCollection
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteCapabilityIssue {
   InvalidLimits
   InvalidRuntime
   ForeignRequest
   OutputLimit
   CurrentCatalog(WriteProjectionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The implemented REST profile for one admitted projection. The Site must

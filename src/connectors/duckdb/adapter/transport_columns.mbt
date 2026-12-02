@@ -9,6 +9,7 @@ pub(all) struct TransportColumnLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TransportColumnIssue {
   InvalidLimits
   InputLimit
@@ -20,7 +21,7 @@ pub(all) enum TransportColumnIssue {
   InvalidJson
   InvalidUnicode
   Decode(@decode.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Fixed depth of this private native frame: columns containing scalar values.

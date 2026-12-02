@@ -206,6 +206,7 @@ fn portable_run_metadata_extents(
 }
 
 ///|
+#derive(Eq)
 priv struct PortableModelMetadataInputs {
   request : @publication_host.ClientRequestIdentity
   context : String
@@ -214,7 +215,7 @@ priv struct PortableModelMetadataInputs {
   run_id : String
   created_at : String
   valid_until : String
-} derive(Eq)
+}
 
 ///|
 fn portable_run_metadata_measuring_bytes() -> Int64? {

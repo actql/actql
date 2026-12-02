@@ -2,6 +2,7 @@
 /// Original local declaration geometry. Field/array metadata and String length
 /// are observed without running its semantic reader, admitting a carrier/key,
 /// normalizing names or copying input bodies. Caller backs this metadata pass.
+#derive(Eq, Debug)
 pub(all) struct ReadConstructionGeometry {
   body : @decode.SubtreeGeometry
   expected_names : Int
@@ -9,7 +10,7 @@ pub(all) struct ReadConstructionGeometry {
   order_keys : Int
   max_name_utf16_units : Int
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_name_array_geometry(at : @decode.Cursor) -> (Int, Int, Int64) {
@@ -82,11 +83,12 @@ pub fn observe_read_construction_geometry(
 /// Existing local read's owned output and sequential constructor scratch.
 /// peak scratch can coexist with the retained output; all Source/Contract text
 /// stays original. This DATA is not a Checked declaration, budget or grant.
+#derive(Eq, Debug)
 pub(all) struct ReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn read_construction_inventory(

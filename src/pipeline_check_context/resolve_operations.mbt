@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct OperationResolutionLimits {
   max_work : Int
   max_requirements : Int
   max_resolutions : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ProgramOperationResolutionIssue {

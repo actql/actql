@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   Options(@options.IssueKind)
   MissingProfile
@@ -10,7 +11,7 @@ pub(all) enum IssueKind {
   UnknownOutputFields
   OutputCollision(String)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -20,19 +21,21 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateCalendarValues
   ValidateBoundaryDomain
   ResolveResources
   BindTimestamp(String)
   ValidateBoundRange
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Cardinality {
   PreserveInput
   AtMost(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedCalendar {

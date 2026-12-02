@@ -6,6 +6,7 @@ pub(all) struct NotionReadRowLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionReadRowIssue {
   InvalidLimits
   ForeignOriginal
@@ -18,7 +19,7 @@ pub(all) enum NotionReadRowIssue {
   InvalidValue
   InvalidSystemField(String)
   Observation(NotionQueryIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local assembly under the same query row and complete original checked

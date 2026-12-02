@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteBundleIssue {
   InvalidBundle
   BundleIdentityMismatch
@@ -6,15 +7,16 @@ pub(all) enum RemoteBundleIssue {
   InvalidBundleState
   BundleOwnerLimit
   BundleTransitionNotDurable
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteBundlePhase {
   BundleInstalled
   BundleActive
   BundleDraining
   BundleReclaimed
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteBundleManifest {

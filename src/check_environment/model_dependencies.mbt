@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelDependencyKind {
   ModelPrompt
   ModelRetryPolicy
   ModelBackoff
   ModelMediaInput(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Integrity and structural admission, not provider compatibility or authority.
@@ -28,11 +29,12 @@ pub(all) enum ModelDependencyIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelMediaRoleIssue {
   UnknownRole
   UnsupportedShape
   MediaTypeMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bound to the exact checked execution contract. No permission or provider

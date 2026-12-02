@@ -57,6 +57,7 @@ pub struct BufferBorrow {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BufferIssue {
   InvalidLimits
   Closed
@@ -68,7 +69,7 @@ pub(all) enum BufferIssue {
   Input(@source.ParseError)
   CleanupPending
   Resource(@resources.LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One pool reserves its total allowance once. Suballocations account for all

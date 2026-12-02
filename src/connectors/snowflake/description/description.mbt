@@ -8,6 +8,7 @@ pub(all) struct DescriptionLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DescriptionIssue {
   InvalidLimits
   InvalidTarget
@@ -22,7 +23,7 @@ pub(all) enum DescriptionIssue {
   UnsupportedType(String, String)
   InvalidSelection
   InvalidSchema
-} derive(Eq, Debug)
+}
 
 ///|
 /// Configured physical names, not a credential, Source grant or authority CID.

@@ -64,12 +64,13 @@ priv enum TraversePathsPhase {
 }
 
 ///|
+#derive(Eq)
 priv enum TraversePredicateKind {
   EdgePredicate
   NodePredicate
   StartPredicate
   TargetPredicate
-} derive(Eq)
+}
 
 ///|
 priv struct TraversePathsState {
@@ -188,6 +189,7 @@ priv enum TraversePathsPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversePathsIssue {
   TraversePathsSearchLimit
   InvalidTraversePathsKernel
@@ -202,7 +204,7 @@ pub(all) enum TraversePathsIssue {
   TraversePathsCompletion(@execution.TrustedOutputIssue)
   TraversePathsExecutionIssue(@bounded.Issue)
   TraversePathsShortest(ShortestCandidateIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn traverse_path_start_count(state : TraversePathsState) -> Int {

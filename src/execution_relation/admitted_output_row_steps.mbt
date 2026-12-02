@@ -26,10 +26,11 @@ struct AdmittedOutputRowCursor {
 }
 
 ///|
+#derive(Eq, Debug)
 pub enum AdmittedOutputRowIssue {
   OutputRowCapture(CaptureIssue)
   OutputRowWorkspace
-} derive(Eq, Debug)
+}
 
 ///|
 /// Reserve the temporary row before reading. The existing output buffer stays

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewStaticInventoryIssue {
   Inventory(EffectPreviewInventoryIssue)
   WorkLimit
   MissingResolvedContract(String)
   ForeignResolvedContract(String)
   ContractCoverageMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind each admitted Preview member to the exact static Mapping or Command

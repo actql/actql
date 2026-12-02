@@ -1,5 +1,6 @@
 ///|
 /// Immutable original transport, not a read grant or another cleanup Owner.
+#derive(Eq)
 pub(all) enum InstalledArenaOriginalReadOperation {
   PrepareOriginalRead
   ObserveOriginalRead
@@ -7,7 +8,7 @@ pub(all) enum InstalledArenaOriginalReadOperation {
   LeaveOriginalRead
   CleanupOriginalRead
   CloseOriginalRead
-} derive(Eq)
+}
 
 ///|
 struct InstalledArenaOriginalReadReply {

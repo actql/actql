@@ -37,6 +37,7 @@ pub(all) struct AggregateCall {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum FrameBoundary {
   UnboundedPreceding
   CurrentRow
@@ -45,13 +46,14 @@ pub(all) enum FrameBoundary {
   Following(Int64)
   PrecedingParameter(String)
   FollowingParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AnalyticFrame {
   start : FrameBoundary
   end : FrameBoundary
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct AnalyticWindow {
@@ -76,20 +78,22 @@ pub(all) struct SortTerm {
 }
 
 ///|
+#derive(Eq)
 pub(all) enum GroupingScope {
   SqlSelect
   SqlSelectAll
   SqlRollup(Array[Int])
   PipeAggregate(Array[NamePart?], Array[NamePart])
-} derive(Eq)
+}
 
 ///|
 /// An authored operation integer. Bound values belong to the common checker;
 /// the parser retains the parameter name without evaluating or defaulting it.
+#derive(Eq, Debug)
 pub(all) enum QueryInteger {
   Integer(Int64)
   BoundParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum QueryOperation {
@@ -132,10 +136,11 @@ pub(all) struct UnpivotClause {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnpivotRowLabel {
   TextLabel(String)
   IntegerLabel(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct KeepItem {
@@ -164,11 +169,12 @@ pub(all) enum UpdateEffectTarget {
 ///|
 // These are the existing canonical keyed record operations. The historical
 // clause name retains its API lineage; it does not widen an installed grant.
+#derive(Eq, Debug)
 pub(all) enum KeyedEffectKind {
   Update
   Upsert
   Delete
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct UpdateEffectClause {
@@ -257,6 +263,7 @@ pub(all) struct JoinPart {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum QueryBindingOrigin {
   // Authored name and original UTF-8 byte range, before physical scope binding.
   AuthoredWith(NamePart, Int, Int)
@@ -266,7 +273,7 @@ pub(all) enum QueryBindingOrigin {
   ScalarSubquery(NamePart?)
   // The enclosing projection observes row presence independently of width.
   ExistsSubquery(NamePart?)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct QueryBinding {

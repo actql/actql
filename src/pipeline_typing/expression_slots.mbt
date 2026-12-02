@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionConsumer {
   DerivedField(String, Int?)
   RowFilter
@@ -16,7 +17,7 @@ pub(all) enum ExpressionConsumer {
   GraphNodeSelectorPredicate
   GraphTargetSelectorPredicate
   InferInput(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// An earlier root in the same owning slot collection, not a caller predicate.
@@ -41,12 +42,13 @@ struct ExpressionSlots {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionSlotIssue {
   InvalidLimits
   WorkLimit
   SlotLimit
   InvalidBindings(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct SlotCollector {

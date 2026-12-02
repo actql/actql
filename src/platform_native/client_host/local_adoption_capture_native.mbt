@@ -24,11 +24,12 @@ pub(all) struct NativeLocalModelConfigurationSelection {
 
 ///|
 /// Physical operation identity, independent of opening/current/cleanup outcome.
+#derive(Eq)
 pub(all) enum NativeLocalAdoptionCaptureOperation {
   OpenCapturedAdoption
   ObserveCapturedAdoption
   CloseCapturedAdoption
-} derive(Eq)
+}
 
 ///|
 priv enum NativeLocalAdoptionCaptureOpening {

@@ -11,6 +11,7 @@ let view_metadata_text_fields : Array[String] = []
 ///|
 /// Actual original SourceView occurrences, not unique CIDs or policy maxima.
 /// Shapes and mode outputs coexist. Their two original reader frames do not.
+#derive(Eq, Debug)
 pub(all) struct ProtocolViewConstructionInventory {
   shape_retained : @shape.CollectionConstructionExtent
   shape_scratch : @shape.CollectionConstructionExtent
@@ -19,7 +20,7 @@ pub(all) struct ProtocolViewConstructionInventory {
   views : Int
   modes : Int64
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ViewInspectionMeter {

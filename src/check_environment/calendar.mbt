@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarSelectionIssue {
   InvalidLimits
   BudgetExceeded
   MissingSelection
   InvalidComponent
-} derive(Eq, Debug)
+}
 
 ///|
 struct CalendarSelection {

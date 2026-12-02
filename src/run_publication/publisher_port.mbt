@@ -1,6 +1,7 @@
 ///|
 /// These are the original request's references, not published policy bodies or
 /// a current authorization. The request preimage binds both external CIDs.
+#derive(Eq, Debug)
 pub(all) struct PublicationRequestContext {
   namespace_id : String
   authority_scope_cid : String
@@ -8,18 +9,20 @@ pub(all) struct PublicationRequestContext {
   publication_policy_cid : String
   publication_target_cid : String
   publication_request_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationPublisherStage {
   Request
   Commit
   ReturnCommitted
-} derive(Eq, Debug)
+}
 
 ///|
 /// The same six facts as the existing Native publication authority callback.
 /// Policy and target remain bound by publication_request_cid, not extra facts.
+#derive(Eq, Debug)
 pub(all) struct PublicationPublisherAuthorization {
   stage : String
   namespace_id : String
@@ -27,7 +30,7 @@ pub(all) struct PublicationPublisherAuthorization {
   run_definition_cid : String
   publication_request_cid : String
   public_index_entry_cid : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local publication only permits its installed namespace. The publisher port
@@ -39,6 +42,7 @@ pub fn authorize_local_publication_namespace(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationPublisherIssue {
   WrongContract
   ReferenceMismatch
@@ -46,7 +50,7 @@ pub(all) enum PublicationPublisherIssue {
   InvalidStore
   NotCurrent
   AccessDenied
-} derive(Eq, Debug)
+}
 
 ///|
 /// Result of the existing physical Store call. The surrounding Journal must

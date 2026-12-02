@@ -10,6 +10,7 @@ pub struct EffectPlanCheckedRow {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanCheckedRowIssue {
   InvalidLimits
   WorkLimit
@@ -22,7 +23,7 @@ pub(all) enum EffectPlanCheckedRowIssue {
   InvalidReadUsage
   ValueLimit
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct EffectPlanCheckedRowBudget {

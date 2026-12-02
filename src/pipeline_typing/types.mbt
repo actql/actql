@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_steps : Int
   max_work : Int
@@ -6,24 +7,27 @@ pub(all) struct Limits {
   max_nodes : Int
   max_tokens : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   text_bytes : Int
   nodes : Int
   tokens : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Indices in the retained input list or authored step array; not semantic IDs.
+#derive(Eq, Debug)
 pub(all) enum Target {
   Input(Int)
   Step(Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -70,7 +74,7 @@ pub(all) enum IssueKind {
   Append(@append.IssueKind)
   Nest(@nest.IssueKind)
   Set(@set.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -95,12 +99,13 @@ pub struct CheckedStep {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InputRole {
   Primary
   Left
   Right
   Sample(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct InputOccurrence {

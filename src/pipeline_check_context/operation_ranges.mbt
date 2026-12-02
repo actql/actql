@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationRangeIssue {
   InvalidLimits
   BudgetExceeded
@@ -6,7 +7,7 @@ pub(all) enum OperationRangeIssue {
   InvalidCalendarYear(Int)
   ReversedRange(Int)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationRangeResolution {

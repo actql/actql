@@ -2,19 +2,21 @@
 /// Closed Account constructor DATA only. The actual caller prices these units
 /// and grows its SAME original resource before allowing the next constructor.
 /// No field is an Account decision, grant, current witness or cleanup receipt.
+#derive(Eq, Debug)
 pub(all) struct AccountConfigurationConstructionUnits {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AccountConfigurationConstruction {
   retained : AccountConfigurationConstructionUnits
   execution : AccountConfigurationConstructionUnits
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror AccountConstructionStop {

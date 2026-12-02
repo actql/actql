@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationBindingIssue {
   MissingPublication
   MismatchedCheckedLimit
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn[C] emit_client_publication_binding(

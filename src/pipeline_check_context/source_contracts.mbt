@@ -1,16 +1,18 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct SourceContractLimits {
   max_work : Int
   max_inputs : Int
   max_references : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceContractIssue {
   InvalidLimits
   BudgetExceeded
   ForeignContext
-} derive(Eq, Debug)
+}
 
 ///|
 struct SourceContractRequirements {

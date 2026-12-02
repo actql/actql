@@ -2,12 +2,13 @@
 /// Logical constructor quantities for from_source's existing immutable tree.
 /// Inputs are independent bounds for ONE current document. They are neither
 /// observations of an accepted tree, byte prices, authority nor a reservation.
+#derive(Eq, Debug)
 pub(all) struct SourceConversionConstructionExtent {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn source_conversion_construction_extent(

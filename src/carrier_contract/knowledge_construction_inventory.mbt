@@ -1,11 +1,12 @@
 ///|
 /// The original typed_rows/rows wrapper copies field records and retains its
 /// supplied Schema. This does not re-read child value contracts or create rows.
+#derive(Eq, Debug)
 pub(all) struct KnowledgeConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn typed_rows_construction_inventory(

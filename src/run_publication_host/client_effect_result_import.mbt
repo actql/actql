@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectResultImportIssue {
   ForeignInput
   ForeignArtifact
   ForeignManifest
   ForeignInterface
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Semantic observation issued from an actual retained input. Current Run

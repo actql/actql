@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ImportIssue {
   InvalidLimits
   InvalidStage
@@ -12,7 +13,7 @@ pub(all) enum ImportIssue {
   MissingResult(String, String)
   ForeignInput(String)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct StagePorts {
@@ -65,11 +66,12 @@ pub fn bind_ports(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ImportLimits {
   max_work : Int
   max_imports : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct ResultImport {

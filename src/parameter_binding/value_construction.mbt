@@ -2,12 +2,13 @@
 /// The original Value step's three sequential temporary families. The caller
 /// prices their maximum only after each synchronous prior family has returned.
 /// Retained declaration/default output coexists with every selected family.
+#derive(Eq, Debug)
 pub(all) struct DeclarationValueConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   metadata : @shape.CollectionConstructionExtent
   constraints : @shape.CollectionConstructionExtent
   value : @value.ParameterValuePhaseConstructionInventory?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Select ONLY this original reader's current completed syntax/fact. No

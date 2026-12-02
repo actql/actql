@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct ExpressionValidationLimits {
   max_work : Int
   max_text_bytes : Int
   max_policy_nodes : Int
   max_policy_depth : Int
   max_requirements : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionValidationIssue {
   InvalidLimits
   BudgetExceeded
   TextTime(@environment.TextTimeIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct ExpressionValidationContext {

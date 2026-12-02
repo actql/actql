@@ -2,6 +2,7 @@
 /// Original Parameter type constructors only, excluding arbitrary default/meta
 /// data. This quantity DATA does not interpret a ParameterType or accept syntax.
 /// The caller separately funds full declaration preflight and actual defaults.
+#derive(Eq, Debug)
 pub(all) struct ParameterReadConstructionGeometry {
   types : Int
   arrays : Int
@@ -12,7 +13,7 @@ pub(all) struct ParameterReadConstructionGeometry {
   max_view_fields : Int
   max_identifier_units : Int
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ParameterQuantityWork {

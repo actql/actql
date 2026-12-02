@@ -22,6 +22,7 @@ pub(all) struct ModelResponse {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelProviderFailure {
   RateLimit
   Timeout
@@ -31,7 +32,7 @@ pub(all) enum ModelProviderFailure {
   SafetyRejected
   Truncated
   Cancelled
-} derive(Eq, Debug)
+}
 
 ///|
 /// A provider implementation is installed by the Host and cannot be
@@ -103,6 +104,7 @@ pub(all) struct ModelQuantityCapacity {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelExecutionIssue {
   InvalidLimits
   InvalidProvider
@@ -125,7 +127,7 @@ pub(all) enum ModelExecutionIssue {
   Egress(@publication_host.ClientInferEgressIssue)
   CallEntryRefused
   UnknownCalls
-} derive(Eq, Debug)
+}
 
 ///|
 /// A private checked slot observation, not a durable model-slot capture or

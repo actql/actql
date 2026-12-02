@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 pub(all) enum InstalledArenaDomainOperation {
   PrepareDomain
   ObserveDomain
@@ -13,7 +14,7 @@ pub(all) enum InstalledArenaDomainOperation {
   LeaveDomainRead
   EnterDomainReadCleanup
   CloseDomainRead
-} derive(Eq)
+}
 
 ///|
 /// Immutable original typed reply; private transport, not execution permission.

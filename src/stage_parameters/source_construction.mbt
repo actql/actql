@@ -2,11 +2,12 @@
 /// Constructor DATA for prepare_from_declaration_read. Original Program,
 /// declaration/limits/indexed-tree backing stay borrowed and separately
 /// charged. The generic collection owner supplies Map/Array growth rules.
+#derive(Eq, Debug)
 pub(all) struct SourceConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   maximum_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn source_construction_inventory(

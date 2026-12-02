@@ -1,9 +1,10 @@
 ///|
+#derive(Eq)
 struct OperationalRealization {
   task : Int
   registration : String
   resident : Bool
-} derive(Eq)
+}
 
 ///|
 /// Read-only assignment correspondence, not a retained candidate or grant.

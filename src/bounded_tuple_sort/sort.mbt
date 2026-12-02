@@ -1,10 +1,11 @@
 ///|
+#derive(Eq)
 priv enum Phase {
   Initialize
   PrepareRun
   MergeRun
   Finished
-} derive(Eq)
+}
 
 ///|
 struct Sort {
@@ -26,12 +27,13 @@ struct Sort {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidKey
   WorkspaceLimit
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Poll {

@@ -24,6 +24,7 @@ pub enum Observation[T, E] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidQuantum
   ForeignToken
@@ -32,7 +33,7 @@ pub(all) enum Issue {
   InvalidKernelReport
   CounterOverflow
   NotStopped
-} derive(Eq, Debug)
+}
 
 ///|
 /// Private non-serializable kernel state. A terminal session is stopped before

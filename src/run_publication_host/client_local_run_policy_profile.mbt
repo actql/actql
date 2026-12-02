@@ -1,21 +1,23 @@
 ///|
 /// An explicitly selected finite profile, not adoption, current permission,
 /// a grant or an issued Run policy. Legacy absolute originals are unchanged.
+#derive(Eq, Debug)
 struct ClientLocalRunPolicyProfile {
   wire : String
   result_policy_cid : String
   retention_contract_cid : String
   metadata_retention_policy_cid : String
   clock_contract_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalRunPolicyProfileIssue {
   InvalidOriginal
   ForeignProfile
   InvalidObservationTime
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 const LOCAL_POLICY_JSON_BYTES : Int = 8192

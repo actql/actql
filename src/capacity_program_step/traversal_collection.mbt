@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversalCollectionIssue {
   InvalidLimits
   WorkLimit
@@ -13,7 +14,7 @@ pub(all) enum TraversalCollectionIssue {
   DuplicateConsumption(Int)
   MissingApplication(Int)
   UnconsumedLimits(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct TraversalApplications {

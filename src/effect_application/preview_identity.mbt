@@ -1,11 +1,12 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectPreviewApplyIdentityIssue {
   Preview(@publication.EffectPreviewIdentityIssue)
   KeyInventoryMismatch
   ForeignKeyScope(Int, Int)
   ForeignKeyPreview(Int, Int)
   RowKeyMismatch(Int, Int)
-} derive(Debug)
+}
 
 ///|
 /// The expected keys must be derived from checked row or item identities,
@@ -194,13 +195,14 @@ pub fn effect_command_dispatch_correlation_workspace_units() -> Int64 {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum EffectPreviewRecoveryKeysIssue {
   InvalidLimits
   CapacityExceeded
   MissingRow(Int, Int)
   Dispatch(Int, Int, EffectIdentityIssue)
   Mismatch(EffectPreviewApplyIdentityIssue)
-} derive(Debug)
+}
 
 ///|
 /// Recover opaque row keys from the admitted Preview and exact request scope.
@@ -257,6 +259,7 @@ pub fn recover_effect_preview_apply_keys(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCollectionBatchIssue {
   InvalidLimits
   InvalidMember
@@ -267,7 +270,7 @@ pub(all) enum EffectCollectionBatchIssue {
   ForeignRow(Int)
   ForeignKey(Int)
   ForeignLocator(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind one physical send to the admitted Preview's stable row order and

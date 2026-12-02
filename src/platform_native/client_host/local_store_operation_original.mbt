@@ -6,12 +6,13 @@ priv enum LocalStoreOperationOrigin {
 }
 
 ///|
+#derive(Eq)
 priv enum LocalStoreOperationPhase {
   StoreRouteIdle
   StoreRouteRead
   StoreRouteSqlite
   StoreRoutePending
-} derive(Eq)
+}
 
 ///|
 // The observation route owns only the existing Host Read/SQLite pair. It has

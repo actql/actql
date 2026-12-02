@@ -1,21 +1,24 @@
 ///|
 /// Unchecked coordinates into this pipeline and its admitted mixed limit set.
 /// These are requests for validation, not successful consumer applications.
+#derive(Eq, Debug)
 pub(all) enum ConsumerRequest {
   Sequence(step~ : Int, matches~ : Int, output~ : Int)
   Join(step~ : Int, output~ : Int)
   Traversal(step~ : Int, paths~ : Int, output~ : Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PreparationLimits {
   max_work : Int
   max_name_bytes : Int
   max_input_work : Int
   max_operand_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   WorkLimit
@@ -30,7 +33,7 @@ pub(all) enum PreparationIssue {
   JoinCollection(@program.JoinCollectionIssue)
   TraversalCollection(@program.TraversalCollectionIssue)
   Coverage(ApplicationCoverageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construct graph input, ordinary derived proof and local consumer coverage

@@ -36,6 +36,7 @@ fn read_mapping_store_command(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum StoreCommandIssue {
   InvalidLimit
   MissingRelationship
@@ -46,7 +47,7 @@ pub(all) enum StoreCommandIssue {
   Mapping(MappingPermissionIssue)
   Command(CommandTargetIssue)
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 // A checked join of existing originals, not a Capability, ResourceRef issuer

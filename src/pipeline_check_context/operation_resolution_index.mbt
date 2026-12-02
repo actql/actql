@@ -24,13 +24,14 @@ pub(all) enum OperationResolutionState {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationResolutionIndexIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOccurrence(Int)
   DuplicateResolution(Int)
   MissingAnalyticCeiling(Int, String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramOperationResolutionIndex {

@@ -131,10 +131,11 @@ pub fn nearest_options_usage(c : NearestOptions) -> @checking.Usage {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NearestSide {
   Candidates
   Queries
-} derive(Eq, Debug)
+}
 
 ///|
 struct NearestInput {
@@ -349,6 +350,7 @@ pub fn nearest_input_usage(c : NearestInput) -> @checking.Usage {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NearestObligation {
   ValidateNearestRoleBindings(NearestSide)
   MatchNearestDimensions
@@ -365,7 +367,7 @@ pub(all) enum NearestObligation {
   ResolveNearestResources
   ResolveNearestProfile
   PreserveSimilarityAuthorityBoundary
-} derive(Eq, Debug)
+}
 
 ///|
 struct NearestPair {

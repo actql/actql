@@ -1,12 +1,13 @@
 ///|
 /// An origin is a document domain, not a file name or preparation phase.
+#derive(Eq, Debug)
 pub(all) enum DiagnosticOrigin {
   ProgramDocument
   CheckEnvironment
   SuppliedValues
   CapacityEvidence
   CheckConfiguration
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum DiagnosticPosition {

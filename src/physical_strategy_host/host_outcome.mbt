@@ -1,10 +1,11 @@
 ///|
 /// Internal Host task outcome is separate from publication and delivery.
+#derive(Eq, Debug)
 pub(all) enum HostTaskRunOutcome {
   HostTasksCompleted
   HostTasksFailed
   HostTaskRunInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_host_task_run_outcome(

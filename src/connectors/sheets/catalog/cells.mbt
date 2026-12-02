@@ -2,37 +2,42 @@
 // nor decide authorization, retry, capture, or Effect settlement.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CellType {
   Text
   Number
   Boolean
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Column {
   name : String
   cell_type : CellType
   nullable : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GridRange {
   sheet_id : Int
   start_row : Int
   end_row : Int
   start_column : Int
   end_column : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_cells : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -47,7 +52,7 @@ pub(all) enum Issue {
   RequiredCell(row~ : Int, column~ : String)
   InvalidCell(row~ : Int, column~ : String)
   UnrepresentableWrite(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Page {
@@ -724,10 +729,11 @@ pub fn update_request_document(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AppendOutcome {
   Applied
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// A batch acknowledgement is not a row ID or a physical row coordinate.

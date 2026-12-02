@@ -399,19 +399,21 @@ pub fn evaluate_account_state(
 ///|
 /// A Host-supplied durable adoption record for a bootstrap profile. The core
 /// neither generates nor persists it.
+#derive(Eq, Debug)
 pub(all) struct BootstrapAdoptionRecord {
   record_id : String
   account_id : String
   profile : BootstrapProfile
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BootstrapIssue {
   InvalidAdoptionRecord
   ConfigurationWithoutBootstrapProfile
   ProfileMismatch
   AccountMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// "Configuration admitted from bootstrap profile X, adopted at record R".

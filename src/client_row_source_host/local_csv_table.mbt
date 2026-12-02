@@ -110,12 +110,13 @@ pub fn LocalCsvTable::observed_extent_transport(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalCsvTableIssue {
   InvalidLocalCsvResource
   InvalidLocalCsvPath
   InvalidLocalCsvColumns
   InvalidLocalCsvKey
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn local_csv_table_issue_code(issue : LocalCsvTableIssue) -> String {

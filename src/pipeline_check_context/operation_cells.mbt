@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationCellIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner(Int)
   IncompatibleCell(Int)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationCellResolution {

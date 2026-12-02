@@ -1,13 +1,15 @@
 ///|
 /// Bounds for the evidence closure, independent of relation payload limits.
+#derive(Eq, Debug)
 pub(all) struct CapturedEffectDependencyLimits {
   max_entries : Int
   max_total_bytes : Int
   max_depth : Int
   max_references : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedEffectDependencyIssue {
   InvalidLimits
   EntryLimit
@@ -20,7 +22,7 @@ pub(all) enum CapturedEffectDependencyIssue {
   DependencyCycle
   UnusedDependency
   InvalidBody
-} derive(Eq, Debug)
+}
 
 ///|
 /// These references are derived by typed contract admission, never supplied

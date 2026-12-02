@@ -11,6 +11,7 @@ pub struct CommandInputContract {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CommandInputContractIssue {
   InvalidCommandInputLimits
   CommandInputBudget
@@ -20,7 +21,7 @@ pub(all) enum CommandInputContractIssue {
   ForeignCommandInputOwner
   CommandInputRoleMismatch
   CommandInputBodyMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read the additional closed command_input form only. Legacy role bodies

@@ -6,11 +6,12 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   IncompleteGraph
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// The sole admitted Graph schema uses definition-scoped typed keys.

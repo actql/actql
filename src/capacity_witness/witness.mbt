@@ -6,22 +6,24 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   InvalidWitness
   IdentityMismatch
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Source {
   Program(String, String)
   AuthorGuard(String, String)
   Contract(String, String)
   LanguageLaw(String, String)
   HostPolicy(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum Derivation {

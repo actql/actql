@@ -1,5 +1,6 @@
 ///|
 /// A diagnostic proposal over existing assignments. No reservation or authority.
+#derive(Eq, Debug)
 pub(all) struct EmpiricalRanking {
   request : PolicyRequest
   profile_revision : String
@@ -8,7 +9,7 @@ pub(all) struct EmpiricalRanking {
   positions : Array[Int]
   selected_position : Int?
   reason : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Minimize the descriptive median of the explicitly requested measured quantity.

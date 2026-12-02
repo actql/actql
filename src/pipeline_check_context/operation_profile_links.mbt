@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationProfileLinksIssue {
   InvalidLimits
   BudgetExceeded
@@ -6,7 +7,7 @@ pub(all) enum OperationProfileLinksIssue {
   MissingDemand(Int)
   LexicalMismatch(Int)
   UnconsumedLexical
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationProfileResolution {

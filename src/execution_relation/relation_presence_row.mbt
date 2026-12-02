@@ -16,6 +16,7 @@ pub fn relation_cell(value : @admitted.Value?) -> RelationCell {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RelationPresenceIssue {
   InvalidLayout
   Unavailable
@@ -24,7 +25,7 @@ pub(all) enum RelationPresenceIssue {
   PresenceNotGuaranteed(Int)
   InvalidLimits
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Immutable checked cells under one exact Relation schema. This representation

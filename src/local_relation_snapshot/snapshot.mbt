@@ -9,6 +9,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -16,13 +17,14 @@ pub(all) enum Issue {
   IdentityMismatch
   NonCanonicalBytes
   TypeContract(@contract.AdmissionError)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Completeness {
   Complete
   Partial
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Materialization {

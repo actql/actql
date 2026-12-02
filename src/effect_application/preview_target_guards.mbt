@@ -2,12 +2,14 @@
 /// A connector observation for one exact Preview row. The Site remains
 /// responsible for obtaining this value under current authority; constructing
 /// this record does not turn an untrusted observation into evidence.
+#derive(Eq, Debug)
 pub(all) struct EffectTargetVersionObservation {
   row_preview_cid : String
   version_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewTargetGuardIssue {
   InvalidLimits
   CapacityExceeded
@@ -17,7 +19,7 @@ pub(all) enum EffectPreviewTargetGuardIssue {
   StalePreview(Int, Int)
   ForeignObservation
   ForeignRecoveryEvidence
-} derive(Eq, Debug)
+}
 
 ///|
 /// Compare every admitted version/content guard before the first mutation.

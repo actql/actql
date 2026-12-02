@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   BindMilliseconds(String, Domain)
   ValidateTimeValues
   CheckedWindowArithmetic
   ResolveMembershipBound
   ResolvePublicationResources
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only a successfully checked window operation constructs these roles.

@@ -1,15 +1,17 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Predecessor {
   Initial
   Accepted(String)
   Completed(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ImportPort {
   Result(producer~ : String, result~ : String)
   Receipt(producer~ : String, effect~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Stage {

@@ -21,13 +21,14 @@ struct ResolvedModelProviderDefaults {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelProviderDefaultsResolutionIssue {
   InvalidLimits
   WorkLimit
   DefaultUnavailable
   UnknownModel
   InvalidTaskOutputTokens
-} derive(Eq, Debug)
+}
 
 ///|
 fn model_provider_defaults_read(

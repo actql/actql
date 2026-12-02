@@ -1,23 +1,26 @@
 ///|
 /// Parser work budgets and independent limits on the retained structured tree.
 /// max_depth counts active expression continuations, starting at one.
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_input_bytes : Int
   max_tokens : Int
   max_nodes : Int
   max_depth : Int
   tree : @decode.Limits
-} derive(Eq, Debug)
+}
 
 ///|
 /// Half-open Unicode scalar offsets in the decoded expression string, before
 /// token payload normalization. These are not offsets in JSON or YAML source.
+#derive(Eq, Debug)
 pub(all) struct Range {
   start : Int
   end : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   Lexical(LexicalProblem)
@@ -26,34 +29,38 @@ pub(all) enum IssueKind {
   InvalidArguments
   CapacityExceeded
   TreeAdmission(@decode.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Issue {
   kind : IssueKind
   range : Range
   enclosing_span : @value.Span?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ParameterReference {
   name : String
   range : Range
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct FieldReference {
   name : String
   range : Range
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual work consumed by a successful parse; EOF does not count as a token.
+#derive(Eq, Debug)
 pub(all) struct Usage {
   input_bytes : Int
   tokens : Int
   nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// The owned cursor is the common structured Expression tree, not a second AST.

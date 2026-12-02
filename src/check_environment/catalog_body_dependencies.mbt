@@ -23,6 +23,7 @@ pub(all) enum CatalogBodyAdmission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogBodyDependencyRole {
   GoverningGrammar
   ValueGrammar
@@ -30,7 +31,7 @@ pub(all) enum CatalogBodyDependencyRole {
   GraphValueLaw
   RelationLaws
   ExpressionContract
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CatalogBodyDependency {

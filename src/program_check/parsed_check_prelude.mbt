@@ -10,9 +10,10 @@ pub struct ParsedCheckPrelude {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ParsedCheckPreludeIssue {
   AlreadyConsumed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual remaining semantic-work restriction, after original evidence binding.

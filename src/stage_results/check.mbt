@@ -7,12 +7,13 @@ pub enum Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   results : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct Checked {

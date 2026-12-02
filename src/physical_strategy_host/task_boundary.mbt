@@ -1,10 +1,11 @@
 ///|
 /// Internal task facts, not logical step identities, permission or a scheduler.
+#derive(Eq, Debug)
 pub(all) enum CapturedTaskBoundaryPhase {
   Before
   Settled
   OutputEmitted
-} derive(Eq, Debug)
+}
 
 ///|
 // Nominal immutable facts. Only two latest slots are retained by the hook;
@@ -69,6 +70,7 @@ struct CapturedTaskBoundary {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedTaskBoundaryIssue {
   AlreadyStarted
   Stopped
@@ -79,7 +81,7 @@ pub(all) enum CapturedTaskBoundaryIssue {
   ReadInProgress
   SetupInUse
   Resource(@resources.LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn captured_boundary_setup_unstarted(run : CapturedDAG) -> Bool {

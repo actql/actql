@@ -1,11 +1,12 @@
 ///|
 /// Extent whose coverage is required, not a claim of completed observation.
+#derive(Eq, Debug)
 pub(all) enum CompletenessScope {
   InputExtent
   OperationResult
   BoundedQuery
   WindowResult
-} derive(Eq, Debug)
+}
 
 ///|
 /// Owned static requirement. Runtime coverage is admitted at acquisition and
@@ -16,10 +17,11 @@ struct CompletenessRequirement {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompletenessDependencyRole {
   Operand(InputRole)
   ImportedProducer
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CompletenessDependency {

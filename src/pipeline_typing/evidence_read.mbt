@@ -1,6 +1,7 @@
 ///|
 /// Original check_with_evidence boundaries. These are compiler DATA states,
 /// never Resource grants or permission observations.
+#derive(Eq, Debug)
 pub(all) enum PipelineEvidenceReadPhase {
   Carriers
   Keys
@@ -16,7 +17,7 @@ pub(all) enum PipelineEvidenceReadPhase {
   Failed
   Taken
   Cleared
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum PipelineEvidenceStep {

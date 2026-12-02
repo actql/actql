@@ -11,10 +11,11 @@ struct ClientModelProviderDefaults {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelProviderDefaultsIssue {
   InvalidBinding(@publication.RunEvidenceValueIssue)
   InvalidDefaults(@environment.ModelTaskIssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admit the same three canonical originals before reading their configuration.

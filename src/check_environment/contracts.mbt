@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContractIssue {
   InvalidLimits
   BudgetExceeded
@@ -8,7 +9,7 @@ pub(all) enum ContractIssue {
   UnknownReference(String, String)
   ReferenceMismatch(String, String)
   WrongKind(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct ContractEnvelope {

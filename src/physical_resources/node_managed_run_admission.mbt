@@ -2,12 +2,13 @@
 /// The fixed selected Node installer prepares this existing imported child
 /// under a separately admitted Source/managed-Compute recipe. It is not a
 /// Source-only child, numerical profile, permission or another Resource owner.
+#derive(Eq)
 priv enum NodeManagedRunPurpose {
   LocalPreparation
   SourceCompute
   LocalMockModel
   LocalContent
-} derive(Eq)
+}
 
 ///|
 struct NodeManagedRunAdmission[P] {

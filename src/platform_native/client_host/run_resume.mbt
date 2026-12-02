@@ -23,11 +23,12 @@ pub enum NativeClientEffectResumeAction {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeClientEffectResumeFence {
   Current
   SettlementOnly
   Stale
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Readmission precedes the original journal transaction. An intervening Run

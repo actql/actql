@@ -9,6 +9,7 @@ pub(all) struct GmailLabelListLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GmailLabelListIssue {
   InvalidLimits
   BudgetExceeded
@@ -16,7 +17,7 @@ pub(all) enum GmailLabelListIssue {
   InvalidSelection(String)
   DuplicateLabel
   InvalidCell(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // A bounded Gmail label observation, not a Source receipt, mailbox identity,

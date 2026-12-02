@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyOrderIssue {
   InvalidKey
   UnavailableReference
   DifferentReferenceDomain
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind a finite execution result to an exact non-null number contract.

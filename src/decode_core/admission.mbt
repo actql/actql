@@ -96,10 +96,11 @@ struct Admission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AdmissionControlIssue {
   InvalidQuantum
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum AdmissionPoll {

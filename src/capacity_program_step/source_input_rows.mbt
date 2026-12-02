@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceInputRowsIssue {
   InvalidLimits
   WorkLimit
@@ -7,7 +8,7 @@ pub(all) enum SourceInputRowsIssue {
   ForeignCarrier
   ForeignProfile
   SubjectMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// The actual checked Source input and its already resolved Catalog/Host

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Direction {
   Incoming
   Outgoing
   Both
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Count {
@@ -12,6 +13,7 @@ pub enum Count {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -46,7 +48,7 @@ pub(all) enum IssueKind {
   ContractMismatch(@alignment.IssueKind)
   UnknownParameter(String)
   IncompatibleParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -66,11 +68,12 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Budget {

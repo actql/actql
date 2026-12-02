@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparedFrameBoundary {
   PreparedUnboundedPreceding
   PreparedPreceding(Int64)
   PreparedCurrentRow
   PreparedFollowing(Int64)
   PreparedUnboundedFollowing
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct PreparedRowsFrame {

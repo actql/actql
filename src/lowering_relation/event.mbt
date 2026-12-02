@@ -20,13 +20,14 @@ priv enum PreparedEventParams {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EventIssue {
   InvalidEventLimits
   InvalidEventWiring
   EventPreparationLimit
   MissingEventParameter(String)
   InvalidEventParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn add_event_name_bytes(current : Int, name : String, maximum : Int) -> Int? {

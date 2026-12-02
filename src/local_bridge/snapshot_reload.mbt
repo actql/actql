@@ -1,10 +1,11 @@
 ///|
+#derive(Eq)
 priv enum GraphSnapshotPhase {
   ReloadNodes
   ReloadEdges
   RetainReload
   CheckSnapshot
-} derive(Eq)
+}
 
 ///|
 /// Operation state, not a new material owner. Private completion remains under

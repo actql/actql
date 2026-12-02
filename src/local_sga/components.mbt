@@ -106,6 +106,7 @@ pub enum ComponentsPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ComponentsIssue {
   InvalidComponentsKernel
   ComponentsInputUnavailable
@@ -116,7 +117,7 @@ pub(all) enum ComponentsIssue {
   ComponentsOutput(@execution.CaptureIssue)
   ComponentsCompletion(@execution.TrustedOutputIssue)
   ComponentsExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn checked_components_add(left : Int, right : Int) -> Int? {

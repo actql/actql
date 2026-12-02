@@ -83,11 +83,12 @@ fn check_impl(
 
 ///|
 /// Unique immediate argument domains, not an expected result type or a cast.
+#derive(Eq, Debug)
 pub(all) enum ArgumentDomain {
   NumberArgument
   BooleanArgument
   StringArgument
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check an immediate argument of a fixed signature. Only a root literal NULL

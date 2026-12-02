@@ -16,6 +16,7 @@ struct RowSourceCursorProgress {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowSourceCursorIssue {
   InvalidLimits
   ProgressMismatch
@@ -26,7 +27,7 @@ pub(all) enum RowSourceCursorIssue {
   CursorCycle
   ForeignPage
   NoNextCursor
-} derive(Eq, Debug)
+}
 
 ///|
 /// Limits are ceilings for DATA, not authority or a Resource reservation.

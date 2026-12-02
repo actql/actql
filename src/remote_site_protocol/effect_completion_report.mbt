@@ -11,10 +11,11 @@ struct RemoteEffectCompletionReport {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteEffectCompletionReply {
   Accepted
   Refused(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing sender keeps the complete final carrier and its original

@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct PatternLimits {
   max_work : Int
   max_text_bytes : Int
   max_ast_bytes : Int
   max_ast_nodes : Int
   max_regex_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PatternIssue {
   InvalidLimits
   BudgetExceeded
@@ -15,15 +17,16 @@ pub(all) enum PatternIssue {
   Timestamp(TimestampPatternIssue)
   Regex(RegexPatternIssue)
   Like(LikePatternIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PatternUsage {
   work : Int
   text_bytes : Int
   ast_bytes : Int
   ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// A location in an owning PatternChecks collection, not an independently

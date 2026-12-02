@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectfulFinalReferenceIssue {
   WrongContract(String)
   ComputationAlreadyFinal
@@ -11,28 +12,31 @@ pub(all) enum EffectfulFinalReferenceIssue {
   FinalReceipt(PublicationContractIssue)
   ForeignFinalReference(String)
   ChangedComputationEvidence
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectfulFinalReceiptIssuanceIssue {
   InvalidComputation
   Encoding
   References(EffectfulFinalReferenceIssue)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectfulFinalChainIssue {
   Computation(RunEvidenceChainIssue)
   FinalReferences(EffectfulFinalReferenceIssue)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectfulPublicationCommitIssue {
   ResultEvidence(ResultEvidenceSetIssue)
   DurableBinding(PublicationCommitIssue)
   FinalChain(EffectfulFinalChainIssue)
   Index(PublicationCommitIssue)
-} derive(Debug)
+}
 
 ///|
 /// Retained facts from the existing complete admission. This is immutable

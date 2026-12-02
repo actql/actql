@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultManifestIssuanceIssue {
   ManifestIssuanceWrongContract
   ManifestIssuanceInventoryMismatch
@@ -6,7 +7,7 @@ pub(all) enum ResultManifestIssuanceIssue {
   ManifestIssuanceEncoding
   ManifestIssuanceContract(PublicationContractIssue)
   ManifestIssuanceChain(RunPublicationChainIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ResultManifestEntry {

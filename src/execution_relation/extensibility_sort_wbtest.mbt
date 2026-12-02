@@ -46,11 +46,12 @@ impl RelationRows for ExtSortInput with fn field_names(self) {
 }
 
 ///|
+#derive(Eq)
 priv enum ExtSortPhase {
   Receiving
   Complete
   Disposed
-} derive(Eq)
+}
 
 ///|
 priv struct ExtSort {

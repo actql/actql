@@ -20,12 +20,13 @@ struct ClientLocalNodeValuesAdmission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalNodeValuesAdmissionIssue {
   ForeignValues
   ForeignPreparation
   InvalidRunClock
   InactiveSubmission
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_local_node_values_preparing_point(

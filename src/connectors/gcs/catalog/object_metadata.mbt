@@ -10,12 +10,13 @@ pub(all) struct ObjectMetadataLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectMetadataIssue {
   InvalidLimits
   BudgetExceeded
   InvalidMetadata
   ObjectMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 // Decimal provider integers remain Int64, never a binary64 intermediate.

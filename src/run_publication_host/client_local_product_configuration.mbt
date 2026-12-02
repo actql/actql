@@ -43,6 +43,7 @@ priv struct ProductCommonAssembly {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalProductConfigurationIssue {
   InvalidLocation
   InvalidObservationTime
@@ -50,7 +51,7 @@ pub(all) enum ClientLocalProductConfigurationIssue {
   UnsupportedAsset
   InvalidResultPolicy
   ConfigurationLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn product_absolute_location(path : String) -> Bool {

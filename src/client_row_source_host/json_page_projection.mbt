@@ -23,13 +23,14 @@ struct RowSourceProjectedJsonPage {
 let projected_json_page_origin : Ref[Unit] = Ref(())
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowSourceJsonPageIssue {
   InvalidLimits
   InvalidPage
   InvalidItems
   InvalidCursor
   NoNextCursor
-} derive(Eq, Debug)
+}
 
 ///|
 fn json_page_path(

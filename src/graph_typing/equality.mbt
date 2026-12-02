@@ -11,11 +11,12 @@ struct CheckedGraphEquality {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphEqualityObligation {
   AdmitBothGraphs
   CompareCompleteGraphValues
   ResolveGraphEqualityResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn graph_equality_pending_count(_ : CheckedGraphEquality) -> Int {

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingPermissionIssue {
   InvalidLimits
   InvalidRequest
@@ -7,7 +8,7 @@ pub(all) enum MappingPermissionIssue {
   WorkLimit
   NoMatchingRule
   AmbiguousRules
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MappingPermissionSelection {

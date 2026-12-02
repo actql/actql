@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectLedgerIssue {
   InvalidLimits
   InvalidWire
@@ -6,7 +7,7 @@ pub(all) enum EffectLedgerIssue {
   InvalidIdentity
   InvalidTransition
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectLedgerEntry {

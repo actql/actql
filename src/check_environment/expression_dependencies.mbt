@@ -1,13 +1,14 @@
 ///|
 /// Declared body-reference graph. Selected operation/profile laws are additional
 /// Program roots, not inferred from this graph or from arbitrary schema strings.
+#derive(Eq, Debug)
 pub(all) enum ExpressionContractBody {
   ExpressionRoot
   RegexRepresentation
   RegexRepresentationSchema
   ConsumerCapacity
   Inherited(InheritedTextTimeContract)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ExpressionContractDependency {

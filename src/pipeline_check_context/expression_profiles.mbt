@@ -2,17 +2,19 @@
 /// Checker declarations, not Host capabilities or a conformance certificate.
 /// Each flag declares the complete named profile, never partial op support.
 /// This boundary checks only the demands carried by typed expressions.
+#derive(Eq, Debug)
 pub(all) struct ExpressionProfiles {
   text_time : Bool
   veca : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionProfilesIssue {
   InvalidLimits
   BudgetExceeded
   UnsupportedProfile(Int, String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct ExpressionProfileChecks {

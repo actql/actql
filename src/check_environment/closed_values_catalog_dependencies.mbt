@@ -3,11 +3,12 @@
 /// This is not a language or Catalog validity check. A noneligible installation
 /// keeps the ordinary preparation path; it must not borrow an empty quote for
 /// newly interpreted carrier facts or pushdown contracts.
+#derive(Eq, Debug)
 pub(all) struct ClosedValuesCatalogDependencies {
   registry_entries : Int
   reference_entries : Int
   scanned_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Scan only the exact already interpreted installation owner, before creating

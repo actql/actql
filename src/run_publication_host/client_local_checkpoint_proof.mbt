@@ -7,6 +7,7 @@ struct ClientLocalCheckpointProof {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalCheckpointProofIssue {
   Checkpoint(@checkpoint.CheckpointIssue)
   Resolution(@checkpoint.ResolutionIssue)
@@ -15,7 +16,7 @@ pub(all) enum ClientLocalCheckpointProofIssue {
   CheckpointBinding(String)
   CheckpointUnit
   ForeignOriginal
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_client_local_checkpoint_proof(

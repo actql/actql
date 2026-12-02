@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Section {
   SchemaSnapshots
   ConnectorCapabilities
@@ -8,7 +9,7 @@ pub(all) enum Section {
   ModelTaskContracts
   ContractRegistry
   ConnectorCatalogs
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Limits {
@@ -19,6 +20,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -30,7 +32,7 @@ pub(all) enum Issue {
   DuplicateContract(String)
   /// A supplied `connector_manifest` is not an admissible manifest.
   InvalidManifest(ConnectorManifestIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Entry {

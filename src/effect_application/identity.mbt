@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectIdentityIssue {
   InvalidAuthorityScope
   InvalidPreview
@@ -11,7 +12,7 @@ pub(all) enum EffectIdentityIssue {
   InvalidLimits
   CapacityExceeded
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 const EFFECT_DISPATCH_KEY_MAX_BYTES : Int = 1000000

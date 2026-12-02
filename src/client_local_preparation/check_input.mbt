@@ -1,11 +1,12 @@
 ///|
 // Original bounded input admission shared by the Host check and existing Node
 // preparation. This decodes DATA; it does not check a Program or issue a grant.
+#derive(Debug)
 pub(all) enum LocalProgramInputIssue {
   InvalidFormat
   SuppliedSyntax(@source.ParseError)
   SuppliedAdmission(@decode.Issue)
-} derive(Debug)
+}
 
 ///|
 pub fn admit_local_program_input(

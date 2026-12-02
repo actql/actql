@@ -8,6 +8,7 @@ pub(all) struct NotionReadContractLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionReadContractIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,14 +22,15 @@ pub(all) enum NotionReadContractIssue {
   ForeignDatabase
   InvalidSelection
   ForeignOriginal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub enum NotionPropertyProjection {
   Value
   Start
   End
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct DeclaredNotionReadColumn {

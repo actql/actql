@@ -4,6 +4,7 @@
 /// fund each constructor and its overlapping retained owners before issuance.
 /// Extents include complete self-identity fields. Aggregate maxima may combine
 /// dimensions from different occurrences and are conservative, not identities.
+#derive(Eq, Debug)
 pub(all) struct ClientStaticPlanViewConstruction {
   step_count : Int
   input_port_count : Int
@@ -24,7 +25,7 @@ pub(all) struct ClientStaticPlanViewConstruction {
   map_body : (Int, Int, Int)
   map_sealed : (Int, Int, Int)
   view : (Int, Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 fn interactive_geometry_max(

@@ -10,6 +10,7 @@ pub(all) struct TokenResponseLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TokenResponseIssue {
   InvalidLimits
   BudgetExceeded
@@ -20,7 +21,7 @@ pub(all) enum TokenResponseIssue {
   InvalidTokenType
   InvalidLifetime
   InvalidScopes
-} derive(Eq, Debug)
+}
 
 ///|
 /// Private Credential material, not a grant, current authorization, journal

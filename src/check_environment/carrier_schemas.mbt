@@ -6,6 +6,7 @@ pub(all) struct CarrierSchemaLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CarrierSchemaIssueKind {
   InvalidLimits
   WorkLimit
@@ -16,7 +17,7 @@ pub(all) enum CarrierSchemaIssueKind {
   InvalidGraph(@graph.ReadIssue)
   InvalidRole(@carrier.Issue)
   CarrierMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct CarrierSchemaIssue {

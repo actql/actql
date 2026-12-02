@@ -12,6 +12,7 @@ pub(all) struct RecordPageLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,7 +23,7 @@ pub(all) enum RecordPageIssue {
   InvalidField(String)
   DuplicateRecord(String)
   DuplicateTableRow(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original native data, not a checked logical Value, writable target or grant.

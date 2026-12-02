@@ -10,20 +10,22 @@ struct ManagedViewPlan[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedViewRows {
   AllRows
   PermutedRows
   SelectedRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedViewIssue {
   InvalidLimits
   Limit
   ForeignInput
   InvalidPath
   UnsupportedKernel
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ManagedViewBudget {
@@ -246,12 +248,13 @@ pub fn[T] managed_view_plan_column(
 /// Universal bounds survive selection; exact totals do not. These are facts
 /// conditional on the executor establishing the checked plan's preservation.
 /// They are not an output receipt or a replacement for actual row mapping.
+#derive(Eq, Debug)
 pub(all) struct ManagedViewColumnFacts {
   source_column : Int
   max_value_bytes_bound : Int
   null_free : Bool
   exact_measurement : ManagedColumnMeasurement?
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn[T] managed_view_plan_column_facts(

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CandidateIssue {
   InvalidLimits
   InvalidWire
@@ -8,7 +9,7 @@ pub(all) enum CandidateIssue {
   InvalidRequirements
   OutsideWindow
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror CandidateStop {

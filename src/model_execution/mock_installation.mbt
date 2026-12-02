@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelMockInstallationIssue {
   ForeignOriginal
   Retired
   Busy
   MissingAnswer
   Answers(ModelMockAnswerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing Model owner retains the actual declaration, checked Environment

@@ -14,6 +14,7 @@ let comment_read_query_suffix : String = " { id number updatedAt repository { __
 /// A comment's public numeric key and its separate opaque provider identity.
 /// Neither is permission; the Source projection exports only the six declared
 /// comment columns. The opaque ID remains with the original acquisition.
+#derive(Eq, Debug)
 pub(all) struct IssueCommentRow {
   id : Int64
   node_id : String
@@ -22,26 +23,28 @@ pub(all) struct IssueCommentRow {
   body : String
   created_at : String
   updated_at : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original native subject selected by the repository-bound enumeration.
 /// A caller-supplied value is DATA, not an admitted Source or credential use.
+#derive(Eq, Debug)
 pub(all) struct IssueCommentSubject {
   node_id : String
   number : Int64
   native_type : String
   updated_at : String
   repository : GraphqlRepository
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphqlIssueCommentPage {
   subject : IssueCommentSubject
   rows : Array[IssueCommentRow]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the subject type changes between these fixed read-only documents.
@@ -240,12 +243,13 @@ pub fn project_issue_comments_response(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphqlIssueCommentSubjectsPage {
   repository : GraphqlRepository
   subjects : Array[IssueCommentSubject]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Enumerate real subjects by the already published repository node. Comments

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Enforcement {
   Static
   UnitPreflight
@@ -6,7 +7,7 @@ pub(all) enum Enforcement {
   BeforeEffectCommit
   StreamingAtomic
   EngineAtomic
-} derive(Eq, Debug)
+}
 
 ///|
 /// Canonical limit assertions linked to arithmetic, not a runnable permission.

@@ -10,12 +10,13 @@ pub(all) struct CollectionReferenceLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CollectionReferenceIssue {
   InvalidLimits
   ForeignSelection
   CapacityExceeded
   ReferenceRejected(@admitted.ReferenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ComparisonBudget {

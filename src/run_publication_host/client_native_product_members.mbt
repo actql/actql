@@ -9,12 +9,13 @@ struct ClientNativeProductMembers {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ClientNativeProductMember {
   path : String
   bytes : Int64
   mode : Int
   sha256 : String
-} derive(Eq, Debug)
+}
 
 ///|
 fn product_inventory_name(value : String) -> Bool {

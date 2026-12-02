@@ -64,10 +64,11 @@ pub(all) enum NativeBackedDomainAcquisition[T, C] {
 ///|
 /// Checked original transport DATA, not a launch/funding/Account grant. The
 /// same trusted worker bootstrap must retain its nominal and durable originals.
+#derive(Eq, Debug)
 pub(all) struct NativePreparedDomainTransport {
   extent : NativeBackedExtentTransport
   limits : @resources.LedgerLimits
-} derive(Eq, Debug)
+}
 
 ///|
 /// Reuse the existing region/child/ticket Owner before projecting any material.

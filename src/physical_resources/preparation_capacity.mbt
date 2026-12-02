@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum PreparationCapacityPhase {
   Working
   SelectedWorking
@@ -10,7 +11,7 @@ priv enum PreparationCapacityPhase {
   Retiring
   Settling
   Closed
-} derive(Eq)
+}
 
 ///|
 fn preparation_capacity_phase_is_working(
@@ -48,6 +49,7 @@ struct PreparationCapacityBorrow[I, P] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationCapacityIssue {
   ForeignOriginal
   WorkActive
@@ -57,7 +59,7 @@ pub(all) enum PreparationCapacityIssue {
   BorrowReturned
   InvalidExtent
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn[I, P] reserve_preparation_capacity(

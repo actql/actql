@@ -9,12 +9,13 @@ priv enum ContractPreflightState {
 }
 
 ///|
+#derive(Eq)
 priv enum ContractPreflightStep {
   Node
   Fields
   PushArray
   PushField
-} derive(Eq)
+}
 
 ///|
 priv struct ContractPreflightRead {

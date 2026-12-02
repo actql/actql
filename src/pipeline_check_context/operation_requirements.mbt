@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationRequirementsIssue {
   InvalidLimits
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Coordinates belong to this exact preparation, not to a durable identity.

@@ -1,10 +1,11 @@
 ///|
 /// A fixed write action published by the installed Connector. This is not a
 /// Catalog lookup, a Source alias or permission to stage/apply a write.
+#derive(Eq, Debug)
 pub(all) enum TableWriteAction {
   Create
   Replace(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Host-owned publication for one logical Table name. Mapping, Capability and
@@ -21,13 +22,14 @@ pub(all) struct TableWriteBinding {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TableWriteBindingIssue {
   InvalidBinding
   UnknownTable
   AmbiguousTable
   ActionMismatch
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn table_write_cid(value : String) -> Bool {

@@ -1,12 +1,13 @@
 ///|
 /// The local owner of an obligation group, not a persistent identity or proof.
+#derive(Eq, Debug)
 pub(all) enum OperationObligationScope {
   Body
   SequenceRows
   SequenceSemantics
   UnionFold(Int)
   StartSelector
-} derive(Eq, Debug)
+}
 
 ///|
 /// Typed requirements remain separate from their resolution or runtime enforcement.

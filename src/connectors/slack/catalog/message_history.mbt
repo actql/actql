@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum SlackMessageHistoryPhase {
   Ready
   Pending
@@ -6,7 +7,7 @@ priv enum SlackMessageHistoryPhase {
   Complete
   Failed
   Closed
-} derive(Eq)
+}
 
 ///|
 // A bounded Catalog protocol original. Its construction, request parameters

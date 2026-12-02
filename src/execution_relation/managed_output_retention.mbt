@@ -18,13 +18,14 @@ struct ManagedRetainedOutput[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedOutputRetentionIssue {
   Closed
   Unverified
   ForeignReceipt
   InvalidStorageBytes
   Unavailable
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn[P, T] prepare_managed_output_retention_port(

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunEvidenceChainIssue {
   EvidenceRoot(RunPublicationChainIssue)
   EvidenceWrongContract(String)
@@ -8,9 +9,10 @@ pub(all) enum RunEvidenceChainIssue {
   EvidenceInventoryMismatch(String)
   EvidenceNotEffectFree
   EvidenceEncoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationCommitIssue {
   CommitEvidence(RunEvidenceChainIssue)
   CommitResultEvidence(ResultEvidenceSetIssue)
@@ -18,7 +20,7 @@ pub(all) enum PublicationCommitIssue {
   CommitReferenceMismatch(String)
   CommitInventoryMismatch
   CommitEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn evidence_object(

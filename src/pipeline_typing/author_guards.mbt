@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GuardScope {
   JoinOutputRows
   CrossJoinOutputRows
@@ -11,7 +12,7 @@ pub(all) enum GuardScope {
   ComponentOutputRows
   TraverseOutputRows
   ShortestOutputRows
-} derive(Eq, Debug)
+}
 
 ///|
 /// An authored occurrence, not a bound value or a runnable capacity witness.

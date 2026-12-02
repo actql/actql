@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SeriesExecutionRule {
   GenerateTimeGrid
   EnforceSeriesRowCount
   EnforceSeriesOutputEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 /// An exact conditional count and future generation check, never source coverage

@@ -11,6 +11,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidGraph
@@ -26,7 +27,7 @@ pub(all) enum Issue {
   Snapshot(@snapshot.Issue)
   Comparison(@value.CompleteEqualityIssue)
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Poll {
@@ -49,6 +50,7 @@ priv enum DiffSource {
 }
 
 ///|
+#derive(Eq)
 priv enum Phase {
   SnapshotLeft
   ReadLeftBody
@@ -59,7 +61,7 @@ priv enum Phase {
   Assemble
   ValidateOutput
   Finished
-} derive(Eq)
+}
 
 ///|
 /// Snapshot framing, record emission and identity stay with the existing

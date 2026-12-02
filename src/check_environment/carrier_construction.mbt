@@ -28,13 +28,14 @@ let carrier_events_version : String = "actql-events-contract/0.1"
 let carrier_vectors_version : String = "actql-vectors-contract/0.1"
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ProtocolCarrierConstructionInventory {
   retained : RegistryConstructionExtent
   scratch : RegistryConstructionExtent
   schemas : Int
   bindings : Int
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CarrierConstructionObservation {

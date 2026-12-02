@@ -1,9 +1,10 @@
 ///|
 /// Graph input measures, independent of downstream application aggregation.
+#derive(Eq, Debug)
 pub(all) enum Measure {
   Nodes
   Edges
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Limits {
@@ -12,6 +13,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -26,7 +28,7 @@ pub(all) enum Issue {
   CandidateScopeMismatch(Int, Int)
   UnconsumedLimits(Int)
   ForeignDependency(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct GraphInputs {

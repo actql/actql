@@ -7,19 +7,21 @@ pub struct ClientPublicationWitnesses {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationWitnessIssue {
   InvalidLimits
   MissingPublication
   BudgetExceeded
   ConflictingWitness
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationWitnessAdmissionIssue {
   Issue(ClientPublicationWitnessIssue)
   MismatchedWitnesses
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_publication_witness_bodies(

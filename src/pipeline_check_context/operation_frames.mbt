@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationFrameIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner(Int)
   InvalidFrame(Int)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationFrameResolution {

@@ -55,13 +55,14 @@ fn emit_durable_result_binding_body(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DurableResultBindingIssue {
   DurableBindingWrongContract(String)
   DurableBindingReferenceMismatch(String)
   DurableBindingInvalidPhysicalIdentity
   DurableBindingEncoding
   DurableBindingContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Issue the durable representation binding for one exact admitted Result.

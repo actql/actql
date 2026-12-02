@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ShortestSelection {
   EachPair
   NearestPerSource
   NearestPair
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ShortestObligation {
   AdmitShortestGraph
   AdmitShortestSelectors
@@ -21,7 +23,7 @@ pub(all) enum ShortestObligation {
   BindShortestOutputGuard(String)
   ResolveShortestResources
   ResolveShortestProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedShortest {

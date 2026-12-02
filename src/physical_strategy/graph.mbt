@@ -376,12 +376,13 @@ pub struct TaskOperationRequirement {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NumericObservationFamily {
   Group
   WindowGroup
   Pivot
   Analytic
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum NumericObservationOwner {
@@ -404,6 +405,7 @@ struct TaskNumericObservation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphIssue {
   InvalidLimits
   EffectGraphOwnerRequired
@@ -422,7 +424,7 @@ pub(all) enum GraphIssue {
   UnsupportedIncoming(Int)
   NonDAG(Int)
   ForeignRequirement(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Complete ordered unit inventory. The supplied preparations must belong to

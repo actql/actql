@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ClientRequestPreparationPhase {
   Open
   ResultRead
@@ -44,7 +45,7 @@ priv enum ClientRequestPreparationPhase {
   Selected
   Retiring
   Closed
-} derive(Eq)
+}
 
 ///|
 // Replace the former four-field Model input tuple in its existing resident
@@ -243,6 +244,7 @@ let request_preparation_inventory_slots : (Int64, Int64, Int64) = @resources.pre
 ).unwrap()
 
 ///|
+#derive(Debug)
 pub(all) enum ClientRequestPreparationIssue {
   ForeignOriginal
   WrongPhase
@@ -261,7 +263,7 @@ pub(all) enum ClientRequestPreparationIssue {
   Work(@resources.PreparationWorkIssue)
   ParameterDeclarations(@parameters.Issue)
   ParameterSource(@stages.Issue)
-} derive(Debug)
+}
 
 ///|
 // Preserve the original typed suberror for this caller's existing Debug sum.

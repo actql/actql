@@ -1,9 +1,10 @@
 ///|
+#derive(Debug, Eq)
 pub(all) enum Utf8AdmissionIssue {
   InvalidLimit
   LimitExceeded
   MalformedUtf16(Int)
-} derive(Debug, Eq)
+}
 
 ///|
 /// Optional projection of the typed result; all rejection reasons become None.

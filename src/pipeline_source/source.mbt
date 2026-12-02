@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   WorkLimit
   InvalidOrigin
   NonCanonicalText
   InvalidNumber
-} derive(Eq, Debug)
+}
 
 ///|
 struct Steps {

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Kind {
   Inner
   Left
@@ -6,28 +7,32 @@ pub(all) enum Kind {
   Full
   Semi
   Anti
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NullKey {
   NoMatch
   Fail
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Cardinality {
   OneToOne
   ManyToOne
   OneToMany
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Guard {
   Literal(Int64)
   Parameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ResolveCardinality
   ResolveOutputLimit
@@ -49,24 +54,27 @@ pub(all) enum Obligation {
   ValidateAsOfKey(@schema.Side, @key_obligation.KeyObligation)
   ResolveTeaProfile
   BindTolerance(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_work : Int
   max_text_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   text_bytes : Int
   nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -87,7 +95,7 @@ pub(all) enum IssueKind {
   InvalidLeftIdentity
   InvalidTieField(String)
   Temporal(@temporal.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Issue {

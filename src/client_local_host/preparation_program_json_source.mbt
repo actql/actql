@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ProgramJsonPreparationPhase {
   Preflight
   Ready
@@ -10,7 +11,7 @@ priv enum ProgramJsonPreparationPhase {
   Transferred
   Failed
   Retired
-} derive(Eq)
+}
 
 ///|
 /// A domain phase holder over the EXISTING Resource owner. This is not a new
@@ -36,6 +37,7 @@ struct ClientProgramJsonPreparation[I, P] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProgramJsonPreparationIssue {
   Capacity(@resources.PreparationCapacityIssue)
   Syntax(@syntax.SyntaxError)
@@ -44,7 +46,7 @@ pub(all) enum ClientProgramJsonPreparationIssue {
   WrongPhase
   Overflow
   Work(@resources.PreparationWorkIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing caller supplies its physical first-prelude before this entry.

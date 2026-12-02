@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum BindingIssue {
   InvalidLimits
   ForeignDeclarations
   WorkLimit
   MissingValue(String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct BoundIndex {

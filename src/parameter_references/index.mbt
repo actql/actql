@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_slots : Int
   max_references : Int
   max_pointer_units : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   SlotLimit
@@ -15,7 +17,7 @@ pub(all) enum Issue {
   EmptyLocation
   UnknownParameter(String, String)
   DuplicateLocation(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Reference {

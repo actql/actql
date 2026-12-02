@@ -7,12 +7,13 @@ pub(all) struct TargetObservationLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TargetObservationIssue {
   InvalidLimits
   CapacityExceeded
   InvalidRecord
   ForeignTarget
-} derive(Eq, Debug)
+}
 
 ///|
 /// A bounded, target-bound physical observation. This is not an apply permit:

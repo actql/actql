@@ -3,6 +3,7 @@
 /// exact; container/field counts are conservative when an embedded subtree
 /// supplies only its existing three-scalar measurement. No text, admission,
 /// Resource capacity or semantic identity can be issued from these quantities.
+#derive(Eq, Debug)
 pub(all) struct EncodingConstructionGeometry {
   bytes : Int
   nodes : Int
@@ -13,7 +14,7 @@ pub(all) struct EncodingConstructionGeometry {
   largest_object : Int
   strings : Int
   text_units : Int
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ConstructionGeometryState {

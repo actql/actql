@@ -78,6 +78,7 @@ pub enum SubgraphPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubgraphIssue {
   InvalidSubgraphKernel
   InvalidSubgraphLimits
@@ -89,7 +90,7 @@ pub(all) enum SubgraphIssue {
   SubgraphPredicate(@execution.EvalIssueKind)
   SubgraphOutput(@graph.Issue)
   SubgraphExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn subgraph_node_definition(

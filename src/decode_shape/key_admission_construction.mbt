@@ -2,11 +2,12 @@
 /// Named logical KeyAdmission/Map construction storage, including old/new
 /// backing during growth. Original keys are borrowed; no text is copied by
 /// admit_key. This DATA is not a price, grant or backend/RSS supply proof.
+#derive(Eq, Debug)
 pub(all) struct KeyAdmissionConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// owners bounds live key-admission objects; keys bounds all retained entries

@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SalesforceReadPreparationIssue {
   ForeignSource
   InvalidInputSchema
   UnexpectedPrefilter
   Undeclared(@catalog.DeclarationUseIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One exact checked source and a broad provider projection. Selection,

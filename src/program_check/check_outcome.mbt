@@ -80,10 +80,11 @@ priv enum RequestInventory {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SearchInputSide {
   Left
   Right
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum InputRequestKind {

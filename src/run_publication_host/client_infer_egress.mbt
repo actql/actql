@@ -2,12 +2,13 @@
 /// Host/Connector observations, not author-supplied permission. This initial
 /// owner combines these with the policy of the checked receiving input.
 /// Provider observations cannot lower the source classification.
+#derive(Eq, Debug)
 pub(all) struct ClientInferEgressObservation {
   classification : @environment.DataClassification
   region : String
   provider_retention : Bool
   training_use : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ClientInferEgressAdmission {
@@ -46,6 +47,7 @@ struct ClientInferPendingEgress {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientInferEgressIssue {
   ForeignOwner
   MissingObservation
@@ -56,7 +58,7 @@ pub(all) enum ClientInferEgressIssue {
   TrainingDenied
   ChangedObservation
   InputPolicyUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn infer_classification_rank(value : @environment.DataClassification) -> Int {

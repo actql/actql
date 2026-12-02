@@ -12,10 +12,11 @@ struct InstalledArenaLocalHostResources {
 }
 
 ///|
+#derive(Eq)
 pub(all) enum InstalledArenaLocalHostPhase {
   HostRead
   HostSqlite
-} derive(Eq)
+}
 
 ///|
 pub(all) enum InstalledArenaLocalHostResourcesIssue {

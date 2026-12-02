@@ -36,6 +36,7 @@ struct DeltaDiffExecution {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaDiffIssue {
   InvalidDeltaDiffKernel
   DeltaDiffInputUnavailable
@@ -44,7 +45,7 @@ pub(all) enum DeltaDiffIssue {
   DeltaDiffOutput(@execution.CaptureIssue)
   DeltaDiffCompletion(@execution.TrustedOutputIssue)
   DeltaDiffExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum DeltaDiffPoll {

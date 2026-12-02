@@ -229,11 +229,12 @@ fn[I, P] grow_original_preparation_body_inventory(
 /// and caller Result (ten controls). Ten references and sixteen words cover
 /// their original pointers/tags and the payload's three counts without sharing.
 /// This is constructor DATA, not the variable census quote or an admission.
+#derive(Eq, Debug)
 pub(all) struct PreparationInventoryGrowthConstruction {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 let preparation_inventory_growth_entry : PreparationInventoryGrowthConstruction = {

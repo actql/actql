@@ -33,13 +33,14 @@ priv struct GraphView {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ViewIssue {
   WrongCarrier
   InvalidExtent
   Unavailable
   InvalidRecord
   InvalidField
-} derive(Eq, Debug)
+}
 
 ///|
 fn producer_reference_kind(value : ProducerReadReference) -> @carrier.Kind {

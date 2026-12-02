@@ -8,6 +8,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidGraph
@@ -19,7 +20,7 @@ pub(all) enum Issue {
   Sort(@sort.Issue)
   Identity(@identity.Issue)
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Poll {
@@ -28,6 +29,7 @@ pub enum Poll {
 }
 
 ///|
+#derive(Eq)
 priv enum Phase {
   BuildNodeKeys
   SortNodes
@@ -42,7 +44,7 @@ priv enum Phase {
   HashEdgeEnd
   Finish
   Finished
-} derive(Eq)
+}
 
 ///|
 priv enum SnapshotSource {

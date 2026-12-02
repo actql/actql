@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogIssue {
   InvalidLimits
   BudgetExceeded
@@ -11,7 +12,7 @@ pub(all) enum CatalogIssue {
   DerivedMismatch(Section)
   Contract(ContractIssue)
   OutsideCatalog(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CatalogContents {

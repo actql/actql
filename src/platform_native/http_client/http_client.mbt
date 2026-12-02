@@ -24,12 +24,13 @@ pub(all) struct NativeHttpResponse {
 ///|
 /// Methods required by bounded control and chunk exchanges. Redirect policy,
 /// authentication and response limits remain properties of the client.
+#derive(Eq, Debug)
 pub(all) enum NativeHttpMethod {
   Get
   Post
   Put
   Patch
-} derive(Eq, Debug)
+}
 
 ///|
 /// One bounded physical HTTP header. Header admission is deliberately narrow:

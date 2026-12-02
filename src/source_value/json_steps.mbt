@@ -12,10 +12,11 @@ struct JsonParse {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JsonParseControlIssue {
   InvalidQuantum
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum JsonParsePoll {

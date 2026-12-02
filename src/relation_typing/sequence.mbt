@@ -1,16 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceOverlap {
   Allow
   Disallow
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceContiguity {
   Adjacent
   Subsequence
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceObligation {
   ValidateEventValues
   UniqueEventIdentity
@@ -19,7 +22,7 @@ pub(all) enum SequenceObligation {
   AtomicMatchLimits
   TeaProfile
   BindWithin(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct SequencePattern {
@@ -29,12 +32,13 @@ pub struct SequencePattern {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SequenceUsage {
   work : Int
   nodes : Int
   text_bytes : Int
   tokens : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSequence {

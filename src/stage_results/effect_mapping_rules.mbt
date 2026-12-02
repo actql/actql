@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingRuleIssueKind {
   InvalidLimits
   WorkLimit
@@ -10,7 +11,7 @@ pub(all) enum EffectMappingRuleIssueKind {
   RowFields(@environment.MappingRowFieldsIssue)
   Conversion(@environment.MappingConversionIssue)
   Permission(@environment.MappingPermissionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectMappingRuleIssue {

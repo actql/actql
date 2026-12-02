@@ -1,6 +1,7 @@
 ///|
 /// The authority's authenticated validity interval is separate from a Run's
 /// immutable execution definition. This handle is identity, not permission.
+#derive(Eq, Debug)
 struct SubmissionEpoch {
   authority_scope_cid : String
   epoch_nonce : String
@@ -8,9 +9,10 @@ struct SubmissionEpoch {
   expires_at : Double
   wire : String
   cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubmissionIdentityIssue {
   InvalidAuthority
   InvalidEpochNonce
@@ -18,14 +20,15 @@ pub(all) enum SubmissionIdentityIssue {
   InvalidClock
   InvalidSubmissionNonce
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubmissionEpochValidity {
   Admissible
   NotYetValid
   Expired
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_submission_milliseconds(value : Double) -> Bool {

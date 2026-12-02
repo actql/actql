@@ -24,18 +24,20 @@ pub enum Shape {
 }
 
 ///|
+#derive(Eq, Debug)
 pub struct TextLimits {
   min_length : Int64?
   max_codepoints : Int64?
   max_utf8_bytes : Int64?
   enumeration : TextEnumeration?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Ordered checked data, not a public mutable array or a distinct value kind.
+#derive(Eq, Debug)
 struct TextEnumeration {
   values : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Field {
@@ -56,13 +58,15 @@ pub fn fields(value : Fields) -> Array[Field] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_nodes : Int
   max_depth : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContractIssue {
   UnknownType(String)
   InvalidFieldName(String)
@@ -71,9 +75,10 @@ pub(all) enum ContractIssue {
   InvalidFixedField
   InvalidRange
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AdmissionError {
   InvalidLimits
   Decode(@decode.Issue)
@@ -82,7 +87,7 @@ pub(all) enum AdmissionError {
     path~ : Array[@decode.PathSegment],
     span~ : @span.Span
   )
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Abort {
@@ -90,7 +95,8 @@ priv suberror Abort {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) suberror RelationError {
   InvalidRelationLimit
   RelationLimit
-} derive(Eq, Debug)
+}

@@ -1,6 +1,7 @@
 ///|
 /// Immutable Run outcome. Current Result availability is validated separately
 /// and never changes a terminal outcome.
+#derive(Eq, Debug)
 pub(all) enum RunOutcomeStatus {
   Preparing
   Running
@@ -10,7 +11,7 @@ pub(all) enum RunOutcomeStatus {
   Succeeded
   Failed
   Cancelled
-} derive(Eq, Debug)
+}
 
 ///|
 fn read_run_outcome_status(value : String) -> RunOutcomeStatus? {
@@ -28,13 +29,15 @@ fn read_run_outcome_status(value : String) -> RunOutcomeStatus? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultAvailabilityState {
   Available
   Unavailable
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultAvailabilityReason {
   ConfirmedPresent
   RetentionExpired
@@ -45,19 +48,21 @@ pub(all) enum ResultAvailabilityReason {
   StoreQueryFailed
   ClockUncertain
   VerificationPending
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ResultAvailability {
   name : String
   state : ResultAvailabilityState
   reason : ResultAvailabilityReason
-} derive(Eq, Debug)
+}
 
 ///|
 /// The identity of an action is fixed independently of later authorization or
 /// I/O. ReadResult is only an instruction to perform a separate authorized
 /// read, not read authority itself.
+#derive(Eq, Debug)
 pub(all) enum RunNextAction {
   ResolveCheckpoint
   Reconcile
@@ -65,9 +70,10 @@ pub(all) enum RunNextAction {
   ReadResult(Array[String])
   RefreshAvailability(Array[String])
   NoAction
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunStateIssue {
   InvalidResultName(String)
   DuplicateDeclaredResult(String)
@@ -87,7 +93,7 @@ pub(all) enum RunStateIssue {
   InvalidObservationTime(String)
   EffectSetMismatch
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn canonical_result_name(name : String) -> Bool {

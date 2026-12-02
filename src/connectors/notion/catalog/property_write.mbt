@@ -11,6 +11,7 @@ pub(all) struct NotionPropertyWriteLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionPropertyWriteIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,7 +22,7 @@ pub(all) enum NotionPropertyWriteIssue {
   UnsupportedProperty(String)
   UnknownOption(String)
   InvalidOptions(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A provider spelling of this original checked value and property. No write

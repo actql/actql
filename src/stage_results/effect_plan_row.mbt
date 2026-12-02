@@ -16,6 +16,7 @@ priv enum EffectPlanProjectedSelector {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanRowIssue {
   InvalidLimits
   InvalidRow
@@ -23,7 +24,7 @@ pub(all) enum EffectPlanRowIssue {
   MissingSelector
   InvalidTupleComponent(String)
   MissingSourceField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The field-only projection borrows canonical row values for every change.
@@ -167,13 +168,14 @@ priv enum EffectPlanChangeValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanChangeIssue {
   InvalidLimits
   ForeignLiterals
   IncompleteChanges
   WorkLimit
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Combine the checked AoA row projection with the same static rule's admitted

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EnvironmentIssue {
   InvalidLimits
   ForeignProgram
   ForeignInputs(Int)
   InconsistentUsage
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct EnvironmentContext {

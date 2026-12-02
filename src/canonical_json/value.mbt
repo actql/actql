@@ -32,12 +32,13 @@ pub fn[T] array_at(value : FrozenArray[T], index : Int) -> T? {
 }
 
 ///|
+#derive(Debug)
 pub(all) suberror CanonicalFailure {
   InvalidNumber
   InvalidUnicode(Int)
   DuplicateKey(String)
   InputLimit
-} derive(Debug)
+}
 
 ///|
 priv struct InputBudget {

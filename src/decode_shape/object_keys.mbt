@@ -1,10 +1,11 @@
 ///|
 /// Structural object errors keep field names separate from path rendering.
+#derive(Eq, Debug)
 pub(all) enum ObjectKeyIssue {
   MissingKey(String)
   UnknownKey(String)
   DuplicateKey(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Collect unknown positions in source order, retaining repeated unknown keys.
@@ -99,12 +100,13 @@ fn object_keys_use_linear_scan(
 /// Constructor DATA for the same selected key-check path, not a key verdict.
 /// Pairs and map entries borrow the supplied original names. All maps are
 /// counted together, including partially built maps on refusal.
+#derive(Eq, Debug)
 pub(all) struct ObjectKeyConstructionCounts {
   maps : Int
   map_entries : Int64
   pair_arrays : Int
   pairs : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn object_key_construction_counts(

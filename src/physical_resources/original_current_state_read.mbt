@@ -2,6 +2,7 @@
 // A transient data projection of the actual parked census, not another Owner,
 // generation, grant or restore descriptor. The installing original bootstrap
 // funds this seven-scalar record and matching frames before the getter.
+#derive(Eq, Debug)
 pub(all) struct OriginalCurrentStateReadBounds {
   max_reservations : Int
   max_holdings : Int
@@ -10,13 +11,14 @@ pub(all) struct OriginalCurrentStateReadBounds {
   holdings : Int
   delegations : Int
   reader_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalCurrentStateReadIssue {
   Original(OriginalReadIssue)
   Document(OriginalStateDocumentIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Actual ceilings and live counts come from the SAME existing census under

@@ -2,11 +2,12 @@
 // Installer-private command retention selection. Compute uses its own backed
 // domain; saved Result uses the existing bounded Read/SQLite facilities.
 // Neither selection issues resources, permissions or cleanup acknowledgements.
+#derive(Eq)
 priv enum LocalCommandBusinessKind {
   SourceFreeCompute
   SavedEffectApply
   SavedResultRead
-} derive(Eq)
+}
 
 ///|
 priv struct LocalCommandBusinessProfile {

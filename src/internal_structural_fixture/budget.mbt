@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Resource {
   Tokens
   SyntaxNodes
@@ -8,7 +9,7 @@ pub(all) enum Resource {
   GeneratedSteps
   GeneratedFields
   LoweringWork
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct FrontendLimits {

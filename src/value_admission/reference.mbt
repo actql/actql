@@ -41,14 +41,16 @@ pub struct ReferenceValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ReferenceLimits {
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_text_units : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceIssue {
   InvalidLimits
   InvalidWire
@@ -57,7 +59,7 @@ pub(all) enum ReferenceIssue {
   InvalidIdentity
   IssuerRejected
   Unauthorized
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn bind_reference_issuer(

@@ -11,11 +11,12 @@ pub fn observe_read_construction_geometry(
 /// Original typed values coexist; traversal/maps/normalization are sequential
 /// scratch. All source Strings/index/span backing stays borrowed. Shared units
 /// are not byte tariffs, an allocation measurement, policy or admission grant.
+#derive(Eq, Debug)
 pub(all) struct ReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn read_construction_inventory(

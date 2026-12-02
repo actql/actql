@@ -268,6 +268,7 @@ pub enum RankingPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingIssue {
   InvalidRankingKernel
   InvalidRankingLimits
@@ -283,7 +284,7 @@ pub(all) enum RankingIssue {
   RankingOutput(@execution.CaptureIssue)
   RankingCompletion(@execution.TrustedOutputIssue)
   RankingExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn ranking_checked_add(left : Int, right : Int) -> Int? {

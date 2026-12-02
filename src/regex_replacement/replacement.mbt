@@ -1,38 +1,43 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Part {
   Literal(String)
   Capture(Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_input_bytes : Int
   max_parts : Int
   max_ast_bytes : Int
   max_ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   InvalidUnicode(Int)
   NonCanonicalText
   InvalidReplacement(Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub struct Stats {
   literal_utf8_bytes : Int
   capture_reference_count : Int
   max_capture_index : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq)
 pub(all) enum Syntax {
   Actql
   GoogleSql
-} derive(Eq)
+}
 
 ///|
 struct Replacement {

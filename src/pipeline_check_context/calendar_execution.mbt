@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarExecutionRule {
   AdmitCalendarValues
   ValidateCalendarBoundaries
   EnforceCalendarOutputEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selected semantic artifact and future checks, not evaluated UTC boundaries.

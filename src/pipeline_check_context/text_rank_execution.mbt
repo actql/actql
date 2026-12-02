@@ -12,6 +12,7 @@ pub struct TextRankCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextRankResource {
   TokenUtf8Bytes
   TokensPerText
@@ -23,7 +24,7 @@ pub(all) enum TextRankResource {
   OutputOrderingWork
   ValueAndTemporaryBytes
   RetainedLexicalState
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn text_rank_resource_count(check : TextRankCheck) -> Int {

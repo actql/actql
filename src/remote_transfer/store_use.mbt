@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferStoreUseState {
   StoreUseAdmitted
   StoreUseReading
   StoreUseCompleted
   StoreUseFailed
   StoreUseUnknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferStoreUseCleanupState {
   StoreUseCleanupActive
   StoreUseCleanupReleased
   StoreUseCleanupUnknown
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteTransferStoreUse {

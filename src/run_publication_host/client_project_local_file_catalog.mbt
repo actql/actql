@@ -152,12 +152,13 @@ pub(all) struct ClientProjectLocalCsvSourceLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectLocalCsvSourceIssue {
   ForeignOriginal
   SourceUnavailable
   ReadDenied
   InvalidLimits
-} derive(Eq, Debug)
+}
 
 ///|
 /// A Whole CSV Source selected from the original, admitted Check. Holding

@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphEqualityRule {
   CompareGraphValues
   RequireEqualityResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct GraphEqualityCheck {

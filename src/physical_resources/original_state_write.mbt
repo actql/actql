@@ -15,20 +15,22 @@ struct OriginalStateWrite[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateWriteIssue {
   InvalidQuantum
   Original(OriginalReadIssue)
   Resource(LedgerIssue)
   Encoding
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateWritePoll {
   StateWriteContinue(work~ : Int)
   StateWriteComplete(work~ : Int)
   StateWriteFailed(OriginalStateWriteIssue, work~ : Int)
-} derive(Eq, Debug)
+}
 
 ///|
 fn original_state_write_preparation_inventory(

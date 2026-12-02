@@ -72,11 +72,12 @@ struct ClientModelReadPreparation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelReadPreparationIssue {
   ForeignRun
   InvalidBootstrap
   Resource(@resources.OriginalReadIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The existing Run owner reserves bootstrap before this call, including this

@@ -2,6 +2,7 @@
 /// Disjoint serial scopes for broad acquisition; setup includes catalog and
 /// read-transaction work. The SQL scan, receipt transport and Local residual
 /// must not hide one another's costs. Missing estimates remain unknown.
+#derive(Eq, Debug)
 pub(all) enum DuckDBBroadWork {
   SessionAndCatalog
   SourceScan
@@ -11,7 +12,7 @@ pub(all) enum DuckDBBroadWork {
   ObservationCapture
   Retention
   Cleanup
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn duckdb_broad_work_at(index : Int) -> DuckDBBroadWork? {

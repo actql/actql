@@ -2,6 +2,7 @@
 /// Checked original Values intake and projection spelling demand, not output
 /// cardinality. A JOIN can change output without changing this lowering input.
 /// These scalar facts grant no execution, storage, or binding authority.
+#derive(Eq, Debug)
 pub(all) struct SequencePreparationDemand {
   authored_literal_rows : Int
   authored_literal_cells : Int
@@ -12,7 +13,7 @@ pub(all) struct SequencePreparationDemand {
   full_sequence_steps : Int
   // Appended: original checker UTF8 consumption, not a configured maximum.
   authored_expression_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 // Checked references need no new spelling or UTF8 Buffer to size their later
@@ -28,11 +29,12 @@ fn sequence_projection_reference_name_bound(name : @schema.FieldName) -> Int64 {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequencePreparationDemandIssue {
   InvalidLimits
   WorkLimit
   CountOverflow
-} derive(Eq, Debug)
+}
 
 ///|
 /// Scan each original node once. Unknown, expanding and input-backed nodes do

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingPolicy {
   Maximum
   WeightedSum
   ReciprocalRank
-} derive(Eq, Debug)
+}
 
 ///|
 pub type ScoreContract = @checking.ScoreContract

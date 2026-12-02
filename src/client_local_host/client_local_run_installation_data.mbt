@@ -1,5 +1,6 @@
 ///|
 /// Existing Native Run configuration DATA diagnostics.
+#derive(Eq, Debug)
 pub(all) enum ClientLocalRunInstallationDataIssue {
   InvalidLocalResultRetentionPolicy
   InvalidLocalRunInstallation
@@ -8,7 +9,7 @@ pub(all) enum ClientLocalRunInstallationDataIssue {
   InvalidLocalValuesInstallation
   InvalidLocalValuesInstalledContracts
   InvalidLocalValuesResultPolicyOriginal
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror LocalRunInstallationDataStop {

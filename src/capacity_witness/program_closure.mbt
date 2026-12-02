@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramClosureIssue {
   InvalidProgramLimits
   ProgramBudgetExceeded
@@ -8,7 +9,7 @@ pub(all) enum ProgramClosureIssue {
   MissingProgramInput(Int, String)
   ProgramOperandMismatch(Int)
   CyclicProgramInputs
-} derive(Eq, Debug)
+}
 
 ///|
 /// Proof bodies and arithmetic claims with all Program input edges resolved.

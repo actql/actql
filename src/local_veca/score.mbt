@@ -144,6 +144,7 @@ pub enum ScorePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ScoreIssue {
   InvalidScoreKernel
   InvalidScoreLimits
@@ -157,7 +158,7 @@ pub(all) enum ScoreIssue {
   ScoreKeyOrder(@value.KeyOrderIssue)
   ScoreOutput(@records.Issue)
   ScoreExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn checked_add(left : Int, right : Int) -> Int? {

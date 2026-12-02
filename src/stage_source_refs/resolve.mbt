@@ -5,12 +5,14 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +20,7 @@ pub(all) enum Issue {
   UnknownInput(String, String)
   NonLocalInput(String, String)
   DuplicateReference(String)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Slot {

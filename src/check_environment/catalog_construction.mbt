@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct CatalogConstructionGeometry {
   catalogs : Int
   indexed_members : Int
   body_nodes : Int
   max_nodes : Int
   max_fields : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Four section measurements and original disjoint member geometry only. No

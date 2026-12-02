@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEmptyInvocationBindingsIssue {
   BindingsDeclared
   Evidence(@publication.RunEvidenceValueIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Issue the exact empty Invocation Bindings identity only for a checked

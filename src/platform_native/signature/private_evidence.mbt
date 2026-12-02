@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativePrivateEvidenceIssue {
   UnsupportedTarget
   InvalidInput
   CipherRejected
-} derive(Eq, Debug)
+}
 
 ///|
 fn private_evidence_binding(name : String, cid : String) -> Bytes? {

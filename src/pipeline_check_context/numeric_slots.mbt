@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NumericSlotsIssue {
   InvalidLimits
   BudgetExceeded
   UnsupportedOccurrence(Int)
   ForeignOccurrence(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct NumericSlot {

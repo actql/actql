@@ -3,6 +3,7 @@
 /// The Fragment contains only contract CIDs; their separate construction
 /// extents cannot be replaced by those fixed identity widths. Nothing here
 /// grants capacity or replaces real contract/graph/Run admission.
+#derive(Eq, Debug)
 pub(all) struct ClientTaskFragmentConstruction {
   pipeline_geometry : @encode.EncodingConstructionGeometry?
   fragment_geometry : @encode.EncodingConstructionGeometry?
@@ -15,7 +16,7 @@ pub(all) struct ClientTaskFragmentConstruction {
   output_carrier : String
   node_id : String
   output_port : String
-} derive(Eq, Debug)
+}
 
 ///|
 fn measure_client_task_carrier_contract(

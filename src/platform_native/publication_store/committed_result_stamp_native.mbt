@@ -6,6 +6,7 @@ priv struct NativePublicationStampOwner {
 }
 
 ///|
+#derive(Eq)
 priv struct NativeCommittedResultSelection {
   namespace_id : String
   authority_scope_cid : String
@@ -14,7 +15,7 @@ priv struct NativeCommittedResultSelection {
   max_wire_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq)
+}
 
 ///|
 struct NativeCommittedResultFact {

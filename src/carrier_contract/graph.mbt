@@ -32,6 +32,7 @@ struct GraphDefinition {
 ///|
 /// The scalar descriptor embedded in Graph identity, not the full value
 /// contract. Nullability and text extents do not change this descriptor.
+#derive(Eq, Debug)
 pub(all) enum GraphKeyDescriptor {
   NumberKey
   TextKey
@@ -41,7 +42,7 @@ pub(all) enum GraphKeyDescriptor {
   DecimalKey(precision~ : Int, scale~ : Int)
   ResourceKey(resource_kind~ : String)
   ArtifactKey(media_type~ : String?)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Shared by constructor admission, identity encoding and structural checking.
@@ -60,6 +61,7 @@ pub fn graph_key_descriptor(contract : @value.Contract) -> GraphKeyDescriptor? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphIssue {
   InvalidLimits
   InvalidName
@@ -73,7 +75,7 @@ pub(all) enum GraphIssue {
   PropertyTypeConflict
   LimitExceeded
   InvalidDomain
-} derive(Eq, Debug)
+}
 
 ///|
 fn property_name(value : String) -> Bool {

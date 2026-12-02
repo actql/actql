@@ -10,10 +10,11 @@
 /// evidence and stays unknown. An upsert 300 is documented as writing
 /// nothing, but the credential transport refuses every 3xx as a redirect
 /// before its body is read, so it stays unknown too.
+#derive(Eq, Debug)
 pub(all) struct WriteRejection {
   code : String
   http_status : Int
-} derive(Eq, Debug)
+}
 
 ///|
 const REJECTED_CODE : String = "SalesforceWriteRejected"

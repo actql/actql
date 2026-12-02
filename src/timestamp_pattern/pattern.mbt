@@ -1,24 +1,28 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Mode {
   Parse
   Format
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Component {
   Token(String)
   Literal(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_pattern_bytes : Int
   max_components : Int
   max_ast_bytes : Int
   max_ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -27,7 +31,7 @@ pub(all) enum Issue {
   DuplicateToken(String)
   MissingDate
   InvalidTimeDependencies
-} derive(Eq, Debug)
+}
 
 ///|
 struct Pattern {

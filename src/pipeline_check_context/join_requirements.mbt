@@ -28,10 +28,11 @@ pub struct JoinRowOrderCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JoinInputValidationRule {
   AssertCardinality(@join.Cardinality)
   RejectNullKeyComponents
-} derive(Eq, Debug)
+}
 
 ///|
 /// Validate the exact authored key tuples on the indicated inputs. This is a
@@ -57,6 +58,7 @@ pub struct JoinIdentityCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JoinRequirementIssue {
   InvalidLimits
   BudgetExceeded
@@ -65,7 +67,7 @@ pub(all) enum JoinRequirementIssue {
   MissingStableIdentity(Int)
   MissingCapacity(Int)
   KeyEvidence(Int, @evidence.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Consume cached evidence and the selected producer's capacity applications.

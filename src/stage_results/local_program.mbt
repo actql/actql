@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct LocalProgramLimits {
   max_stages : Int
   max_steps : Int
@@ -8,9 +9,10 @@ pub(all) struct LocalProgramLimits {
   max_tokens : Int
   max_text_bytes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LocalProgramUsage {
   work : Int
   nodes : Int
@@ -18,7 +20,7 @@ pub(all) struct LocalProgramUsage {
   text_bytes : Int
   steps : Int
   results : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum LocalProgramIssue {

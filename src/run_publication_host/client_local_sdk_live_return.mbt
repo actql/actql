@@ -9,12 +9,13 @@ struct ClientLocalSDKLiveReturn {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum ClientLocalSDKLiveReturnIssue[E] {
   Physical(E)
   InvalidClock
   Expired
   ChangedRun
-} derive(Debug, Eq)
+}
 
 ///|
 /// Retain only the original Run coordinates and admitted finite deadline.

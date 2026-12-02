@@ -1,10 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversalScope {
   SearchPaths
   OutputRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversalLimitIssue {
   InvalidLimits
   InvalidStep
@@ -19,7 +21,7 @@ pub(all) enum TraversalLimitIssue {
   SubjectMismatch(TraversalScope)
   WrongEnforcement(TraversalScope)
   Candidates(TraversalScope, CandidateIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Both local limits retain their source and application owners. This does not

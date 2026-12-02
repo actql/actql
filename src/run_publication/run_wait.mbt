@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunWaitIssue {
   InvalidState
   InvalidSince
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunWaitUntil {
   Stable
   Final
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observe only the existing Run projection. Readiness grants no authority,

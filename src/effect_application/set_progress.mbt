@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectItemProgress {
   ItemUnattempted
   ItemSending
@@ -6,13 +7,14 @@ pub(all) enum EffectItemProgress {
   ItemAccepted
   ItemFailed
   ItemUnknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectItemFailurePolicy {
   HaltMember
   ContinueMember
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct EffectMemberProgress {
@@ -22,14 +24,16 @@ pub(all) struct EffectMemberProgress {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectSetOutcome {
   SetRunning
   SetSucceeded
   SetFailed
   SetNeedsReconciliation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectSetProgressIssue {
   InvalidLimits
   InvalidMember
@@ -37,7 +41,7 @@ pub(all) enum EffectSetProgressIssue {
   InvalidHistory
   ForeignLedgerEntry(Int, Int)
   ForeignPreviewRow(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct EffectSetFrontier {

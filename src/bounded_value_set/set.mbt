@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Union
   Difference
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum Phase {
@@ -39,13 +40,14 @@ priv struct State {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidSet
   WorkspaceLimit
   ValueLimit
   CompleteOrder(@value.CompleteOrderIssue)
   Execution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct Execution {

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCommandRowIssue {
   InvalidLimits
   InvalidRow
@@ -7,7 +8,7 @@ pub(all) enum EffectCommandRowIssue {
   InvalidTargetOriginal
   MissingSourceField(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolve a Command through the same admitted member inventory, not by a

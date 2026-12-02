@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectApplyReceiptBindingIssue {
   Receipt(PublicationContractIssue)
   InvalidMember
@@ -6,7 +7,7 @@ pub(all) enum EffectApplyReceiptBindingIssue {
   ForeignRun
   ForeignMember
   RowPartitionMismatch
-} derive(Debug)
+}
 
 ///|
 fn effect_receipt_rows(

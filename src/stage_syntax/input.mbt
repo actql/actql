@@ -1,18 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Format {
   Auto
   Json
   Yaml
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   source : @source.ParseLimits
   tree : @wire.Limits
   max_stages : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum StructuralIssue {
   WrongVersion
   EmptyName
@@ -28,9 +31,10 @@ pub(all) enum StructuralIssue {
   UnknownResult(String)
   UnknownEffect(String)
   UnknownInput(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SyntaxError {
   InvalidLimits
   Parse(@source.ParseError)
@@ -42,7 +46,7 @@ pub(all) enum SyntaxError {
     path~ : Array[@source.PathSegment],
     span~ : @source.Span
   )
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Abort {

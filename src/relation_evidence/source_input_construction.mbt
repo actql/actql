@@ -1,13 +1,14 @@
 ///|
 /// Original Source input construction lifetimes. These DATA quantities do not
 /// admit a name/key/score or infer runtime uniqueness, permission or currentness.
+#derive(Eq, Debug)
 pub(all) struct SourceInputConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 let source_input_zero : @shape.CollectionConstructionExtent = {

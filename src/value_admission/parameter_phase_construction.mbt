@@ -2,13 +2,14 @@
 /// Complete Parameter-supported admit constructor, excluding its caller's
 /// later Parameter constraints and declaration carriers. Same source/Contract
 /// remain borrowed; DATA does not admit values or grant preparation capacity.
+#derive(Eq, Debug)
 pub(all) struct ParameterValuePhaseConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   normalization : @canonical.NormalizationConstructionExtent?
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn parameter_syntax_value_phase_construction_inventory(

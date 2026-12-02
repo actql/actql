@@ -33,6 +33,7 @@ fn LocalSDKSavedRead::is_current(self : LocalSDKSavedRead) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalSDKPayloadEncodingIssue {
   Frames(@publication.DurableResultRowFrameIssue)
   Serialization(@publication.DeliverySerializationIssue)
@@ -41,7 +42,7 @@ pub(all) enum LocalSDKPayloadEncodingIssue {
   CapacityExceeded
   HashFailure
   Receipt(@publication.DeliveryIssuanceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The caller keeps the genuine first preparation/current/physical loans and

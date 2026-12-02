@@ -1,5 +1,6 @@
 ///|
 /// Adopted AoA law manifests only, not complete profile or Unit dependencies.
+#derive(Eq, Debug)
 pub(all) enum AdoptedOperationLaw {
   RelaScalar
   RelaPrimitive
@@ -7,7 +8,7 @@ pub(all) enum AdoptedOperationLaw {
   SgaIdentity
   GraphLaw
   VecaNumeric
-} derive(Eq, Debug)
+}
 
 ///|
 /// Reuse the checked operation profile classification. ActQL-owned rules,

@@ -11,6 +11,7 @@ struct ClientProjectModelTaskSelection {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectModelTaskSelectionIssue {
   InvalidLimits
   WorkLimit
@@ -18,7 +19,7 @@ pub(all) enum ClientProjectModelTaskSelectionIssue {
   ProviderUnavailable
   ForeignOriginal
   InvalidDefaults(@environment.ModelProviderDefaultsResolutionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Select the complete explicit pair or the original registry's default.

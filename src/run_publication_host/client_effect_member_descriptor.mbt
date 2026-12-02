@@ -1,9 +1,10 @@
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectMemberDescriptorIssue {
   InvalidMember
   MissingMapping
   WorkLimit
-} derive(Debug)
+}
 
 ///|
 /// Resolve one authored Effect and its selected contract from the same checked

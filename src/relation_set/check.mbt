@@ -5,18 +5,21 @@ pub type Limits = @alignment.Limits
 pub type Usage = @alignment.Usage
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Except
   Intersect
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Duplicates {
   Distinct
   All
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +27,7 @@ pub(all) enum IssueKind {
   InvalidName(String)
   InvalidDuplicates
   Schema(@alignment.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -35,6 +38,7 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateInputRows
   CompareCompleteTypedRows
@@ -42,7 +46,7 @@ pub(all) enum Obligation {
   BoundOutputByLeftInput
   ResolveComparisonResources
   ResolveIdentityAndCompleteness
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSet {

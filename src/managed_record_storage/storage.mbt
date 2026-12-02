@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_input_records : Int
   max_records : Int
@@ -11,9 +12,10 @@ pub(all) struct Limits {
   max_contract_work : Int
   max_work : Int
   max_workspace_slots : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   WrongCarrier
@@ -28,7 +30,7 @@ pub(all) enum Issue {
   WorkspaceLimit
   DuplicateIdentity
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Record {

@@ -22,13 +22,14 @@ pub(all) struct ReferenceLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceIssueKind {
   InvalidLimits
   WorkLimit
   ReferenceLimit
   InvalidSlot
   Resolution(CatalogIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ReferenceIssue {

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeDecisionProjectionIssue {
   ForeignRequest
   Unsupported
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum NativeStateFrame {

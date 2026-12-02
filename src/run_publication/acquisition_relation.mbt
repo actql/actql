@@ -58,6 +58,7 @@ fn validate_scope_sources(value : @json.CanonicalValue) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AcquisitionRelationIssue {
   WrongEvidence
   WrongScope
@@ -68,7 +69,7 @@ pub(all) enum AcquisitionRelationIssue {
   KeySetOrder(Int, Int, @admitted.KeyOrderIssue)
   Encoding
   Contract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Seal the already checked single non-keyed SourceView request scope. This

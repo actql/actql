@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum JoinCollectionIssue {
   InvalidLimits
   WorkLimit
@@ -12,7 +13,7 @@ pub(all) enum JoinCollectionIssue {
   DuplicateConsumption(Int)
   MissingApplication(Int)
   UnconsumedLimits(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct JoinApplications {

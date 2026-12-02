@@ -80,10 +80,11 @@ pub fn collect_interval_search_bounds(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalSearchRule {
   CheckOperandProduct
   EnforceSingleVisitSearch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future enforcement, not completed matching. The realization must honor the

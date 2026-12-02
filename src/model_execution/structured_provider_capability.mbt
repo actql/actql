@@ -1,13 +1,14 @@
 ///|
 /// The original Host-selected model. The selector is a Task reference and
 /// the model ID and API mode identify the resolved implementation.
+#derive(Eq, Debug)
 pub(all) struct ResolvedStructuredModel {
   selector : String
   model_id : String
   adapter_kind : String
   api_mode : String
   endpoint : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Typed support for structured generation on one installed Provider and one
@@ -22,6 +23,7 @@ pub struct StructuredModelCapability {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum StructuredModelCapabilityIssue {
   InvalidRegistration
   ForeignConfiguration
@@ -30,7 +32,7 @@ pub(all) enum StructuredModelCapabilityIssue {
   UnsupportedAdapter
   UnsupportedModel
   ProviderAdmission(ModelProviderAdmissionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The capability-aware route retains the same nominal declaration and the

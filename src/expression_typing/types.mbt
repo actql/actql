@@ -9,14 +9,16 @@ pub(all) struct Environment {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_nodes : Int
   max_depth : Int
   max_work : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidScope(String)
@@ -29,7 +31,7 @@ pub(all) enum IssueKind {
   InvalidStaticOption(String)
   InvalidJsonLiteral(@value.JsonLiteralIssue)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// source is a semantic-tree cursor; location separately identifies the original
@@ -41,11 +43,12 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObligationKind {
   ProfileAdmission(String)
   PatternValidation(String)
   HostEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Obligation {
@@ -63,12 +66,13 @@ pub struct TypedNode {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AnnotationRole {
   ExpressionNode
   MembershipList
   MembershipElement
   ImplicitElse
-} derive(Eq, Debug)
+}
 
 ///|
 struct TypedExpression {
@@ -140,11 +144,12 @@ pub fn object_field_name_at(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   text_bytes : Int
   nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn usage(value : TypedExpression) -> Usage {

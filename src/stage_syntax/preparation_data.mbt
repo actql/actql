@@ -1,6 +1,7 @@
 ///|
 /// Structural dimensions retained by the original envelope construction.
 /// Container shapes only: no expression/type/schema acceptance or permission.
+#derive(Eq, Debug)
 pub(all) struct ProgramPreparationData {
   operations : Int
   effect_members : Int
@@ -11,7 +12,7 @@ pub(all) struct ProgramPreparationData {
   projected_fields : Int
   max_label_utf16 : Int
   may_contain_expression_syntax : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ProgramPreparationState {

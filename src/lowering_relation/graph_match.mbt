@@ -103,11 +103,12 @@ pub fn graph_match_predicate(value : PreparedGraphMatch) -> Expression? {
 ///|
 /// The predicate-only selections that require no row-expression evaluator.
 /// A missing predicate is distinct from a checked literal that selects none.
+#derive(Eq, Debug)
 pub(all) enum GraphMatchLiteralSelection {
   NoLiteralSelection
   SelectNoEntities
   SelectAllEntities
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classify a checked literal predicate without rediscovering source syntax.

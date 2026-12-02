@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DataClassification {
   Public
   Internal
   Confidential
   Restricted
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct DataPolicyLimits {
@@ -14,12 +15,13 @@ pub(all) struct DataPolicyLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DataPolicyIssue {
   InvalidLimits
   WorkLimit
   PolicyLimit
   InvalidPolicy(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct SourceDataPolicy {

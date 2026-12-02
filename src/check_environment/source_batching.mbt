@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceBatchRole {
   RequestKey
   BatchRequest
   ResponseKey
-} derive(Eq, Debug)
+}
 
 ///|
 struct SourceBatching {

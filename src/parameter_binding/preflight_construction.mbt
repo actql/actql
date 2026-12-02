@@ -2,11 +2,12 @@
 /// Constructor quantities of the SAME declaration preflight, including its
 /// complete first-refusal location. Input/default/meta are not reconstructed.
 /// Type/default/metadata body construction is a separate next phase.
+#derive(Eq, Debug)
 pub(all) struct DeclarationPreflightConstructionInventory {
   traversal : @shape.CollectionConstructionExtent
   refusal : @shape.CollectionConstructionExtent
   key_normalization : @canonical.NormalizationConstructionExtent?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Invalid original fixed limits and absent declarations need no input walk.

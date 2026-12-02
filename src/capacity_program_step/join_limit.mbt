@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum JoinLimitIssue {
   InvalidLimits
   WorkLimit
@@ -16,7 +17,7 @@ pub(all) enum JoinLimitIssue {
   CandidateScopeMismatch(Int)
   MissingHostCandidate
   MissingProgramCandidate(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Local output-limit application, not complete source authority or execution.

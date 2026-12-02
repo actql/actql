@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReadProjectionIssue {
   Observation(CatalogObservationIssue)
   Requirement(ResourceRequirementIssue)
@@ -8,7 +9,7 @@ pub(all) enum ReadProjectionIssue {
   UnsupportedReadType(String)
   ForeignCurrentObservation
   SchemaChanged(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A provider-specific, pure candidate derived from one supplied observation.
@@ -29,13 +30,14 @@ pub struct ReadProjection {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExactIntComparison {
   Equal
   Less
   LessEqual
   Greater
   GreaterEqual
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only wire forms with an exact, lossless ActQL value admission are

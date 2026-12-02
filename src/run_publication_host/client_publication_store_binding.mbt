@@ -1,7 +1,8 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationStoreBindingIssue {
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Pure existing Native physical binding bytes, not a grant or publication ACK.

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedRowRequestIssue {
   InvalidLimits
   WorkLimit
@@ -7,7 +8,7 @@ pub(all) enum KeyedRowRequestIssue {
   InvalidCorrelation(Int)
   UnboundHostBinding
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// One typed request instance under the original admitted SourceView. This is

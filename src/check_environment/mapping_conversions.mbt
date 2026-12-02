@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingConversionIssue {
   InvalidLimits
   WorkLimit
   InvalidConversion(Int)
   UnknownTargetField(String)
   DuplicateConversion(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MappingConversion {

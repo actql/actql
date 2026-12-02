@@ -7,6 +7,7 @@
 // connector-computed Mapping CID.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowWriteSpec {
   resource : String
   resource_kind : String
@@ -17,16 +18,17 @@ pub(all) struct RowWriteSpec {
   required_fields : Array[String]
   permission : String
   approval : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One target field of a create, written from a field of the Effect's source
 /// result. `null_behavior` is "reject", "write_null" or "omit".
+#derive(Eq, Debug)
 pub(all) struct RowMappingSource {
   target : String
   field : String
   null_behavior : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RowMapping {
@@ -39,6 +41,7 @@ pub struct RowMapping {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowMappingIssue {
   InvalidSpecification
   NotWritable(String)
@@ -48,7 +51,7 @@ pub(all) enum RowMappingIssue {
   MissingRequiredField(String)
   InvalidNullBehavior(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn spec_strings(value : Json?) -> Array[String]? {

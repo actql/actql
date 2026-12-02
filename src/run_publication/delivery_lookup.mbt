@@ -1,6 +1,7 @@
 ///|
 /// The existing public delivery lookup scope. Format and current payload
 /// availability are not part of this historical metadata operation.
+#derive(Eq, Debug)
 pub(all) struct DeliveryAttemptLookupScope {
   namespace_id : String
   authority_scope_cid : String
@@ -9,7 +10,7 @@ pub(all) struct DeliveryAttemptLookupScope {
   purpose : String
   result_name : String
   attempt_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn delivery_attempt_read_grant_cid(

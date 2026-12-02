@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectLocalManifestIssue {
   ForeignInvocation
   MissingUnit
@@ -8,7 +9,7 @@ pub(all) enum ClientEffectLocalManifestIssue {
   DuplicateResult
   DuplicateTableInput
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// The complete Result inventory and Effect-consumed private Table inputs of

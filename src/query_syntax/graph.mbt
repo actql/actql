@@ -8,11 +8,12 @@ pub(all) struct GraphQuery {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphPathMode {
   Walk
   Trail
   Acyclic
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum GraphConstraint {

@@ -1,21 +1,24 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MissingMeanValue {
   ExcludeMissing
   ZeroMissing
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NullMeanValue {
   ExcludeNull
   ZeroNull
   FailNull
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanStrategy {
   EqualValues
   WeightedMean(MissingMeanValue, NullMeanValue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MeanProperty {

@@ -4,6 +4,7 @@
 /// identity, copied Graph array or wire is created by this scan.
 /// This is NOT the full helper recipe: Presence cursor controls and Graph sort
 /// controls must be composed independently, as indicated by the named fields.
+#derive(Eq, Debug)
 pub(all) struct ClientCarrierMeasurementConstruction {
   value_nodes : Int
   depth : Int
@@ -17,7 +18,7 @@ pub(all) struct ClientCarrierMeasurementConstruction {
   reference_name_utf16 : Int64
   max_reference_name_utf16 : Int64
   presence_fields : Int?
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CarrierMeasurementScan {
@@ -231,6 +232,7 @@ pub fn client_carrier_measurement_construction(
 /// Variable helper constructors only. Mandatory Presence cursor/Graph sort and
 /// fixed scalar controls are NOT included; their named operands remain visible
 /// for the Native/local owner composition. No retained output escapes measure.
+#derive(Eq, Debug)
 pub(all) struct ClientCarrierMeasurementVariableLayout {
   collections : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
@@ -241,7 +243,7 @@ pub(all) struct ClientCarrierMeasurementVariableLayout {
   graph_node_sort_items : Int
   graph_edge_sort_items : Int
   presence_fields : Int?
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_carrier_measurement_variable_layout(

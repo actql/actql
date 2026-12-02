@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectLocalResultDefinitionIssue {
   MissingUnit
   MissingResult
@@ -6,7 +7,7 @@ pub(all) enum ClientEffectLocalResultDefinitionIssue {
   ForeignCapturedInput
   MissingCapturedInput
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// A checked Unit-local Result identity. This is intentionally distinct from

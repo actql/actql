@@ -2,14 +2,16 @@
 // a catalog snapshot, permission, physical funding or a conditional-write token.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogKind {
   Workbooks
   DataSources
   Views
   Flows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogIssue {
   InvalidLimits
   InvalidSelection
@@ -18,7 +20,7 @@ pub(all) enum CatalogIssue {
   InvalidResponse
   ForeignPage
   DuplicateIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct CatalogResponseLimits {
@@ -40,6 +42,7 @@ pub struct CatalogPageRequest {
 ///|
 // Missing/null optional metadata remains unknown, not a known empty collection,
 // zero usage, no extract, last refresh/run time, or permission.
+#derive(Eq, Debug)
 pub(all) struct CatalogRow {
   id : String
   name : String
@@ -54,7 +57,7 @@ pub(all) struct CatalogRow {
   datasource_type : String?
   has_extract : Bool?
   view_count : Int64?
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CatalogPage {

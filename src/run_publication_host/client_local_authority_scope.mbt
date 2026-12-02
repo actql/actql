@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalAuthorityScopeIssue {
   InvalidInput
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Encode the existing Local scope preimage from the original admitted Account.

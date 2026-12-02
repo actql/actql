@@ -8,6 +8,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -20,7 +21,7 @@ pub(all) enum Issue {
   InvalidZone
   InvalidTable(String, @transition.Issue)
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
 struct Profile {

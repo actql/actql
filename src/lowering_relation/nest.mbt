@@ -31,12 +31,13 @@ priv struct PreparedNestReference {
 
 ///|
 /// One node in the registered finite expansion of a nest occurrence.
+#derive(Eq)
 priv struct PreparedNestExpansionNode {
   role : String
   operation : String
   inputs : Int
   source_node : Bool
-} derive(Eq)
+}
 
 ///|
 fn nest_generated_role_id(step : Int, role : String) -> String {
@@ -216,6 +217,7 @@ struct PreparedNestKernel {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestIssue {
   InvalidNestLimits
   MissingNestNode
@@ -224,7 +226,7 @@ pub(all) enum NestIssue {
   NestOrderFailure(@pipeline.IssueKind)
   MissingNestParameter(String)
   InvalidNestParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_nest_kernel(

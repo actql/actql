@@ -2,12 +2,13 @@
 /// Progression when a delivery attempt already exists. The portable owner
 /// decides whether a terminal receipt can be reused or whether the attempt is
 /// unresolved; the Store only supplies the admitted latest record.
+#derive(Eq, Debug)
 pub(all) enum ExistingDeliveryAttemptAction {
   DeliveryConfirmSucceededRecord
   DeliveryRejectUnresolvedAttempt
   DeliveryRejectTerminalAttempt
   ExistingDeliveryAttemptInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 fn delivery_record_state(record : PublicationContract) -> String? {
@@ -80,10 +81,11 @@ pub fn project_delivery_record(
 ///|
 /// Terminal record state after a delivery failure. Cancellation is an
 /// observed request, not proof that a partially exposed prefix was retracted.
+#derive(Eq, Debug)
 pub(all) enum DeliveryFailureTerminalAction {
   DeliveryAppendFailed
   DeliveryAppendCancelled
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_delivery_failure_terminal(
@@ -119,11 +121,12 @@ pub fn delivery_failure_terminal_state(
 ///|
 /// Ordered durability retry for records already issued by the portable
 /// contract owner. A retry never regenerates a record or resends payload.
+#derive(Eq, Debug)
 pub(all) enum DeliveryRecordRetryAction {
   DeliveryAppendNextRecord
   DeliveryRecordRetryFinished
   DeliveryRecordRetryInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_delivery_record_retry_step(

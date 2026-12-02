@@ -17,6 +17,7 @@ pub(all) struct NativeRuntimeBundleTrust {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeRuntimeBundleIssue {
   InvalidConfiguration
   AuthorityCollision
@@ -24,7 +25,7 @@ pub(all) enum NativeRuntimeBundleIssue {
   TargetRejected
   Bundle(@bundle.RemoteBundleIssue)
   Signature(@signature.NativeSignatureIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admit the portable signed envelope and verify it through the configured

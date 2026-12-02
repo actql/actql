@@ -33,10 +33,11 @@ pub(all) struct LocalStandardAccountSubjects {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalStandardProfileIssue {
   InvalidSubjects
   Configuration(ConfigurationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Both Local materializers emit one finite Account configuration. Check its

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionReadCellIssue {
   InvalidLimits
   BudgetExceeded
@@ -9,7 +10,7 @@ pub(all) enum NotionReadCellIssue {
   PropertyCompletionRequired(String)
   Decimal(@admitted.DecimalTextIssue)
   Admission(@admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn notion_read_scalar_json(

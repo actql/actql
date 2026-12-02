@@ -9,6 +9,7 @@ pub(all) struct UpdateTargetAlias {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UpdateTargetIssue {
   InvalidPublication
   UnresolvedTarget
@@ -16,7 +17,7 @@ pub(all) enum UpdateTargetIssue {
   UnresolvedMapping
   AmbiguousMapping
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// One immutable projection of the original admitted environment. Candidate

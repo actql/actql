@@ -7,6 +7,7 @@
 /// uninspected: their payloads are not included in the reachable field counts
 /// and must not be assigned zero by a capacity caller. Do not release them here.
 /// The traversal's frame backing is scratch, separate from the observed tree.
+#derive(Eq, Debug)
 pub(all) struct SourceRepresentationExtent {
   nodes : Int64
   fields : Int64
@@ -20,15 +21,16 @@ pub(all) struct SourceRepresentationExtent {
   uninspected_array_slots : Int64
   uninspected_object_slots : Int64
   max_frame_slots : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceRepresentationExtentIssue {
   InvalidLimits
   NodeLimit
   DepthLimit
   TextLimit
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum SourceRepresentationFrame {

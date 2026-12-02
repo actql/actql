@@ -2,6 +2,7 @@
 /// Shallow retained container facts for an already admitted Program. This is
 /// not a preparation grant or a recursive byte quote. Cursor trees, shared
 /// strings, import variants and source-usage records remain separate owners.
+#derive(Eq, Debug)
 pub(all) struct ProgramRepresentationExtent {
   program_records : Int64
   stage_records : Int64
@@ -16,7 +17,7 @@ pub(all) struct ProgramRepresentationExtent {
   export_tuples : Int64
   cursor_references : Int64
   inspection_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn same_program_representation_owner(

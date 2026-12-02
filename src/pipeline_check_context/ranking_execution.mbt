@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingRule {
   AdmitCompleteRankings
   ValidateRankingUniqueness
@@ -11,7 +12,7 @@ pub(all) enum RankingRule {
   OrderFusedRankings
   AssignFusedRanks
   RequireRankingResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RankingCheck {
@@ -24,13 +25,14 @@ pub struct RankingCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingResource {
   InputAdmissionWork
   FusionWork
   OrderingWork
   ValueAndTemporaryBytes
   RetainedRankingState
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn ranking_resource_count(check : RankingCheck) -> Int {

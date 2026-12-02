@@ -140,6 +140,7 @@ pub enum PoolPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolIssue {
   InvalidPoolKernel
   InvalidPoolLimits
@@ -155,7 +156,7 @@ pub(all) enum PoolIssue {
   PoolKeyOrder(@value.KeyOrderIssue)
   PoolOutput(@records.Issue)
   PoolExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn pool_checked_add(left : Int, right : Int) -> Int? {

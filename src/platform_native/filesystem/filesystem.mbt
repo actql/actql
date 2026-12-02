@@ -20,20 +20,22 @@ pub(all) enum NativeFilesystemIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct NativeFileGeneration {
   device : UInt64
   inode : UInt64
   size : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Stable ownership acquired by one successful exclusive file creation. File
 /// length is deliberately excluded because a staging allocation grows while
 /// the same owner writes it.
+#derive(Eq, Debug)
 pub(all) struct NativeFileOwnership {
   device : UInt64
   inode : UInt64
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct NativeFileChunk {
@@ -44,10 +46,11 @@ pub(all) struct NativeFileChunk {
 ///|
 /// Expected immediate member shape for a physical directory comparison only.
 /// It is not namespace custody, authority or an admitted package descriptor.
+#derive(Eq, Debug)
 pub(all) enum NativeDirectoryMemberKind {
   File
   Directory
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct NativeDirectoryMember {

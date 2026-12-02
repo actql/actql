@@ -1,11 +1,12 @@
 ///|
+#derive(Eq)
 priv enum GmailThreadReadPhase {
   Ready
   Pending
   Failed
   Complete
   Closed
-} derive(Eq)
+}
 
 ///|
 priv enum GmailThreadRequestKind {
@@ -43,6 +44,7 @@ pub struct GmailThreadRequest {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GmailThreadReadIssue {
   InvalidLimits
   ForeignRequest
@@ -51,7 +53,7 @@ pub(all) enum GmailThreadReadIssue {
   DuplicateThread
   InvalidList(GmailThreadListIssue)
   InvalidThread(GmailThreadIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_gmail_thread_read(

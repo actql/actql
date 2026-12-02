@@ -3,13 +3,14 @@
 // Origins and allowances are retained before the first child enters. The
 // original admitted snapshot is immutable and is checked at first entry;
 // later planned children observe the same live census, never a new snapshot.
+#derive(Eq)
 priv enum OriginalReadChildPhase {
   Declared
   Entered
   HandedOff
   Stopping
   Reclaimed
-} derive(Eq)
+}
 
 ///|
 priv struct OriginalReadChild[T] {

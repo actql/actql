@@ -37,10 +37,11 @@ struct Checked {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Stop {

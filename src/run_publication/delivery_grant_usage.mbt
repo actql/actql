@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeliveryGrantUsageIssue {
   DeliveryGrantUsageWrongContract
   DeliveryGrantUsageReferenceMismatch
   DeliveryGrantUsageExhausted
   DeliveryGrantUsageInvalidWire
   DeliveryGrantUsageEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 struct DeliveryGrantUsageClaim {

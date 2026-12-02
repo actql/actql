@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EntityKind {
   Nodes
   Edges
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CheckedScope {

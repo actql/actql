@@ -3,6 +3,7 @@
 /// borrowed/observed, not materialized; business JSON nodes named meta are OUT.
 /// These are construction DATA only. The caller funds the fixed observer and
 /// all subsequent collection/writer/output overlap on its original Request.
+#derive(Eq, Debug)
 pub(all) struct ClientAuthoringCollectionGeometry {
   items : Int
   path_utf16 : Int64
@@ -12,7 +13,7 @@ pub(all) struct ClientAuthoringCollectionGeometry {
   meta_fields : Int
   source_depth : Int
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ClientAuthoringCollectionObserver {

@@ -4,12 +4,13 @@
 // existing RowRun and installed Source.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContentMetadataIssue {
   InvalidMetadata
   MetadataMismatch
   RepresentationUnsupported
   InvalidDigest
-} derive(Eq, Debug)
+}
 
 ///|
 fn content_decimal(text : String, positive~ : Bool) -> Bool {

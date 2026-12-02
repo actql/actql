@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferAttemptState {
   TransferAdmitted
   TransferCopying
@@ -6,33 +7,36 @@ pub(all) enum RemoteTransferAttemptState {
   TransferFailed
   TransferCancelled
   TransferUnknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// Store object state is separate from each download or destination attempt.
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferObjectState {
   NoTransferObject
   TransferObjectReserved
   TransferObjectUploading
   TransferObjectSealed
   TransferObjectReclaimed
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferIntegrityState {
   TransferIntegrityPending
   TransferIntegrityVerified
   TransferIntegrityRejected
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferCleanupState {
   TransferCleanupActive
   TransferCleanupReleased
   TransferCleanupUnknown
   TransferCleanupForceLost
   TransferCleanupRecoveredAfterLoss
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteTransferRecord {
@@ -495,12 +499,13 @@ pub fn direct_transfer_cleanup_confirmed(record : RemoteTransferRecord) -> Bool 
 ///|
 /// Cancellation is an attempt operation, not destination material release.
 /// A committed destination is reconciled as committed and remains available.
+#derive(Eq, Debug)
 pub(all) enum RemoteDirectCancelDecision {
   DirectCancelPreCommit
   DirectCancelAlreadyCommitted
   DirectCancelTerminal
   DirectCancelReconciliationRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn direct_cancel_decision(
@@ -529,13 +534,14 @@ pub fn direct_cancel_decision(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteDirectTransferProgress {
   DirectTransferStart
   DirectTransferCopying
   DirectTransferSourceSettled
   DirectTransferCommitted
   DirectTransferReconciliationRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn direct_transfer_progress(
@@ -569,13 +575,14 @@ pub fn direct_transfer_progress(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteStoreUploadProgress {
   StoreUploadStart
   StoreUploadCopying
   StoreUploadSealed
   StoreUploadCommitted
   StoreUploadReconciliationRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn store_upload_progress(

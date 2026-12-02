@@ -349,11 +349,12 @@ fn[I] reserve_original_explanation_read(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientRequestExplanationReadIssue {
   Preparation(ClientRequestPreparationIssue)
   Projection(@publication_host.ClientRetainedExplanationIssue)
   ReadLimit
-} derive(Debug)
+}
 
 ///|
 fn[I] grow_explanation_binding(

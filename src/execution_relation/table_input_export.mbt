@@ -9,10 +9,11 @@ struct ManagedTableInputOccurrence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedTableInputOccurrenceIssue {
   ForeignOwner
   MissingInput
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn bind_managed_table_input_occurrence(

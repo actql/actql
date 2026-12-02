@@ -17,6 +17,7 @@ struct OriginalLedgerDescriptor[T] {
 }
 
 ///|
+#derive(Eq)
 priv struct OriginalLedgerSnapshot {
   limits : LedgerLimits
   usage : LedgerUsage
@@ -26,9 +27,10 @@ priv struct OriginalLedgerSnapshot {
   next_capacity_serial : Int?
   next_attempt_serial : Int?
   next_holding_serial : Int?
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv struct OriginalReservationSnapshot {
   serial : Int
   transfer : Int64
@@ -42,7 +44,7 @@ priv struct OriginalReservationSnapshot {
   uncertain_quantities : QuantityAmounts?
   observed_quantities : (Bool, Bool, Bool)
   completed_output : (Int?, Int64, Int64)?
-} derive(Eq)
+}
 
 ///|
 priv enum FundedReadPhase[T] {
@@ -80,6 +82,7 @@ struct FundedReadConsumer[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalReadIssue {
   InvalidBootstrap
   IncompleteInventory
@@ -88,7 +91,7 @@ pub(all) enum OriginalReadIssue {
   SpentClaim
   CleanupPending
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn original_ledger_snapshot(ledger : Ledger) -> OriginalLedgerSnapshot {

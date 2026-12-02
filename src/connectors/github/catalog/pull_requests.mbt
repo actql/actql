@@ -4,10 +4,11 @@ pub let pull_requests_query : String = "query ActqlPullRequests($id: ID!, $first
 
 ///|
 /// Native Source states only; this does not change authored write-state inputs.
+#derive(Eq, Debug)
 pub(all) struct PullRequestFilters {
   state : String
   labels : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn pull_requests_request(
@@ -58,6 +59,7 @@ pub fn pull_requests_request(
 ///|
 /// Native PullRequest fields additional to the shared Issue-shaped columns.
 /// These values are observations, not merge permission or mutation selectors.
+#derive(Eq, Debug)
 pub(all) struct PullRequestNativeFields {
   base : String
   head : String
@@ -66,22 +68,24 @@ pub(all) struct PullRequestNativeFields {
   merged_at : String?
   merged_by : String?
   review_decision : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PullRequestRow {
   common : IssueRow
   native : PullRequestNativeFields
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphqlPullRequestPage {
   repository : GraphqlRepository
   rows : Array[PullRequestRow]
   pending_fields : Array[IssueFieldContinuation]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing nested-field state machine owns both native row families.

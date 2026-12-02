@@ -6,6 +6,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -15,7 +16,7 @@ pub(all) enum Issue {
   UnsupportedVersion
   InvalidCeiling(String)
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
 struct Policy {

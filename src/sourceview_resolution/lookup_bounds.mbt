@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupBoundsIssue {
   InvalidLimits
   ForeignEnvironment
@@ -6,9 +7,10 @@ pub(all) enum LookupBoundsIssue {
   MissingPolicy(Int)
   UnrepresentableBound(Int)
   DecodedResponseLimit(Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub struct LookupCounts {
   input_rows : Int64
   distinct_keys : Int64
@@ -20,7 +22,7 @@ pub struct LookupCounts {
   rows_per_key : Int64
   response_rows : Int64
   decoded_response_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 struct LookupBounds {

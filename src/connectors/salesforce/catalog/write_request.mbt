@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteTargetValue {
   NoWriteTarget
   RecordId(String)
   ExternalText(String)
   ExternalInt(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct WriteRequestLimits {
@@ -14,6 +15,7 @@ pub(all) struct WriteRequestLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteRequestIssue {
   InvalidLimits
   InvalidVersion
@@ -23,13 +25,14 @@ pub(all) enum WriteRequestIssue {
   CapacityExceeded
   InvalidOrigin
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecoveredWriteRequestIssue {
   Body(WriteBodyIssue)
   Request(WriteRequestIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Provider request material only; this is not a dispatch permit. Effect

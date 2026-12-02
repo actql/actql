@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolMethod {
   Mean
   Sum
   Max
-} derive(Eq, Debug)
+}
 
 ///|
 struct PoolOptions {
@@ -144,6 +145,7 @@ pub fn pool_options_usage(c : PoolOptions) -> Usage {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolObligation {
   ValidateDeclaredPoolKey(@evidence.KeyObligation)
   JournalPoolMemberIdentity
@@ -159,7 +161,7 @@ pub(all) enum PoolObligation {
   ValidatePositiveSafeMemberCounts
   ResolvePoolResources
   ResolvePoolProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedPool {

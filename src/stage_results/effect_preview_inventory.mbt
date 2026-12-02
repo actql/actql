@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewInventoryIssue {
   InvalidStage
   WorkLimit
@@ -7,7 +8,7 @@ pub(all) enum EffectPreviewInventoryIssue {
   KindMismatch(String)
   FailurePolicyMismatch(String)
   SourceMismatch(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Compare a private Preview to the Effect declarations retained by one

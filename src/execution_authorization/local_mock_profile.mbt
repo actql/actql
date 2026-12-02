@@ -96,11 +96,12 @@ pub(all) struct LocalMockAccountSubjects {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalMockProfileIssue {
   InvalidSubjects
   DuplicateUpdateTarget
   Configuration(ConfigurationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_mock_entry(

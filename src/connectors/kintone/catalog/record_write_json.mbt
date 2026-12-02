@@ -1,12 +1,13 @@
 ///|
 /// Mapped value DATA admitted against the original Form. This does not supply
 /// a target, revision, Preview, current permission or provider outcome.
+#derive(Eq, Debug)
 pub(all) enum RecordWriteJsonIssue {
   InvalidLimits
   BudgetExceeded
   InvalidValues
   Write(RecordWriteIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn write_json_limits_valid(limits : RecordWriteLimits) -> Bool {

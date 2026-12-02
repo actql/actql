@@ -2,13 +2,14 @@
 /// Logical construction of this Owner's original private Preview identity.
 /// The caller keeps the supplied wire alive separately. These are constructor
 /// facts, including refused prefixes, not a tariff, admission or physical ACK.
+#derive(Eq, Debug)
 pub(all) struct EffectPreviewIdentityConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// parse_effect_preview_shape -> effect_member_row_inventory -> final identity.

@@ -14,6 +14,7 @@ pub struct ClientSavedRunStateUpdate {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientSavedRunStateUpdateIssue {
   OriginalUnavailable
   ForeignRun
@@ -21,7 +22,7 @@ pub(all) enum ClientSavedRunStateUpdateIssue {
   Observation(@publication.RunStateObservationIssue)
   State(ClientJournalDecodingIssue)
   Encoding(ClientJournalEncodingIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The snapshot is issued by the existing original Submission/Run reader.

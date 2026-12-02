@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectSourceArtifactIssue {
   EffectSourceWrongContract
   EffectSourceInvalidBinding
@@ -6,7 +7,7 @@ pub(all) enum EffectSourceArtifactIssue {
   EffectSourceCapacity
   EffectSourceEncoding
   EffectSourceContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Issue the private Artifact for a completed checked Stage Result export.

@@ -13,6 +13,7 @@ pub(all) struct ResolvedLimitLimits {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ResolvedLimitIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum ResolvedLimitIssue {
   Mixed(@wire.MixedIssue)
   Program(@wire.ProgramClosureIssue)
   Encoding(@encode.EncodeFailure)
-} derive(Debug)
+}
 
 ///|
 priv suberror ResolvedLimitStop {

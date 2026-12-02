@@ -31,10 +31,11 @@ struct ManagedResultOccurrence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedResultOccurrenceIssue {
   EmptyName
   ForeignOwner
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind a root export already admitted by checked Result wiring. Possession of

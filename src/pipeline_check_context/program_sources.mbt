@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramSourcesIssue {
   InvalidLimits
   ForeignStages
   ForeignRequestSlots
   ForeignPreparation
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramSourceChecks {

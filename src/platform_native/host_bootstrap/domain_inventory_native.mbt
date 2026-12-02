@@ -2,13 +2,14 @@
 /// Same-domain physical observations, including controls and pending extents.
 /// Peak is retained within the original holding; none of these fields grants
 /// capacity, proves input adequacy, or acknowledges retirement.
+#derive(Eq, Debug)
 pub(all) struct NativeDomainInventory {
   capacity_bytes : Int64
   page_bytes : Int64
   control_bytes : Int64
   occupied_bytes : Int64
   peak_occupied_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 #borrow(domain, output)

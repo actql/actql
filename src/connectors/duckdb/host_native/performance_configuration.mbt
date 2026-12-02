@@ -1,9 +1,10 @@
 ///|
 /// Optional descriptive references never confer execution authority.
+#derive(Eq, Debug)
 pub(all) enum NativePerformanceMode {
   DiagnosticReference
   SelectReference
-} derive(Eq, Debug)
+}
 
 ///|
 /// Trusted application/runtime settings, independent of the profile payload.

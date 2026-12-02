@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientRetainedExplanationIssue {
   ForeignOriginal
   InvalidReadLimits
@@ -6,7 +7,7 @@ pub(all) enum ClientRetainedExplanationIssue {
   Evidence(@publication.RunEvidenceValueIssue)
   Encoding(@encode.EncodeFailure)
   ConstructionUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 // Bounded projection of retained original DATA only. The actual read Owner

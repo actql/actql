@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct RegexPatternLimits {
   max_work : Int
   max_text_bytes : Int
   max_ast_bytes : Int
   max_ast_nodes : Int
   max_pattern_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RegexPatternIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,7 +24,7 @@ pub(all) enum RegexPatternIssue {
   Replacement(Int, @replacement.Issue)
   SqlReplacement(Int, @replacement.Issue)
   SqlReplacementCapture(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum RegexOperation {
@@ -32,12 +34,13 @@ pub(all) enum RegexOperation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RegexPatternUsage {
   work : Int
   text_bytes : Int
   ast_bytes : Int
   ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct RegexPatternResolution {

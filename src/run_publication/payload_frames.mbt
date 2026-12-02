@@ -20,6 +20,7 @@ struct DurableResultRowFrames {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DurableResultRowFrameIssue {
   DurableRowFrameInvalidLimits
   DurableRowFrameClosed
@@ -34,13 +35,14 @@ pub(all) enum DurableResultRowFrameIssue {
   DurableRowFrameInvalidNesting
   DurableRowFrameInvalidUtf8
   DurableRowFrameIncomplete
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DurableResultRowFrameSummary {
   bytes : Int
   rows : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_durable_result_row_frames(

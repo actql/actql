@@ -11,13 +11,14 @@ struct ClientProjectProfileSelection {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectProfileIssue {
   InvalidLimits
   InvalidProfile
   WorkLimit
   ForeignOriginal
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
 /// An explicit choice overrides the same original project's default. No name

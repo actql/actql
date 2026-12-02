@@ -2,12 +2,13 @@
 /// Closed units for selected collection-aggregate limits. These mirror the
 /// common Host obligation without importing Connector lifecycle types into the
 /// relation evaluator.
+#derive(Eq, Debug)
 pub enum AggregateOutputUnit {
   ArrayItems
   StringBytes
   NestGroupedBytes
   NestAttachedBytes
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn array_items_output_unit() -> AggregateOutputUnit {

@@ -59,13 +59,15 @@ pub fn repository_request(owner : String, name : String) -> String {
 
 ///|
 /// The Issue filters a read may carry. `state` is "open", "closed" or "all".
+#derive(Eq, Debug)
 pub(all) struct IssueFilters {
   state : String
   labels : Array[String]
   since : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphqlRequestIssue {
   InvalidNodeId
   InvalidPageSize
@@ -73,7 +75,7 @@ pub(all) enum GraphqlRequestIssue {
   InvalidState
   InvalidLabel
   InvalidSince
-} derive(Eq, Debug)
+}
 
 ///|
 /// The JSON body of one Issue page request: the fixed query with typed
@@ -135,6 +137,7 @@ pub fn issues_request(
 /// Why a GraphQL response is not an accepted page or repository. None of
 /// these is a completed read: an HTTP 200 with `errors` or incomplete `data`
 /// is refused, and a rate limit is a stop, never a retry.
+#derive(Eq, Debug)
 pub(all) enum GraphqlResponseIssue {
   InvalidResponse
   RateLimited
@@ -149,33 +152,36 @@ pub(all) enum GraphqlResponseIssue {
   MissingCursor
   BudgetExceeded
   Row(IssuePageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A repository as one response states it.
+#derive(Eq, Debug)
 pub(all) struct GraphqlRepository {
   node_id : String
   database_id : Int64
   name_with_owner : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One accepted Issue page and its continuation.
+#derive(Eq, Debug)
 pub(all) struct GraphqlIssuePage {
   repository : GraphqlRepository
   rows : Array[IssueRow]
   pending_fields : Array[IssueFieldContinuation]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct IssueFieldContinuation {
   row_index : Int
   field : String
   after : String
   total_count : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn graphql_text_connection(

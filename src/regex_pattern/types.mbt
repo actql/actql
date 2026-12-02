@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClassItem {
   Scalar(Int)
   Range(Int, Int)
   Escape(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Child indices belong to this Pattern only; arrays returned by node_at are copies.
+#derive(Eq, Debug)
 pub(all) enum Node {
   Literal(Int)
   ClassEscape(String)
@@ -17,18 +19,20 @@ pub(all) enum Node {
   Sequence(Array[Int])
   Alternation(Array[Int])
   Repeat(Double, Double?, Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_input_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_ast_bytes : Int
   max_ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -39,7 +43,7 @@ pub(all) enum Issue {
   InvalidQuantifier(Int)
   QuantifierOutOfRange(Int)
   NullableRepeat(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Entry {

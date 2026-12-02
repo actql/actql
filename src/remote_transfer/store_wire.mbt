@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferStoreUploadReplyKind {
   StoreUploadAdmissionReply
   StoreUploadChunkReply
   StoreUploadCommitReply
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteTransferStoreUploadReply {
@@ -176,10 +177,11 @@ pub fn remote_transfer_store_upload_reply_projection(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferStoreUseReplyKind {
   StoreUseAdmissionReply
   StoreUseCompletionReply
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteTransferStoreUseReply {

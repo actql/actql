@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectfulStaticPlanIssue {
   ForeignCompilation
   InvalidLimits
@@ -7,7 +8,7 @@ pub(all) enum ClientEffectfulStaticPlanIssue {
   Contract(@publication.PublicationContractIssue)
   Encoding
   ForeignProjection
-} derive(Debug)
+}
 
 ///|
 fn emit_effectful_static_unknown(

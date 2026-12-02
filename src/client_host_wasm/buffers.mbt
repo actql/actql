@@ -391,10 +391,11 @@ pub fn open_platform(
 }
 
 ///|
+#derive(Eq)
 priv enum BufferInitialization {
   ScalarDiagnostic
   OriginalPlatform
-} derive(Eq)
+}
 
 ///|
 fn open_buffer_instance(

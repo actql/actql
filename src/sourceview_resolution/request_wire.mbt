@@ -1,8 +1,9 @@
 ///|
+#derive(Debug)
 pub(all) enum RequestWireIssue {
   UnboundHostBinding
   Encoding(@encode.EncodeFailure)
-} derive(Debug)
+}
 
 ///|
 /// Encode the exact typed Request whose parameters have already been bound by

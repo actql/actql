@@ -9,6 +9,7 @@ pub(all) struct ModelMockAnswerLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelMockAnswerIssue {
   InvalidLimits
   BodyLimit
@@ -19,7 +20,7 @@ pub(all) enum ModelMockAnswerIssue {
   OutputValue
   ForeignOriginal
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
 /// No public constructor, Provider selector or canonical identity is issued.

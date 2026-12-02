@@ -1,5 +1,6 @@
 ///|
 /// Coordinates refer to original input, before semantic normalization.
+#derive(Eq, Debug)
 pub(all) struct Position {
   byte_offset : Int
   scalar_offset : Int
@@ -7,15 +8,17 @@ pub(all) struct Position {
   line : Int
   scalar_column : Int
   utf16_column : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Kind {
   Authored
   Generated
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimit
   InputLimit
@@ -23,7 +26,7 @@ pub(all) enum Issue {
   InvalidUtf8
   InvalidRange
   InvalidSpan
-} derive(Eq, Debug)
+}
 
 ///|
 struct Document {

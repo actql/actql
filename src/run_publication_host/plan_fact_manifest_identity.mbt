@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PlanFactManifestIdentityIssue {
   InvalidBudget
   InvalidManifest
   InvalidPlanFacts
   FactMismatch
   CidMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Canonical manifest identity. This value is not a checked fact set or Plan.

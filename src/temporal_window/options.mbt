@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Kind {
   Fixed
   Sliding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Domain {
   PositiveMilliseconds
   SignedMilliseconds
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Milliseconds {
@@ -32,6 +34,7 @@ pub(all) struct Usage {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -44,7 +47,7 @@ pub(all) enum IssueKind {
   InvalidTime(String)
   OutputCollision(String)
   UnknownOutputFields
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

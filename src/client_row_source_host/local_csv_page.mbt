@@ -1,5 +1,6 @@
 ///|
 /// Closed Local CSV page from bounded, already acquired original file bytes.
+#derive(Eq, Debug)
 pub(all) enum LocalCsvPageIssue {
   InvalidLocalCsvLimits
   InvalidLocalCsvColumns
@@ -16,7 +17,7 @@ pub(all) enum LocalCsvPageIssue {
   LocalCsvFieldLimit
   LocalCsvRowsLimit
   LocalFilesPageBytesLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Preserve the Local Source refusal code at each installed Host boundary.

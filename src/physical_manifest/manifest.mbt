@@ -1,12 +1,13 @@
 ///|
 /// Portable admission failures for an ordered physical representation.
 /// Filesystem ownership and physical reads remain adapter responsibilities.
+#derive(Eq, Debug)
 pub(all) enum PhysicalManifestIssue {
   InvalidManifest
   ManifestLimit
   CountOverflow
   RowCountMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// One occurrence in the ordered physical representation. Equal chunk CIDs

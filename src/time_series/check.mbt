@@ -5,6 +5,7 @@ pub enum Endpoint {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   BindTimestamp(String)
   BindStep(String)
@@ -12,9 +13,10 @@ pub(all) enum Obligation {
   CheckedArithmetic
   ResolveRowBound
   ResolveResources
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -25,7 +27,7 @@ pub(all) enum IssueKind {
   IncompatibleParameter(String)
   ReversedRange
   Temporal(@temporal.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

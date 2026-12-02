@@ -26,11 +26,12 @@ priv struct WorkspaceGrowth {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WorkspaceGrowthIssue {
   WorkspaceUnavailable
   // Only a pre-mutation byte-budget refusal may permit a smaller request.
   WorkspaceBudgetUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn grow_workspace(

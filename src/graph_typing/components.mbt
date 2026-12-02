@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ComponentKind {
   Weak
   Strong
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedComponents {
@@ -15,6 +16,7 @@ struct CheckedComponents {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ComponentsObligation {
   AdmitComponentGraph
   EnforceComponentInputNodes
@@ -22,7 +24,7 @@ pub(all) enum ComponentsObligation {
   EnforceComponentOutputRows
   EnforceComponentAuthorGuard
   BindComponentAuthorGuard(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn check_components(

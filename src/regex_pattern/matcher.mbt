@@ -1,25 +1,28 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct SearchOptions {
   from : Int
   multiline : Bool
   dot_all : Bool
   max_entries : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SearchIssue {
   InvalidSearchOptions
   MalformedInput(Int)
   SearchWorkspaceLimit
   SearchCancelled
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bounds index the original admitted UTF-16 String.
+#derive(Eq, Debug)
 pub(all) struct Span {
   start : Int
   end : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct Match {

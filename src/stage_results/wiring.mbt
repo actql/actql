@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct WiringLimits {
   max_work : Int
   max_text_bytes : Int
   max_imports : Int
   max_exports : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WiringIssue {
   InvalidLimits
   StageCountMismatch
@@ -15,7 +17,7 @@ pub(all) enum WiringIssue {
   ForeignProducer(Int, String)
   UnknownExport(String, String)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct ResultExport {

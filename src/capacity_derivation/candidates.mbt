@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CandidateRole {
   ProvenUpperBound
   AuthorGuard
   ContractCeiling
   LanguageCeiling
   HostCeiling
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GuardBinding {
   Absent
   Binding
   CurrentlyNonBinding
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Candidate {
@@ -21,6 +23,7 @@ pub(all) struct Candidate {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CandidateIssue {
   InvalidLimit
   BudgetExceeded
@@ -28,7 +31,7 @@ pub(all) enum CandidateIssue {
   MissingNode(Int)
   WrongUnit(Int)
   NonpositiveGuard(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Arithmetic selection only. Roles and applicability need source validation.

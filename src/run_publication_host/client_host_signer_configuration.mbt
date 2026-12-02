@@ -28,10 +28,11 @@ pub(all) struct ClientHostSignerReadLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientHostSignerConfigurationIssue {
   InvalidHostSignerConfiguration
   HostSignerConfigurationLimit
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror HostSignerConfigurationStop {

@@ -13,19 +13,21 @@ const LOGICAL_SCOPE_DEPTH : Int = 1
 ///|
 /// One canonical logical request key shared by Client ingress and Effect
 /// dispatch. Intent and physical attempts have separate identities.
+#derive(Eq, Debug)
 struct LogicalRequestScope {
   authority_scope_cid : String
   caller_request_id : String
   cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LogicalRequestScopeIssue {
   InvalidAuthorityScope
   InvalidCallerRequest
   InvalidLimits
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn logical_request_scope_cid(value : LogicalRequestScope) -> String {

@@ -17,6 +17,7 @@ pub(all) struct StageCapacityInput {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapacityInputsIssue {
   InvalidLimits
   ConflictingInputs
@@ -27,7 +28,7 @@ pub(all) enum CapacityInputsIssue {
   InvalidStep(Int, Int)
   ForeignProgram
   ForeignPipeline
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramCapacityInputs {

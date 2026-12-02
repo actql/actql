@@ -1,11 +1,12 @@
 ///|
 /// Measurements of original admitted members; no body walk, parse/hash, issuer
 /// or registry admission. max_nodes also bounds actual emitter stack/key depth.
+#derive(Eq, Debug)
 pub(all) struct RegistryConstructionGeometry {
   members : Int
   max_nodes : Int
   max_fields : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn observe_registry_construction_geometry(
@@ -23,13 +24,14 @@ pub fn observe_registry_construction_geometry(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RegistryConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual registry entries/name tuples coexist. One envelope's object view,

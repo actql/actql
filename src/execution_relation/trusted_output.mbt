@@ -50,6 +50,7 @@ pub fn trusted_output_carrier_input(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TrustedOutputIssue {
   InvalidLimits
   Limit
@@ -58,7 +59,7 @@ pub(all) enum TrustedOutputIssue {
   Unverified
   ForeignOutput
   ForeignInputs
-} derive(Eq, Debug)
+}
 
 ///|
 /// A low-level trusted-runtime API, deliberately not a raw-data completion

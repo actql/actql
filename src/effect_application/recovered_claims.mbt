@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectRecoveredClaimIssue {
   InvalidLimits
   ForeignPreviewRow(Int, Int)
   MissingHead(Int, Int)
   ForeignHead(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A locator derived from an admitted Preview. It only identifies a durable

@@ -7,12 +7,13 @@ priv struct ReferenceRouteConstruction {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CatalogReferenceGeometry {
   catalogs : Int
   members : Int
   member_nodes : Int
   max_member_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original Catalog membership and cached admitted member node counts only.

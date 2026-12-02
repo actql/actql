@@ -6,6 +6,7 @@ pub(all) struct NotionPageLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -13,11 +14,12 @@ pub(all) enum NotionPageIssue {
   ForeignPage
   InvalidParent
   InvalidField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Preserve the vendor discriminant. A data-source id is never a database id,
 /// and the workspace marker has no invented identifier.
+#derive(Eq, Debug)
 pub(all) enum NotionPageParent {
   Workspace
   Page(String)
@@ -25,7 +27,7 @@ pub(all) enum NotionPageParent {
   DataSource(String, String?)
   Block(String)
   Agent(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One exact GET response, not a complete pages collection, typed property

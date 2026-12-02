@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PipelineIssue {
   InvalidLimits
   WorkLimit
   ForeignStage
   ForeignInput(String)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct PipelineEntry {

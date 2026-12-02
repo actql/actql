@@ -13,13 +13,14 @@
 /// are the installed runtime baseline rather than request-owned records.
 /// Allocated objects created by those calls remain charged, as do explicit
 /// dynamic work containers and input-dependent recursion/sort frames.
+#derive(Eq)
 pub(all) struct PreparationRepresentationUnits {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq)
+}
 
 ///|
 /// One internal accounting representation, version 1. A word is eight logical

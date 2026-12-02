@@ -13,9 +13,10 @@ struct ClientProjectConfiguration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectConfigurationIssue {
   InvalidConfiguration
-} derive(Eq, Debug)
+}
 
 ///|
 fn project_configuration_text(value : @decode.Cursor) -> String? {

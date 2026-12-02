@@ -8,11 +8,12 @@ priv enum CompletionFreeAudit {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompletionFreeInventoryIssue {
   ProfileNotInstalled
   CompletionObserved
   ForeignPreparation
-} derive(Eq, Debug)
+}
 
 ///|
 /// This nominal projection retains the original checked owner, not caller

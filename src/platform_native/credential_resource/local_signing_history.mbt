@@ -2,12 +2,13 @@
 /// Observed original credential-journal state, not a signature or permission.
 /// Succeeded describes the stored outcome tag only; returning exact signature
 /// bytes requires their separate authenticated original and current return gate.
+#derive(Eq)
 pub(all) enum NativeLocalSigningHistoryOutcome {
   Claimed
   Succeeded
   Failed
   Unknown
-} derive(Eq)
+}
 
 ///|
 /// Bounded storage candidate for the trusted Local Host. It carries no key,

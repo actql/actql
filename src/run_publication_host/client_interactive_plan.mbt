@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientInteractivePlanIssue {
   ForeignCompilation
   InvalidReadLimits
@@ -8,7 +9,7 @@ pub(all) enum ClientInteractivePlanIssue {
   Encoding
   Evidence(@publication.RunEvidenceValueIssue)
   Contract(@publication.PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read only the exact compiler-issued Values owner. Shape/CID admission

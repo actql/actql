@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCommandTargetIssueKind {
   InvalidLimits
   WorkLimit
@@ -13,7 +14,7 @@ pub(all) enum EffectCommandTargetIssueKind {
   PublishedCommand(@environment.PublishedCommandBindingIssue)
   PublishedCommandModeMismatch
   PublishedCommandIdentifierMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectCommandTargetIssue {

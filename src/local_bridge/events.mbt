@@ -153,6 +153,7 @@ pub enum EventsToRowsPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EventsBridgeIssue {
   InvalidKernel
   ControlWorkLimit
@@ -165,7 +166,7 @@ pub(all) enum EventsBridgeIssue {
   Execution(@bounded.Issue)
   Presence(@execution.RelationPresenceIssue)
   GraphOrder(@sort.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn rows_to_events_step(

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum StageIssue {
   InvalidLimits
   ForeignOperations
@@ -7,7 +8,7 @@ pub(all) enum StageIssue {
   ForeignBindings(Int, Int)
   ForeignPolicy(Int)
   BudgetExceeded(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct StageContexts {

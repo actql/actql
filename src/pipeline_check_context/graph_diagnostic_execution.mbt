@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDiagnosticRule {
   RequireDiagnosticResources
   EnforceDiagnosticRows
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct GraphDiagnosticCheck {

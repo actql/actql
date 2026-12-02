@@ -2,11 +2,12 @@
 /// Quantities of one original declaration, never a type verdict or grant.
 /// Default geometry refers only to that declaration's actual default, while
 /// metadata_fields distinguishes actual object width from other/absent kinds.
+#derive(Eq, Debug)
 pub(all) struct DeclarationReadConstructionFacts {
   type_syntax : @contract.ParameterReadConstructionGeometry
   default_value : @decode.SubtreeConstructionGeometry?
   metadata_fields : Int?
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct DeclarationReadConstruction {
@@ -94,10 +95,11 @@ pub fn declaration_read_current_construction(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DeclarationReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selected subtree nodes bound the pending original-Cursor stack, never wire

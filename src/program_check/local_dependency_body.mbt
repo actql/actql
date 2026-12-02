@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalDependencyBodyKind {
   UnitDefinition
   LocalBody
@@ -13,16 +14,17 @@ pub(all) enum LocalDependencyBodyKind {
   SourceCapability(Int)
   SourceViewContract(Int)
   RegistryContract(Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalDependencyBodyIssue {
   MissingUnit
   MissingDependency
   Encoding(@encode.EncodeFailure)
   ForeignBody
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact bounded serialization from the existing checked owner. Issuing this

@@ -2,12 +2,13 @@
 /// One drained BufferedTextOutput transition. Input text and serializer frames
 /// stay borrowed/owned by their original callers; retained prior fragments and
 /// final concatenation are OUT. These are constructor quantities, not grants.
+#derive(Eq, Debug)
 pub(all) struct BufferedWriterConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn buffered_writer_construction_inventory(

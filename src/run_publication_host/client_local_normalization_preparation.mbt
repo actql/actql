@@ -1,12 +1,13 @@
 ///|
 /// Immutable codec/work policy selected by the original compiler caller.
 /// These bounds grant no Resource, currentness, Run or publication authority.
+#derive(Eq, Debug)
 pub(all) struct ClientLocalNormalizationLimits {
   max_work : Int
   max_wire_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// One completed original audit, retained before journal construction. Only

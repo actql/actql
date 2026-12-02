@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectRowOutcomeIssue {
   InvalidRow
   ForeignRow
@@ -6,7 +7,7 @@ pub(all) enum EffectRowOutcomeIssue {
   ForeignResponse
   Encoding
   Outcome(PublicationContractIssue)
-} derive(Debug)
+}
 
 ///|
 /// An in-process fact issued from bounded response bytes. It is not physical

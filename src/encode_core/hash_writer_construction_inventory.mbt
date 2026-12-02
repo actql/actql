@@ -3,13 +3,14 @@
 /// final SHA-256 digest/hex scratch. Not heap/RSS and not a resource grant.
 /// Input text/key strings and module SHA constants are borrowed. TextOutput,
 /// buffered sinks and serializer-owned traversal stacks are excluded.
+#derive(Eq, Debug)
 pub(all) struct HashWriterConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Conservative constructor peak for both ordered and unordered object modes.

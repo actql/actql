@@ -17,13 +17,14 @@ struct OriginalStateDocumentRead {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateDocumentIssue {
   InvalidBounds
   InvalidQuantum
   WorkLimit
   InvalidRecord
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum OriginalStateDocumentPoll {

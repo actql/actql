@@ -70,15 +70,17 @@ pub(all) enum OperationExecutionCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExecutionCheckPhase {
   BeforeOperationInputUse
   BeforeOperationOutput
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExecutionCheckFailure {
   RejectOperationOutput
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn operation_execution_phase(

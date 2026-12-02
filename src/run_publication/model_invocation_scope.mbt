@@ -2,6 +2,7 @@
 /// Facts obtained from the retained execution and trusted activation owners.
 /// These are comparison inputs, not proof that an inventory is complete or
 /// that its physical input is durable. The execution owner retains that proof.
+#derive(Eq, Debug)
 pub(all) struct ModelInvocationBoundary {
   unit_id : String
   task_index : Int64
@@ -17,7 +18,7 @@ pub(all) struct ModelInvocationBoundary {
   installation_revision_cid : String
   configuration_contract_cid : String
   provider_configuration_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Deterministically linked immutable originals. This is neither a complete

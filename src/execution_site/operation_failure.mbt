@@ -2,11 +2,12 @@
 /// Common progression for a failed Site operation. The adapter observes
 /// physical stop and performs settlement; it does not decide when settlement
 /// is permitted.
+#derive(Eq, Debug)
 pub(all) enum FailedSiteOperationAction {
   FailedSiteAwaitStop
   FailedSiteSettle
   FailedSiteFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common state for settling one failed Site operation. The adapter reports
@@ -96,6 +97,7 @@ pub fn failed_site_operation_action_code(
 /// Common progression for releasing the Site holding of a retained output.
 /// The environment owns the physical close operation and reports its observed
 /// outcome; only this progression decides when the holding may be released.
+#derive(Eq, Debug)
 pub(all) enum RetainedSiteHoldingAction {
   RetainedSiteStartClose
   RetainedSiteAwaitClose
@@ -103,7 +105,7 @@ pub(all) enum RetainedSiteHoldingAction {
   RetainedSiteReleaseHolding
   RetainedSiteHoldingFinished
   RetainedSiteHoldingInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common close state shared by every Site holding backed by one physical
@@ -125,13 +127,14 @@ struct RetainedSiteHoldingProgress {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RetainedSiteCloseAction {
   RetainedSiteCloseStart
   RetainedSiteCloseAwaitPhysical
   RetainedSiteCloseAwaitCleanup
   RetainedSiteCloseFinished
   RetainedSiteCloseInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn begin_retained_site_close_progress() -> RetainedSiteCloseProgress {

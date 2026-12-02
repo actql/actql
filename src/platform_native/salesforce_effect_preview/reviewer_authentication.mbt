@@ -1,15 +1,17 @@
 ///|
 /// Selected by the trusted original Host context, never by a signer, a Source
 /// grant or an incoming Resume envelope. One signer may serve many principals.
+#derive(Eq, Debug)
 pub(all) struct NativeEffectReviewerSelection {
   principal_id : String
   checkpoint_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// A snapshot of the existing current Reviewer registration. The installation
 /// must authorize the selected original principal for this exact Checkpoint.
 /// These fields are not imported from the submitted Resolution.
+#derive(Eq, Debug)
 pub(all) struct NativeEffectReviewerRegistration {
   selection : NativeEffectReviewerSelection
   key_id : String
@@ -18,7 +20,7 @@ pub(all) struct NativeEffectReviewerRegistration {
   approval_authority_scope_cid : String
   authority_context_cid : String
   policy_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Physical signature and current registration ports installed independently

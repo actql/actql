@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectPreviewFootprintIssue {
   PreviewShape(@publication.PublicationContractIssue)
   InvalidPreviewFootprint
@@ -6,7 +7,7 @@ pub(all) enum EffectPreviewFootprintIssue {
   FailurePolicyMismatch
   EffectIdentityMismatch
   Conflict(EffectFootprintIssue)
-} derive(Debug)
+}
 
 ///|
 fn preview_footprint_text(

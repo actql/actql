@@ -8,6 +8,7 @@ struct ResultOrderingEvidence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultOrderingEvidenceIssue {
   WrongDefinition
   WrongDerivation
@@ -19,9 +20,10 @@ pub(all) enum ResultOrderingEvidenceIssue {
   OrderingMismatch
   WitnessMismatch
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultArtifactEvidenceIssue {
   ArtifactWrongContract
   ArtifactDefinitionMismatch
@@ -32,9 +34,10 @@ pub(all) enum ResultArtifactEvidenceIssue {
   ArtifactRetentionMismatch
   ArtifactMissingDerivation
   ArtifactEncoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultEvidenceSetIssue {
   ResultEvidenceCount
   ResultEvidenceMissingDefinition
@@ -44,9 +47,10 @@ pub(all) enum ResultEvidenceSetIssue {
   ResultEvidenceDuplicate
   ResultEvidenceArtifact(ResultArtifactEvidenceIssue)
   ResultEvidenceOrdering(ResultOrderingEvidenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultArtifactIssuanceIssue {
   ArtifactIssuanceWrongContract
   ArtifactIssuancePolicyMismatch
@@ -54,7 +58,7 @@ pub(all) enum ResultArtifactIssuanceIssue {
   ArtifactIssuanceEncoding
   ArtifactIssuanceContract(PublicationContractIssue)
   ArtifactIssuanceEvidence(ResultArtifactEvidenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn exact_occurrence_order(value : @json.CanonicalValue) -> Bool {

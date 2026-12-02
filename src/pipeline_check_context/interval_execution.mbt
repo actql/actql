@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalExecutionRule {
   AdmitAllIntervalEndpoints
   AdmitSafeIntegerClocks
   PreserveIntervalOccurrenceOrder
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future checks over both captured operands. A missing total-order witness is

@@ -1,9 +1,10 @@
 ///|
 /// These are requirements on future materialization, not admitted input values.
+#derive(Eq, Debug)
 pub(all) enum LocalInputDisposition {
   RejectDuplicatesAdmission
   DuplicateOrderUnresolved
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact source declaration, selected schema evidence and pipeline registration.

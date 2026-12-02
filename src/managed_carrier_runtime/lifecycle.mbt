@@ -1,14 +1,16 @@
 ///|
 /// Carrier-specific finite measurements attached to one completed material.
 /// These are physical and logical extent facts, not content identities.
+#derive(Eq, Debug)
 pub(all) enum Measure {
   RelationMeasure(rows~ : Int, columns~ : Int)
   GraphMeasure(nodes~ : Int, edges~ : Int)
   EventsMeasure(records~ : Int)
   VectorsMeasure(records~ : Int, dimensions~ : Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   MissingCarrier
   WrongCarrier
@@ -18,7 +20,7 @@ pub(all) enum Issue {
   InvalidStorageBytes
   Unavailable
   Unverified
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact semantic output binding established before execution. It is neither a
@@ -101,13 +103,14 @@ struct ProducerRead[E, T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProducerReadIssue {
   InvalidInput
   ProducerOwnerMismatch
   ProducerBindingMismatch
   ProducerTargetMismatch
   ProducerUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_binding(

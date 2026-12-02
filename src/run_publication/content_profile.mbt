@@ -1,10 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContentFormat {
   ContentCsv
   ContentJsonl
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContentSerializationIssue {
   ContentInvalidLimits
   ContentInvalidOptions
@@ -23,7 +25,7 @@ pub(all) enum ContentSerializationIssue {
   ContentValueEncoding
   ContentClosed
   ContentBusy
-} derive(Eq, Debug)
+}
 
 ///|
 /// A checked byte profile, not an order witness, input lease or Ref issuer.

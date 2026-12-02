@@ -178,6 +178,7 @@ pub enum NearestPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NearestIssue {
   InvalidNearestKernel
   InvalidNearestLimits
@@ -192,7 +193,7 @@ pub(all) enum NearestIssue {
   NearestOutput(@execution.CaptureIssue)
   NearestCompletion(@execution.TrustedOutputIssue)
   NearestExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn nearest_checked_add(left : Int, right : Int) -> Int? {

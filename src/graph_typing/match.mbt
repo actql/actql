@@ -6,6 +6,7 @@ pub enum MatchIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MatchObligation {
   AdmitMatchGraphData
   ValidateSelectedIdentityMembership
@@ -14,7 +15,7 @@ pub(all) enum MatchObligation {
   CanonicalMatchOrder
   ResolveMatchResources
   ResolveGraphMatchProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedMatch {

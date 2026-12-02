@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationCommitIssuanceIssue {
   CommitIssuanceWrongContract
   CommitIssuanceInventoryMismatch
@@ -6,7 +7,7 @@ pub(all) enum PublicationCommitIssuanceIssue {
   CommitIssuanceReferenceMismatch(String)
   CommitIssuanceEncoding
   CommitIssuanceContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct PublicationInventoryEntry {

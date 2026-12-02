@@ -17,6 +17,7 @@ struct PreparedWindow {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WindowIssue {
   InvalidWindowLimits
   MissingWindowNode
@@ -24,7 +25,7 @@ pub(all) enum WindowIssue {
   WindowBudgetExceeded
   MissingWindowParameter(String)
   InvalidWindowParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn resolve_window_milliseconds(

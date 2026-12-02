@@ -104,6 +104,7 @@ pub fn command_local_compute_task_control(
 ///|
 /// The original managed task routes. Physical adapters still own provider
 /// calls, current checks and pauses. Only the three work phases spend quantum.
+#derive(Eq, Debug)
 pub(all) enum LocalManagedTaskPhase {
   StartTask
   FeedTask
@@ -112,7 +113,7 @@ pub(all) enum LocalManagedTaskPhase {
   FinalizeTask
   CompleteTask
   ObserveTask
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn select_local_managed_task_phase(

@@ -138,6 +138,7 @@ pub enum DedupePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DedupeIssue {
   InvalidDedupeKernel
   InvalidDedupeLimits
@@ -150,7 +151,7 @@ pub(all) enum DedupeIssue {
   DedupeWorkspaceLimit
   DedupeOutput(@records.Issue)
   DedupeExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn dedupe_checked_add(left : Int, right : Int) -> Int? {

@@ -43,11 +43,12 @@ struct Hasher {
 }
 
 ///|
+#derive(Debug)
 pub(all) suberror HashFailure {
   ClosedHasher
   MessageTooLong
   InvalidAsciiRange
-} derive(Debug)
+}
 
 ///|
 /// Creates a single-use incremental state. Updates retain no input buffers.
@@ -318,9 +319,10 @@ pub fn hex_prefix(input : Bytes, length : Int) -> String? {
 
 ///|
 /// A text encoding failure at a zero-based UTF-16 code-unit offset.
+#derive(Eq, Debug)
 pub(all) enum TextEncodingError {
   UnpairedSurrogate(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 fn utf8_scalar_width(scalar : Int) -> UInt64 {

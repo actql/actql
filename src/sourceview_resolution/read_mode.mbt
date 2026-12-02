@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModeIssueKind {
   InvalidLimits
   WorkLimit
@@ -6,7 +7,7 @@ pub(all) enum ModeIssueKind {
   UnsupportedWatch
   AuthoredKeyedScan
   UnboundedKeyedMode
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ModeIssue {
@@ -15,17 +16,19 @@ pub(all) struct ModeIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModeOrigin {
   AuthoredMode
   ContractDefault
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModeObligation {
   RuntimeModeSupport
   BoundedChangesRange
   SourceStateRequirement
-} derive(Eq, Debug)
+}
 
 ///|
 struct DirectMode {

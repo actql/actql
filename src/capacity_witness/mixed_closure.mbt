@@ -8,6 +8,7 @@ pub(all) struct MixedLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MixedIssue {
   InvalidMixedLimits
   MixedBudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum MixedIssue {
   MissingLimit(Int, String)
   InvalidEnforcedClaim(Int)
   CyclicLimitDependencies
-} derive(Eq, Debug)
+}
 
 ///|
 /// Arithmetic and limit dependency consistency, not source or execution proof.

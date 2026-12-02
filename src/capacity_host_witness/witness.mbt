@@ -6,13 +6,14 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   UnsupportedPolicyField(String)
   InvalidWitness
   IdentityMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 struct Witness {

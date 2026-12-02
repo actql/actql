@@ -114,6 +114,7 @@ fn calendar_maximum_span(unit : @options.CalendarUnit) -> Int64 {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalIssue {
   InvalidIntervalLimits
   InvalidWeekOrigin
@@ -121,14 +122,15 @@ pub(all) enum IntervalIssue {
   IntervalWorkLimit
   IntervalResolution(LocalResolutionIssue)
   IntervalTerminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalPoll {
   IntervalContinue(work~ : Int)
   IntervalReady(start_ms~ : Int64, end_ms~ : Int64, work~ : Int)
   IntervalFailed(IntervalIssue, work~ : Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct IntervalCursor {

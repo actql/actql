@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectHeaderIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -8,7 +9,7 @@ pub(all) enum EffectHeaderIssueKind {
   InvalidSourceResult
   InvalidFailurePolicy
   InvalidMaxItems
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectHeaderIssue {

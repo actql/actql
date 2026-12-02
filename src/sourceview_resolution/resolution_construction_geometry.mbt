@@ -2,6 +2,7 @@
 /// Original resolver constructor quantities only. A metadata prefix which
 /// cannot construct a later view/input under the original minimum charges is
 /// not inspected. This is not semantic selection, a partial Resolved or Allow.
+#derive(Eq, Debug)
 pub(all) struct ResolutionConstructionGeometry {
   inputs : Int
   views : Int
@@ -17,7 +18,7 @@ pub(all) struct ResolutionConstructionGeometry {
   reference_utf16 : Int64
   max_reference_utf16 : Int
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ResolutionQuantityScan {

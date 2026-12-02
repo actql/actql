@@ -69,6 +69,7 @@ extern "C" fn close_region_view_ffi(
 /// Immutable transport DATA only, not a nominal child, loan, FD or permission.
 /// The mapping window comes from this provider's actual original extent; the
 /// smaller payload remains the Common child declaration. No address is exposed.
+#derive(Eq, Debug)
 pub(all) struct NativeBackedExtentTransport {
   source : String
   recipe : Bytes
@@ -81,7 +82,7 @@ pub(all) struct NativeBackedExtentTransport {
   payload_offset : Int64
   payload_length : Int64
   writable : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 struct NativeBackedExecutionView[T, C] {

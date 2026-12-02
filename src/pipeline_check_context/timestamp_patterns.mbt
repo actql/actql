@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct TimestampPatternLimits {
   max_work : Int
   max_text_bytes : Int
   max_ast_bytes : Int
   max_ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TimestampPatternIssue {
   InvalidLimits
   BudgetExceeded
@@ -16,15 +18,16 @@ pub(all) enum TimestampPatternIssue {
   InvalidPatternValue(Int)
   PatternCeiling(Int)
   Pattern(Int, @timestamp.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TimestampPatternUsage {
   work : Int
   text_bytes : Int
   ast_bytes : Int
   ast_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct TimestampPatternResolution {

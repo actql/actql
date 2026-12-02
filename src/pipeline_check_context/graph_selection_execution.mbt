@@ -1,17 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphSelectionResource {
   SelectorWork
   SelectorBytes
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphSelectorRule {
   AdmitIdentities
   RevalidateReferences
   DeduplicateIdentities
   RequireMembership
   RequireSelectorResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct GraphSelectorCheck {

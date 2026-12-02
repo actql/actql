@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   MissingField
@@ -10,26 +11,28 @@ pub(all) enum IssueKind {
   InvalidDecimal
   InvalidUnicode
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub type PathSegment = @source.PathSegment
 
 ///|
 /// A detached structural path and supplied source span, not a public diagnostic.
+#derive(Eq, Debug)
 pub(all) struct Issue {
   kind : IssueKind
   path : Array[PathSegment]
   span : @span.Span
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_nodes : Int
   max_depth : Int
   max_string_bytes : Int
   max_total_string_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum Presence[T] {
@@ -50,12 +53,13 @@ struct Cursor {
 ///|
 /// Measurements of the entire immutable tree produced by one admission.
 /// Strings include field names. Depth counts containers, not scalar leaves.
+#derive(Eq, Debug)
 pub(all) struct AdmissionUsage {
   nodes : Int
   depth : Int
   largest_string_bytes : Int
   total_string_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct ObjectView {

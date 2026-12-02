@@ -10,6 +10,7 @@ struct CheckedMean {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanObligation {
   AdmitMeanInputs
   PreserveMeanIdentities
@@ -18,7 +19,7 @@ pub(all) enum MeanObligation {
   ApplyExactMeanSupport
   ApplyMeanPropertyStrategies
   CanonicalMeanOrder
-} derive(Eq, Debug)
+}
 
 ///|
 fn mean_strategy_map(

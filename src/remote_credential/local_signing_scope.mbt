@@ -3,12 +3,14 @@
 /// copied CID, parsed grant nor use identity supplies signing permission or
 /// opaque key custody. Native current authorization and durable use claiming
 /// remain separate responsibilities of the existing Host/Credential Owners.
+#derive(Eq, Debug)
 pub(all) enum LocalSigningPurpose {
   ReviewerProof
   HostAttestation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LocalSigningCredentialScope {
   account_configuration_cid : String
   account_id : String
@@ -31,7 +33,7 @@ pub(all) struct LocalSigningCredentialScope {
   submission_scope_cid : String
   unit_definition_cid : String
   purpose : LocalSigningPurpose
-} derive(Eq, Debug)
+}
 
 ///|
 struct LocalSigningCredentialGrant {

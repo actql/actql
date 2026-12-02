@@ -2,10 +2,11 @@
 // These are provider request identities, never approval or dispatch authority.
 
 ///|
+#derive(Eq, Debug)
 pub struct RangeFailure {
   code : String
   refusal : Issue?
-} derive(Eq, Debug)
+}
 
 ///|
 fn range_failure(code : String) -> RangeFailure {

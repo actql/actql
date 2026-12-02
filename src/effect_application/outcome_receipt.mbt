@@ -1,9 +1,10 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectRowReceiptCommitIssue {
   ForeignClaim
   ForeignReceipt
   InvalidTransition
-} derive(Debug)
+}
 
 ///|
 /// Select a terminal row transition only from the exact saved response and

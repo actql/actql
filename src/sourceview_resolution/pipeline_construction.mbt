@@ -2,10 +2,11 @@
 /// Original Stage-registration constructor DATA. Input/Catalog/carrier/text
 /// backing stays borrowed from the SAME retained Resolved. These extents are
 /// construction peaks, not minimum storage, byte capacity or semantic success.
+#derive(Eq, Debug)
 pub(all) struct PipelinePreparationConstruction {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original constructor charges inherited work, Stage count and entry

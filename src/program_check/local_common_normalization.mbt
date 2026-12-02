@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalCommonNormalizationIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOriginal
   CompletionObserved
   UnsupportedRequirement
-} derive(Eq, Debug)
+}
 
 ///|
 /// Normalization custody only. The original operation/execution requirements

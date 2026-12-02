@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum PublicationCommitExportProjection {
   Candidate
   StorageWindow(Int)
@@ -11,7 +12,7 @@ priv enum PublicationCommitExportProjection {
   SDKPayloadChunk(Int, Int, Int)
   SDKTerminalStorage(Int, Bool)
   InspectedDependencies
-} derive(Eq)
+}
 
 ///|
 /// Borrow the original validator's accepted candidate, never Store authority.

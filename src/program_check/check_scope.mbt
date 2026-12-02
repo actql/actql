@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckScope {
   TemplateOnly
   BoundInput
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckRequestIssue {
   BindingsInTemplateScope
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ScopedCheckOutcome {

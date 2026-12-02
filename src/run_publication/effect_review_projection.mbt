@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectReviewProjectionIssue {
   InvalidLimits
   InvalidPolicy
@@ -8,7 +9,7 @@ pub(all) enum EffectReviewProjectionIssue {
   Evidence(RunEvidenceValueIssue)
   Encoding
   DisplayLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn review_text(

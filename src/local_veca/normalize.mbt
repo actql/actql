@@ -104,6 +104,7 @@ pub enum NormalizePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NormalizeIssue {
   InvalidKernel
   InvalidLimits
@@ -115,7 +116,7 @@ pub(all) enum NormalizeIssue {
   Numeric(@numeric.Issue)
   Output(@records.Issue)
   Execution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn begin_record(state : NormalizeState) -> Result[Unit, NormalizeIssue] {

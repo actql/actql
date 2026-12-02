@@ -21,12 +21,13 @@ struct CheckedDegree {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DiagnosticObligation {
   AdmitDiagnosticGraph
   ResolveDiagnosticResources
   EnforceDiagnosticRelationRows
   BindDiagnosticThreshold(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn graph_bounds_pending_count(value : CheckedGraphBounds) -> Int {

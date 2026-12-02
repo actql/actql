@@ -25,6 +25,7 @@ fn spend_control_text(budget : ControlBudget, text : String) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EvalIssueKind {
   InvalidControlLimits
   ControlLimit
@@ -37,7 +38,7 @@ pub(all) enum EvalIssueKind {
   TextBounds(@text_bounds.Issue)
   NumberConversion(@source.ParseIssue)
   TimestampCanonicalRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EvalIssue {

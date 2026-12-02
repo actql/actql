@@ -72,11 +72,12 @@ pub fn admit_interactive_run_control_value(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunControlReadIssue {
   ControlReadContract(PublicationContractIssue)
   RunStateVersionUnsupported
   LegacyProjectionMismatch(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact old-state projection is intentionally not a lifecycle decision.

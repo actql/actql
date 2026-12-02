@@ -27,12 +27,13 @@ pub struct ResourceListing {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ListingIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
   DuplicateResource(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn project_resource_listing(
@@ -153,12 +154,13 @@ pub fn project_resource_listing_for(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResourceSelectionIssue {
   ListingTruncated
   NotVisible
   DescribeRequired
   DescribeMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selection cannot turn a failed or omitted describe into absence. A resource

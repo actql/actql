@@ -1,10 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct TextBoundsLimits {
   max_work : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextBoundsIssue {
   InvalidLimits
   BudgetExceeded
@@ -15,13 +17,14 @@ pub(all) enum TextBoundsIssue {
   Value(Int, @value.Issue)
   Bounds(Int, @bounds.Issue)
   Demand(Int, @typing.DemandIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TextBoundsUsage {
   work : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct TextBoundResolution {

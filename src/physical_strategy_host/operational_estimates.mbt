@@ -1,5 +1,6 @@
 ///|
 /// A descriptive observation, never a prediction interval or dispatch grant.
+#derive(Eq, Debug)
 pub(all) struct OperationalTimeReference {
   position : Int
   task : Int
@@ -9,9 +10,10 @@ pub(all) struct OperationalTimeReference {
   maximum_ms : Double?
   sample_count : Int
   unknown_reason : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct OperationalEstimateSidecar {
   request : PolicyRequest
   conditions : OperationalEstimateConditions
@@ -21,7 +23,7 @@ pub(all) struct OperationalEstimateSidecar {
   max_age_ms : Int64
   capture_ms : Double?
   references : Array[OperationalTimeReference]
-} derive(Eq, Debug)
+}
 
 ///|
 fn estimate_number(

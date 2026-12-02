@@ -16,11 +16,12 @@ struct ClientLocalSigningBootstrapIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalSigningBootstrapIssueError {
   ForeignPolicy
   InvalidInitializationIdentity
   InvalidIssueTime
-} derive(Eq, Debug)
+}
 
 ///|
 /// Select the pinned packaged policy for explicit first initialization only.

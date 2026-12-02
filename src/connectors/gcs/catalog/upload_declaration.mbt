@@ -9,12 +9,13 @@ pub(all) struct ObjectUploadDeclarationLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectUploadDeclarationIssue {
   InvalidBinding
   InvalidDeclaration
   ConflictingCommand
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 fn upload_declaration_json(

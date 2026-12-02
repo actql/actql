@@ -2,11 +2,12 @@
 /// Original local primary-key reader storage. This DATA neither proves a key
 /// nor changes uniqueness, comparability, field-name or source obligations.
 /// Returned String/Contract/Knowledge/source bodies stay borrowed originals.
+#derive(Eq, Debug)
 pub(all) struct KeyReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual selected array width and name length, not max_fields or another

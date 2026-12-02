@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RequestParameterIssue {
   InvalidLimits
   ForeignDeclarations
   ForeignRequest
   WorkLimit
   MissingParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct RequestParameters {

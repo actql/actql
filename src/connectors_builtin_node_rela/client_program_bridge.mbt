@@ -3521,10 +3521,11 @@ pub fn client_program_effect_environment_cid(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectPlanIdentityIssue {
   Binding(@effect_results.EffectPlanBindingIssue)
   Encoding
-} derive(Debug)
+}
 
 ///|
 /// Derive one Result-correlated member's Plan identity from the checked
@@ -3937,10 +3938,11 @@ pub fn client_program_local_effect_table_definition_json(
 ///|
 /// The checked source-free Unit, captured Result, and export receipt must
 /// remain paired. This does not grant publication or Effect mutation.
+#derive(Eq, Debug)
 pub(all) enum ClientEffectLocalArtifactBridgeIssue {
   ForeignExport
   Issuance(@publication_host.ClientEffectLocalResultArtifactIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 #export_name("clientProgramIssueSourceFreeLocalEffectTableArtifact")
@@ -5966,12 +5968,13 @@ pub fn client_program_check_effect_preview_apply_keys(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectPreviewAuthorIssue {
   Preview(@publication.EffectPreviewIdentityIssue)
   Dispatch(@effect.EffectIdentityIssue)
   Keys(@effect.EffectPreviewApplyIdentityIssue)
   CapacityExceeded
-} derive(Debug)
+}
 
 ///|
 /// Canonicalize a schema-closed draft before MoonBit seals its identities.

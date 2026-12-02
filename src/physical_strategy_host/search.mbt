@@ -7,6 +7,7 @@ pub(all) struct SearchLimits {
 }
 
 ///|
+#derive(Eq)
 priv struct SearchResources {
   planning_capacity : Int
   attempt_capacity : Int
@@ -19,15 +20,16 @@ priv struct SearchResources {
   held : Int64
   retention : Int64
   execution : Int64
-} derive(Eq)
+}
 
 ///|
 /// Declared enforceable capacities, not estimated usage or semantic evidence.
+#derive(Eq, Debug)
 pub(all) struct PhysicalEnvelope {
   transfer_bytes : Int64
   retained_bytes : Int64
   execution_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// A Host's conditional future-task estimate. This does not manufacture a
@@ -85,16 +87,18 @@ struct StrategyRevision {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PolicyDecisionRef {
   policy_id : String
   revision : String
   request_id : String
   explanation : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Transport-neutral consultation identity. The Host supplies the authenticated
 /// Run and authority identities; the common planner fixes the candidate set.
+#derive(Eq, Debug)
 pub(all) struct PolicyRequest {
   version : String
   request_id : String
@@ -104,33 +108,36 @@ pub(all) struct PolicyRequest {
   generation : Int
   revision : Int
   deadline_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact bounded candidate data for a policy consultation. A Host may send
 /// these canonical bytes to an external ranker; no local offer handles escape.
+#derive(Eq, Debug)
 pub(all) struct PolicyCandidateSet {
   cid : String
   canonical_json : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// A policy proposes a member of the exact request, never a new capability.
+#derive(Eq, Debug)
 pub(all) struct PolicyResponse {
   request : PolicyRequest
   position : Int
   policy_id : String
   policy_revision : String
   explanation : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum StrategySelectionSource {
   OfflineLatency
   BoundedLatency
   HostProposal
   ExternalPolicy(PolicyDecisionRef)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A bounded, owner-bound choice set. A policy may inspect its feasible

@@ -8,6 +8,7 @@ pub(all) struct NotionReadSnapshotLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionReadSnapshotIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum NotionReadSnapshotIssue {
   SchemaMismatch
   Metadata(NotionDatabaseIssue)
   Declaration(NotionReadContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The same Catalog originals plus their exact bounded saved representation.

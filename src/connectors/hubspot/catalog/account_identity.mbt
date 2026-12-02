@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum AccountIdentityIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
   ForeignAccount
-} derive(Eq, Debug)
+}
 
 ///|
 /// A projection of the account-details response, not a credential, Account

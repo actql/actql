@@ -10,13 +10,14 @@ pub(all) struct CommandTargetAlias {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CommandTargetPublicationIssue {
   InvalidPublication
   UnresolvedTarget
   AmbiguousTarget
   UnresolvedCommand
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CommandTargetCandidate {

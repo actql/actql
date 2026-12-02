@@ -1,10 +1,11 @@
 ///|
 /// An explicit first-compilation physical selection, not a read, control or
 /// Resource grant. Normal remains the original compiler path.
+#derive(Eq, Debug)
 pub(all) enum ClientExecutionProfile {
   Normal
   Debug
-} derive(Eq, Debug)
+}
 
 ///|
 // The existing collection quote expands 21H/2R/42W. The bounded original

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum Keyword {
   And
   Or
@@ -20,9 +21,10 @@ priv enum Keyword {
   End
   Cast
   As
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv enum Symbol {
   Plus
   Minus
@@ -42,9 +44,10 @@ priv enum Symbol {
   CloseBracket
   Comma
   Dot
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv enum TokenKind {
   Word(String)
   QuotedName(String)
@@ -54,7 +57,7 @@ priv enum TokenKind {
   Reserved(Keyword)
   Punctuation(Symbol)
   Eof
-} derive(Eq)
+}
 
 ///|
 /// Offsets are half-open Unicode-scalar offsets in the decoded expression.
@@ -65,6 +68,7 @@ priv struct Token {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LexicalProblem {
   InvalidLimits
   ByteLimit
@@ -76,12 +80,13 @@ pub(all) enum LexicalProblem {
   EmptyQuotedName
   ParameterName
   NonfiniteNumber
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 priv suberror LexicalError {
   LexicalError(LexicalProblem, Int, Int)
-} derive(Debug)
+}
 
 ///|
 fn ascii_start(ch : Char) -> Bool {

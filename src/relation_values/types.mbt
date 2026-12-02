@@ -1,20 +1,23 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   max_rows : Int
   max_work : Int
   max_nodes : Int
   max_text_bytes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -27,7 +30,7 @@ pub(all) enum IssueKind {
   Decode(@decode.IssueKind)
   Contract(@contract.ContractIssue)
   Value(@value.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -81,10 +84,11 @@ pub fn pending_binding_cell_at(v : CheckedValues, index : Int) -> BindingCell? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   BindCell(String)
   ResolvePublicationResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn source(v : CheckedValues) -> @decode.Cursor {

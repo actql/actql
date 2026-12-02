@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OpenAIChatProjectionIssue {
   ForeignRequest
   Unsupported
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Finite read-only convenience for non-driving consumers. Physical preflight

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversalRule {
   AdmitInputGraph
   RespectAuthoredHops
@@ -8,7 +9,7 @@ pub(all) enum TraversalRule {
   SelectMinimumEligibleNodeDepth
   OrderTraversalRows
   ShortestRule(@graph.ShortestObligation)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future semantic checks retain the original operation and both input roles.

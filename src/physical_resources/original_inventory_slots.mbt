@@ -3,7 +3,8 @@
 // Builtin Int.hash uses a module-local seed; an already populated Map cannot
 // change that hash when another module operates on the SAME inventory.
 // This nominal scalar retains Int's representation and adds no token/grant.
-priv struct OriginalTokenSerial(Int) derive(Eq)
+#derive(Eq)
+priv struct OriginalTokenSerial(Int)
 
 ///|
 impl Hash for OriginalTokenSerial with fn hash(self) {

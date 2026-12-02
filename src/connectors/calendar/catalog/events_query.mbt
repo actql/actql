@@ -13,6 +13,7 @@ pub(all) struct CalendarEventsLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarEventsIssue {
   InvalidLimits
   BudgetExceeded
@@ -26,7 +27,7 @@ pub(all) enum CalendarEventsIssue {
   IncompleteAttendees
   InvalidSelection(String)
   EventTime(CalendarEventTimeIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original provider query DATA. The same caller still owns the selected

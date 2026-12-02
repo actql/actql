@@ -1,6 +1,7 @@
 ///|
 /// Named claims required by the currently checked pure operation vocabulary.
 /// A requirement is not evidence of checker or backend conformance.
+#derive(Eq, Debug)
 pub(all) enum OperationProfile {
   RelA
   SGA
@@ -9,7 +10,7 @@ pub(all) enum OperationProfile {
   VecA
   CalendarProfile
   TextRankProfile
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn operation_profile_id(profile : OperationProfile) -> String {

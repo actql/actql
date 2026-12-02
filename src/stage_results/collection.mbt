@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct CollectionLimits {
   max_results : Int
   max_work : Int
   max_nodes : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CollectionIssue {
   InvalidLimits
   StageCountMismatch
@@ -14,7 +16,7 @@ pub(all) enum CollectionIssue {
   ForeignResults(Int)
   ForeignTableInputs(Int)
   BudgetExceeded(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retain previously checked stage Results used to prepare producer ports.

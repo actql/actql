@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceAcquisitionIssue {
   InvalidLimits
   WorkLimit
   UnsupportedMode
   UnboundRequest
   MissingInput
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original bounded Source input, before any authored computation. This

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum AsOfExecutionRule {
   AdmitAsOfClocksAndDistances
   ValidateAsOfLeftIdentity
   SelectAsOfMatch
   OrderAsOfOutput
   ValidateAsOfKey(@schema.Side, @evidence.KeyObligation)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Owned future checks, not completed matching or backend conformance.

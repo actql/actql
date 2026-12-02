@@ -2,6 +2,7 @@
 /// Common Transfer progression actions. Environment adapters execute the
 /// physical operation named by an action and then request the next step; they
 /// do not choose lifecycle ordering themselves.
+#derive(Eq, Debug)
 pub(all) enum ManagedTransferRuntimeAction {
   TransferAwaitSourceStop
   TransferMarkCleanupPending
@@ -16,7 +17,7 @@ pub(all) enum ManagedTransferRuntimeAction {
   TransferReleaseRun
   TransferReleaseSiteHolding
   TransferFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bounded facts observed after a representation provider has finished one

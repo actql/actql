@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompleteEqualityIssue {
   InvalidCompleteEqualityLimits
   CompleteEqualityLimit
   CompleteEqualityReferenceUnavailable
   CompleteEqualityReferenceDomain
   CompleteEqualityTerminal
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum EqualityFrame {

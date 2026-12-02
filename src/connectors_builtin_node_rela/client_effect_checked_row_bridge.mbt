@@ -14,13 +14,14 @@ struct ClientEffectNotionPropertyWrite {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectNotionPropertyIssue {
   NotReady
   ForeignOriginal
   InvalidField
   BudgetExceeded
   Codec(@notion_catalog.NotionPropertyWriteIssue)
-} derive(Debug)
+}
 
 ///|
 #export_name("clientProgramEffectInputExportNextOriginalRow")

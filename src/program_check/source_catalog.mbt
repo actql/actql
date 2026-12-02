@@ -1,19 +1,21 @@
 ///|
 /// Bounds for reusing the checker's existing Catalog admission before query
 /// name binding. These are preparation bounds, not execution capacity.
+#derive(Eq, Debug)
 pub(all) struct SourceCatalogLimits {
   max_work : Int
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SourceCatalogUsage {
   work : Int
   bytes : Int
   nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 // Retain the selected checker and the Catalog owner it actually admitted.

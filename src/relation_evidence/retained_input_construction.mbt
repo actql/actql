@@ -1,11 +1,12 @@
 ///|
 /// Original newly constructed input evidence holdings, not evidence validity,
 /// a Resource grant or physical release. Work counts buffer/container visits.
+#derive(Eq, Debug)
 pub(all) struct InputEvidenceRetainedConstruction {
   extent : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   observation_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the KeySet container is new for singleton_key; its original witness

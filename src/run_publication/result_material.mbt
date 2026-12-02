@@ -16,6 +16,7 @@ struct ResultMaterialRow {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultMaterialIssue {
   MaterialInvalidLimits
   MaterialInvalidSchema
@@ -23,7 +24,7 @@ pub(all) enum ResultMaterialIssue {
   MaterialTypeMismatch
   MaterialForeignSchema
   MaterialOutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn material_cursor(

@@ -1,6 +1,7 @@
 ///|
 /// Arguments retain their syntactic role until ordinary Program lowering.
 /// A producer name is never inferred from the content of a string literal.
+#derive(Eq, Debug)
 pub(all) enum SgaArgument {
   Producer(NamePart)
   FieldReference(Array[NamePart])
@@ -14,16 +15,17 @@ pub(all) enum SgaArgument {
   ObjectValue(Array[(String, SgaArgument)])
   FieldMapValue(Array[(Array[NamePart], SgaArgument)])
   ListValue(Array[SgaArgument])
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 pub struct SgaCall {
   operation : String
   arguments : Array[(String, SgaArgument)]
   start : Int
   end : Int
   priv provenance : SgaCallProvenance
-} derive(Debug)
+}
 
 ///|
 // These are the adopted ActQL logical operation names, not GQL functions or

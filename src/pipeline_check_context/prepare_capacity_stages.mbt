@@ -7,13 +7,14 @@ pub(all) struct CapacityMaterial {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CapacityStageLimits {
   max_work : Int
   max_text_bytes : Int
   max_name_bytes : Int
   max_input_work : Int
   max_operand_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum CapacityStageIssue {

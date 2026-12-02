@@ -16,6 +16,7 @@ pub(all) enum ModelUsageObservation {
 }
 
 ///|
+#derive(Eq)
 enum ModelUsagePhase {
   Retain
   Select
@@ -24,16 +25,17 @@ enum ModelUsagePhase {
   Record
   Retire
   Done
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelUsageCompletion {
   Complete
   RequiredUnavailable
   ReadDenied
   SinkFailure
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// A continuation of the existing publication borrow, not another Owner or

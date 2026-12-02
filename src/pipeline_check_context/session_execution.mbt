@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SessionExecutionRule {
   AssignSessionBoundaries
   DeriveSessionIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future checks owned by one session occurrence. Neither is an observed

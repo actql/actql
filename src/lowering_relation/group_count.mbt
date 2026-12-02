@@ -67,12 +67,13 @@ pub(all) enum GroupIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CountGroupIssue {
   NotGroup
   UnsupportedAggregate(Int)
   InvalidLimits
   PreparationLimit
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_count_group(

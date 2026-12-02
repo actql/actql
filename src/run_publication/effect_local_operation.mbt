@@ -17,10 +17,11 @@ pub struct EffectLocalOperation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectLocalOperationResult {
   Applied(String)
   Conflict(String?)
-} derive(Eq, Debug)
+}
 
 ///|
 /// This pure value is not a COMMIT acknowledgment. Its backend must atomically

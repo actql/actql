@@ -6,18 +6,20 @@
 // a connector-computed CID.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowField {
   name : String
   value_type : String
   nullable : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowViewSpec {
   resource : String
   resource_kind : String
   fields : Array[RowField]
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RowDeclaredView {
@@ -47,6 +49,7 @@ pub struct RowDeclaration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowDeclarationIssue {
   InvalidConnectorId
   InvalidRegistration
@@ -55,16 +58,17 @@ pub(all) enum RowDeclarationIssue {
   UnsupportedType(String)
   DuplicateName(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowDeclarationLimits {
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_views : Int
   max_fields : Int
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_connector_id(value : String) -> Bool {

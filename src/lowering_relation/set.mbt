@@ -10,11 +10,12 @@ struct PreparedSetKernel {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SetIssue {
   InvalidLimits
   PreparationLimit
   InvalidCheckedShape
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_set_kernel(

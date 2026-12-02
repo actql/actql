@@ -20,13 +20,14 @@ struct ManagedViewOutputPort[P, T] {
 }
 
 ///|
+#derive(Eq)
 priv enum ManagedViewFinishPhase {
   Ready
   Verifying
   Facts
   Receipt
   Complete
-} derive(Eq)
+}
 
 ///|
 pub(all) enum ManagedViewOutputIssue {

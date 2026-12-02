@@ -10,6 +10,7 @@ pub(all) struct RecordMutationLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordMutationIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum RecordMutationIssue {
   Form(FormFieldIssue)
   Page(RecordPageIssue)
   UncorrelatedResult
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original read DATA only. The complete page and its original Form remain

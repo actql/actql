@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum VectorRule {
   AdmitVectorComponents
   RequireVectorIdentityUniqueness
@@ -6,15 +7,16 @@ pub(all) enum VectorRule {
   ComputeVectorScores
   OrderVectorScores
   RequireVectorResources
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum VectorResource {
   ComponentWork
   ValueAndTemporaryBytes
   RetainedVectorState
   ScoreOrderingWork
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct VectorCheck {

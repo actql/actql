@@ -10,6 +10,7 @@ pub(all) struct FormFieldLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum FormFieldIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,11 +18,12 @@ pub(all) enum FormFieldIssue {
   InvalidField(String)
   FieldUnavailable
   UniqueKeyUnconfirmed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the original response constructs this metadata. A table path and its
 /// field code remain distinct from labels, option display order and row IDs.
+#derive(Eq)
 pub struct FormFieldMetadata {
   code : String
   native_type : String
@@ -33,7 +35,7 @@ pub struct FormFieldMetadata {
   priv options : Array[String]?
   priv write_expression : String?
   priv write_lookup_targets : Array[String]?
-} derive(Eq)
+}
 
 ///|
 /// A pure observation, not an admitted RowDeclaration, acquisition or grant.

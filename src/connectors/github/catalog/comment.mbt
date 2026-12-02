@@ -23,10 +23,11 @@ pub let max_comment_characters : Int = 65536
 pub let max_comment_subject_units : Int = 256
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CommentRequestIssue {
   InvalidSubjectId
   InvalidBody
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_subject_id(subject_id : String) -> Bool {
@@ -81,11 +82,12 @@ pub fn add_comment_request(
 
 ///|
 /// The Issue a subject check resolved.
+#derive(Eq, Debug)
 pub(all) struct CommentSubject {
   node_id : String
   number : Int64
   repository : GraphqlRepository
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project a subject check. The subject is accepted only when it is that
@@ -151,12 +153,13 @@ pub fn project_comment_subject_response(
 /// The settled meaning of one comment exchange. Only a documented success or
 /// a documented refusal settles the row; every other observation leaves the
 /// send unknown, and nothing here infers success from content.
+#derive(Eq, Debug)
 pub(all) enum CommentOutcome {
   Created(id~ : Int64, node_id~ : String)
   Refused(status~ : Int)
   Rejected(kind~ : String)
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classify a comment mutation response.

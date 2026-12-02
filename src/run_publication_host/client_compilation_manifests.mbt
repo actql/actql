@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientCompilationManifestIssue {
   InvalidBudget
   InvalidGrammarManifest
   InvalidBarrierManifest
   GrammarManifestMismatch
   BarrierManifestMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Verified compiler inputs for an Executable Plan. These identities do not

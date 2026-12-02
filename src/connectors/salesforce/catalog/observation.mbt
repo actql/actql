@@ -1,6 +1,7 @@
 ///|
 /// This is the identity of one authorized catalog observation, not a static
 /// Connector Catalog or a grant to use the observed resources later.
+#derive(Eq, Debug)
 pub(all) struct CatalogObservationBinding {
   namespace_id : String
   principal : String
@@ -15,9 +16,10 @@ pub(all) struct CatalogObservationBinding {
   run_invocation_cid : String
   dispatch_request_cid : String
   sync_occurrence : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogObservationIssue {
   IncompleteSync
   InvalidBinding
@@ -27,7 +29,7 @@ pub(all) enum CatalogObservationIssue {
   ForeignBinding
   DescribeUnavailable(DescribeFailure)
   Resource(ResourceSelectionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CatalogObservation {

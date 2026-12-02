@@ -2,6 +2,7 @@
 /// Semantic progress DATA only. No phase implies capacity, current permission
 /// or physical retirement. The caller backs each original constructor before
 /// advancing and keeps every returned/borrowed owner alive until real release.
+#derive(Eq, Debug)
 pub(all) enum SourceRegistrationPhase {
   RegistrationCollect
   RegistrationSelect
@@ -11,7 +12,7 @@ pub(all) enum SourceRegistrationPhase {
   RegistrationFailed
   RegistrationTransferred
   RegistrationRetired
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct SourceRegistrationArguments {

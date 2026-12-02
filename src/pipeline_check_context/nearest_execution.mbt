@@ -11,13 +11,14 @@ pub struct NearestCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NearestResource {
   InputAdmissionWork
   PairScoringWork
   RankingWork
   ValueAndTemporaryBytes
   RetainedSearchState
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn nearest_resource_count(check : NearestCheck) -> Int {

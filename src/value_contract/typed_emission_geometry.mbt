@@ -3,13 +3,14 @@
 /// array copy, hash, wire or validation is constructed. This traversal's call
 /// stack and scalar/result controls must already be backed by its caller.
 /// It cannot fund its own traversal from the result it has yet to produce.
+#derive(Eq, Debug)
 pub(all) struct CheckedEmissionGeometry {
   contract_nodes : Int
   value_nodes : Int
   depth : Int
   enum_items : Int
   max_fields : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact value-node/container geometry of emit_checked; strings are borrowed

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IcebergStorageMappingIssue {
   InvalidLimits
   UnsupportedColumnCount
@@ -7,7 +8,7 @@ pub(all) enum IcebergStorageMappingIssue {
   UnsupportedType(String)
   SavedMapping(@effect.TableContractIssue)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Physical encoding of the exact schema established by a completed Relation

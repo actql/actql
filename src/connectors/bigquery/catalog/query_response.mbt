@@ -10,6 +10,7 @@ pub(all) struct QueryLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum QueryIssue {
   InvalidQueryLimits
   QueryLimit
@@ -21,7 +22,7 @@ pub(all) enum QueryIssue {
   QuerySchemaMismatch(String)
   InvalidQueryCell(String)
   QueryValueAdmission(String, @admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Routing DATA for the same observed Job. It is not a request, permission,

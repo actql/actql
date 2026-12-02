@@ -5,11 +5,12 @@ pub enum BindingRequest {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RequestBindingsIssue {
   InvalidLimits
   WorkLimit
   BindingLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Outstanding Host admission requirements, not accepted Reference values.

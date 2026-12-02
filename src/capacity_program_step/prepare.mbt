@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct PreparationLimits {
   max_work : Int
   max_input_work : Int
   max_operand_work : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   WorkLimit
@@ -20,7 +22,7 @@ pub(all) enum PreparationIssue {
   CyclicDependency(Int)
   Application(Int, Issue)
   Collection(ApplicationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum PreparationFrame {

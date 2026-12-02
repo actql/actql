@@ -17,12 +17,13 @@ pub struct InvocationBinding {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InvocationBindingIssue {
   ForeignRun
   IncompleteExecution
   UnverifiedSlots
   Evidence(@publication.RunEvidenceValueIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The installed Run owner binds its checked admission before the first

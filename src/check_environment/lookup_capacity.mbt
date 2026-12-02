@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupCompleteness {
   CompletePerRequestedKey
   HardLimitOnly
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct LookupCapacityLimits {
@@ -11,12 +12,13 @@ pub(all) struct LookupCapacityLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupCapacityIssueKind {
   InvalidLimits
   WorkLimit
   FactsLimit
   InvalidBody
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct LookupCapacityIssue {

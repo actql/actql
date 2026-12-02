@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackCommandKind {
   Post
   Reply
   React
   ArchiveChannel
-} derive(Eq, Debug)
+}
 
 ///|
 /// Codec bounds, not an installation, Effect, transport or capacity admission.
@@ -16,6 +17,7 @@ pub(all) struct SlackCommandRequestLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackCommandRequestIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +26,7 @@ pub(all) enum SlackCommandRequestIssue {
   InvalidInput
   InvalidField(String)
   TextWouldTruncate
-} derive(Eq, Debug)
+}
 
 ///|
 /// A vendor encoding of this original checked input. The consuming Command

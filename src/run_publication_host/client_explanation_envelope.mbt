@@ -10,6 +10,7 @@ pub struct ClientStructuralExplanationOriginal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientExplanationFactsIssue {
   OriginalPlan(ClientCompiledRunPlanIssue)
   ForeignOriginal
@@ -17,15 +18,16 @@ pub(all) enum ClientExplanationFactsIssue {
   Meaning(ClientExplanationProjectionIssue)
   Encoding(@encode.EncodeFailure)
   Evidence(@publication.RunEvidenceValueIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact output extents only. Measurement and original/emit/parse/hash overlap
 /// still require real backing from the caller's existing read scope.
+#derive(Eq, Debug)
 pub(all) struct ClientExplanationFactsConstruction {
   body : (Int, Int, Int)
   complete : (Int, Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Capture once while the exact compiler owner is retained. Normal/old Runs

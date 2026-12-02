@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ElementIdentityPhase {
   CheckIdentityKeys
   PrepareIdentityWriter
@@ -12,7 +13,7 @@ priv enum ElementIdentityPhase {
   StartIdentityValue
   AdmitIdentity
   IdentityFinished
-} derive(Eq)
+}
 
 ///|
 /// Resumable implementation of this storage owner's existing identity

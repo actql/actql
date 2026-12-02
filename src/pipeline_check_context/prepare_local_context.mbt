@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct LocalContextLimits {
   stages : CapacityStageLimits
   max_policy_bytes : Int
   max_policy_nodes : Int
   max_policy_depth : Int
   max_local_input_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum LocalContextIssue {

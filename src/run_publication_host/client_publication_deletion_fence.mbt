@@ -7,11 +7,12 @@ struct LocalSDKDeliveryDeletionFence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalSDKDeliveryDeletionObservation {
   Absent
   Started
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum LocalSDKDeliveryDeletionIssue[E] {

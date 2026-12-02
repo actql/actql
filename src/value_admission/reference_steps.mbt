@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ReferenceAdmissionPhase {
   ReferenceCanonical
   ReferenceWriter
@@ -6,7 +7,7 @@ priv enum ReferenceAdmissionPhase {
   ReferenceFinishWire
   ReferenceIssueValue
   ReferenceFinished
-} derive(Eq)
+}
 
 ///|
 /// A staged operation of the existing reference owner, not an issuance bypass.

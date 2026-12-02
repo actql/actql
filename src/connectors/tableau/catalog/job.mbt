@@ -2,12 +2,14 @@
 // permission, a send claim, a durable receipt, a retry, or job completion.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JobKind {
   RefreshDataSource
   RunFlow
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JobIssue {
   InvalidLimits
   InvalidSelection
@@ -15,7 +17,7 @@ pub(all) enum JobIssue {
   UnexpectedStatus
   InvalidResponse
   ForeignJob
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct JobResponseLimits {

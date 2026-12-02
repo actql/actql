@@ -4,10 +4,11 @@
 /// not a Ledger, allocation, permission or physical cleanup owner.
 // A fixed Core constructor supplies this explanatory origin for its original
 // sequences. It is not an admission, work allowance or operational capability.
+#derive(Eq, Debug)
 pub(all) enum LocalWorkPolicy {
   Unspecified
   SourceFreeInstallation
-} derive(Eq, Debug)
+}
 
 ///|
 struct LocalDispatchPreparation {

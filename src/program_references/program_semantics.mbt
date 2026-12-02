@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct ProgramSemanticsLimits {
   max_work : Int
   max_stages : Int
   max_hash_bytes : Int
   max_hash_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ProgramSemanticsIssue {

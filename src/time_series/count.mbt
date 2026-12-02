@@ -42,6 +42,7 @@ pub fn known_row_count(value : CheckedSeries) -> Int64? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CountIssue {
   MissingEndpoint(String)
   InvalidEndpoint(String)
@@ -50,7 +51,7 @@ pub(all) enum CountIssue {
   InvalidStep
   UnexpectedStep
   ReversedRange
-} derive(Eq, Debug)
+}
 
 ///|
 fn resolved_endpoint(

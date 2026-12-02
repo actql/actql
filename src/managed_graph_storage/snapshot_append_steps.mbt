@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum SnapshotAppendPhase {
   OpenSnapshotRecord
   FindSnapshotDefinition
@@ -17,7 +18,7 @@ priv enum SnapshotAppendPhase {
   ProjectSnapshotIdentity
   CommitSnapshotRecord
   SnapshotAppendFinished
-} derive(Eq)
+}
 
 ///|
 priv enum SnapshotValueRole {
@@ -29,6 +30,7 @@ priv enum SnapshotValueRole {
 }
 
 ///|
+#derive(Eq)
 priv enum SnapshotEncodingRole {
   ReceivedIdentityToken
   ReceivedSourceToken
@@ -37,14 +39,15 @@ priv enum SnapshotEncodingRole {
   ProjectedSourceToken
   ProjectedTargetToken
   SnapshotPayload
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv enum SnapshotProjectionRole {
   ProjectRecordIdentity
   ProjectSourceIdentity
   ProjectTargetIdentity
-} derive(Eq)
+}
 
 ///|
 /// A resumable operation of the existing private Builder. The caller retains

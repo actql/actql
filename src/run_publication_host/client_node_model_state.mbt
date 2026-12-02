@@ -10,10 +10,11 @@ struct ClientNodeModelStateWriter {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientNodeModelStateIssue {
   Layout(ClientModelPreparationLayoutIssue)
   State(@resources.OriginalStateWriteIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The original scope binding, selected layout and current bootstrap are checked

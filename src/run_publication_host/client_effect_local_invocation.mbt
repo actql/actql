@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectLocalInvocationIssue {
   MissingUnit
   NotSourceFree
@@ -8,7 +9,7 @@ pub(all) enum ClientEffectLocalInvocationIssue {
   IncompleteResultImports
   ForeignResultImport
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Semantic identity for one checked local Unit. It does not

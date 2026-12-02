@@ -1,11 +1,12 @@
 ///|
 /// Completed constructor quantity on the SAME original Local read. This is
 /// not a Resource Owner, semantic admission, replacement Source or policy.
+#derive(Eq, Debug)
 pub(all) struct LocalCompletionConstructionInventory {
   peak : @environment.RegistryConstructionExtent
   retained : @environment.RegistryConstructionExtent
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct LocalTailConstruction {

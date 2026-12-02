@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedRowsIssue {
   InvalidLimits
   CountMismatch
@@ -6,7 +7,7 @@ pub(all) enum KeyedRowsIssue {
   ForeignPipeline(Int)
   WrongTarget(Int)
   NonPositiveBound(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct KeyedRowBounds {

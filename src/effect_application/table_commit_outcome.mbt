@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TableCommitIssue {
   InvalidLimits
   InvalidResponse
@@ -6,7 +7,7 @@ pub(all) enum TableCommitIssue {
   Receipt(TableContractIssue)
   ForeignRowCount
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Content-only admission of a Catalog's durable original nonpublication

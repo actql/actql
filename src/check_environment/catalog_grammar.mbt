@@ -1,5 +1,6 @@
 ///|
 /// Declared interpretation-body references, not concrete policy or Catalog data.
+#derive(Eq, Debug)
 pub(all) enum CatalogGrammar {
   EnvironmentBody
   ValueGrammarBody
@@ -8,7 +9,7 @@ pub(all) enum CatalogGrammar {
   ExpressionGrammar(ExpressionContractBody)
   TextPolicyGrammarBody
   CapacityGrammarBody
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CatalogGrammarDependency {

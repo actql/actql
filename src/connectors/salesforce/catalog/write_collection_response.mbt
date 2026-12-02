@@ -7,33 +7,37 @@ pub(all) struct WriteCollectionResponseLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteCollectionResponseIssue {
   InvalidLimits
   BudgetExceeded
   UnexpectedStatus
   InvalidResponse
   CountMismatch
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteCollectionKind {
   CollectionCreate
   CollectionUpdate
   CollectionUpsert
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct WriteProviderError {
   status_code : String
   message : String
   fields : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteRowResult {
   RowApplied(String, Bool)
   RowFailed(Array[WriteProviderError])
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact ordered results from one complete HTTP 200 Collections response.

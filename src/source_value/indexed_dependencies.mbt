@@ -3,12 +3,13 @@
 /// the original Source AST/parser/temporary builders have unwound. Paths are
 /// borrowed from the separately held original source-path owner. These counts
 /// describe a bounded original family, not admission, a tariff or physical RAM.
+#derive(Eq, Debug)
 pub(all) struct IndexedSourceDependencyExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Each Node and field key has one retained Span; a field Span is shared by

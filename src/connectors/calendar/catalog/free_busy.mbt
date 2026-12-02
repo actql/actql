@@ -11,6 +11,7 @@ pub(all) struct CalendarFreeBusyLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarFreeBusyIssue {
   InvalidLimits
   InvalidQuery
@@ -20,7 +21,7 @@ pub(all) enum CalendarFreeBusyIssue {
   CalendarRejected(String)
   InvalidInterval
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // This is a checked vendor request, not an Account, Source or egress grant.

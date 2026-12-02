@@ -13,13 +13,14 @@ pub(all) struct RegistryLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RegistryIssue {
   InvalidRegistryLimits
   RegistryBodyLimit
   ValuesContractBodyLimit
   UnsupportedRegistry
   ValuesContractMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Both arguments are already admitted immutable canonical values. Raw artifact

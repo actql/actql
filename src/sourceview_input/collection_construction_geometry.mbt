@@ -1,6 +1,7 @@
 ///|
 /// Original constructor quantities only. This does not collect/admit inputs,
 /// normalize text, interpret order, resolve a Catalog or issue backing.
+#derive(Eq, Debug)
 pub(all) struct CollectionConstructionGeometry {
   stages : Int
   inputs : Int
@@ -23,7 +24,7 @@ pub(all) struct CollectionConstructionGeometry {
   max_order_fields : Int
   max_path_segments : Int64
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CollectionQuantityScan {

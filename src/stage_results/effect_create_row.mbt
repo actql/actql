@@ -5,6 +5,7 @@ priv enum EffectCreateChangeValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCreateRowIssue {
   InvalidLimits
   InvalidRow
@@ -14,7 +15,7 @@ pub(all) enum EffectCreateRowIssue {
   RejectedNull(String)
   MissingLiteral(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project a result-backed create from its checked row mapping and admitted

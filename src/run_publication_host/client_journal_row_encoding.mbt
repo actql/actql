@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientJournalEncodingIssue {
   Encoding
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Serialization fields of the existing physical journal row, not admission,

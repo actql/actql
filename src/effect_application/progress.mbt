@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectRowState {
   Prepared
   Dispatching
@@ -6,7 +7,7 @@ pub(all) enum EffectRowState {
   Accepted
   Failed
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct EffectRowRecord {
@@ -18,6 +19,7 @@ pub(all) struct EffectRowRecord {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectRowAction {
   PersistPrepared
   ClaimPrepared
@@ -29,7 +31,7 @@ pub(all) enum EffectRowAction {
   ReturnFailed
   RequestConflict
   InvalidRecord
-} derive(Eq, Debug)
+}
 
 ///|
 /// This is a recovery decision, not permission to send. The Store must

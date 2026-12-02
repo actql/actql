@@ -13,6 +13,7 @@ priv struct PreparedRequestPolicySubject {
 }
 
 ///|
+#derive(Eq)
 priv enum RequestPolicySubjectPhase {
   Unmeasured
   Measuring
@@ -21,7 +22,7 @@ priv enum RequestPolicySubjectPhase {
   Constructed
   Failed
   Retired
-} derive(Eq)
+}
 
 ///|
 struct RequestPolicySubjectPreparation {

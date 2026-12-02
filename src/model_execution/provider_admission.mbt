@@ -8,11 +8,12 @@ pub struct AdmittedModelProvider {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelProviderAdmissionIssue {
   ForeignDependencies
   ForeignProvider
   UnsupportedPrompt
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only a Host-installed provider may interpret its prompt payload. A valid

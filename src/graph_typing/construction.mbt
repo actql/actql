@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConstructionObligation {
   AdmitGraphInputRows
   RejectDuplicateDefinitionKeys
   ExcludeNullKeysAndMissingEndpoints
   ResolveGraphConstructionResources
   ResolveGraphProfile
-} derive(Eq, Debug)
+}
 
 ///|
 fn construction_reference(at : @decode.Cursor) -> @row.FieldName raise Stop {

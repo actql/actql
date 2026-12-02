@@ -5,6 +5,7 @@
 // a captured source unless the whole attempt completed and was settled.
 
 ///|
+#derive(Debug)
 pub(all) enum RowSourceIssue {
   ForeignSource
   UndeclaredSource
@@ -29,7 +30,7 @@ pub(all) enum RowSourceIssue {
   KeyedIncomplete
   KeyedCardinality
   KeyedLimit(String)
-} derive(Debug)
+}
 
 ///|
 /// One exact checked source bound to a declared view: the columns of the
@@ -141,12 +142,13 @@ pub fn row_source_columns(preparation : RowSourcePreparation) -> Array[String] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowPageLimits {
   max_bytes : Int
   max_nodes : Int
   max_depth : Int
   max_rows : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admitted rows of one attempt. Each page is admitted whole before the next

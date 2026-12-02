@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv struct NativeLocalReviewerProofSnapshot {
   artifact : @checkpoint.SealedCheckpoint
   revision : Int64
@@ -6,7 +7,7 @@ priv struct NativeLocalReviewerProofSnapshot {
   state : @checkpoint.RunStateView
   reported_unknown_effect_count : Int
   settlement_only : Bool
-} derive(Eq)
+}
 
 ///|
 /// Original subject and candidate proof metadata in the existing Host assembly.

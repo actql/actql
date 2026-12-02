@@ -9,11 +9,12 @@ pub(all) struct ObjectCollectionLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectCollectionIssue {
   InvalidBinding
   CapacityExceeded
   ForeignBinding
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ObjectCollectionBinding {

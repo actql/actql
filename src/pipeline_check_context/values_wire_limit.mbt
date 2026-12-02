@@ -1,9 +1,10 @@
 ///|
+#derive(Debug)
 pub(all) enum ValuesWireLimitIssue {
   Encoding(@encode.EncodeFailure)
   Arithmetic(@wire.ClosureIssue)
   Admission(@wire.Issue)
-} derive(Debug)
+}
 
 ///|
 /// A limit for the complete execution /rows wire value, not nested cells,

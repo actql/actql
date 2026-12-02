@@ -6,6 +6,7 @@
 /// Shared records and Strings are conservatively counted per occurrence.
 /// Parse, canonicalization, overlap/decision workspace, original file buffers,
 /// caller contexts and the returned measurement record are separate holdings.
+#derive(Eq, Debug)
 pub(all) struct AccountConfigurationRepresentationExtent {
   configuration_records : Int64
   bootstrap_records : Int64
@@ -20,7 +21,7 @@ pub(all) struct AccountConfigurationRepresentationExtent {
   text_utf16_units : Int64
   original_byte_buffers : Int64
   original_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observe the admitted immutable fields without copying arrays, re-admitting

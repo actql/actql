@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestValueIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner
   MissingCeiling
   DepthExceeded
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestValueRule {
   MeasureGroupedChildArrays
   MeasureAttachedRecursiveFields
   CheckLogicalExpansionArithmetic
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn nest_value_rule_count(_v : NestValueEnvelope) -> Int {

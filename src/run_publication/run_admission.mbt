@@ -14,6 +14,7 @@ struct RunPublicationAdmission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunPublicationAdmissionIssue {
   RunAdmissionWrongEvidence
   RunAdmissionWrongPlan
@@ -26,7 +27,7 @@ pub(all) enum RunPublicationAdmissionIssue {
   RunAdmissionInvalidLifetime
   RunAdmissionEncoding
   RunAdmissionContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind the admitted publication evidence to an already checked Program.
@@ -58,22 +59,24 @@ pub fn admit_checked_run_publication(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunProgramBindingIssue {
   RunProgramWrongDefinition
   RunProgramForeignPlan
   RunProgramForeignTemplate
   RunProgramForeignRun
   RunProgramInvalidLifetime
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewRunBindingIssue {
   PreviewRunWrongInvocation
   PreviewRunForeignTemplate
   PreviewRunForeignRun
   PreviewRunForeignPlan
   PreviewRunForeignInvocation
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admit the exact authority that permits a Run to start. A syntactically
@@ -585,13 +588,14 @@ pub fn run_definition_has_empty_initial_input_artifact_set(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunLocalResultEvidenceIssue {
   ForeignRun
   ForeignInvocation
   ForeignObservation
   ForeignRetention
   MissingScope
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolve local Result evidence references from the admitted Run, its exact

@@ -64,10 +64,11 @@ fn timestamp_digits(text : String, start : Int, end : Int) -> Int? {
 ///|
 /// Exact UTC Value projection. Seconds are floored, and nanoseconds are in
 /// 0..<1000000000, including before the epoch. This is DATA, not a clock issuer.
+#derive(Eq, Debug)
 pub struct TimestampInstant {
   seconds : Int64
   nanoseconds : Int
-} derive(Eq, Debug)
+}
 
 ///|
 fn timestamp_leap_year(year : Int) -> Bool {

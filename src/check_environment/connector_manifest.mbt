@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConnectorManifestIssue {
   InvalidManifest
   InvalidEntry(Int)
@@ -7,7 +8,7 @@ pub(all) enum ConnectorManifestIssue {
   /// No Catalog of this connection id and version is in the environment.
   CatalogMismatch(String)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// One admitted connector entry of the `actql-connectors/0.1` manifest. Its

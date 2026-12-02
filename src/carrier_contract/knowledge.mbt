@@ -1,9 +1,10 @@
 ///|
 /// A field-set constraint, not row-order, uniqueness, or acquisition evidence.
+#derive(Eq, Debug)
 pub(all) enum FieldSet {
   Open
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Field {

@@ -2,6 +2,7 @@
 // dispatch claim and uncertain outcomes remain with the existing owners.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectUploadIssue {
   InvalidBinding
   InvalidInput
@@ -11,7 +12,7 @@ pub(all) enum ObjectUploadIssue {
   StaleObservation
   CapacityExceeded
   RequiresResumable
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ObjectUploadLimits {

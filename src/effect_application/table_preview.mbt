@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TablePreviewIssue {
   InvalidMember
   NotWholeOperation
@@ -9,7 +10,7 @@ pub(all) enum TablePreviewIssue {
   ForeignState
   ForeignScope
   ForeignKey
-} derive(Eq, Debug)
+}
 
 ///|
 /// A Table member uses one existing Effect item slot for the complete operation,

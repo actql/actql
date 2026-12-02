@@ -13,6 +13,7 @@ pub(all) struct GmailThreadLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GmailThreadIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,7 +23,7 @@ pub(all) enum GmailThreadIssue {
   DuplicateMessage
   UnsupportedDate
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // Projection DATA retains the same list occurrence. The physical receiver

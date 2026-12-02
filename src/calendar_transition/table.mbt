@@ -1,10 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Transition {
   at_ms : Int64
   offset_seconds : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimit
   TransitionLimit
@@ -12,7 +14,7 @@ pub(all) enum Issue {
   InvalidOffset(Int)
   InvalidTransition(Int)
   RedundantTransition(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct Table {

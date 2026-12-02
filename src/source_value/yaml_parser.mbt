@@ -1,11 +1,12 @@
 ///|
+#derive(Eq)
 priv enum YamlStyle {
   BlockSequence
   BlockMapping
   FlowSequence
   FlowMapping
   FlowPair
-} derive(Eq)
+}
 
 ///|
 priv struct YamlFrame {

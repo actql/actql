@@ -1,12 +1,13 @@
 ///|
 /// Closed units for collection-producing aggregate output limits. These are
 /// selected checked obligations, not physical allocation estimates.
+#derive(Eq, Debug)
 pub enum AggregateOutputUnit {
   ArrayItems
   StringBytes
   NestGroupedBytes
   NestAttachedBytes
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn array_items_output_unit() -> AggregateOutputUnit {

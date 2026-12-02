@@ -52,13 +52,14 @@ pub enum ContentBytePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ContentByteCompletion {
   name : String
   media_type : String
   size_bytes : Int
   row_count : Int
   content_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn start_content_byte_encoder(

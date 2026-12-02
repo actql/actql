@@ -2,6 +2,7 @@
 // Finite private custody on the existing Ledger, not another registry owner.
 // The bootstrap pays for all backing/control/snapshots for the original Run.
 // Bounds alone do not establish those byte coefficients or public adoption.
+#derive(Eq)
 priv enum OriginalInventoryBinding {
   StandaloneUnbound
   StandaloneBound
@@ -14,7 +15,7 @@ priv enum OriginalInventoryBinding {
   // such a token cannot make a first-prefix prerequisite pristine again.
   PreparationUnboundSpent
   PreparationBoundSpent
-} derive(Eq)
+}
 
 ///|
 priv struct LedgerOriginalInventory {

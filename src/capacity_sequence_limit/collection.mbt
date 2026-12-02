@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CollectionIssue {
   InvalidLimits
   WorkLimit
@@ -11,7 +12,7 @@ pub(all) enum CollectionIssue {
   MissingApplication(Int)
   UnconsumedLimits(Int)
   ForeignGuardBindings(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Complete local sequence coverage; other consumers and sources remain separate.

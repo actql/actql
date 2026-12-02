@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestOrderStrategy {
   Authored
   Inherited
   CandidateKey
   ProjectedFields
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct NestOrderTerm {

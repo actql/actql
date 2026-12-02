@@ -9,6 +9,7 @@ pub(all) struct RecordReadLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordReadIssue {
   InvalidLimits
   BudgetExceeded
@@ -23,7 +24,7 @@ pub(all) enum RecordReadIssue {
   DuplicateRecord
   InvalidUpdatedAt
   ChangedObservation
-} derive(Eq, Debug)
+}
 
 ///|
 /// Complete bounded target-read DATA under the original Catalog. The same

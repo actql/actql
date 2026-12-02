@@ -14,10 +14,11 @@ pub struct KeyField {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CountValue {
   Literal(Int64)
   Parameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum RowOperation {
@@ -50,6 +51,7 @@ pub enum RowOperation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ValidationKind {
   SortOrderCompletion
   StableInputOrder
@@ -79,7 +81,7 @@ pub(all) enum ValidationKind {
   WatermarkArithmetic
   BoundFinite(String)
   BoundDuration(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Requirements for later checking/execution, never established proofs.

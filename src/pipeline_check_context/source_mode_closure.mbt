@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceModeClosureIssue {
   InvalidLimits
   BudgetExceeded
   Unresolved(Int, Int, @sourceviews.ModeObligation)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Runtime support must be rechecked before acquisition; failure prevents the

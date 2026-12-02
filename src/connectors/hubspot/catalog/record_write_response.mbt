@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordWriteResponseIssue {
   InvalidLimits
   BudgetExceeded
@@ -7,7 +8,7 @@ pub(all) enum RecordWriteResponseIssue {
   IncompleteResponse
   UncorrelatedResult
   DuplicateRecord
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RecordWriteResult {

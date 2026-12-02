@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct EffectStaticCandidateLimits {
   max_members : Int
   max_work : Int
   max_admission_nodes : Int
   max_admission_depth : Int
   max_admission_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum EffectStaticCandidateIssue {

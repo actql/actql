@@ -92,13 +92,14 @@ struct ProducerRead {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   Lifecycle(@lifecycle.Issue)
   Storage(@storage.Issue)
   Producer(@lifecycle.ProducerReadIssue)
   InvalidStorageBytes
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 fn storage_measure(value : @storage.Storage) -> @lifecycle.Measure? {

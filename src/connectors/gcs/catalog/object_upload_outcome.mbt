@@ -2,11 +2,12 @@
 // the original dispatch/response, records outcomes and preserves Unknown custody.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectUploadOutcome {
   Applied
   Conflict
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 // Only the direct response to this conditional upload may establish conflict.

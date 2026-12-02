@@ -9,6 +9,7 @@ pub(all) struct SheetTabsLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SheetTabsIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum SheetTabsIssue {
   DuplicateSheet(Int)
   InvalidCell(String)
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Typed provider DATA, not a published Source, Account decision or read grant.

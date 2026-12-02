@@ -28,6 +28,7 @@ struct NativeStandardStrategyRun {
 /// Observation of existing synchronous physical boundaries. These events do
 /// not authorize work, assert cancellation or confirm cleanup. A trusted
 /// caller may supply a clock; the ordinary Host installs no observer.
+#derive(Eq)
 pub(all) enum NativeStandardStrategyPhase {
   SelectedTaskExecution(Int)
   ResidentEnvironment(Int)
@@ -36,7 +37,7 @@ pub(all) enum NativeStandardStrategyPhase {
   TaskRelease(Int)
   ResidentDatabaseClose(Int)
   ResidentEnvironmentRelease(Int)
-} derive(Eq)
+}
 
 ///|
 pub(all) enum NativeStandardStrategyPhaseEvent {
@@ -58,6 +59,7 @@ fn NativeStandardStrategyRun::observe_phase_event(
 /// Physical observation of the Run's resident DuckDB environments. Counts are
 /// product diagnostics; `temporary_views` and `tables` are read from each
 /// still-open environment database between tasks (-1 when unavailable).
+#derive(Eq, Debug)
 pub(all) struct NativeStandardResidentObservation {
   environments : Int
   imports : Int
@@ -73,7 +75,7 @@ pub(all) struct NativeStandardResidentObservation {
   task_demand_bytes : Int64
   temporary_views : Int64
   tables : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum NativeStandardStrategyRunIssue {

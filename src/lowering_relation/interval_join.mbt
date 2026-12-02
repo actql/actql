@@ -12,12 +12,13 @@ struct PreparedIntervalJoin {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalJoinIssue {
   InvalidIntervalJoinLimits
   InvalidIntervalJoinShape
   IntervalJoinPreparationLimit
   InvalidIntervalJoinGuard
-} derive(Eq, Debug)
+}
 
 ///|
 fn interval_operand_field_count(value : @join.TemporalOperand) -> Int {

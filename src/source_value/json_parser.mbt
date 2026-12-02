@@ -5,13 +5,14 @@ priv enum Container {
 }
 
 ///|
+#derive(Eq)
 priv enum Phase {
   First
   Next
   Waiting
   AfterValue
   BeforeColon
-} derive(Eq)
+}
 
 ///|
 priv struct Frame {

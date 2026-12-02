@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeOutputRetentionIssue {
   InvalidState
   Retention(@execution.CaptureIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A bounded materialization of the exact native receipt, not a success token.

@@ -4,6 +4,7 @@
 /// no inputs/parameters/effects and no numeric reductions. These are not a
 /// validator, grant or complete preparation-memory quote. The shape owner must
 /// establish those original-source preconditions before using this dependency.
+#derive(Eq, Debug)
 pub(all) struct ClosedValuesContractShape {
   roots : Int
   bodies : Int
@@ -11,7 +12,7 @@ pub(all) struct ClosedValuesContractShape {
   unique_edges : Int
   visited_edges : Int
   stages : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// No source or output traversal and no contract collection occurs here.

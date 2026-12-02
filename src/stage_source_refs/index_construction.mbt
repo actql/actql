@@ -1,6 +1,7 @@
 ///|
 /// Actual shallow source-index constructor quantities. No declaration value,
 /// schema, row, request or name text is scanned, copied or admitted here.
+#derive(Eq, Debug)
 pub(all) struct IndexConstructionGeometry {
   stages : Int
   object_views : Int
@@ -10,7 +11,7 @@ pub(all) struct IndexConstructionGeometry {
   imports : Int64
   max_stage_fields : Int
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct IndexQuantityScan {
@@ -150,10 +151,11 @@ let index_geometry_units : @shape.CollectionConstructionExtent = {
 /// Slot Cursor wrappers are counted separately per possible entry.
 /// Original UTF8 admission controls are included from their scalar owner.
 /// VM/quotation frames and the optional observer remain separate.
+#derive(Eq, Debug)
 pub(all) struct IndexConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn index_construction_inventory(

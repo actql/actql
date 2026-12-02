@@ -5,6 +5,7 @@ priv enum ValuesTypeFrame {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ValuesRecursiveIssue {
   InvalidLimits
   BudgetExceeded
@@ -14,7 +15,7 @@ pub(all) enum ValuesRecursiveIssue {
   MissingCeiling
   DepthExceeded
   BytesExceeded
-} derive(Debug)
+}
 
 ///|
 /// Successful static checking of the values-specific recursive resource scope.

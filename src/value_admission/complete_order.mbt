@@ -10,11 +10,12 @@ priv enum CompleteOrderFrame {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompleteOrderIssue {
   InvalidCompleteOrderLimits
   CompleteOrderLimit
   CompleteOrderReferenceUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn begin_order_value(

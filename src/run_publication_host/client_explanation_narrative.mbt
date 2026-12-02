@@ -5,10 +5,11 @@ pub(all) enum ClientExplanationLanguage {
 }
 
 ///|
+#derive(Debug)
 pub(all) suberror ClientExplanationNarrativeIssue {
   InvalidExplanation
   ExplanationPresentationLimit
-} derive(Debug)
+}
 
 ///|
 /// Text for the Context items and Fact steps, in their original order. The

@@ -6,6 +6,7 @@ pub struct ValuesPublicationCheck {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ValuesPublicationIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum ValuesPublicationIssue {
   Host(@host.Issue)
   Admission(@wire.Issue)
   Arithmetic(@wire.ClosureIssue)
-} derive(Debug)
+}
 
 ///|
 pub(all) struct ValuesPublicationLimits {

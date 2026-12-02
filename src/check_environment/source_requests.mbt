@@ -5,6 +5,7 @@ pub(all) struct SourceRequestLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceRequestIssueKind {
   InvalidLimits
   WorkLimit
@@ -19,7 +20,7 @@ pub(all) enum SourceRequestIssueKind {
   UnknownResponseField(String)
   IncomparableKeys
   InvalidIdentity(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct SourceRequestIssue {
@@ -28,12 +29,13 @@ pub(all) struct SourceRequestIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceCardinality {
   ZeroOrOne
   ZeroOrMany
   One
   OneOrMany
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CorrelationRole {

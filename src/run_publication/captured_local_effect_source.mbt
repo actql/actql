@@ -7,13 +7,14 @@ struct CapturedLocalEffectSourceEvidence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedLocalEffectSourceIssue {
   InvalidLocalContract(String)
   InvalidLocalReference(String)
   InvalidLocalResultEvidence
   InvalidPhysicalSource
   InvalidEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn exact_local_object(

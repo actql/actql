@@ -15,13 +15,14 @@ pub struct InnerJoinField {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InnerJoinIssue {
   InvalidLimits
   UnsupportedKind
   PreparationLimit
   InvalidCheckedShape
   InvalidGuard
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_inner_join(

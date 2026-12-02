@@ -10,6 +10,7 @@ pub(all) struct RecordWriteLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordWriteIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum RecordWriteIssue {
   FieldUnavailable(String)
   InvalidValue(String)
   UnrepresentableValue(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original Form and original checked cells remain held beside the native

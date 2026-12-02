@@ -1,7 +1,8 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientJournalDecodingIssue {
   CustodyLost
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construction geometry, never decoded authority or durable custody. Both

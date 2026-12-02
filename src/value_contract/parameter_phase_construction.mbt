@@ -2,12 +2,13 @@
 /// Complete existing ParameterSyntax construction, excluding the caller's
 /// attachment/outer issue carriers and pinned builtin sorting frames. Quantity
 /// DATA never admits syntax, grants capacity or changes original semantic limits.
+#derive(Eq, Debug)
 pub(all) struct ParameterReadPhaseConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   normalization : @canonical.NormalizationConstructionExtent?
   sort_fields : Int
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn parameter_read_phase_construction_inventory(

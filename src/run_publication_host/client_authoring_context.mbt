@@ -103,10 +103,11 @@ struct ClientAuthoringContextPreparation {
 ///|
 /// Same emitter's body and final identity-bearing document geometry. These
 /// quantities are construction DATA, not admitted evidence or capacity.
+#derive(Eq, Debug)
 pub(all) struct ClientAuthoringContextConstruction {
   body : @encode.EncodingConstructionGeometry
   complete : @encode.EncodingConstructionGeometry
-} derive(Eq, Debug)
+}
 
 ///|
 fn collect_client_authoring_annotations(

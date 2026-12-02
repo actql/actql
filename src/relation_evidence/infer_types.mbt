@@ -10,14 +10,16 @@ pub(all) struct InferLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InferUsage {
   work : Int
   nodes : Int
   text_bytes : Int
   tokens : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InferIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -39,7 +41,7 @@ pub(all) enum InferIssueKind {
   Syntax(@expression_syntax.Issue)
   Expression(@typing.IssueKind)
   Guard(@relation.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct InferIssue {
@@ -48,10 +50,11 @@ pub struct InferIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InferResultMode {
   Outcomes
   Fail
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct InferKeyBinding {

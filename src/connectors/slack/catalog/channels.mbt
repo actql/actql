@@ -10,6 +10,7 @@ pub(all) struct SlackChannelListLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackChannelListIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum SlackChannelListIssue {
   InvalidSelection(String)
   DuplicateChannel
   InvalidCell(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // This is one checked conversation vendor page. It is not a workspace selection, token

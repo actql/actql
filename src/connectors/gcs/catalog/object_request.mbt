@@ -2,12 +2,14 @@
 // new execution owner. The existing Effect/credential owners retain those.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectMutationKind {
   PatchMetadata
   DeleteObject
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectRequestIssue {
   InvalidBinding
   InvalidChanges
@@ -15,7 +17,7 @@ pub(all) enum ObjectRequestIssue {
   ForeignBinding
   StaleObservation
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ObjectRequestLimits {

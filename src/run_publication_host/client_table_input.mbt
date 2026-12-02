@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientTableInputIssue {
   ForeignOwner
   ForeignIdentity
@@ -10,7 +11,7 @@ pub(all) enum ClientTableInputIssue {
   Unavailable
   Commit(@effect.TableCommitIssue)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// A whole-Relation request bound to the checked member and captured Artifact.

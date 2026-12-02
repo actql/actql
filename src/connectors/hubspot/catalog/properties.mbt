@@ -10,6 +10,7 @@ pub(all) struct PropertyLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PropertyIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,12 +23,13 @@ pub(all) enum PropertyIssue {
   WriteUnconfirmed(String)
   ReadOnlyProperty(String)
   UniqueKeyUnconfirmed(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the properties response constructs these facts. Labels are never
 /// substituted for internal option values. Definition editability and value
 /// editability are different provider facts.
+#derive(Eq)
 pub struct PropertyMetadata {
   name : String
   native_type : String
@@ -35,7 +37,7 @@ pub struct PropertyMetadata {
   priv options : Array[String]
   unique : Bool
   writable : Bool?
-} derive(Eq)
+}
 
 ///|
 /// Pure projection, not an admitted Catalog or a credential. The physical

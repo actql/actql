@@ -6,13 +6,14 @@ pub enum SelectorForm {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SelectorObligation {
   AdmitSelectorIdentities
   RevalidateSelectorReferences
   DeduplicateSelectorIdentities
   RequireSelectorMembership
   ResolveSelectorResources
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSelector {

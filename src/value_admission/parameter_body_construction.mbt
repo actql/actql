@@ -5,6 +5,7 @@
 /// or describe Json/Vector/reference/authored-field admission. The complete
 /// Value phase adds entry/indexed/refusal controls; its caller still adds its
 /// own metadata, Parameter constraints and declaration construction.
+#derive(Eq, Debug)
 pub(all) struct ParameterValueBodyConstructionInventory {
   values : @shape.CollectionConstructionInventory
   traversal : @shape.CollectionConstructionInventory
@@ -14,7 +15,7 @@ pub(all) struct ParameterValueBodyConstructionInventory {
   owned_value_utf16_units : Int64
   owned_decimal_scratch_utf16_units : Int64
   key_normalization : @canonical.NormalizationConstructionExtent?
-} derive(Eq, Debug)
+}
 
 ///|
 // Inspect only the original checked type, never its syntax or default value.

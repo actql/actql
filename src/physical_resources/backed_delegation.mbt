@@ -2,18 +2,20 @@
 /// Mapping extent and logical payload are different domains. The trusted
 /// physical supplier provides its actual rounded mapping window; Core does
 /// not infer OS pages, FD identity or physical adequacy from these numbers.
+#derive(Eq, Debug)
 pub(all) struct BackedExecutionExtent {
   offset : Int64
   length : Int64
   payload_offset : Int64
   payload_length : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BackedExecutionAccess {
   ReadOnly
   ExclusiveWrite
-} derive(Eq, Debug)
+}
 
 ///|
 /// Existing Resource-owner connection, not another allocator or Ledger.
@@ -54,6 +56,7 @@ pub struct BackedExecutionDelegation[P, C] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BackedExecutionIssue {
   ForeignOriginal
   InvalidExtent
@@ -67,7 +70,7 @@ pub(all) enum BackedExecutionIssue {
   LiveAccessAlreadyIssued
   LiveChildAlreadyAdmitted
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One-shot selection of an otherwise unborrowed allocation. Retain its

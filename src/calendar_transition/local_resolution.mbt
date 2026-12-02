@@ -12,20 +12,22 @@ struct LocalResolution {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalResolutionIssue {
   InvalidResolutionLimits
   InvalidLocalInstant
   ResolutionWorkLimit
   OutsideResolutionCoverage
   ResolutionTerminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalResolutionPoll {
   ResolutionContinue(work~ : Int)
   ResolutionReady(utc_ms~ : Int64, work~ : Int)
   ResolutionFailed(LocalResolutionIssue, work~ : Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolve earliest UTC occurrence for a fold, or the first valid local instant

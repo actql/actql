@@ -65,11 +65,12 @@ pub fn parsed_check_input_binding_work(original : ParsedCheckInput) -> Int {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ParsedCheckInputRetainedControlExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retained fixed-control estimate for the existing pricing path. Added fixed

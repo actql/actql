@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextTimeIssue {
   InvalidLimits
   MissingTextTime
   InvalidComponent
   BudgetExceeded
   Policy(@text_policy.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct TextTime {

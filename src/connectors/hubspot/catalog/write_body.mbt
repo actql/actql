@@ -16,6 +16,7 @@ pub(all) struct WriteBodyLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteBodyIssue {
   InvalidLimits
   BudgetExceeded
@@ -26,7 +27,7 @@ pub(all) enum WriteBodyIssue {
   ValueAdmission(String, @admitted.Issue)
   UnlistedOption(String)
   UnrepresentableValue(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One pure candidate under the original metadata, never an executable Effect.

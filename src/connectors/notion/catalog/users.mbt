@@ -11,6 +11,7 @@ pub(all) struct NotionUserListLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionUserListIssue {
   InvalidLimits
   BudgetExceeded
@@ -19,7 +20,7 @@ pub(all) enum NotionUserListIssue {
   DuplicateUser
   InvalidCell(String)
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One checked vendor page, not a token, workspace issuer, complete Source,

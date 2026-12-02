@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReadIssue {
   InvalidLimits
   InvalidBody
@@ -7,7 +8,7 @@ pub(all) enum ReadIssue {
   InvalidStructure
   NonCanonicalLabels
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror ReadStop {

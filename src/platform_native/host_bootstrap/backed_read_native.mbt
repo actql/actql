@@ -507,10 +507,11 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_context_retired(
 extern "C" fn read_context_scope_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_read_context_scope"
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeBackedReadScope {
   BackedReadUnentered
   BackedReadEntered
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observe this exact current original, not a missing/foreign/failed result as

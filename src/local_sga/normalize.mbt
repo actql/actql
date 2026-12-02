@@ -1,6 +1,7 @@
 ///|
 /// A normalization copy reads the admitted typed key, not the presentation
 /// identity. Each definition, key component and property is a cancellable step.
+#derive(Eq)
 priv enum NormalizePhase {
   MeasureNodes
   MeasureEdges
@@ -16,7 +17,7 @@ priv enum NormalizePhase {
   EdgeProperty
   CommitEdge
   Finish
-} derive(Eq)
+}
 
 ///|
 priv struct NormalizeState {
@@ -61,6 +62,7 @@ pub enum NormalizePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NormalizeIssue {
   InvalidNormalizeKernel
   NormalizeInputUnavailable
@@ -68,7 +70,7 @@ pub(all) enum NormalizeIssue {
   NormalizeWorkspaceLimit
   NormalizeOutput(@graph.Issue)
   NormalizeExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn normalize_add(left : Int, right : Int) -> Int? {

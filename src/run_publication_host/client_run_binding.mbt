@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientRunBindingIssue {
   ChangedIntent
   ForeignRun
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing admission binding shared by ordinary Run binding and original

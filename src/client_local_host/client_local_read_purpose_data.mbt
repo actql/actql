@@ -33,11 +33,12 @@ pub(all) enum ClientLocalReadPolicyData {
 ///|
 /// An original destination choice only. Material still requires the actual
 /// same-Host receiver and funded workspace before any read or allocation.
+#derive(Eq, Debug)
 pub(all) enum ClientLocalReadSinkData {
   Stdout
   Material
   File
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum ClientLocalReadExpiryData {
@@ -55,13 +56,14 @@ pub(all) struct ClientLocalReadRunRolesData {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalReadDataIssue {
   InvalidOriginal
   InvalidLimits
   UnsupportedSink
   UnsupportedFormat
   InvalidPolicyReference
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror LocalReadDataStop {

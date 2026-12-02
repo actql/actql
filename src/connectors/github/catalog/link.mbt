@@ -1,23 +1,25 @@
 ///|
 /// Why a `Link` observation was refused. A refused observation is never read
 /// as "no next page".
+#derive(Eq, Debug)
 pub(all) enum LinkIssue {
   MalformedLink
   ForeignOrigin
   ForeignResource
   NonAdvancingPage
   LocatorTooLong
-} derive(Eq, Debug)
+}
 
 ///|
 /// The next page of one listing: its exact request path and decoded query
 /// pairs (to be encoded once by the common exchange), on the listing's own
 /// origin and Resource path, at a strictly later page.
+#derive(Eq, Debug)
 pub(all) struct NextPage {
   path : String
   query : Array[(String, String)]
   page : Int
-} derive(Eq, Debug)
+}
 
 ///|
 fn split_on(text : String, separator : Char) -> Array[String] {

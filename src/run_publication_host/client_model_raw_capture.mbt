@@ -18,6 +18,7 @@ pub struct ClientModelRawCaptureRegistration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelRawCaptureIssue {
   ForeignRun
   ForeignPolicy
@@ -26,7 +27,7 @@ pub(all) enum ClientModelRawCaptureIssue {
   Expired
   Authorization(@authorization.DispatchBindingIssue)
   Evidence(@publication.RunEvidenceValueIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project installed selection facts into the registered policy body. The

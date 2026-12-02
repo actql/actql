@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalSearchIssue {
   InvalidLimits
   WorkLimit
@@ -6,7 +7,7 @@ pub(all) enum IntervalSearchIssue {
   ForeignOperand(Int)
   MissingOperandBound
   Overflow
-} derive(Eq, Debug)
+}
 
 ///|
 /// A conditional pair-visit bound for a single-visit realization. Retains the

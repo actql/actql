@@ -11,6 +11,7 @@ pub(all) struct NotionDatabaseLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionDatabaseIssue {
   InvalidLimits
   BudgetExceeded
@@ -20,7 +21,7 @@ pub(all) enum NotionDatabaseIssue {
   InvalidSelection
   ForeignDatabase
   InvalidProperty(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original database discovery only. No implicit first-table selection, token,

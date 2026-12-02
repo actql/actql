@@ -1,6 +1,7 @@
 ///|
 /// Original operator selection for the installed Python row sink. This is
 /// metadata only, never current authorization, a grant or a delivery attempt.
+#derive(Eq, Debug)
 struct LocalSDKResultReadSelection {
   wire : String
   cid : String
@@ -9,22 +10,24 @@ struct LocalSDKResultReadSelection {
   scope : LocalSDKResultReadScope
   principal : String
   connection : String
-} derive(Eq, Debug)
+}
 
 ///|
 // The read subject and the source of its data policy are independent.
+#derive(Eq, Debug)
 pub(all) enum LocalSDKResultReadScope {
   RequestedOriginal
   RequestedNamedOriginal
   WorkerAnswer
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalSDKReadSelectionIssue {
   InvalidBinding
   ForeignOriginal
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_sdk_result_read_wire(

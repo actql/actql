@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteOperation {
   WriteCreate
   WriteUpdateById
   WriteUpsertByExternalId(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteProjectionIssue {
   Observation(CatalogObservationIssue)
   Requirement(ResourceRequirementIssue)
@@ -16,7 +18,7 @@ pub(all) enum WriteProjectionIssue {
   UnsupportedWriteType(String)
   ForeignCurrentObservation
   SchemaChanged(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A pure candidate from one exact Resource Catalog observation. This is not

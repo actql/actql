@@ -177,6 +177,7 @@ pub enum SessionPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SessionIssue {
   InvalidSessionKernel
   InvalidSessionLimits
@@ -192,7 +193,7 @@ pub(all) enum SessionIssue {
   SessionOutput(@records.Issue)
   SessionExecutionIssue(@bounded.Issue)
   SessionTimestampPrecisionUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn session_checked_add(left : Int, right : Int) -> Int? {

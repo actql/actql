@@ -1,6 +1,7 @@
 ///|
 /// These checks only admit facts from one complete describe response. Site,
 /// connection, current authority, and schema revision are checked separately.
+#derive(Eq, Debug)
 pub(all) enum ResourceRequirementIssue {
   DuplicateRequestedField(String)
   FieldUnconfirmed(String)
@@ -13,7 +14,7 @@ pub(all) enum ResourceRequirementIssue {
   MissingRequiredCreateField(String)
   ExternalIdNotUnique(String)
   ExternalTargetInBody(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn require_distinct_fields(

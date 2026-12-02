@@ -1,5 +1,6 @@
 ///|
 /// Host-private physical capacity, independent of connectors, DAGs and logical budgets.
+#derive(Eq, Debug)
 pub(all) struct LedgerLimits {
   planning_work : Int
   attempts : Int
@@ -7,9 +8,10 @@ pub(all) struct LedgerLimits {
   transfer_bytes : Int64
   retained_bytes : Int64
   execution_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LedgerUsage {
   planning_work : Int
   attempts : Int
@@ -24,7 +26,7 @@ pub(all) struct LedgerUsage {
   reserved_retention_bytes : Int64
   reserved_execution_bytes : Int64
   peak_retention_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 struct Ledger {
@@ -82,6 +84,7 @@ struct Holding {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LedgerIssue {
   InvalidLimits
   PlanningLimit
@@ -100,7 +103,7 @@ pub(all) enum LedgerIssue {
   DurationLimit
   ResourceParked
   ChildFundingUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 // One immutable initial DATA value owned beside the full LedgerUsage shape.

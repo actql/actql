@@ -14,6 +14,7 @@ struct ResultDeliverySerializer {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeliverySerializationIssue {
   DeliverySerializationUnsupportedFormat(String)
   DeliverySerializationInvalidLimits
@@ -24,7 +25,7 @@ pub(all) enum DeliverySerializationIssue {
   DeliverySerializationNul
   DeliverySerializationOutputLimit
   DeliverySerializationClosed
-} derive(Eq, Debug)
+}
 
 ///|
 fn delivery_output(

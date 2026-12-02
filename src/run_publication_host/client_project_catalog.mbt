@@ -7,9 +7,10 @@ struct ClientProjectCatalog {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectCatalogIssue {
   InvalidCatalog
-} derive(Eq, Debug)
+}
 
 ///|
 /// Parse the explicit catalog locator's document without opening a resource,

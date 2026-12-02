@@ -5,12 +5,13 @@ pub(all) struct ValueContractLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ValueContractIssue {
   InvalidLimits
   EnvelopeLimit
   InvalidContract(Int, @value_contract.AdmissionError)
   InvalidCommandInput(Int, CommandInputContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum ProtocolValueBody {

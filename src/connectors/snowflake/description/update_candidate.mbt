@@ -11,6 +11,7 @@ pub(all) struct UpdateCandidateLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UpdateCandidateIssue {
   InvalidLimits
   Limit
@@ -21,7 +22,7 @@ pub(all) enum UpdateCandidateIssue {
   DifferentBeforeImageKey
   UnsupportedWriteType(String, String)
   InvalidValue(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Parameterized request DATA from one metadata observation. This is neither

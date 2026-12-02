@@ -1,10 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct LikePatternLimits {
   max_work : Int
   max_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LikePatternIssue {
   InvalidLimits
   BudgetExceeded
@@ -12,13 +14,14 @@ pub(all) enum LikePatternIssue {
   MissingBindings(Int)
   InvalidPatternValue(Int)
   TrailingEscape(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LikePatternUsage {
   work : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct LikePatternResolution {

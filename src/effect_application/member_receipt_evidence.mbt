@@ -62,6 +62,7 @@ pub fn effect_member_receipt_encoding_limits(rows : Int) -> (Int, Int, Int)? {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum EffectMemberReceiptEvidenceIssue {
   InvalidInventory
   ActivePhysicalOwner(Int)
@@ -72,7 +73,7 @@ pub(all) enum EffectMemberReceiptEvidenceIssue {
   MemberReceipt(@publication.EffectApplyReceiptBindingIssue)
   Receipt(@publication.PublicationContractIssue)
   Encoding
-} derive(Debug)
+}
 
 ///|
 /// Issue one member Receipt from the exact durable row partition. The caller

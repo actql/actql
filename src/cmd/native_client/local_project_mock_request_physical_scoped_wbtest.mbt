@@ -2175,11 +2175,12 @@ test "Native original Request parser failure retains invalid input after payload
 // Actual Native backing/Read/Request component. This selects the same admitted
 // template Source and the original issue query; it does not issue a Journal
 // submission, begin Source I/O, or establish ordinary installed acceptance.
+#derive(Debug)
 suberror NativeFilePreparedReserveDiagnostic {
   NativeFilePreparedReserveDiagnostic(
     @initial_resources.ImportedChildLedgerIssue
   )
-} derive(Debug)
+}
 
 ///|
 test "Native issue3609 projection keeps its SAME prepared body and finite Work growth" {

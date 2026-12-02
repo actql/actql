@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectApplyPreflightIssue {
   Plan(CapturedEffectPlanInventoryIssue)
   Binding(CapturedEffectCurrentBindingIssue)
@@ -7,7 +8,7 @@ pub(all) enum CapturedEffectApplyPreflightIssue {
   Risk(CapturedEffectRiskIssue)
   Keys(CapturedEffectApplyKeyIssue)
   Footprint(@effect.EffectFootprintIssue)
-} derive(Debug)
+}
 
 ///|
 /// Classify only the retained failed check's typed cause. This performs no

@@ -1,11 +1,12 @@
 ///|
 /// Distinct measurement sites in the canonical nest expansion.
+#derive(Eq)
 pub(all) enum NestResourceScope {
   ChildItems
   EmptyItems
   GroupedBytes
   AttachedBytes
-} derive(Eq)
+}
 
 ///|
 /// An authored nest occurrence, not an internal generated group occurrence.

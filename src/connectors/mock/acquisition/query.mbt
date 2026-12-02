@@ -1,13 +1,15 @@
 ///|
 /// The two bounded mock realizations, not a classification of Connector kinds.
+#derive(Eq, Debug)
 pub(all) enum QueryRealization {
   NativeQuery
   BroadWithResidual
-} derive(Eq, Debug)
+}
 
 ///|
 /// Disjoint accounting scopes INSIDE an acquisition realization. These are not
 /// independently approved semantic units or streaming physical task edges.
+#derive(Eq, Debug)
 pub(all) enum QueryWork {
   SourceQuery
   SourceScan
@@ -17,15 +19,16 @@ pub(all) enum QueryWork {
   ObservationCapture
   OutputRetention
   Cleanup
-} derive(Eq, Debug)
+}
 
 ///|
 /// Host-private tasks. Only the completed query output crosses the first edge;
 /// source receipt/residual scheduling stays inside RealizeQuery.
+#derive(Eq, Debug)
 pub(all) enum QueryTask {
   RealizeQuery
   CaptureObservation
-} derive(Eq, Debug)
+}
 
 ///|
 /// Immutable planning data. All shared requirements remain pending: a cost

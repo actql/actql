@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Resource {
   Tokens
   LiteralBytes
   Work
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct LexicalLimits {
@@ -14,6 +15,7 @@ pub(all) struct LexicalLimits {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum Issue {
   InvalidLimits
   Syntax(String)
@@ -21,13 +23,14 @@ pub(all) enum Issue {
   Source(@origin.Issue)
   Lexical(LexicalIssue)
   Limit(Resource)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) struct Diagnostic {
   issue : Issue
   span : @span.Span?
-} derive(Debug)
+}
 
 ///|
 priv suberror LimitAbort {

@@ -11,6 +11,7 @@ pub(all) struct RecordLookupLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordLookupIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum RecordLookupIssue {
   ForeignCatalog
   ForeignRequest
   ChangedObservation
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original Catalog and exact query stay together. In particular this

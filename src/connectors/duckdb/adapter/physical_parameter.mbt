@@ -20,6 +20,7 @@ priv enum ParameterValue {
 /// Connector-owned physical projection of one already admitted parameter.
 /// Environment adapters consume this value but do not reinterpret logical
 /// ActQL values or repeat their admission rules.
+#derive(Eq, Debug)
 pub(all) enum PhysicalParameterBinding {
   BindNull
   BindBoolean(Bool)
@@ -28,7 +29,7 @@ pub(all) enum PhysicalParameterBinding {
   BindDecimal(String, Int, Int)
   BindDate(Int)
   BindTimestamp(Int64)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Select an installed physical binding profile from the existing projection.

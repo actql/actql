@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedTaskContinuationIssue {
   StalePause
   WorkLimit
@@ -9,7 +10,7 @@ pub(all) enum CapturedTaskContinuationIssue {
   OutputEncoding
   OutputRefused
   Boundary(CapturedTaskBoundaryIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum ContinuationTaskSelection {

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SeriesIssue {
   InvalidSeriesLimits
   InvalidSeriesRange
@@ -6,15 +7,16 @@ pub(all) enum SeriesIssue {
   SeriesWorkLimit
   SeriesBoundary(IntervalIssue)
   SeriesTerminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SeriesPoll {
   CalendarSeriesContinue(work~ : Int)
   CalendarSeriesRow(start_ms~ : Int64, end_ms~ : Int64, work~ : Int)
   CalendarSeriesComplete(work~ : Int)
   CalendarSeriesFailed(SeriesIssue, work~ : Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct SeriesCursor {

@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Tokenizer {
   UnicodeWords
   CharBigram
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextRankSide {
   Corpus
   Queries
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct TextRankRoles {
@@ -123,6 +125,7 @@ pub fn read_text_rank_options(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextRankObligation {
   ValidateCompleteTextInputs
   ValidateGlobalStringIdentities(TextRankSide)
@@ -137,7 +140,7 @@ pub(all) enum TextRankObligation {
   AssignContiguousTextRanks
   ResolveTextRankProfile
   ResolveStatisticsScoringAndOutputResources
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedTextRank {

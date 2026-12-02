@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Constraint {
   Resource(String)
   Content(String?)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Declaration {

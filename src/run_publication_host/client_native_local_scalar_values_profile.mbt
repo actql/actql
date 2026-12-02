@@ -50,6 +50,7 @@ pub fn client_native_local_scalar_values_profile_inspected_entries(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientNativeLocalScalarValuesProfileIssue {
   InvalidLimit
   UnsupportedProfile
@@ -57,7 +58,7 @@ pub(all) enum ClientNativeLocalScalarValuesProfileIssue {
   UnprovenExpression
   BudgetExceeded
   ForeignPreparation
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ScalarValuesInspection {

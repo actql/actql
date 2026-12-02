@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationQueryIssue {
   InvalidLimits
   BudgetExceeded
@@ -7,7 +8,7 @@ pub(all) enum OperationQueryIssue {
   DimensionMismatch(Int, Double, Int)
   InvalidComponent(Int, Int)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct AdmittedOperationQuery {

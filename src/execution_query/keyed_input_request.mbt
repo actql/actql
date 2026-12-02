@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedInputRequestIssue {
   InvalidLimits
   WorkLimit
@@ -10,7 +11,7 @@ pub(all) enum KeyedInputRequestIssue {
   MissingColumn(Int)
   InvalidValue(Int)
   Request(@acquisition.KeyedRowRequestIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Identify the real checked keyed response port. Equal schemas or a caller's

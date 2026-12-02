@@ -1,5 +1,6 @@
 ///|
 /// Original core semantic boundaries, not a Resource grant or another checker.
+#derive(Eq)
 priv enum PipelineCoreReadPhase {
   Inputs
   Parameters
@@ -11,7 +12,7 @@ priv enum PipelineCoreReadPhase {
   Failed
   Taken
   Cleared
-} derive(Eq)
+}
 
 ///|
 /// Actual original input loop positions. These retain only borrowed inputs and
@@ -54,6 +55,7 @@ priv enum PipelineCoreImportedStep {
 }
 
 ///|
+#derive(Eq)
 priv enum PipelineCoreDeltaBindingStep {
   Count
   Name
@@ -61,7 +63,7 @@ priv enum PipelineCoreDeltaBindingStep {
   Field
   Carrier
   Register
-} derive(Eq)
+}
 
 ///|
 priv struct PipelineCoreBody {

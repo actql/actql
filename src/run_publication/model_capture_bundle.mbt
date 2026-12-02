@@ -23,10 +23,11 @@ pub struct ModelCaptureRecordRead {
 ///|
 /// Historical admitted fields retain their historical provenance. New
 /// reported fields are observations, not independent proof of provider truth.
+#derive(Eq, Debug)
 pub(all) enum ModelCaptureObservationOrigin {
   HistoricalAdmitted
   Reported
-} derive(Eq, Debug)
+}
 
 ///|
 /// A structural read of the original immutable evidence, not a send,

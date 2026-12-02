@@ -1,19 +1,22 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalInputExecutionKind {
   RawBinding
   PrimaryKeyComponents
   PrimaryKeyUniqueness
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalInputExecutionPhase {
   BeforeLocalInputUse
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalInputExecutionFailure {
   RejectLocalInput
-} derive(Eq, Debug)
+}
 
 ///|
 /// An enforcement requirement, not a receipt or permission to use input rows.

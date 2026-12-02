@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationRowLimitIssue {
   InvalidLimits
   InvalidResult
   BudgetExceeded
   MissingHostCeiling
-} derive(Eq, Debug)
+}
 
 ///|
 /// Static selection for a Result's output-row scope. The Host ceiling is an

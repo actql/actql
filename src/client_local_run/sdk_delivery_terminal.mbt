@@ -17,11 +17,12 @@ priv enum SDKTerminalStoragePhase {
 }
 
 ///|
+#derive(Eq)
 priv enum SDKDeliveryTerminalDisposition {
   Succeeded
   Failed
   Cancelled
-} derive(Eq)
+}
 
 ///|
 pub(all) enum LocalSDKDeliveryTerminalIssue[E] {

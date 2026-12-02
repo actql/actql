@@ -9,10 +9,11 @@ struct RemoteEffectCheckpointReport {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteEffectCheckpointReply {
   Accepted
   Refused(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn effect_checkpoint_report(

@@ -2,6 +2,7 @@
 /// Direct Local uses the real adopted Host and checked operation. These are
 /// original bindings, not a Site, DispatchRequest or permission callback.
 /// Admission of this value alone never supplies current authority or a secret.
+#derive(Eq, Debug)
 pub(all) struct LocalCredentialScope {
   account_configuration_cid : String
   account_id : String
@@ -24,7 +25,7 @@ pub(all) struct LocalCredentialScope {
   run_invocation_cid : String
   submission_scope_cid : String
   unit_definition_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 struct LocalCredentialGrant {

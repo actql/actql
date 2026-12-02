@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApplicationIssue {
   InvalidLimits
   WorkLimit
@@ -6,7 +7,7 @@ pub(all) enum ApplicationIssue {
   DuplicateApplication(Int)
   MissingApplication(Int)
   ForeignDependency(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Every ordinary Program proof is bound to an actual operation application.

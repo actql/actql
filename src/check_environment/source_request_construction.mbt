@@ -2,6 +2,7 @@
 /// Counts for the SAME original Source request interpreter. This observes
 /// quantities only: no schema/profile admission, response rows or authority.
 /// Schema/Contract/String/tree backing remains with its original owners.
+#derive(Eq, Debug)
 pub(all) struct SourceRequestConstructionGeometry {
   views : Int
   request_references : Int
@@ -16,7 +17,7 @@ pub(all) struct SourceRequestConstructionGeometry {
   distinct_facts : Int
   diagnostic_path_segments : Int
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct RequestFactsConstructionGeometry {

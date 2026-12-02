@@ -1,10 +1,11 @@
 ///|
 /// Native physical binding errors retain the owning Connector's projection
 /// failure separately from the environment adapter's observed failure.
+#derive(Eq, Debug)
 pub(all) enum NativeParameterBindingIssue {
   Parameter(@duckdb.ValueIssue)
   Runtime(@native_duckdb.NativeDuckDBIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind one Connector-admitted parameter through the native DuckDB adapter.

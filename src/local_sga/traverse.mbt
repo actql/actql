@@ -12,10 +12,11 @@ pub enum TraversePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraverseIssue {
   UnsupportedTraverseKernel
   TraversePathIssue(TraversePathsIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Run the current keyed traversal contract. The shared path owner validates

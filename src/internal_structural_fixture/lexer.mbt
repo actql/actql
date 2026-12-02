@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum Lexeme {
   Word(String)
   QuotedName(String)
@@ -6,16 +7,18 @@ priv enum Lexeme {
   Symbol(Int)
   Pipe
   End
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv struct Token {
   value : Lexeme
   start : Int
   end : Int
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LexicalIssue {
   UnexpectedEnd
   UnexpectedToken
@@ -23,12 +26,13 @@ pub(all) enum LexicalIssue {
   InvalidScalar
   EmptyIdentifier
   UnterminatedComment
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 priv suberror LexicalAbort {
   LexicalAbort(LexicalIssue, Int)
-} derive(Debug)
+}
 
 ///|
 // Only constructed after the complete input passes original-Unicode admission.

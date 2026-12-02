@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum AsOfDirection {
   Backward
   Forward
   Nearest
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedAsOf {

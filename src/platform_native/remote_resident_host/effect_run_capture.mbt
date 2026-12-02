@@ -7,12 +7,13 @@ pub(all) enum ResidentEffectRunCaptureIssue {
 
 ///|
 /// Fixed diagnostic phases, never execution permission or durable evidence.
+#derive(Eq)
 pub(all) enum ResidentEffectRunCapturePhase {
   Preparing
   Prepared
   Advancing
   Completed
-} derive(Eq)
+}
 
 ///|
 /// Complete the existing Captured Run issuer with the actual Native Result,

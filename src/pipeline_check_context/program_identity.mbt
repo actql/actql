@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct ProgramIdentityLimits {
   max_work : Int
   max_stages : Int
   max_hash_bytes : Int
   max_hash_nodes : Int
   max_depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramIdentityPhase {
   ProgramSemantics
   Definition
@@ -15,7 +17,7 @@ pub(all) enum ProgramIdentityPhase {
   StageDefinition(Int)
   StageParameterValues(Int)
   StageParameterDeclarations(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ProgramIdentityIssue {

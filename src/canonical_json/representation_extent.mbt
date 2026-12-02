@@ -3,6 +3,7 @@
 /// reservation. Shared values are counted per occurrence. Backing slots use
 /// the current backend's actual capacity, including unused slots. A Host must
 /// account for its adopted node, text, array and control layouts separately.
+#derive(Eq, Debug)
 pub(all) struct CanonicalRepresentationExtent {
   nodes : Int64
   strings : Int64
@@ -12,7 +13,7 @@ pub(all) struct CanonicalRepresentationExtent {
   array_backing_slots : Int64
   object_backing_slots : Int64
   max_frame_slots : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum RepresentationFrame {

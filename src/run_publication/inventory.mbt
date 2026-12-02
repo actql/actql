@@ -11,6 +11,7 @@ struct CheckedPublicationInventory {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationInventoryIssue {
   InvalidProgramDefinitionCid
   LengthMismatch
@@ -18,7 +19,7 @@ pub(all) enum PublicationInventoryIssue {
   DuplicateResult(String)
   ResultDefinition(ResultDefinitionIssue)
   InvalidIndex
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construct the complete publication inventory from the checked graph's

@@ -2,11 +2,12 @@
 /// One original Member's logical constructor overlap and surviving Snapshot.
 /// Quantities are DATA, not semantic admission, a policy or physical backing.
 /// peak includes retained: callers do not add the two envelopes together.
+#derive(Eq, Debug)
 pub(all) struct MemberReadConstructionInventory {
   peak : @environment.RegistryConstructionExtent
   retained : @environment.RegistryConstructionExtent
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn member_extent(

@@ -6,6 +6,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum Issue {
   InvalidLimits
   WorkLimit
@@ -16,7 +17,7 @@ pub(all) enum Issue {
   Construction(@builder.Issue)
   Admission(@expression.Issue)
   UnsupportedCast
-} derive(Debug)
+}
 
 ///|
 pub(all) struct Diagnostic {

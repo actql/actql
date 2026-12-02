@@ -1,11 +1,12 @@
 ///|
 /// Already admitted child contracts are borrowed. Only this original field
 /// assembler's returned fields and its own sequential name/sort work are new.
+#derive(Eq, Debug)
 pub(all) struct ObjectConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn object_construction_inventory(

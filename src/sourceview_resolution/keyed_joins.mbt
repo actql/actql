@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedJoinIssueKind {
   InvalidLimits
   WorkLimit
@@ -7,7 +8,7 @@ pub(all) enum KeyedJoinIssueKind {
   RightJoin(Int)
   UnknownResponseField(Int, String)
   MissingResponseField(Int, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct KeyedJoinIssue {

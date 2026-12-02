@@ -10,11 +10,12 @@ struct PreparedAppendKernel {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AppendIssue {
   InvalidLimits
   PreparationLimit
   InvalidCheckedShape
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_append_kernel(

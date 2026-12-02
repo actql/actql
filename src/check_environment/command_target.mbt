@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CommandTargetIssue {
   InvalidLimit
   WorkLimit
   MissingCommand(String)
   InvalidCommand(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CommandTarget {

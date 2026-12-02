@@ -2,6 +2,7 @@
 /// Actual quantities in one immutable admitted subtree. This is borrowed
 /// Source/index metadata, not a repeated parser, semantic verdict or grant.
 /// UTF16 quantities include original field names and scalar Text only.
+#derive(Eq, Debug)
 pub(all) struct SubtreeConstructionGeometry {
   nodes : Int
   arrays : Int
@@ -14,7 +15,7 @@ pub(all) struct SubtreeConstructionGeometry {
   max_text_utf16 : Int
   total_utf16 : Int64
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read the SAME contiguous admitted preorder span. No child Cursor, Map,

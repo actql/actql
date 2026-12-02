@@ -100,10 +100,11 @@ pub fn key_set_usage(value : KeySet) -> (Int, Int) {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyUse {
   CanonicalOrder
   ScalarIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct KeySelection {

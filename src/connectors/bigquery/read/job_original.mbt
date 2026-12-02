@@ -8,13 +8,14 @@ pub(all) struct JobRecordLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JobRecordIssue {
   InvalidLimits
   Limit
   InvalidRecord
   Closed
   NotOriginalSubmit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Closed DATA only. It cannot restore a JobRead, original Run or permission.

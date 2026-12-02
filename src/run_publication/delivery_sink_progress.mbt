@@ -3,6 +3,7 @@
 /// retained Result is not evidence that a sink accepted them. Environment
 /// adapters offer one bounded chunk, perform the physical write, and then
 /// report the exact confirmed prefix through this state machine.
+#derive(Eq, Debug)
 pub(all) enum DeliverySinkProgressIssue {
   DeliverySinkInvalidLimit
   DeliverySinkClosed
@@ -12,13 +13,14 @@ pub(all) enum DeliverySinkProgressIssue {
   DeliverySinkLimitExceeded
   DeliverySinkSourceIncomplete
   DeliverySinkHashFailure
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DeliverySinkSummary {
   confirmed_bytes : Int64
   delivered_sha256 : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum DeliverySinkFailureObservation {

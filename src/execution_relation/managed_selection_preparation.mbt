@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ManagedSelectionPhase {
   CopyRows
   ValidateRows
@@ -10,7 +11,7 @@ priv enum ManagedSelectionPhase {
   AllocateIndex
   CopyCells
   Complete
-} derive(Eq)
+}
 
 ///|
 /// Conditional occurrence metadata under the existing selection owner. Its

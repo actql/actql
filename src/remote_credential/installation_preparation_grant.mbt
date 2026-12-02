@@ -2,6 +2,7 @@
 /// Runless installation metadata scope DATA. The complete original subject is
 /// retained, not reconstructed from its CID. The installation Owner separately
 /// retains its actual Host/request/Site/credential originals and currentness.
+#derive(Eq, Debug)
 pub(all) struct InstallationPreparationCredentialScope {
   subject : InstallationPreparationSubject
   metadata_occurrence_id : String
@@ -10,7 +11,7 @@ pub(all) struct InstallationPreparationCredentialScope {
   request_method : String
   request_path : String
   resource_origin : String
-} derive(Eq, Debug)
+}
 
 ///|
 struct InstallationPreparationCredentialGrant {

@@ -28,6 +28,7 @@ pub struct ModelIoTicket[T] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelIoAdmissionIssue {
   InvalidLimits
   ForeignInstallation
@@ -42,7 +43,7 @@ pub(all) enum ModelIoAdmissionIssue {
   CleanupPending
   TicketRetired
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Counts use the current ModelResponseProfile's independently declared

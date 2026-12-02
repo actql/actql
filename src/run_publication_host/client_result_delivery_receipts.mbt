@@ -8,12 +8,13 @@ struct ClientResultDeliveryReceipts {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientResultDeliveryReceiptIssue {
   InvalidContainer
   InvalidReceipt(Int, @publication.PublicationContractIssue)
   InvalidOutputDigest
   OutputMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 fn client_delivery_receipt_values(

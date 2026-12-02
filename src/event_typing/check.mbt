@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Policy {
   Drop
   Mark
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum WatermarkThreshold {
@@ -19,6 +20,7 @@ pub(all) enum Options {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateEventValues
   ValidateUniqueIdentities
@@ -31,9 +33,10 @@ pub(all) enum Obligation {
   BindGap(String)
   SessionArithmetic
   SessionIdentity
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -51,7 +54,7 @@ pub(all) enum IssueKind {
   UnknownParameter(String)
   IncompatibleParameter(String)
   Temporal(@temporal.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -69,11 +72,12 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
   work : Int
   nodes : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedEvent {

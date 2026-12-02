@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct WriteCollectionRequestLimits {
   max_path_bytes : Int
   max_target_bytes : Int
@@ -6,9 +7,10 @@ pub(all) struct WriteCollectionRequestLimits {
   max_nodes : Int
   max_depth : Int
   max_rows : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteCollectionRequestIssue {
   InvalidLimits
   InvalidVersion
@@ -19,7 +21,7 @@ pub(all) enum WriteCollectionRequestIssue {
   DuplicateTarget
   InvalidBody
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct WriteCollectionItem {

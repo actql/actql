@@ -17,13 +17,14 @@ pub(all) struct ClientNativeLocalRuntimeMember {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientNativeLocalRuntimeIssue {
   InvalidIdentity
   InvalidManifest
   InvalidMember
   InvalidClosure
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror ProductRuntimeFailure {

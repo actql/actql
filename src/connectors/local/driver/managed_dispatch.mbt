@@ -242,6 +242,7 @@ pub struct LocalManagedRelationSnapshot {
 }
 
 ///|
+#derive(Eq)
 priv enum SnapshotPhase {
   Saving
   Saved
@@ -250,7 +251,7 @@ priv enum SnapshotPhase {
   Restored
   Finished
   Failed
-} derive(Eq)
+}
 
 ///|
 pub struct LocalManagedDispatchOperations[T] {

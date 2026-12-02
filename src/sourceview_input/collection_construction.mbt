@@ -4,12 +4,13 @@
 /// A failed reader returns only its typed issue; its partially constructed
 /// owners remain covered until that call returns. Original Source/tree/names
 /// and supplied Limits are borrowed and separately backed by their owner.
+#derive(Eq, Debug)
 pub(all) struct CollectionConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn collection_geometry_fits(g : CollectionConstructionGeometry) -> Bool {

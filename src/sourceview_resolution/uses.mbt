@@ -1,17 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum UseIssue {
   InvalidLimits
   WorkLimit
   ForeignResults
-} derive(Eq, Debug)
+}
 
 ///|
 /// A syntactic consumer position, not a selected acquisition strategy.
+#derive(Eq, Debug)
 pub(all) enum SourceUse {
   StepInput(Int, @pipeline.InputRole)
   JoinRight(Int)
   ResultInput(Int)
-} derive(Eq, Debug)
+}
 
 ///|
 struct PipelineUses {

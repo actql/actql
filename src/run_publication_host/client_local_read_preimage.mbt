@@ -10,10 +10,11 @@ pub(all) enum ClientLocalReadEvidenceValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalReadPreimageIssue {
   CapacityExceeded
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Preserve the original Native 16384/256/8 envelope and canonical UTF-16 key

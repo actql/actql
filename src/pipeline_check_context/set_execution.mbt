@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SetRowsRule {
   AdmitBothInputs
   CompareCompleteTypedRows
@@ -6,7 +7,7 @@ pub(all) enum SetRowsRule {
   BoundOutputByLeftInput
   RetainIdentityAndCompleteness
   RequireComparisonResources
-} derive(Eq, Debug)
+}
 
 ///|
 /// Semantics over exact captured operand occurrences. These checks neither
@@ -23,11 +24,12 @@ pub struct SetRowsCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SetComparisonResource {
   ComparisonWork
   RetainedComparisonState
   InputAndTemporaryBytes
-} derive(Eq, Debug)
+}
 
 ///|
 /// The selected physical implementation must bind enforceable finite limits for

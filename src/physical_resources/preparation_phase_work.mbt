@@ -1,6 +1,7 @@
 ///|
 /// Named constructor phases of one preparation, not session issuance counts.
 /// Repeated cells/fields belong to one phase's proof-derived work envelope.
+#derive(Eq, Debug)
 pub(all) enum PreparationWorkPhase {
   HeaderInspection
   OwnDataScan
@@ -64,9 +65,10 @@ pub(all) enum PreparationWorkPhase {
   HttpInputPreflight
   NormalizationAudit
   AuthoringContext
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationWorkIssue {
   ForeignOriginal
   WrongPhase
@@ -75,17 +77,18 @@ pub(all) enum PreparationWorkIssue {
   InvalidWork
   WorkLimit
   Stopping
-} derive(Eq, Debug)
+}
 
 ///|
 /// Same narrow/wide phase-work construction envelope: original state/live
 /// cell, two original closures, receipt, active Some and returned carriers.
 /// This is constructor DATA, not work credit, a tariff or a Resource Owner.
+#derive(Eq, Debug)
 pub(all) struct PreparationWorkConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 let preparation_work_construction : PreparationWorkConstructionInventory = {
@@ -128,11 +131,12 @@ struct PreparationPhaseWorkContinuation64 {
 }
 
 ///|
+#derive(Eq)
 priv enum PreparationWorkState {
   Executing
   Returned
   Closed
-} derive(Eq)
+}
 
 ///|
 priv struct PreparationPhaseWorkState[I, P] {

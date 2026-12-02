@@ -190,10 +190,11 @@ priv enum LocalSavedReadPlanState {
 }
 
 ///|
+#derive(Eq)
 pub(all) enum LocalSavedReadOperation {
   ReadResult
   ObserveDeliveryAttempt
-} derive(Eq)
+}
 
 ///|
 pub(all) struct LocalSavedReadRequest {

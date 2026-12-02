@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApplicationClosureIssue {
   InvalidLimits
   CoverageCount(expected~ : Int, actual~ : Int)
@@ -23,7 +24,7 @@ pub(all) enum ApplicationClosureIssue {
   ForeignInputOwner(Int, Int, Int)
   ForeignProducerCollection(Int, Int)
   ForeignGraphDependency(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Coverage of supported capacity applications at every producer occurrence.

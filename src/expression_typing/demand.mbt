@@ -1,18 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct DemandLimits {
   max_work : Int
   max_text_bytes : Int
   max_links : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DemandIssue {
   InvalidLimits
   BudgetExceeded
   InvalidNode
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DemandTestKind {
   IsTrue
   NotTrue
@@ -21,21 +24,23 @@ pub(all) enum DemandTestKind {
   // simple CASE's already evaluated selector in the same frame.
   CaseMatch
   CaseNoMatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// A test of an already evaluated node in the same expression frame.
+#derive(Eq, Debug)
 pub struct DemandTest {
   node_index : Int
   kind : DemandTestKind
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DemandUsage {
   work : Int
   text_bytes : Int
   links : Int
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct DemandAddress {

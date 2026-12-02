@@ -1,5 +1,6 @@
 ///|
 /// Physical envelopes, not a reservation or a simultaneous-retention proof.
+#derive(Eq, Debug)
 pub(all) struct ModelResponseProfileLimits {
   request_bytes : Int
   response_bytes : Int
@@ -16,16 +17,17 @@ pub(all) struct ModelResponseProfileLimits {
   adapter_workspace_bytes : Int
   active_slots : Int
   unsettled_slots : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// An exact SDK dependency-closure original, not an SDK model object.
+#derive(Eq, Debug)
 pub(all) struct ModelResponseProfileSDK {
   package_name : String
   version : String
   interface : String
   lock_artifact_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Facts supplied by the existing trusted installation boundary. Constructing

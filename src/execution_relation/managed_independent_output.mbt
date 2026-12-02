@@ -3,12 +3,13 @@
 /// generation. Checked values are immutable; row/column occurrence arrays are
 /// copied so the new generation no longer borrows the producer bridge or its
 /// source material. This establishes no logical content identity.
+#derive(Eq, Debug)
 pub(all) enum ManagedIndependentOutputIssue {
   Unavailable
   UnsupportedRepresentation
   Limit
   Control(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn copy_completed_output_independent(

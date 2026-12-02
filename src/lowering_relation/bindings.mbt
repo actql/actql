@@ -13,18 +13,20 @@ struct BoundPrepared {
 ///|
 /// Profiles already selected by the enclosing checked Program. This is a
 /// lowering input, not proof of backend capability or an execution permit.
+#derive(Eq, Debug)
 pub(all) struct ExpressionProfileAdmission {
   text_time : Bool
   veca : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BindingIssueKind {
   InvalidBindingLimits
   BindingOwnerMismatch
   MissingBindings
   BindingBudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct BindingIssue {

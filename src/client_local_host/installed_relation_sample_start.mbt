@@ -514,12 +514,13 @@ pub fn installed_relation_sample_debug_task_pause(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InstalledRelationSampleNextInputIssue {
   NextInputForeignOriginal
   NextInputStalePause
   NextInputWorkLimit
   NextInputCapacity(@resources.LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind the selected Next input to an original retained producer on the same

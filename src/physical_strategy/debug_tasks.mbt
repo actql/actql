@@ -1,11 +1,12 @@
 ///|
 /// A requested Debug boundary is a physical capability, not a language rule.
 /// Normal preparation keeps its original fusion strategy and GraphIssue.
+#derive(Eq, Debug)
 pub(all) enum DebugTaskGraphIssue {
   Graph(GraphIssue)
   BoundaryUnavailable(Int, Int)
   InputBoundaryUnavailable(Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Prepare physical per-operation tasks BEFORE this Run's compilation and any

@@ -2,6 +2,7 @@
 /// Compilation controls, not runtime capacity contracts or physical budgets.
 /// The same selected ceiling can bound several independent traversals; it does
 /// not combine their different meters or replace aggregate work accounting.
+#derive(Eq, Debug)
 pub(all) struct CompileLimits {
   work : Int
   artifacts : CompileArtifactLimits
@@ -10,18 +11,20 @@ pub(all) struct CompileLimits {
   values : CompileValueLimits
   policy : CompilePolicyLimits
   patterns : CompilePatternLimits
-} derive(Eq, Debug)
+}
 
 ///|
 /// Aggregate generated/admitted artifact accounting used by Program checking.
 /// Depth is a per-traversal maximum, never an additive node counter.
+#derive(Eq, Debug)
 pub(all) struct CompileArtifactLimits {
   bytes : Int
   nodes : Int
   depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompileStructureLimits {
   stages : Int
   steps : Int
@@ -32,9 +35,10 @@ pub(all) struct CompileStructureLimits {
   references : Int
   requirements : Int
   tokens : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompileTraversalLimits {
   nodes : Int
   depth : Int
@@ -43,28 +47,31 @@ pub(all) struct CompileTraversalLimits {
   name_bytes : Int
   pointer_units : Int
   comparison_pairs : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompileValueLimits {
   nodes : Int
   depth : Int
   text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompilePolicyLimits {
   bytes : Int
   nodes : Int
   depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompilePatternLimits {
   bytes : Int
   nodes : Int
   depth : Int
-} derive(Eq, Debug)
+}
 
 ///|
 fn compile_limits_valid(limits : CompileLimits) -> Bool {

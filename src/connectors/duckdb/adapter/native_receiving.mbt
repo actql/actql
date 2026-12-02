@@ -1,8 +1,9 @@
 ///|
+#derive(Eq)
 pub(all) enum NativeReceiptRole {
   ValidationScan
   NativeResult
-} derive(Eq)
+}
 
 ///|
 pub(all) enum NativeReceivingIssue {

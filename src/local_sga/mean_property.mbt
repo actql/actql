@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum MeanPropertyPhase {
   AwaitMeanSample
   CompareMeanValue
@@ -6,9 +7,10 @@ priv enum MeanPropertyPhase {
   FinishMeanValue
   AdmitMeanValue
   MeanPropertyTerminal
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanPropertyIssue {
   InvalidMeanProperty
   MeanPropertyConflict
@@ -18,7 +20,7 @@ pub(all) enum MeanPropertyIssue {
   MeanPropertyValueLimit
   MeanPropertyArithmetic(@exact.Issue)
   MeanPropertyEquality(@value.CompleteEqualityIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One field of one retained identity. The enclosing Graph owner supplies

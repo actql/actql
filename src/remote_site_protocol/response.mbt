@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteDispatchResponseKind {
   DispatchReply
   StatusReply
-} derive(Eq, Debug)
+}
 
 ///|
 /// A transport response is an authenticated observation candidate. It does

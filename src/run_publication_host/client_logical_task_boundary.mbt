@@ -15,10 +15,11 @@ priv struct ClientLogicalTaskBoundaryOriginal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLogicalBoundaryUnavailable {
   FusedPhysicalTask
   NoLogicalOperation
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ClientLogicalTaskBoundaryProjection {
@@ -27,6 +28,7 @@ pub enum ClientLogicalTaskBoundaryProjection {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLogicalTaskBoundaryIssue {
   NoCurrentBoundary
   ForeignOriginal
@@ -35,7 +37,7 @@ pub(all) enum ClientLogicalTaskBoundaryIssue {
   MissingOriginalOccurrence
   Encoding(@encode.EncodeFailure)
   Boundary(@strategy.CapturedTaskBoundaryIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read the installed hook on this SAME Run, then transfer only an independent

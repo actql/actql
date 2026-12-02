@@ -11,6 +11,7 @@ priv struct TextArgumentsState {
 }
 
 ///|
+#derive(Eq)
 priv enum TextFunctionKind {
   TextLength
   TextByteLength
@@ -48,7 +49,7 @@ priv enum TextFunctionKind {
   TextParseTimestamp
   TextTryPatternedTimestamp
   TextFormatTimestamp
-} derive(Eq)
+}
 
 ///|
 fn is_trim_text_function(kind : TextFunctionKind) -> Bool {

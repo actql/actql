@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolResource {
   InputAndGroupingWork
   FoldWork
   MemberOrderingWork
   ValueAndTemporaryBytes
   RetainedPoolState
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct PoolCheck {

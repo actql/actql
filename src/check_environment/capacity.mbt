@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapacityIssue {
   InvalidLimits
   MissingCapacity
   InvalidComponent
   BudgetExceeded
   Policy(@policy.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct Capacity {

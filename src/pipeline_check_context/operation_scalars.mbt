@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationScalarIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner(Int)
   MissingBindings(Int)
   InvalidValue(Int, @pipeline.OperationScalarDemand)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationScalarValue {
   Integer(Int64)
   Fraction(Double)
@@ -15,7 +17,7 @@ pub(all) enum OperationScalarValue {
   DurationMilliseconds(Int64)
   Milliseconds(Int64)
   Timestamp(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationScalarResolution {

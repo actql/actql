@@ -12,6 +12,7 @@ struct PublicationContract {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationContractIssue {
   UnknownContract
   InvalidLimits
@@ -25,9 +26,10 @@ pub(all) enum PublicationContractIssue {
   IdentityMismatch
   ConditionalField(String)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationTransitionIssue {
   WrongContract
   AttemptMismatch
@@ -35,9 +37,10 @@ pub(all) enum PublicationTransitionIssue {
   PriorRecordMismatch
   StateMismatch
   UncommittedNotConfirmed
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeliveryTransitionIssue {
   DeliveryWrongContract
   DeliveryAttemptMismatch
@@ -45,9 +48,10 @@ pub(all) enum DeliveryTransitionIssue {
   DeliveryPriorRecordMismatch
   DeliveryStateMismatch
   ConfirmedBytesDecreased
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunPublicationChainIssue {
   ChainWrongContract(String)
   ChainRunDefinitionMismatch
@@ -60,7 +64,7 @@ pub(all) enum RunPublicationChainIssue {
   ChainResultDefinitionMismatch(String)
   ChainArtifactMismatch(String)
   ChainEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum FieldRule {

@@ -39,13 +39,15 @@ pub enum ExpressionBody {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum VectorMetric {
   Cosine
   Dot
   L2
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnaryOperator {
   Negate
   Not
@@ -97,9 +99,10 @@ pub(all) enum UnaryOperator {
   TryTimestamp
   Nfkc
   CaseFold
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BinaryOperator {
   Add
   Subtract
@@ -145,9 +148,10 @@ pub(all) enum BinaryOperator {
   TryPatternedTimestamp
   FormatTimestamp
   RegexMatch
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManyOperator {
   And
   Or
@@ -184,18 +188,20 @@ pub(all) enum ManyOperator {
   DateBoundaryDifference
   DateIntervalAddition
   MakeDate
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ExpressionLimits {
   max_nodes : Int
   max_work : Int
   max_depth : Int
   max_literal_nodes : Int
   max_literal_text_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionIssueKind {
   InvalidExpressionLimits
   ExpressionBudgetExceeded
@@ -207,7 +213,7 @@ pub(all) enum ExpressionIssueKind {
   ExpressionNotImplemented(String)
   LiteralAdmission(@value.Issue)
   JsonLiteralAdmission(@value.JsonLiteralIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ExpressionIssue {

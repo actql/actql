@@ -14,6 +14,7 @@ struct PreparedCalendar {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarIssue {
   InvalidCalendarLimits
   InvalidCalendarWiring
@@ -22,7 +23,7 @@ pub(all) enum CalendarIssue {
   InvalidCalendarParameter(String)
   CalendarRange(@calendar_options.IssueKind)
   CalendarTimestampPrecisionUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn calendar_endpoint(

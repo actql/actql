@@ -6,6 +6,7 @@ pub(all) struct NotionQueryLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionQueryIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum NotionQueryIssue {
   InvalidProperty(String)
   UnsupportedEntry(String)
   IncompleteQuery
-} derive(Eq, Debug)
+}
 
 ///|
 /// Vendor DATA under the original property, not an admitted logical cell,

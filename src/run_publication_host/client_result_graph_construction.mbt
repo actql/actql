@@ -4,6 +4,7 @@
 /// Dependency projections have zero root extents: they expose no Named Result.
 /// This is construction DATA, not selection of either graph branch, a contract,
 /// or evidence that a producer/Result correspondence has been admitted.
+#derive(Eq, Debug)
 pub(all) struct ClientResultGraphConstruction {
   pipeline : (Int, Int, Int)
   node : (Int, Int, Int)
@@ -11,7 +12,7 @@ pub(all) struct ClientResultGraphConstruction {
   root : (Int, Int, Int)
   parts : (Int, Int, Int)
   direct_root : (Int, Int, Int)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Measure the original projection/order serializers before allocating their

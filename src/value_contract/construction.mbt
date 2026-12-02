@@ -1,5 +1,6 @@
 ///|
 /// Unbounded primitive contracts; this does not infer a type from a value.
+#derive(Eq, Debug)
 pub(all) enum Primitive {
   StringType
   NumberType
@@ -9,7 +10,7 @@ pub(all) enum Primitive {
   JsonType
   Signed64Type
   BytesType
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn primitive(kind : Primitive, nullable~ : Bool) -> Contract {
@@ -181,6 +182,7 @@ pub fn array_contract(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConstructionIssue {
   InvalidConstructionLimits
   ConstructionLimit
@@ -188,7 +190,7 @@ pub(all) enum ConstructionIssue {
   NonCanonicalConstructionName(String)
   InvalidConstructionUnicode
   DuplicateConstructionName(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Assembles already admitted children without traversing them again. Limits

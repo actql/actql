@@ -6,6 +6,7 @@ pub(all) struct Limits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   WorkLimit
@@ -15,7 +16,7 @@ pub(all) enum IssueKind {
   DuplicateSelector(String)
   Unresolved
   Ambiguous(Array[String])
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Issue {
@@ -25,10 +26,11 @@ pub(all) struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Selection {
   Explicit
   SoleView
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Owner {

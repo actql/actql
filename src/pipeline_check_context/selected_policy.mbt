@@ -1,19 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SelectedPolicyIssue {
   InvalidLimits
   ForeignEnvironment
   PolicyMismatch
   LookupExecution(@environment.LookupExecutionIssueKind)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SelectedPolicyUsage {
   work : Int
   text_bytes : Int
   local_input_nodes : Int
   policy_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct SelectedPolicyContext {

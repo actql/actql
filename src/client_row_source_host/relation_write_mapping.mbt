@@ -1,24 +1,26 @@
 ///|
 /// Closed operation DATA for a Mapping of the original declared Relation.
 /// Static support does not issue a current grant, Preview or dispatch claim.
+#derive(Eq, Debug)
 pub(all) enum RowRelationWriteKind {
   RelationCreate
   RelationUpdate
   /// Original physical identity field and the additional update permission.
   RelationKeyUpsert(native_identity~ : String, update_permission~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The connector supplies its original writable/required facts. Common checks
 /// them against the retained Relation; it does not derive provider permission
 /// or writable support merely from a readable carrier.
+#derive(Eq, Debug)
 pub(all) struct RowRelationWriteSpec {
   kind : RowRelationWriteKind
   writable_fields : Array[String]
   required_fields : Array[String]
   permission : String
   approval : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Copied names from this Owner's immutable Mapping body, not escaped mutable

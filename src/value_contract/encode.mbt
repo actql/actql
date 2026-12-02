@@ -21,11 +21,12 @@ priv enum Emission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JsonSchemaIssue {
   Unsupported
   Limit
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Initial strict structured-output profile. This is a read-only projection,

@@ -1,10 +1,11 @@
 ///|
 /// Physical operation results only, not another Run or journal state machine.
+#derive(Eq)
 pub(all) enum NativeLocalJournalCaptureOperation {
   OpenCapturedJournal
   ObserveCapturedJournal
   CloseCapturedJournal
-} derive(Eq)
+}
 
 ///|
 priv enum NativeLocalJournalCaptureOpening {

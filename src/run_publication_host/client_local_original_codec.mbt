@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalOriginalCodecIssue {
   Encoding
   InvalidOriginal
   ConfigurationLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Pure encoding of the existing ordered Local custody preimages.

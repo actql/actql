@@ -1,24 +1,27 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct IncomingLimits {
   max_work : Int
   max_name_units : Int
   max_requirements : Int
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingIssue {
   InvalidLimits
   BudgetExceeded
   InconsistentSource
   MissingProducer(Int, String)
   MissingResult(Int, String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingMilestone {
   Accepted
   Completed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Requirements, not proof of successful execution or admitted receipts.

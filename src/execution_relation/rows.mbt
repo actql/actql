@@ -38,6 +38,7 @@ pub(all) enum RowIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AnalyticEnvelopeScope {
   InputWireBytes
   OutputWireBytes
@@ -45,14 +46,15 @@ pub(all) enum AnalyticEnvelopeScope {
   FrameMemberships
   OutputRows
   Measurement
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestEnvelopeScope {
   GroupedBytes
   AttachedBytes
   Measurement
-} derive(Eq, Debug)
+}
 
 ///|
 /// Keep execution-resource exhaustion distinct from semantic expression

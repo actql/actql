@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingObligation {
   ValidateCompleteRankingInputs
   ValidateUniqueQueryCandidatePerInput
@@ -13,7 +14,7 @@ pub(all) enum RankingObligation {
   ResolveRankingResources
   ResolveRankingProfile
   DeriveOutputScoreEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedRanking {

@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelOriginalOriginIssue {
   Unavailable
   ForeignRun
   OriginMismatch(String)
   Layout(ClientModelPreparationLayoutIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Check only the eleven checked Run/plan/selected-layout origin fields. This

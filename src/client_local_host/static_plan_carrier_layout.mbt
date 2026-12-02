@@ -2,12 +2,13 @@
 /// Portable measurement working geometry only. Original checked Carrier DATA
 /// never grants memory or changes a selected policy. The actual adapter must
 /// reserve it before measurement, and independently back raw constructor ends.
+#derive(Eq)
 pub(all) struct ClientStaticPlanCarrierMeasurementLayout {
   execution_cost : Int64
   string_utf16_units : Int64
   reference_array_slots : Int64
   map_bucket_slots : Int64
-} derive(Eq)
+}
 
 ///|
 // Construction DATA only. The caller backs the scalar scan and these quote

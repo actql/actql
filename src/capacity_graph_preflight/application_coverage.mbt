@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApplicationCoverageIssue {
   InvalidLimits
   ForeignProgram
@@ -7,7 +8,7 @@ pub(all) enum ApplicationCoverageIssue {
   MissingTraversalApplications(Int)
   Source(SourceCoverageIssue)
   Consumer(ConsumerCoverageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Combined supported source/application and limit-consumer coverage.

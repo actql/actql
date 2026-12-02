@@ -11,6 +11,7 @@ pub(all) struct CalendarRespondLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarRespondIssue {
   InvalidLimits
   CapacityExceeded
@@ -21,7 +22,7 @@ pub(all) enum CalendarRespondIssue {
   AmbiguousParticipant
   InvalidResponse
   InvalidMarker
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CalendarRespondRequest {
@@ -31,6 +32,7 @@ pub struct CalendarRespondRequest {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CalendarRespondInfo {
   calendar_id : String
   event_id : String
@@ -39,7 +41,7 @@ pub(all) struct CalendarRespondInfo {
   response : String
   marker : String
   target_sha256 : String
-} derive(Eq, Debug)
+}
 
 ///|
 fn respond_required_text(value : @decode.ObjectView, name : String) -> String? {

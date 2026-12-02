@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Direction {
   Asc
   Desc
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NullPlacement {
   First
   Last
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Key {
@@ -22,10 +24,11 @@ pub struct Key {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidOrder
   Decode(@decode.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

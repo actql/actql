@@ -34,12 +34,13 @@ pub(all) enum InstalledTaskContinuationReadIssue {
 }
 
 ///|
+#derive(Eq)
 pub(all) struct InstalledRestoredTaskOccurrence {
   start_revision : Int
   control_revision : Int
   generation : Int
   attempt : Int
-} derive(Eq)
+}
 
 ///|
 /// The Store read funds its own buffers. This quotation covers the separate

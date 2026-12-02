@@ -17,9 +17,10 @@ pub(all) struct ClientCheckpointJournalRecord {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientCheckpointJournalIssue {
   InvalidMaterial
-} derive(Eq, Debug)
+}
 
 ///|
 fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {

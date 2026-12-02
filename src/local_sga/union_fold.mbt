@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum UnionFoldPhase {
   ScanUnionElements
   CompareUnionPrevious
@@ -14,9 +15,10 @@ priv enum UnionFoldPhase {
   AppendUnionRecord
   FinishUnionFold
   UnionFoldFinished
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionIssue {
   InvalidUnionFold
   UnionInputUnavailable
@@ -27,7 +29,7 @@ pub(all) enum UnionIssue {
   UnionFoldStorage(@storage.Issue)
   UnionOutput(@graph.Issue)
   UnionExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One private fold on the existing Graph Store builder. The enclosing managed

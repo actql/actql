@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum InputIssue {
   InvalidLimits
   StageCount
   ForeignStage(Int)
   InconsistentUsage
   BudgetExceeded(Int)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InputUsage {
   work : Int
   text_bytes : Int
   local_input_nodes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 struct InputContexts {

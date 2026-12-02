@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientExplanationProjectionIssue {
   Original(ClientInteractivePlanIssue)
   InvalidReadLimits
   MalformedCheckedExpression
   Encoding(@encode.EncodeFailure)
-} derive(Eq, Debug)
+}
 
 ///|
 fn explanation_text(

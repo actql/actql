@@ -6,6 +6,7 @@ pub(all) struct WriteBodyLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteBodyIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,7 +22,7 @@ pub(all) enum WriteBodyIssue {
   SubsecondTimestamp(String)
   /// A written or observed decimal has a nonzero digit beyond its scale.
   ValueBeyondScale(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One bounded row body. This is not an Effect admission or permission

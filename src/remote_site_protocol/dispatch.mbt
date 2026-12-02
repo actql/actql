@@ -121,6 +121,7 @@ struct RemoteManagedOutputMeasurement {
 
 ///|
 /// Physical execution observations and common completion are different facts.
+#derive(Eq, Debug)
 pub(all) enum RemoteExecutionState {
   Accepted
   Provisioning
@@ -129,19 +130,21 @@ pub(all) enum RemoteExecutionState {
   ExecutionFailed
   ExecutionCancelled
   ExecutionUnknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// Evidence progression is independent from physical execution progression.
+#derive(Eq, Debug)
 pub(all) enum RemoteEvidenceState {
   NoEvidence
   OutputRetained(String, String)
   EvidenceDurable(String, String, String)
   EvidenceRejected
-} derive(Eq, Debug)
+}
 
 ///|
 /// Holdings and cleanup remain independent from execution and evidence.
+#derive(Eq, Debug)
 pub(all) enum RemoteCleanupState {
   CleanupActive
   CleanupReleasing
@@ -149,15 +152,17 @@ pub(all) enum RemoteCleanupState {
   CleanupUnknown
   CleanupForceLost
   CleanupRecoveredAfterLoss
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DispatchAcceptance {
   NewDispatch
   ExistingDispatch
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DispatchIssue {
   InvalidJournal
   InvalidDispatch
@@ -176,7 +181,7 @@ pub(all) enum DispatchIssue {
   ObservationHistoryCapacityExceeded
   ObservationAdmissionClosed
   ObservationHistoryRequired
-} derive(Eq, Debug)
+}
 
 ///|
 /// A journal record keeps historical facts while current availability changes.

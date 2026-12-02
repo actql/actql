@@ -28,17 +28,20 @@ struct EffectProgramRunPreview {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectProgramRunPreviewIssue {
   Static(EffectProgramStaticPreviewIssue)
   Run(@run_publication.EffectPreviewRunBindingIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectProgramRunIssue {
   Binding(@run_publication.RunProgramBindingIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectProgramStaticPreviewIssue {
   ForeignProgramDefinition
   ForeignProgramSemantics
@@ -47,7 +50,7 @@ pub(all) enum EffectProgramStaticPreviewIssue {
   LimitWorkExceeded
   Inventory(@results.EffectPreviewStaticInventoryIssue)
   PlanInventory(@results.EffectPlanInventoryIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolve only the author's Effect scope guard from the admitted Program

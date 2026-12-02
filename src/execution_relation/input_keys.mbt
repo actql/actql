@@ -2,6 +2,7 @@
 /// Admitted, homogeneous key fields keep their type domains. Arrays used as
 /// compound keys are private and never mutated while retained by the map.
 /// Retirement removes each map key before clearing its owned tuple.
+#derive(Eq, Hash)
 priv enum KeyAtom {
   KeyNumber(Double)
   KeyBoolean(Bool)
@@ -11,7 +12,7 @@ priv enum KeyAtom {
   KeyDecimal(String, Int)
   KeyReference(String)
   KeySigned64(Int64)
-} derive(Eq, Hash)
+}
 
 ///|
 pub(all) enum InputKeyIssue {

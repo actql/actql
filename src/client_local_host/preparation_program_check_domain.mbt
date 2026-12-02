@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ProgramCheckPreparationPhase {
   BindingInitial
   BindingQuoted
@@ -119,7 +120,7 @@ priv enum ProgramCheckPreparationPhase {
   Transferred
   Failed
   Retired
-} derive(Eq)
+}
 
 ///|
 priv struct ProgramCheckArguments {

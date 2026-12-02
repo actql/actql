@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -7,15 +8,16 @@ pub(all) enum Issue {
   OutputCeiling
   ReplacementCeiling
   InvalidPatternMode
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Origin {
   ValueContract
   KnownValue
   RuntimePreflight
   DerivedOutput
-} derive(Eq, Debug)
+}
 
 ///|
 struct Input {

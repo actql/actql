@@ -2,12 +2,13 @@
 /// Installed realization limits, not authored mean semantics. Exact work is
 /// the cumulative number of calls to the existing exact reduction primitives;
 /// coefficient bits bound each primitive's atomic input and scratch growth.
+#derive(Eq, Debug)
 pub(all) struct MeanLimits {
   max_samples : Int
   max_exact_operations : Int
   max_coefficient_bits : Int
   max_temporary_bytes : Int
-} derive(Eq, Debug)
+}
 
 ///|
 /// Private reservation retained by the execution owner until stopped cleanup.
@@ -23,12 +24,13 @@ struct MeanReservation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanResourceIssue {
   InvalidMeanLimits
   MeanSampleLimit
   MeanTemporaryLimit
   MeanWorkspaceLimit
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn mean_limits_valid(profile : MeanLimits) -> Bool {

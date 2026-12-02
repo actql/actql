@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingRowFieldsIssue {
   InvalidLimits
   WorkLimit
   InvalidRowMapping
   NonWritableField(String)
   MissingRequiredField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MappingRowFields {

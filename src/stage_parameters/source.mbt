@@ -9,6 +9,7 @@ struct Source {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   Declarations(@parameter.Issue)
   InvalidStage
@@ -18,7 +19,7 @@ pub(all) enum Issue {
   InputCountMismatch
   ForeignInput(String)
   Collection(@collection.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CollectedStage {

@@ -1,11 +1,12 @@
 ///|
 /// Original unqualified field assembly used by admitted Carrier declarations.
 /// Children are already checked and borrowed; this DATA is not type admission.
+#derive(Eq, Debug)
 pub(all) struct SchemaConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn unqualified_presence_construction_inventory(

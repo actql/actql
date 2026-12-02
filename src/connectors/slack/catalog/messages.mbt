@@ -10,6 +10,7 @@ pub(all) struct SlackMessagePageLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackMessagePageIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,7 +23,7 @@ pub(all) enum SlackMessagePageIssue {
   HistoryUnavailable
   ForeignRepliesRequest
   InconsistentThread
-} derive(Eq, Debug)
+}
 
 ///|
 // One original bounded vendor page, not a complete history/thread selection,

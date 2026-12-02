@@ -1,6 +1,7 @@
 ///|
 /// An external read failure is evidence of an incomplete observation, never
 /// proof that the named resource does not exist.
+#derive(Eq, Debug)
 pub(all) enum DescribeFailure {
   PermissionDenied
   RateLimited
@@ -12,7 +13,7 @@ pub(all) enum DescribeFailure {
   /// is an observed outcome, still not proof that the Resource does not
   /// exist for another principal or later.
   NotFound
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum ResourceDescribeOutcome {
@@ -22,13 +23,14 @@ pub(all) enum ResourceDescribeOutcome {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogSyncIssue {
   AlreadyFinished
   WrongResource
   NoPendingResource
   Incomplete
   Describe(DescribeIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A single bounded catalog-sync occurrence. The adapter supplies HTTP bytes
