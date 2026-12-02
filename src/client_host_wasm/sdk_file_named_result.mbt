@@ -307,7 +307,6 @@ fn advance_sdk_file_result_export(
   record : StoredResultExport,
   file : StoredSDKFileNamedResult,
   quantum : Int,
-  feed~ : Bool,
 ) -> Int {
   if value.closing || record.closing || record.stream is Some(_) {
     return -5
@@ -322,12 +321,6 @@ fn advance_sdk_file_result_export(
     return result_export_issue_code(issue)
   }
   guard file.preparation is Some(preparation) else { return -7 }
-  if feed && preparation.inputs_ready() {
-    return 0
-  }
-  if !feed && !preparation.inputs_ready() {
-    return -7
-  }
   let checked = check_sdk_file_result_current(value, file)
   if checked != 0 {
     return sdk_file_result_failure(record, FileCurrent(checked))

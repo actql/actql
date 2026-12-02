@@ -582,7 +582,7 @@ fn extract_run_policy_wire(
   row : @sqlite.NativeJournalValue,
   requested : @host.ClientRequestIdentity,
 ) -> Result[(String?, RunPolicyRequestComparison), NativeClientRunJournalIssue] {
-  let record = match read_run_record_in_mode(row, DeferPublicationWire) {
+  let record = match read_run_record_in_mode(row, @host.DeferPublicationWire) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

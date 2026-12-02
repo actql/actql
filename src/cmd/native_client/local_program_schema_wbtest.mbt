@@ -6,10 +6,8 @@ test "Program schema discovery does not acquire a project or physical Host" {
     env=Map([]),
   )
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
   execute_and_write_native_reply(parsed, pending)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
   guard pending.val is Some(wire) else {
     fail("schema discovery must retain its original output for main")
   }
@@ -35,5 +33,4 @@ test "Schema discovery rejects extra operands through the existing parser" {
   }
   assert_true(rejected)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }

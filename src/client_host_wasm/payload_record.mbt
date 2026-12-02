@@ -12,6 +12,7 @@ priv struct StoredPayloadRecord {
   source : StoredPayloadRecordSource
   mut saved_row : (Int64, Bytes)?
   mut saved_allocation : (Int64, Bytes, @payload.PublicationPayloadAllocation)?
+  mut saved_transport_capacity : @resources.CapacityReservation?
   mut restore_invoked : Bool
   mut pending : Bool
   slot : @buffers.BufferSlot
@@ -19,6 +20,9 @@ priv struct StoredPayloadRecord {
   mut produced : Bool
   mut begun : Bool
   mut confirmed : Bool
+  // The descriptor and initial evidence may use the same physical Read.
+  mut saved_descriptor_reader : Int64
+  // This identifies the exact metadata loan for initial reader evidence.
   mut closing : Bool
 }
 
@@ -38,7 +42,8 @@ pub fn reserve_payload_record(
       LiveRequest
     }
     _ => {
-      guard saved_result_export_parent(value, request) is Some((parent, saved)) else {
+      guard saved_result_export_parent(value, request, awaiting_descriptor=true)
+        is Some((parent, saved)) else {
         return -2
       }
       SavedResult(parent, saved)
@@ -73,6 +78,7 @@ pub fn reserve_payload_record(
     source,
     saved_row: None,
     saved_allocation: None,
+    saved_transport_capacity: None,
     restore_invoked: false,
     pending: false,
     slot,
@@ -80,6 +86,7 @@ pub fn reserve_payload_record(
     produced: false,
     begun: false,
     confirmed: false,
+    saved_descriptor_reader: 0L,
     closing: false,
   }
   value.copies[handle] = (slot, physical_ticket)
@@ -124,11 +131,9 @@ pub fn produce_payload_record(
   current_configuration : Int,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
-    value.payload_records.get(handle) is Some(record) else {
+    value.payload_records.get(handle) is Some(record) &&
+    record.source is LiveRequest else {
     return -2
-  }
-  if record.source is SavedResult(_, _) {
-    return produce_saved_payload_record(value, record, current_configuration)
   }
   guard value.payload_requests.get(record.request)
     is Some({ closing: false, request: Some(request), .. }) else {
@@ -307,6 +312,12 @@ pub fn close_payload_record(nonce : Int64, handle : Int) -> Int {
   }
   if record.begun && !record.confirmed {
     return -9
+  }
+  if record.saved_transport_capacity is Some(reservation) {
+    match @resources.settle_capacity(value.root, reservation) {
+      Ok(_) => record.saved_transport_capacity = None
+      Err(_) => return -9
+    }
   }
   let result = status(@buffers.close_buffer(value.pool, record.slot))
   if result == 0 {

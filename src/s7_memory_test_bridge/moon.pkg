@@ -1,0 +1,6 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/run_publication_host" @publication_host,
+  "moonbitlang/core/encoding/utf8",
+}

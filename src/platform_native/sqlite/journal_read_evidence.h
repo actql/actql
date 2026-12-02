@@ -104,16 +104,10 @@ int32_t actql_native_client_read_evidence_install(
   return state == 1 ? 0 : state == 0 ? -1 : state;
 }
 
-/* The existing coordinator admits the exact schema once at its operation
- * boundary, before calling this inside the same original transaction. This
- * getter does not repeat that admission; INDEXED BY forbids absent-index
- * fallback. No public callback or schema mutation may intervene in that fact.
- * Stop at max_entries+1; never decode/export unrelated history or row bodies. */
-int32_t actql_native_client_read_evidence_usage(
-    actql_native_sqlite_database *database,
+static int32_t actql_read_evidence_usage_in_transaction(
+    actql_native_sqlite_database *database, const char *query,
     moonbit_bytes_t request_wire, int32_t request_length,
     int64_t max_entries, int64_t max_body_bytes) {
-  if (!actql_read_evidence_database_current(database)) return 5;
   actql_clear_result(database);
   if (request_wire == NULL || request_length < 1 || request_length > 4096 ||
       max_entries < 0 || max_entries > 64 ||
@@ -121,12 +115,7 @@ int32_t actql_native_client_read_evidence_usage(
       database->library->get_autocommit(database->database)) return -1;
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
-    database->database,
-    "SELECT length(body) FROM actql_records "
-    "INDEXED BY actql_client_read_evidence_request "
-    "WHERE namespace='client_local_read_evidence' "
-    "AND (" ACTQL_READ_EVIDENCE_REQUEST ")=?1 COLLATE BINARY LIMIT ?2",
-    -1, &statement, NULL);
+    database->database, query, -1, &statement, NULL);
   if (code != SQLITE_OK) {
     if (statement != NULL) database->library->finalize(statement);
     return actql_operation_code(code);
@@ -157,5 +146,42 @@ int32_t actql_native_client_read_evidence_usage(
     database->result_record_body_bytes = bytes;
   }
   return result;
+}
+
+/* The existing coordinator admits the exact schema once at its operation
+ * boundary, before calling this inside the same original transaction. This
+ * getter does not repeat that admission; INDEXED BY forbids absent-index
+ * fallback. No public callback or schema mutation may intervene in that fact.
+ * Stop at max_entries+1; never decode/export unrelated history or row bodies. */
+int32_t actql_native_client_read_evidence_usage(
+    actql_native_sqlite_database *database,
+    moonbit_bytes_t request_wire, int32_t request_length,
+    int64_t max_entries, int64_t max_body_bytes) {
+  if (!actql_read_evidence_database_current(database)) return 5;
+  return actql_read_evidence_usage_in_transaction(database,
+    "SELECT length(body) FROM actql_records "
+    "INDEXED BY actql_client_read_evidence_request "
+    "WHERE namespace='client_local_read_evidence' "
+    "AND (" ACTQL_READ_EVIDENCE_REQUEST ")=?1 COLLATE BINARY LIMIT ?2",
+    request_wire, request_length, max_entries, max_body_bytes);
+}
+
+/* Compare only the actual scope on the already admitted AQLP Write. The
+ * generated index is obligatory; this does not admit or repair a catalog. */
+MOONBIT_FFI_EXPORT int32_t actql_native_publication_read_evidence_scope_usage(
+    actql_native_sqlite_database *database,
+    moonbit_bytes_t scope_cid, int32_t scope_length,
+    int64_t max_entries, int64_t max_body_bytes) {
+  if (!actql_read_evidence_database_current(database) ||
+      !actql_local_publication_catalog_scope(database) || database->store_operation->cleanup) return 5;
+  if (!database->journal_immediate_transaction || scope_cid == NULL ||
+      scope_length != 71 || memcmp(scope_cid, "sha256:", 7) != 0) return -1;
+  for (int i = 7; i < scope_length; i++) {
+    unsigned char digit = scope_cid[i];
+    if (!((digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f'))) return -1;
+  }
+  return actql_read_evidence_usage_in_transaction(database,
+    ACTQL_LOCAL_SQLITE_PUBLICATION_READ_EVIDENCE_FOR_SCOPE,
+    scope_cid, scope_length, max_entries, max_body_bytes);
 }
 #endif

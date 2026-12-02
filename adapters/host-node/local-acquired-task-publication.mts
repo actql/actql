@@ -1,6 +1,6 @@
 import {checkedLocalOutputLimits} from './local-publication-limit-projection.mjs';
 import {localContractLimits as limits} from './local-publication-limits.mjs';
-import {localPublicationPlan, localRetentionTimes, retentionDependencies} from './local-publication-plan.mjs';
+import {localPublicationPlan, retentionDependencies} from './local-publication-plan.mjs';
 
 import type {acquiredTaskRunAdmission, sourceFreeTaskPlan} from './local-source-free-plan.mjs';
 
@@ -90,7 +90,7 @@ export function acquiredTaskPublicationPlan<Retention>({moon, control, acquired,
   }
   const originalRetention = publicationOriginal?.kind !== 'installed_run' ? undefined :
     control.issueProgramInitialRetention(acquired.publicationPreparation, preparedProgram,
-      acquired.requestIdentity, effectiveDataPolicyCid, localRetentionTimes(now), retentionDependencies, limits);
+      acquired.requestIdentity, effectiveDataPolicyCid, control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
   const {observation, invocation} = control.issueCheckedClientCompiledInvocation(
     acquired.compiled, acquired.runDefinition,
     {dataPolicyCid: effectiveDataPolicyCid, source: {captured, sourceEvidence,
@@ -143,7 +143,7 @@ export function acquiredMultiTaskPublicationPlan<Retention>({moon, control, acqu
   }
   const originalRetention = publicationOriginal?.kind !== 'installed_run' ? undefined :
     control.issueProgramInitialRetention(acquired.publicationPreparation, preparedProgram,
-      acquired.requestIdentity, effectiveDataPolicyCid, localRetentionTimes(now), retentionDependencies, limits);
+      acquired.requestIdentity, effectiveDataPolicyCid, control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
   const {observation, invocation} = control.issueCheckedClientCompiledInvocation(
     acquired.compiled, acquired.runDefinition, {source: {sources: observed, authorityScopeCid,
       captureStartedAt, captureCompletedAt}, dataPolicyCid: effectiveDataPolicyCid}, limits,
@@ -194,7 +194,7 @@ export function acquiredKeyedTaskPublicationPlan<Retention>({moon, control, acqu
   }
   const originalRetention = publicationOriginal?.kind !== 'installed_run' ? undefined :
     control.issueProgramInitialRetention(acquired.publicationPreparation, preparedProgram,
-      acquired.requestIdentity, effectiveDataPolicyCid, localRetentionTimes(now), retentionDependencies, limits);
+      acquired.requestIdentity, effectiveDataPolicyCid, control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
   const right = control.keyedLookupPublicationEvidence(keyedObservation.observation);
   const left = sourceEvidence;
   const {observation, invocation} = control.issueCheckedClientCompiledInvocation(

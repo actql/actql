@@ -107,6 +107,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
   if original.attempted {
     stop("LocalRunObservationStoreUnavailable")
   }
+  let expected_parent = self.canonical_publication_parent(run.store_name)
   // A failed first acquisition never becomes a second open or initializer.
   original.attempted = true
   original.selected_namespace = Some(run.namespace_id)
@@ -117,6 +118,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
   original.root_bridge = Some(bridge)
+  let canonical_storage = self.canonical_publication_storage(original.operation)
   let parent = match
     @local_filesystem.open_private_root_in_current_read_context_with_custody(
       managed,
@@ -131,6 +133,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
       stop("LocalRunObservationRootCleanupPending")
     }
   }
+  require_adopted_publication_parent(parent, expected_parent)
   match parent.inspect_directory(run.store_name) {
     Ok(Some(_)) => ()
     Ok(None) => stop("LocalOriginalStoreUnavailable")
@@ -146,10 +149,9 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
       stop("LocalRunObservationRootCleanupPending")
     }
   }
-  root
-  .private_ownership()
-  .unwrap_or_else(() => stop("LocalRunObservationStoreCustodyUnavailable"))
-  |> ignore
+  let ownership = root
+    .private_ownership()
+    .unwrap_or_else(() => stop("LocalRunObservationStoreCustodyUnavailable"))
   match
     @local_store.open_original_local_store_with_custody(
       library,
@@ -161,6 +163,8 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
       run.store_record_bytes,
       existing=true,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
+      root_ownership=expected_parent.map(_ => ownership),
+      canonical_storage~,
     ) {
     Ok(store) => {
       original.store = Some(store)
@@ -183,6 +187,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
 // reconciled before lower-level scope recovery, child close or Root retirement.
 fn LocalCommandPreparationOriginal::close_run_observation(
   self : LocalCommandPreparationOriginal,
+  require_first_store_close? : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.run_observation is Some(original) else { return Ok(()) }
   if self.journal_read_open || self.phase_open {
@@ -224,7 +229,12 @@ fn LocalCommandPreparationOriginal::close_run_observation(
   if original.store is Some(store) {
     match store.close() {
       Err(issue) => return Err(CommandRunObservationStore(issue))
-      Ok(_) => original.store = None
+      Ok(first) => {
+        original.store = None
+        if require_first_store_close && !first {
+          return Err(CommandRunObservationPending)
+        }
+      }
     }
   }
   if original.parent is Some(_) ||
@@ -331,17 +341,27 @@ fn LocalCommandPreparationOriginal::bind_run_observation_runtime(
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
   })
-  local_host_result(
-    capture.bind_packaged_runtime_in_original_read(
-      runtime.physical,
-      settings.principal,
-      settings.connection,
-      environment_name,
-      run_file,
-      "runtime.json",
-    ),
-  )
-  |> ignore
+  if configuration.adopted_sdk() is Some(adopted) {
+    // The same command Read already bound the packaged Runtime to the
+    // admitted SDK compute and policy originals. Recheck that original
+    // instead of requesting an operator-specific runtime.json file.
+    guard adopted.policy.subjects() == (settings.principal, settings.connection) else {
+      stop("LocalRunObservationOriginalUnavailable")
+    }
+    local_host_result(capture.check_current_in_original_read()) |> ignore
+  } else {
+    local_host_result(
+      capture.bind_packaged_runtime_in_original_read(
+        runtime.physical,
+        settings.principal,
+        settings.connection,
+        environment_name,
+        run_file,
+        "runtime.json",
+      ),
+    )
+    |> ignore
+  }
   run_file
 }
 

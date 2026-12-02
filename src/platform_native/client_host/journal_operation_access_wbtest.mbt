@@ -35,6 +35,7 @@ fn journal_test_operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: journal_test_read_access(database, calls),
+    lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     before_construction: None,
     install_read_evidence_schema: max_rows => {
       calls.push("install read evidence schema")

@@ -7,6 +7,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {arch, cpus, platform, release, totalmem} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const rows = value => value.map(row => Object.fromEntries(Object.entries(row)));
@@ -44,7 +45,9 @@ async function openDatabase(file, fullfsync = false) {
   const {DatabaseSync} = await import('node:sqlite');
   const db = new DatabaseSync(file);
   try {
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = 1000');
+    const {journalMode, lockingMode, synchronous} = localSqliteFormat.connectionProfile;
+    db.exec(`PRAGMA main.journal_mode = ${journalMode}; PRAGMA main.locking_mode = ${lockingMode};
+      PRAGMA main.synchronous = ${synchronous}; PRAGMA main.wal_autocheckpoint = 1000`);
     db.exec(`PRAGMA fullfsync = ${fullfsync ? 'ON' : 'OFF'}`);
     assert.equal(Object.values(db.prepare('PRAGMA fullfsync').get())[0], Number(fullfsync));
   }
@@ -54,10 +57,13 @@ async function openDatabase(file, fullfsync = false) {
 function settings(db) {
   const result = {sqliteVersion: db.prepare('SELECT sqlite_version() AS version').get().version};
   for (const name of ['journal_mode', 'synchronous', 'fullfsync', 'checkpoint_fullfsync',
-    'wal_autocheckpoint', 'page_size', 'cache_size', 'busy_timeout']) {
+    'wal_autocheckpoint', 'page_size', 'cache_size', 'busy_timeout', 'locking_mode', 'journal_size_limit']) {
     result[name] = Object.values(db.prepare(`PRAGMA ${name}`).get())[0];
   }
-  assert.equal(result.journal_mode, 'wal'); assert.equal(result.synchronous, 2);
+  const {journalMode, lockingMode, synchronous} = localSqliteFormat.connectionProfile;
+  assert.equal(result.journal_mode, journalMode);
+  assert.equal(result.locking_mode, lockingMode);
+  assert.equal(result.synchronous, synchronous);
   return result;
 }
 function seed(db) {

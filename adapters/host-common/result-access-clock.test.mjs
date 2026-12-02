@@ -136,7 +136,15 @@ function fixture(api, options = {}) {
     beginResultDelivery: () => '',
     nextResultDeliveryRow: (_serializer, row) => `${row}\n`,
     finishResultDelivery: () => '',
-    issueResultDeliveryReceipt: () => contract('result_delivery_receipt', 'c'),
+    prepareResultDeliverySuccess(_index, _manifest, _grant, _attempt, _streaming, value, observedAt) {
+      return {
+        receipt: contract('result_delivery_receipt', 'c'),
+        record: contract('delivery_record', 'b', {
+          state: 'succeeded', confirmedByteCount: value.byteCount,
+          deliveredSha256: value.sha256, observedAt,
+        }),
+      };
+    },
   };
   const authority = api.installResultAccessAuthority({
     authorizeResultReadRequest: (facts, operation) => {

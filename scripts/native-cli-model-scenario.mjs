@@ -1,5 +1,6 @@
 // Controlled HTTPS acceptance on an already authenticated, installed CLI.
 import assert from 'node:assert/strict';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {execFileSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
@@ -233,7 +234,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     }
   } else {
     await write(join(project, 'actql.config.json'), {version: 'actql-config/0.1',
-      state_dir: './host', model_tasks: './model-tasks.json'});
+      state_dir: './' + localSqliteFormat.storeLocation.stateDirectory, model_tasks: './model-tasks.json'});
     await write(join(project, 'model-tasks.json'), {version: 'actql-model-tasks/0.1',
       providers: Object.fromEntries(selections.map(({provider}) => [provider, {type: 'openai'}])),
       tasks: Object.fromEntries(configured.map(({task, taskFile}) => [task.task_id, './' + taskFile])),
@@ -329,7 +330,7 @@ async function modelCustodyOptions(project, originals, count) {
   assert.equal(new Set(tasks).size, count);
   const {native: {run}} = await json(join(project, 'run.json'));
   return {
-    journalPath: join(project, 'host/client.sqlite3'),
+    journalPath: join(project, localSqliteFormat.storeLocation.stateDirectory, localSqliteFormat.storeLocation.journalDatabaseFile),
     storePath: join(project, 'results/.actql-publication.sqlite3'),
     authority: run.store_authority_cid, namespace: run.namespace_id, provider: sharedProvider, tasks,
     providerByTask: new Map(originals.map(({task, provider}) => [task, provider])),

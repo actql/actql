@@ -32,7 +32,7 @@ fn install_file_preflight_publisher(
     original.account,
     () => value.run_configurations.get(child.configuration).unwrap().account,
     () => publisher_current(value, child),
-    fact => publisher_authorize(child, fact),
+    @publication.authorize_local_publication_namespace,
   )
   match installed {
     Err(issue) => publisher_check_status(child, Err(issue))
@@ -377,7 +377,8 @@ fn authorize_sdk_file_observed_index(
   observed : @publication.PublicationContract,
   file_state? : (Int, @host.ClientSavedRunStateUpdate)? = None,
 ) -> Int {
-  guard record.observation is Some(ObservedStored(_, _, _)) &&
+  guard record.observation is Some(ObservedStored(_, stored_attempt, stored)) &&
+    physical_equal(stored, observed) &&
     record.observation_publisher == Some(publisher) &&
     !record.observation_closing &&
     !record.lookup_closing &&
@@ -436,12 +437,12 @@ fn authorize_sdk_file_observed_index(
   )
   let code = publisher_check_status(
     child,
-    port.check(
+    port.check_observed_commit(
       request,
       attempt,
       child.store,
-      @publication.ReturnCommitted,
-      Some(observed),
+      stored_attempt,
+      observed,
     ),
   )
   if code != 0 {

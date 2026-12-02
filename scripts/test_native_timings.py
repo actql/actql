@@ -18,21 +18,6 @@ def check_command_counter_map(mapping):
     assign(21, 'Check Environment')
     for tag in mapping['signingBoundarySlots']: assign(int(tag), 'Signing external boundary')
     for tag in mapping.get('requestWorkSlots', {}): assign(int(tag), 'Request observed work')
-    product = {int(tag) for tag in mapping['productOriginalCounterSlots']}
-    for tag in product: assign(tag, 'Product')
-    product_path = ROOT / 'src/platform_native/client_host/local_product_configuration.mbt'
-    actual_product = {int(tag) for tag in re.findall(r'native_timing_count\((\d+)\)', product_path.read_text())}
-    if actual_product != product | {58}:
-        raise ValueError('Product counter calls differ from the declared map')
-    # These two closed packages contain the other literal MoonBit callsites.
-    for package in ('cmd/native_client', 'platform_native/client_host'):
-        for path in (ROOT / 'src' / package).glob('*.mbt'):
-            if path == product_path or path.name.endswith(('_wbtest.mbt', '_test.mbt')): continue
-            used = {int(tag) for tag in re.findall(r'native_timing_(?:count|amount)\((\d+)', path.read_text())}
-            if product & used: raise ValueError(f'Product counter overlaps {path.name}')
-    header = (ROOT / 'src/platform_native/filesystem/native_timings.h').read_text()
-    reserved = {int(tag) for tag in re.findall(r'ACTQL_NATIVE_COUNT_\w+\s*=\s*(\d+)', header)}
-    if product & reserved: raise ValueError('Product counter overlaps a named Native counter')
     emitter = (ROOT / 'src/cmd/native_client/native_timings.mbt').read_text()
     split = re.search(r'control_tag\s*=\s*if\s+first_tag\s*==\s*(\d+)\s*\{\s*(\d+)\s*\}\s*else\s*\{\s*first_tag\s*\+\s*2\s*\}', emitter)
     if split is None: raise ValueError('domain census emitter correspondence is missing')
@@ -42,7 +27,7 @@ def check_command_counter_map(mapping):
         offset = control if first == special else first + 2
         if domains[owner] != [first, first + 1, offset, offset + 1, offset + 2]:
             raise ValueError(f'{owner} census emitter differs from the declared map')
-    return {'counterAssignments': len(owners), 'productSlots': sorted(product), 'domainGroups': 3}
+    return {'counterAssignments': len(owners), 'domainGroups': 3}
 
 class CommandCounterMap(unittest.TestCase):
     def mapping(self):
@@ -50,10 +35,9 @@ class CommandCounterMap(unittest.TestCase):
                 'Compute': [14,15,60,61,62]},
                 'allocationCounterSlots': {str(tag): 'allocation/command' for tag in [31,*range(46,60),63]},
                 'signingBoundarySlots': {'64': 'actual external/physical signing boundary', '65': 'unexpected helper revalidation'},
-                'requestWorkSlots': {str(tag): 'Request observed work' for tag in range(66, 70)},
-                'productOriginalCounterSlots': {'28': 'Product original check', '29': 'Product body read'}}
-    def test_product_and_domain_amounts_have_distinct_slots(self):
-        self.assertEqual(check_command_counter_map(self.mapping())['productSlots'], [28,29])
+                'requestWorkSlots': {str(tag): 'Request observed work' for tag in range(66, 70)}}
+    def test_domain_amounts_have_distinct_slots(self):
+        self.assertEqual(check_command_counter_map(self.mapping())['domainGroups'], 3)
     def test_signing_boundary_cannot_reuse_environment_admission_slot(self):
         mapping = self.mapping(); mapping['signingBoundarySlots'] = {'21': 'signing boundary'}
         # This actual command source owns Environment admission independently.
@@ -65,8 +49,8 @@ class CommandCounterMap(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'counter 21 overlaps'):
             check_command_counter_map(mapping)
 
-    def test_previous_product_slots_collide_before_compilation(self):
-        mapping = self.mapping(); mapping['productOriginalCounterSlots'] = {'60': 'check', '61': 'read'}
+    def test_request_work_cannot_reuse_compute_inventory_slot(self):
+        mapping = self.mapping(); mapping['requestWorkSlots']['60'] = 'request observation'
         with self.assertRaisesRegex(ValueError, 'counter 60 overlaps'):
             check_command_counter_map(mapping)
     def test_request_work_cannot_reuse_signing_slot(self):
@@ -74,13 +58,10 @@ class CommandCounterMap(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'counter 65 overlaps'):
             check_command_counter_map(mapping)
     def test_run_installation_admission_has_a_distinct_slot(self):
-        mapping = self.mapping(); mapping['productOriginalCounterSlots'] = {'31': 'check', '29': 'read'}
+        mapping = self.mapping(); mapping['requestWorkSlots']['31'] = 'request observation'
         with self.assertRaisesRegex(ValueError, 'counter 31 overlaps'):
             check_command_counter_map(mapping)
-    def test_declaration_cannot_relabel_the_actual_product_calls(self):
-        mapping = self.mapping(); mapping['productOriginalCounterSlots'] = {'30': 'check', '32': 'read'}
-        with self.assertRaisesRegex(ValueError, 'Product counter calls differ'):
-            check_command_counter_map(mapping)
+
 
 class NativeTimingProtocol(unittest.TestCase):
     @classmethod

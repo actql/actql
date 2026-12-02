@@ -383,7 +383,7 @@ class JournalRowTransportTests(unittest.TestCase):
                         self.assertIs(original.memory, memory)
                         self.assertEqual(original.body, b'payload')
                         self.assertEqual(original.generation, 9007199254740993)
-                        self.assertEqual(sys.getsizeof(original), sys.getsizeof((None,) * 11))
+                        self.assertEqual(sys.getsizeof(original), sys.getsizeof((None,) * 10))
                         self.assertEqual(self.copy(core, caller), -41)
                         self.assertEqual(self.header(core, caller), -41)
                         self.assertIs(callbacks.failure, first)
@@ -458,7 +458,7 @@ class JournalRowTransportTests(unittest.TestCase):
         from actql_sdk._local_host_binding import _InvocationObservation
         from test_local_host_current import LocalHostCurrentTests
         from test_local_journal_port import LocalJournalBridgeCustodyTests
-        transfer_bytes = (sys.getsizeof((None,) * 11) + 64 + 16
+        transfer_bytes = (sys.getsizeof((None,) * 10) + 64 + 16
             + 2 * sys.getsizeof(bytearray()) + sys.getsizeof(b'') + 2 * 16384
             + sys.getsizeof((None, None)) + 2 * sys.getsizeof((None, None, None)))
         self.assertEqual(LocalCore._journal_transfer_bytes(), transfer_bytes)

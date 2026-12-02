@@ -1,6 +1,5 @@
 """Original Host delivery custody; scalar Core, real File/SQLite only."""
 import copy
-import json
 import unittest
 from unittest.mock import patch
 
@@ -18,34 +17,45 @@ class SDKDeliveryHostTests(unittest.TestCase):
         case = host_fixture.SDKReadEvidenceHostTests()
         case.addCleanup = self.addCleanup
         host, run, values = case.host(root, reader)
-        _, store, core, binding, observation, request, _, _, codes, _ = values
+        store, core, binding, observation, request, codes = values
         rows = storage_fixture.SDKDeliveryStorageTests().rows()
-        packet = json.dumps(rows).encode()
+        group = storage_fixture.mutation_group(store, rows, 4)
+        core._journal_mutation_offer = None
+        core._invoking = False
         host._publications = [observation._projection._publication]
         previous = core._call
-        outputs, calls = {}, []
+        calls = []
+        staged_serial = None
         def call(family, name, *args):
+            nonlocal staged_serial
+            if (family, name) == ('publication', 'validate_run'):
+                self.assertEqual(args, (observation._projection._publication.handle, run.handle, 31))
+                self.assertIs(binding._observed_reader.owner, binding._store)
+                return 0
             if family == 'publication_commit_export' and name == 'reserve_bounded':
-                return storage_fixture.reserve_measured_delivery_output(self, observation._projection, packet, args)
+                return storage_fixture.reserve_delivery_holder(self, observation._projection, args)
             if (family, name) == ('publication_commit_export', 'retire_sdk_delivery_output'):
                 loan = observation._projection._core._loans
                 ticket = next(value.ticket for value in loan.values() if value.handle == args[0])
                 return 0 if core._cleanup(ticket) == 0 else -9
+            if (family, name) == ('publication_commit_export', 'observe_sdk_first_commit'):
+                self.assertEqual(args[1:], (request.handle, run.handle, 0))
+                self.assertFalse(store._connection.in_transaction)
+                self.assertEqual([name for name, _ in calls], [
+                    'prepare_sdk_read_delivery_storage',
+                    'validate_sdk_read_delivery_storage'])
+                return 0
             if family == 'publication_commit_export' and name in (
-                    'measure_sdk_read_delivery_storage', 'emit_sdk_read_delivery_storage',
+                    'prepare_sdk_read_delivery_storage',
                     'validate_sdk_read_delivery_storage'):
-                frame = core._journal_callbacks(binding._current.ticket).reader
+                frame = core._mutation_receiver(binding, publication=True)[1].reader
                 self.assertIs(frame.owner, store)
                 calls.append((name, args))
-                if name == 'measure_sdk_read_delivery_storage':
-                    return len(packet)
-                if name == 'emit_sdk_read_delivery_storage':
-                    outputs[args[0]] = packet
+                if name == 'prepare_sdk_read_delivery_storage':
+                    staged_serial = storage_fixture.bind_first_offer(self, core, frame, args[0], group)
+                else:
+                    frame._projected_delivery_write.staged(args[0], staged_serial)
                 return 0
-            if family == 'publication_commit_export' and name == 'length' and args[0] in outputs:
-                return len(outputs[args[0]])
-            if family == 'buffer' and name == 'byte' and args[0] in outputs:
-                return outputs[args[0]][args[1]]
             return previous(family, name, *args)
         core._call = original_byte_fixture_port(call)
         return host, run, values, rows, calls
@@ -54,7 +64,7 @@ class SDKDeliveryHostTests(unittest.TestCase):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
             host, run, values, rows, calls = self.host(root, helper.transfer_ready(root, final))
-            _, store, core, _, observation, request, _, _, codes, _ = values
+            store, core, _, observation, request, codes = values
             projection = observation._projection
             holder = host._original_sdk_delivery_store(run, projection)
             before = core._next_ticket
@@ -63,11 +73,11 @@ class SDKDeliveryHostTests(unittest.TestCase):
             for candidate in (copy.copy(run),):
                 with self.assertRaises(ValueError): host._original_sdk_delivery_store(candidate, projection)
             host._persist_original_sdk_delivery(run, projection, request)
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 2)
             self.assertEqual(store.read(store.namespaced_key(rows[4]['table'], rows[4]['key'])),
                              StoredBytes(0, rows[4]['body'].encode()))
             with self.assertRaises(LocalStorageError): host._persist_original_sdk_delivery(run, projection, request)
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 2)
             codes['current', 'bind'] = -35
             with self.assertRaises(LocalCoreError): host._original_sdk_delivery_store(run, projection)
             self.assertIs(host._sdk_deliveries[projection._publication.ticket], holder)
@@ -78,7 +88,7 @@ class SDKDeliveryHostTests(unittest.TestCase):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
             host, run, values, _, calls = self.host(root, helper.transfer_ready(root, final))
-            _, _, core, _, observation, request, _, _, codes, _ = values
+            _, core, _, observation, request, codes = values
             codes['workspace', 'reserve'] = -4
             with self.assertRaises(SDKDeliveryStorageCleanupPending) as failure:
                 host._original_sdk_delivery_store(run, observation._projection)
@@ -94,7 +104,7 @@ class SDKDeliveryHostTests(unittest.TestCase):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
             host, run, values, _, _ = self.host(root, helper.transfer_ready(root, final))
-            _, _, core, _, observation, _, _, _, _, _ = values
+            _, core, _, observation, _, _ = values
             holder = host._original_sdk_delivery_store(run, observation._projection)
             workspace = holder._workspace
             with patch.object(observation._projection, 'close', return_value=True), \

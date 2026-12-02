@@ -34,6 +34,18 @@ pub fn prepare_sqlite_journal_source_inspection(
 }
 
 ///|
+pub fn prepare_sqlite_publication_source_inspection(
+  _original : @sqlite.NativeStoreOperationOriginal,
+  _library : @sqlite.Library,
+  _path : String,
+  _ownership : @filesystem.NativeFileOwnership,
+  _max_record_bytes : Int64,
+  _max_snapshot_bytes : Int64,
+) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn prepare_sqlite_source_inspection(
   _path : String,
   _max_record_bytes : Int64,
@@ -47,6 +59,23 @@ pub fn CoordinatorInitializationCleanup::open_database(
   _self : CoordinatorInitializationCleanup,
   _library : @sqlite.Library,
 ) -> Result[@sqlite.Database?, NativeRemoteJournalIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn CoordinatorInitializationCleanup::validate_publication_in_original(
+  _self : CoordinatorInitializationCleanup,
+  _library : @sqlite.Library,
+  _original : @sqlite.NativeStoreOperationOriginal,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn CoordinatorInitializationCleanup::retry_publication_in_original(
+  _self : CoordinatorInitializationCleanup,
+  _original : @sqlite.NativeStoreOperationOriginal,
+) -> Result[Unit, NativeRemoteJournalIssue] {
   Err(UnsupportedTarget)
 }
 
