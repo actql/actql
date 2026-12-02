@@ -2261,8 +2261,8 @@ pub fn strategy_issue_manifest_read_grant(
 pub fn strategy_issue_result_read_grant(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
-  result_names : Array[String],
-  formats : Array[String],
+  result_names : FixedArray[String],
+  formats : FixedArray[String],
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
@@ -2276,8 +2276,14 @@ pub fn strategy_issue_result_read_grant(
   max_depth : Int,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_result_read_grant(
-      index, manifest, result_names, formats, principal_id, purpose, data_ceiling_cid,
+    @publication.issue_result_read_grant_from_views(
+      index,
+      manifest,
+      result_names.exact_view(),
+      formats.exact_view(),
+      principal_id,
+      purpose,
+      data_ceiling_cid,
       max_bytes, max_uses, expires_at, authorization_context_cid, egress_admission_cid,
       max_wire_bytes, max_nodes, max_depth,
     ) {
@@ -2618,14 +2624,19 @@ pub fn strategy_prepare_result_delivery_success(
 pub fn strategy_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
-  fields : Array[String],
+  fields : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
 ) -> @publication.ResultDeliverySerializer raise NodeHostFailure {
   match
-    @publication.prepare_result_delivery_serializer(
-      format, schema_wire, fields, max_wire_bytes, max_nodes, max_depth,
+    @publication.prepare_result_delivery_serializer_from_view(
+      format,
+      schema_wire,
+      fields.exact_view(),
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
