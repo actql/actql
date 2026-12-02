@@ -46,7 +46,7 @@ class LocalScopedComposition(unittest.TestCase):
             *[['/usr/bin/cc', '-o', str(self.emission / (name + '.o')), '-I$MOON_HOME/include',
                '-c', '-O2', '-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC',
                '$MOON_HOME/lib/runtime/' + name + '.c']
-              for name in ('backtrace', 'env', 'runtime', 'sync_io', 'utf')],
+              for name in sorted(MODULE.RUNTIME_NAMES)],
             ['/usr/bin/cc', '-o', str(self.exe), '-I$MOON_HOME/include', '-O0',
              '-fwrapv', '-fno-strict-aliasing', '$MOON_HOME/lib/libmoonbitrun.o', str(self.core),
              str(self.emission / 'native/release/build/cmd/native_client/libnative_client-0123456789abcdef.a'),
@@ -64,7 +64,7 @@ class LocalScopedComposition(unittest.TestCase):
         planned = self.plan(target='linux-x64', stock_file_control_bytes=4096,
                             local_control_header=header)
         steps = [step for step in planned if step[0] == str(self.clang)]
-        self.assertEqual(len(steps), 9)
+        self.assertEqual(len(steps), len(MODULE.RUNTIME_NAMES) + 4)
         for step in steps:
             self.assertIn('-D_GNU_SOURCE', step)
             self.assertIn('-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY', step)
@@ -118,7 +118,7 @@ class LocalScopedComposition(unittest.TestCase):
     def test_local_core_filesystem_runtime_share_one_provider(self):
         planned = self.plan()
         c_steps = [c for c in planned if c[0] == str(self.clang)]
-        self.assertEqual(len(c_steps), 9)
+        self.assertEqual(len(c_steps), len(MODULE.RUNTIME_NAMES) + 4)
         for command in c_steps:
             self.assertLess(command.index('-I/owned/derived-read-source'),
                             command.index('-I/selected/moon/include'))
@@ -129,7 +129,7 @@ class LocalScopedComposition(unittest.TestCase):
         self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', providers[0])
         runtime = {p for c in c_steps for p in c if p.endswith('.c') and p.startswith(str(self.allocator))}
         self.assertEqual(runtime, {str(self.allocator / (name + '.c'))
-                                  for name in ('backtrace', 'env', 'runtime', 'sync_io', 'utf')})
+                                  for name in MODULE.RUNTIME_NAMES})
 
     def test_in_checkout_toolchain_runtime_keeps_the_same_derived_provider(self):
         self.home = MODULE.ROOT / '.toolchains/moonbit-pinned'

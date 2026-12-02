@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -10,6 +11,14 @@ import {nativeCoreScopedCArguments, nativeCoreScopedInputs,
 
 type ScopedExecute = NonNullable<ScopedProfileOptions['execute']>;
 
+const runtimeRecipe = readFileSync(new URL('../packages/python-local-runtime/native/pre-root/scoped-read-source.json', import.meta.url));
+const runtimeInputs = (JSON.parse(runtimeRecipe.toString('utf8')).inputs as
+  Array<{root:string; path:string; output:string; bytes:number; sha256:string}>).filter(
+  value => value.root === 'moonbit' && value.path.startsWith('lib/runtime/'));
+const preparedRuntime = {recipe_sha256: createHash('sha256').update(runtimeRecipe).digest('hex'),
+  outputs: Object.fromEntries(runtimeInputs.map(({output,bytes,sha256}) => [output,{bytes,sha256}]))};
+
+
 function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-scoped-profile-test-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -18,8 +27,8 @@ function fixture(t: TestContext) {
   return {root, repository, scratch, moonHome};
 }
 function plan(root: string, moon: string, target: string, driver = '/original/cc') {
-  return ['backtrace', 'env', 'runtime', 'sync_io', 'utf'].map(name =>
-    `${driver} -o ${target}/${name}.o -c -O2 -DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC '${moon}/lib/runtime/${name}.c'`).concat([
+  return runtimeInputs.map(({output}) =>
+    `${driver} -o ${target}/${output.slice(0, -2)}.o -c -O2 -DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC '${moon}/lib/runtime/${output}'`).concat([
     `${driver} -o ${target}/bootstrap.o -c -D_GNU_SOURCE ${root}/src/platform_native/host_bootstrap/bootstrap_stub.c`,
     `${driver} -o ${target}/native/release/test/pkg/pkg.whitebox_test.exe -O2 ${target}/native/release/test/pkg/pkg.whitebox_test.c original.a -lm`,
   ]).join('\n');
@@ -77,7 +86,8 @@ test('closed C plan refuses missing/duplicate provider or runtime and foreign in
   const c = config(), input = c.inputs.at(-1)!;
   const original = plan(c.repository, c.moonHome, '/original/_build/scoped-owned');
   for (const changed of [original.replace(/^.*bootstrap_stub.*\n/mu, ''),
-    original.replace(/^.*\/utf\.c'.*\n/mu, ''), original + '\n' + original.split('\n')[0],
+    original.replace(/^.*\/utf\.c'.*\n/mu, ''), original.replace('/utf.c', '/foreign.c'),
+    original.replace('/utf.c', '/subdirectory/utf.c'), original + '\n' + original.split('\n')[0],
     original + '\n' + original.split('\n')[0].replace('/backtrace.o', '/duplicate-backtrace.o')]) {
     assert.throws(() => nativeCoreScopedInputs(c.repository, changed, c.moonHome));
   }
@@ -109,7 +119,7 @@ test('preparation uses the normal verified source copier and preserves compiler/
       mkdirSync(args.at(-1)!);
       return JSON.stringify({status: 'review-source-only', target: 'aarch64-apple-darwin',
         installed_supplier: false, required_defines: ['MOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC',
-          'ACTQL_SCOPED_READ_ALLOCATOR'], recipe_sha256: 'original-recipe', patch_sha256: 'original-patch'});
+          'ACTQL_SCOPED_READ_ALLOCATOR'], ...preparedRuntime, patch_sha256: 'original-patch'});
     }
     if (command === '/bin/sh') return args.at(-1)!.startsWith('/') ? args.at(-1)!
       : args.at(-1) === 'cc' ? compiler : cxx;
@@ -121,10 +131,21 @@ test('preparation uses the normal verified source copier and preserves compiler/
   const args = ['--target', 'native', '--release', '--strip', '-j', '2', 'original_wbtest.mbt'];
   const env: NodeJS.ProcessEnv = {...process.env, MOON_HOME: f.moonHome, MOONBIT_NEW_NATIVE: '1', ORIGINAL_ENV: 'same-original', CC: packageCC, CXX: packageCXX};
   delete env.MOON_CC;delete env.MOONBIT_ALLOCATOR;
+  const mismatchedScratch = join(f.repository, '_build/mismatched-runtime');
+  mkdirSync(mismatchedScratch);
+  const mismatched: ScopedExecute = (command, argv, options) => {
+    const result = execute(command, argv, options);
+    if (command !== 'python3') return result;
+    const record = JSON.parse(result);
+    record.outputs['runtime.c'].bytes++;
+    return JSON.stringify(record);
+  };
+  assert.throws(() => prepareNativeCoreScopedProfile(f.repository, mismatchedScratch, args,
+    {env, platform: 'darwin', arch: 'arm64', execute: mismatched}), /Prepared original runtime source changed: runtime\.c/u);
   const prepared = prepareNativeCoreScopedProfile(f.repository, f.scratch, args,
     {env, platform: 'darwin', arch: 'arm64', execute});
   assert.equal(prepared.targetDirectory, join(f.scratch, 'native-core-scoped-profile/target'));
-  assert.equal(prepared.compilerInputs.inputs.length, 7);
+  assert.equal(prepared.compilerInputs.inputs.length, runtimeInputs.length + 2);
   assert.equal(prepared.compilerInputs.profile, 'runtime-values');
   assert.equal(JSON.parse(readFileSync(prepared.compilerInputs.configPath, 'utf8')).profile, 'runtime-values');
   assert.equal(prepared.environment.MOON_HOME, f.moonHome);
@@ -195,7 +216,7 @@ for (const [arch, target] of [['x64', 'x86_64-unknown-linux-gnu'],
       return JSON.stringify({status:'review-source-only', target, installed_supplier:false,
         required_defines:['MOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC', 'ACTQL_SCOPED_READ_ALLOCATOR', ...definitions],
         required_source_parameters:['ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS'],
-        recipe_sha256:'linux-original', patch_sha256:'same-original-patch'});
+        ...preparedRuntime, patch_sha256: 'original-patch'});
     }
     if (command === '/bin/sh') return args.at(-1) === 'cc' ? compiler : cxx;
     assert.equal(command, join(f.moonHome, 'bin/moon'));
@@ -353,7 +374,7 @@ function softwareFixture(t: TestContext) {
     if(command==='python3'){
       mkdirSync(args.at(-1)!);
       return JSON.stringify({status:'review-source-only',target:'aarch64-apple-darwin',installed_supplier:false,
-        required_defines:['MOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC','ACTQL_SCOPED_READ_ALLOCATOR'],recipe_sha256:'original',patch_sha256:'original'});
+        required_defines:['MOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC','ACTQL_SCOPED_READ_ALLOCATOR'],...preparedRuntime, patch_sha256: 'original-patch'});
     }
     if(command==='/bin/sh')return join(tools,args.at(-1)!);
     return plan(f.repository,f.moonHome,args[args.indexOf('--target-dir')+1]);

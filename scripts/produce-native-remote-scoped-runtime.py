@@ -28,7 +28,13 @@ ROOT = Path(__file__).resolve().parents[1]
 ENTRY = 'src/cmd/native_remote_resident_site'
 LOCAL_ENTRY = 'src/cmd/native_client'
 BUNDLE_ENTRY = 'src/cmd/native_runtime_bundle'
-RUNTIME_NAMES = frozenset(('runtime', 'env', 'utf', 'backtrace', 'sync_io'))
+SCOPED_READ_RECIPE = ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py'
+scoped_read_spec = importlib.util.spec_from_file_location('remote_scoped_source', SCOPED_READ_RECIPE)
+assert scoped_read_spec is not None and scoped_read_spec.loader is not None
+scoped_read_source = importlib.util.module_from_spec(scoped_read_spec)
+scoped_read_spec.loader.exec_module(scoped_read_source)
+RUNTIME_ORIGINALS = scoped_read_source.scoped_runtime_originals()
+RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
 RELEASE_UTF_OBJECTS = frozenset(('moonbit_simdutf.o', 'simdutf.o'))
 
 
@@ -427,7 +433,8 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                                   else '-Wl,--export-dynamic-symbol=') + symbol
                                  for symbol in LOCAL_COMPONENT_PROVIDER_EXPORTS)
             elif under(resolved, moon_home / 'lib/runtime'):
-                if source.stem not in RUNTIME_NAMES or source.stem in runtime:
+                if (resolved.parent != moon_home / 'lib/runtime'
+                        or source.name not in RUNTIME_ORIGINALS or source.stem in runtime):
                     raise ValueError('Duplicate or foreign runtime source')
                 runtime.add(source.stem)
                 parts[parts.index(sources[0])] = str(allocator / source.name)
@@ -597,14 +604,12 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     if (target == 'darwin-arm64' and (sdk is None or not sdk.is_dir() or sdk.is_symlink())) or not clang.is_file():
         raise ValueError('Original compiler/SDK unavailable')
     destination.mkdir(parents=True, exist_ok=False)
-    recipe = ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py'
-    spec = importlib.util.spec_from_file_location('remote_scoped_source', recipe)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    recipe = SCOPED_READ_RECIPE
     allocator = destination / 'derived-read-source'
-    selection = module.prepare(moon_home, allocator,
-                               target='x86_64-unknown-linux-gnu' if target == 'linux-x64' else None)
+    selection = scoped_read_source.prepare(
+        moon_home, allocator, target='x86_64-unknown-linux-gnu' if target == 'linux-x64' else None)
+    if any(selection['outputs'].get(name) != identity for name, identity in RUNTIME_ORIGINALS.items()):
+        raise ValueError('Prepared original runtime source changed')
     resident_control = (command_initial_control_header(source, destination /
                         ('resident-initial-control.h' if entry == ENTRY else 'bundle-initial-control.h'), entry, target)
                         if entry in (ENTRY, BUNDLE_ENTRY) else

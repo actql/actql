@@ -19,9 +19,12 @@ export type ScopedCPlan = {
   componentProviderOwner: ReturnType<typeof nativeCoreComponentProviderOwner>;
   stockFileControl?: StockFileControl;
 };
+type OriginalIdentity = {bytes: number; sha256: string};
+type ScopedRuntimeRecipe = {inputs: Array<OriginalIdentity & {root: string; path: string; output: string}>};
 type PreparationRecord = {
   target: string; status: string; installed_supplier: boolean; required_defines: string[];
   required_source_parameters?: string[]; recipe_sha256: string; patch_sha256: string;
+  outputs: Record<string, OriginalIdentity>;
 };
 export type ScopedProfileOptions = {
   env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; arch?: NodeJS.Architecture;
@@ -29,7 +32,22 @@ export type ScopedProfileOptions = {
   profile?: string; linuxStockFileSlots?: number; softwareDirectory?: string;
 };
 
-const runtimeNames = new Set(['backtrace.c', 'env.c', 'runtime.c', 'sync_io.c', 'utf.c']);
+const scopedRuntimeRecipe = new URL('../packages/python-local-runtime/native/pre-root/scoped-read-source.json', import.meta.url);
+
+function nativeCoreScopedRuntimeOriginals(raw: Buffer) {
+  const manifest = JSON.parse(raw.toString('utf8')) as ScopedRuntimeRecipe;
+  const selected = new Map<string, OriginalIdentity>();
+  for (const input of manifest.inputs) {
+    if (input.root !== 'moonbit' || !input.path.startsWith('lib/runtime/')) continue;
+    const name = basename(input.path);
+    assert(/^lib\/runtime\/[a-zA-Z0-9_-]+\.c$/u.test(input.path) && input.output === name &&
+      !selected.has(name) && Number.isSafeInteger(input.bytes) && input.bytes > 0 && input.bytes <= 2 * 1024 * 1024 &&
+      /^[0-9a-f]{64}$/u.test(input.sha256), 'Invalid or duplicate MoonBit runtime original');
+    selected.set(name, {bytes: input.bytes, sha256: input.sha256});
+  }
+  assert(selected.size > 0, 'No MoonBit runtime originals');
+  return selected;
+}
 const cSource = (value: string) => /\.(?:c|cc|cpp|cxx)$/u.test(value);
 const allocator = '-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC';
 const profiles = new Set(['runtime-values', 'scoped-review-values']);
@@ -72,7 +90,8 @@ function generatedTestLink(root: string, source: string, output: string) {
     output === source.slice(0, -2) + '.exe';
 }
 
-export function nativeCoreScopedInputs(root: string, plan: string, moonHome: string) {
+export function nativeCoreScopedInputs(root: string, plan: string, moonHome: string,
+  runtimeOriginals = nativeCoreScopedRuntimeOriginals(readFileSync(scopedRuntimeRecipe))) {
   const inputs: ScopedCInput[] = [];
   for (const line of plan.split('\n')) {
     const parsed = parseCommands(line);
@@ -104,10 +123,13 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
   const providers = inputs.filter(value => value.source === join(root,
     'src/platform_native/host_bootstrap/bootstrap_stub.c'));
   assert.equal(providers.length, 1, 'Exactly one original scoped provider');
-  const runtimes = inputs.filter(value => dirname(value.source) === join(moonHome, 'lib/runtime'));
-  assert.equal(runtimes.length, runtimeNames.size, 'One compile per original runtime source');
-  assert.deepEqual(new Set(runtimes.map(value => basename(value.source))), runtimeNames,
-    'Keep all five original runtime compilation inputs');
+  const runtimeRoot = join(moonHome, 'lib/runtime');
+  const runtimes = inputs.filter(value => value.source.startsWith(runtimeRoot + '/'));
+  assert.equal(runtimes.length, runtimeOriginals.size, 'One compile per original runtime source');
+  assert(runtimes.every(value => value.mode === 'compile' && dirname(value.source) === runtimeRoot),
+    'Only direct original runtime source compiles are admitted');
+  assert.deepEqual(new Set(runtimes.map(value => basename(value.source))), new Set(runtimeOriginals.keys()),
+    'Keep the complete original runtime compilation inputs');
   return inputs;
 }
 
@@ -262,6 +284,12 @@ export function prepareNativeCoreScopedProfile(repository: string, scratch: stri
   assert.equal(record.target, target);
   assert.equal(record.status, 'review-source-only');
   assert.equal(record.installed_supplier, false);
+  const runtimeRecipe = readFileSync(scopedRuntimeRecipe);
+  assert.equal(record.recipe_sha256, identity(runtimeRecipe).sha256, 'Prepared runtime recipe changed');
+  const runtimeOriginals = nativeCoreScopedRuntimeOriginals(runtimeRecipe);
+  for (const [name, original] of runtimeOriginals) {
+    assert.deepEqual(record.outputs[name], original, 'Prepared original runtime source changed: ' + name);
+  }
   assert.deepEqual(record.required_defines,
     ['MOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC', 'ACTQL_SCOPED_READ_ALLOCATOR',
       ...(platform === 'linux' ? linuxDefinitions(target) : [])]);
@@ -306,7 +334,7 @@ export function prepareNativeCoreScopedProfile(repository: string, scratch: stri
   const plan = execute(join(moonHome, 'bin/moon'), ['test', ...args,
     '--target-dir', targetDirectory, '--dry-run'], {cwd: repository, env: selectedEnv,
     encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 ** 2});
-  const inputs = nativeCoreScopedInputs(repository, plan, moonHome);
+  const inputs = nativeCoreScopedInputs(repository, plan, moonHome, runtimeOriginals);
   const configPath = join(directory, 'compiler-inputs.json');
   const componentProviderOwner = nativeCoreComponentProviderOwner();
   const config = {repository, moonHome, sourceDirectory, targetDirectory, inputs,
