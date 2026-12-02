@@ -15,7 +15,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -323,7 +323,7 @@ fn whole_source_selected_capture_bytes_fixture(
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

@@ -116,7 +116,7 @@ fn whole_source_result_publication_fixture(
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     (parent, prepared, input)
   }
   if !numeric_case {

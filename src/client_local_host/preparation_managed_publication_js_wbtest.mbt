@@ -165,7 +165,7 @@ test "managed source-free Tasks bind original invocation before execution and pu
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -247,7 +247,7 @@ test "same authored Unicode sort Program reserves publication on its original ch
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -449,7 +449,7 @@ test "same original Request publishes nested Array Result without flat leaf proo
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -661,7 +661,7 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(

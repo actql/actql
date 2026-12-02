@@ -20,10 +20,7 @@ pub fn[I, P] compile_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
   limits : @publication_host.ClientProgramPreparationLimits,
   execution_profile? : @publication_host.ClientExecutionProfile = Normal,
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
   guard owner.effect_limits is None &&
     !owner.busy &&
     (
@@ -35,37 +32,32 @@ pub fn[I, P] compile_program_check_preparation(
     owner.input is Some(input) &&
     owner.check_outcome is Some(@checked.Checked(checked)) &&
     owner.check_data is Some(data) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   // Same original installed configuration on a declined-grow retry. An equal
   // replacement cannot alter the attempted compiler or its typed precedence.
   if owner.compilation_limits is Some(original) &&
     !physical_equal(original, limits) {
-    return Err(ChangedInputs)
+    raise ChangedInputs
   }
   if owner.phase != SemanticCheckComplete &&
     (
       (execution_profile == Normal && owner.phase != CompilationQuoted) ||
       (execution_profile == Debug && owner.phase == CompilationQuoted)
     ) {
-    return Err(ChangedInputs)
+    raise ChangedInputs
   }
   owner.busy = true
-  let result = Ok(
-    if execution_profile == Debug {
-      compile_debug_program_check_preparation_owned(
-        owner, input, checked, data, limits,
-      )
-    } else {
-      compile_program_check_preparation_owned(
-        owner, input, checked, data, limits,
-      )
-    },
-  ) catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
+  }
+  let prepared = if execution_profile == Debug {
+    compile_debug_program_check_preparation_owned(owner, input, checked, data, limits)
+  } else {
+    compile_program_check_preparation_owned(owner, input, checked, data, limits)
   }
   owner.busy = false
-  result
+  prepared
 }
 
 ///|

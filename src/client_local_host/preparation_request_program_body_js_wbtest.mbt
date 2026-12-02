@@ -14,7 +14,7 @@ fn request_program_body_fixture(
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -639,7 +639,7 @@ test "actual Request continues original compiler to the same typed reservation a
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let old = parent.capacity
   let ledger_before = @resources.ledger_usage(parent.ledger)
   action.val = Some(() => {
@@ -883,7 +883,7 @@ test "retained original dimensions keep a large scalar literal and long projecti
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -907,7 +907,7 @@ test "Request installed module keeps Unicode Text outside the old numeric constr
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   continue_request_program_preparation(parent, input).unwrap() |> ignore
   prepare_request_program_module_body(
     parent,

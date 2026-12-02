@@ -289,7 +289,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -297,10 +297,10 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
     ),
   )
   assert_true(
-    compile_program_check_preparation(
+    (Ok(compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    )
+    )) catch { issue => Err(issue) })
     is Err(WrongPhase),
   )
   reserve_request_program_plan(parent, input).unwrap()
@@ -405,7 +405,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     continue_request_program_preparation(parent, input).unwrap() |> ignore
     prepare_request_program_module_body(
       parent,

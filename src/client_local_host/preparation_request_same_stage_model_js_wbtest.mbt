@@ -157,10 +157,10 @@ test "same-stage acquired serialized Model preserves original capture module inp
     }
   }
   let prepared = match
-    compile_program_check_preparation(
+    (Ok(compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ) {
+    )) catch { issue => Err(issue) }) {
     Ok(value) => value
     Err(WrongPhase) =>
       fail("same-stage checked fixture: WrongPhase/" + semantic)

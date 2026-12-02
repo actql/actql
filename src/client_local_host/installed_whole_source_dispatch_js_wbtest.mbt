@@ -15,7 +15,7 @@ test "whole Source dispatch uses its exact Plan graph and existing Run Ledger" {
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

@@ -1405,9 +1405,10 @@ fn managed_capture_fixture_work(
         ),
       )
   }
-  let prepared = @local.compile_program_check_preparation(check, limits).managed_capture_stage(
-    "original stage 141",
-  )
+  let compilation = Ok(@local.compile_program_check_preparation(check, limits)) catch {
+    issue => Err(issue)
+  }
+  let prepared = compilation.managed_capture_stage("original stage 141")
   assert_true(
     physical_equal(
       @local.continue_request_program_preparation(parent, input).managed_capture_stage(

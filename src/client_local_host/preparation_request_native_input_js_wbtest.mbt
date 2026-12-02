@@ -564,7 +564,7 @@ test "Request captured Parameters keep their original cursor through binding com
     fail("the original captured Parameters must bind in the ordinary checker")
   }
   assert_true(physical_equal(@checked.checked_source_program(checked), program))
-  let prepared = compile_program_check_preparation(child, limits).unwrap()
+  let prepared = compile_program_check_preparation(child, limits)
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

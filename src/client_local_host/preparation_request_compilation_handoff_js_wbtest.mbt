@@ -282,7 +282,7 @@ test "single Values compilation uses the same original output slot through modul
   let prepared = compile_program_check_preparation(
     check,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   continue_request_program_preparation(parent, input).unwrap() |> ignore
   let contracts = request_program_module_contracts()
   let manifests = request_program_module_manifests()

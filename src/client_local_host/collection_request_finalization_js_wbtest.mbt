@@ -2224,7 +2224,7 @@ fn collection_request_publication_case(
       check,
       limits,
       execution_profile=if check_sample_start { Debug } else { Normal },
-    ).unwrap()
+    )
   }
   if observed is Some(samples) {
     samples.push(@resources.ledger_usage(parent.ledger))

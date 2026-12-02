@@ -138,7 +138,7 @@ fn installed_query_tasks_fixture(
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     assert_true(
       physical_equal(
         continue_request_program_preparation(parent, input).unwrap(),
@@ -863,7 +863,7 @@ test "installed Query protocol constructor refuses one-short before contract adm
       let prepared = compile_program_check_preparation(
         child,
         @publication_host.client_standard_program_preparation_limits(),
-      ).unwrap()
+      )
       continue_request_program_preparation(parent, input).unwrap() |> ignore
       reserve_request_program_plan(parent, input).unwrap()
       // Select the SAME checked direct Query shape. No occurrence/contract

@@ -159,11 +159,11 @@ test "Request actual work calls exclude declined semantic and compiler grows and
   ).unwrap()
   let compilation = @publication_host.client_standard_program_preparation_limits()
   assert_true(
-    compile_program_check_preparation(child, compilation) is Err(Capacity(_)),
+    (Ok(compile_program_check_preparation(child, compilation)) catch { issue => Err(issue) }) is Err(Capacity(_)),
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 0L))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  compile_program_check_preparation(child, compilation).unwrap() |> ignore
+  compile_program_check_preparation(child, compilation) |> ignore
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 1L))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 1L))

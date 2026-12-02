@@ -142,10 +142,8 @@ pub fn[I] finish_request_computation_preparation(
     }
   } else {
     if child.phase != CompilationComplete {
-      match
-        compile_program_check_preparation(child, limits, execution_profile~) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      ignore(compile_program_check_preparation(child, limits, execution_profile~)) catch {
+        issue => return Err(Preparation(ProgramCheck(issue)))
       }
     }
     match continue_request_program_preparation(owner, input) {
