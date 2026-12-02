@@ -569,8 +569,8 @@ pub fn client_values_host_prepare_durable_result_row_frames(
 pub fn client_values_host_feed_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
-) -> @publication.JsDurableResultRows raise ClientValuesHostDeliveryIssue {
-  match @publication.feed_durable_result_row_frames_js(frames, chunk) {
+) -> @publication_js.JsDurableResultRows raise ClientValuesHostDeliveryIssue {
+  match @publication_js.feed_durable_result_row_frames(frames, chunk) {
     Ok(value) => value
     Err(_) => raise Rejected
   }

@@ -198,11 +198,15 @@ pub fn feed_durable_result_row_frames(
   frames : DurableResultRowFrames,
   chunk : Bytes,
 ) -> Result[Array[String], DurableResultRowFrameIssue] {
-  feed_into(frames, chunk, () => [], (rows, row) => rows.push(row))
+  feed_durable_result_row_frames_into(
+    frames, chunk, () => [], (rows, row) => rows.push(row),
+  )
 }
 
 ///|
-fn[T] feed_into(
+/// Feed one chunk into a runtime-owned collector. Its callbacks only create
+/// the collector and append rows; expose it to the consumer only on success.
+pub fn[T] feed_durable_result_row_frames_into(
   frames : DurableResultRowFrames,
   chunk : Bytes,
   make : () -> T,
