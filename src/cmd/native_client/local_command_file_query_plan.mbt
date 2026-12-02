@@ -86,8 +86,7 @@ fn[I] prepare_local_native_model_file_request_module(
   let (sources, capacities, transport, executing) = local_native_whole_file_inputs(
     control, prepared, declarations, listings, contracts, direct, originals,
   )
-  let selected = local_command_query_preparation_result(
-    control,
+  let module_result = Ok(
     @local_values.prepare_request_model_capture_module(
       parent,
       input,
@@ -107,8 +106,12 @@ fn[I] prepare_local_native_model_file_request_module(
       whole_sources=capacities,
       component_factory~,
       components_factory~,
-    ).map_err(issue => CommandBusinessModelGraph(issue)),
-    "LocalOriginalModelModuleUnavailable",
+    ),
+  ) catch {
+    issue => Err(CommandBusinessModelGraph(issue))
+  }
+  let selected = local_command_query_preparation_result(
+    control, module_result, "LocalOriginalModelModuleUnavailable",
   )
   (selected, WholeSet(sources))
 }

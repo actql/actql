@@ -276,7 +276,7 @@ fn request_model_fixture(
         true,
         0,
         factory,
-      ).unwrap()
+      )
     } else {
       let captures = Array::makei(2, index => {
         let requirement = prepare_local_query_requirement(

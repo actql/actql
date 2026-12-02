@@ -748,7 +748,7 @@ test "one acquired serialized Model retains its original Query module and prefix
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_eq(original.captures.length(), 1)
   let capture = original.captures[0]
@@ -828,7 +828,7 @@ test "single generic acquired Model binds original Request module and Scope with
     0,
     _ => [],
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
     prepare_request_model_capture_plan(
@@ -922,7 +922,7 @@ test "single native Model retains original Request Query capacity without a Row 
     native_receipt_body=Some(
       capture_parent_contract(loader, "actql-query-two-receipt.json"),
     ),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
   let legacy = request_model_material_body_bytes(3, index => {
     capture_parent_contract(
@@ -1047,7 +1047,7 @@ fn request_acquired_model_capture_fixture(
     0,
     _ => [],
     providers=provider.map(value => [Some(value)]),
-  ).unwrap()
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     module_plan,
     f.compiled,
@@ -1839,27 +1839,31 @@ test "Request acquired Node Model binds original provider and physical Plan on t
   let calls = Ref(0)
   // A missing original provider cannot enter any Query/module constructor.
   assert_true(
-    prepare_request_model_capture_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      [f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      [4096L],
-      [2048L],
-      f.contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-      providers=Some([None]),
-    )
+    (Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        [4096L],
+        [2048L],
+        f.contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+        providers=Some([None]),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Installed(Unsupported)),
   )
   assert_eq(calls.val, 0)
@@ -1884,7 +1888,7 @@ test "Request acquired Node Model binds original provider and physical Plan on t
       []
     },
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   let capture = original.captures[0]
   assert_true(
@@ -2002,7 +2006,7 @@ fn request_plain_captured_model_case(
     0,
     _ => [],
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(
     f.parent.program_capacity.unwrap(),
     f.input,
@@ -2332,7 +2336,7 @@ test "plain Node Model input lowering is backed on the same Request before modul
       []
     },
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   |> ignore
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
@@ -2371,7 +2375,7 @@ test "plain Model module retains its original input segments without getters pre
       0,
       _ => [],
       providers=Some([Some(provider)]),
-    ).unwrap()
+    )
     let before = @resources.preparation_capacity_working_extents(
       f.parent.program_capacity.unwrap(),
       f.input,
@@ -2450,27 +2454,31 @@ test "plain Model refused input construction keeps the same parent and enters no
   let factories = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_capture_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      [f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      [4096L],
-      [2048L],
-      f.contracts,
-      true,
-      0,
-      _ => {
-        factories.val += 1
-        []
-      },
-      providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
-    )
+    (Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        [4096L],
+        [2048L],
+        f.contracts,
+        true,
+        0,
+        _ => {
+          factories.val += 1
+          []
+        },
+        providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -2522,7 +2530,7 @@ test "plain Model component factory receives the already backed original input b
         _,
       ) => Err(@connector.ComputeUnsupported))
     }),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_true(
     captured.val is Some(prefix) &&
@@ -2603,7 +2611,7 @@ test "two Source singleton Model component keeps its backed original prefix and 
           Err(@connector.ComputeUnsupported)
         })
       }),
-    ).unwrap()
+    )
     assert_eq(calls.val, 1)
     assert_true(backed.val)
     assert_eq(original.captures.length(), 2)
@@ -2638,29 +2646,33 @@ test "two Source singleton Model component refuses original current loss before 
   let calls = Ref(0)
   current.val = false
   assert_true(
-    prepare_request_model_capture_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      [f.declaration.unwrap(), f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      [4096L, 4096L],
-      [2048L, 2048L],
-      f.contracts,
-      true,
-      1,
-      _ => [],
-      component_factory=Some((capacity, _, _) => {
-        calls.val += 1
-        @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        })
-      }),
-    )
+    (Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [f.declaration.unwrap(), f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        [4096L, 4096L],
+        [2048L, 2048L],
+        f.contracts,
+        true,
+        1,
+        _ => [],
+        component_factory=Some((capacity, _, _) => {
+          calls.val += 1
+          @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
+            Err(@connector.ComputeUnsupported)
+          })
+        }),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_eq(calls.val, 0)
@@ -3419,55 +3431,59 @@ fn request_captured_models_original_case(
   } else {
     [2048L, 2048L]
   }
-  let selected = prepare_request_model_capture_module(
-    parent,
-    input,
-    request,
-    compiled,
-    definition,
-    compilation,
-    if native || whole {
-      []
-    } else {
-      [declaration, declaration]
-    },
-    if native {
-      capture_parent_contract(loader, "actql-query-acquisition.json")
-    } else {
-      original_row_query_contract_fixture
-    },
-    if native {
-      capture_parent_contract(loader, "actql-query-process-evidence.json")
-    } else {
-      original_row_evidence_contract_fixture
-    },
-    transport,
-    transport_execution,
-    contracts,
-    true,
-    0,
-    _ => [],
-    native_source_ref=if native {
-      Some(declaration.views[0].source_ref)
-    } else {
-      None
-    },
-    native_database_schema=if native { Some("main") } else { None },
-    native_table=if native { Some("records") } else { None },
-    native_receipt_body=if native {
-      Some(capture_parent_contract(loader, "actql-query-two-receipt.json"))
-    } else {
-      None
-    },
-    providers=declared_provider.map(provider => [Some(provider), Some(provider)]),
-    whole_sources~,
-    components_factory=Some((index, extent, _, _) => {
-      entries.push(index)
-      @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-        Err(@connector.ComputeUnsupported)
-      })
-    }),
-  )
+  let selected = Ok(
+    prepare_request_model_capture_module(
+      parent,
+      input,
+      request,
+      compiled,
+      definition,
+      compilation,
+      if native || whole {
+        []
+      } else {
+        [declaration, declaration]
+      },
+      if native {
+        capture_parent_contract(loader, "actql-query-acquisition.json")
+      } else {
+        original_row_query_contract_fixture
+      },
+      if native {
+        capture_parent_contract(loader, "actql-query-process-evidence.json")
+      } else {
+        original_row_evidence_contract_fixture
+      },
+      transport,
+      transport_execution,
+      contracts,
+      true,
+      0,
+      _ => [],
+      native_source_ref=if native {
+        Some(declaration.views[0].source_ref)
+      } else {
+        None
+      },
+      native_database_schema=if native { Some("main") } else { None },
+      native_table=if native { Some("records") } else { None },
+      native_receipt_body=if native {
+        Some(capture_parent_contract(loader, "actql-query-two-receipt.json"))
+      } else {
+        None
+      },
+      providers=declared_provider.map(provider => [Some(provider), Some(provider)]),
+      whole_sources~,
+      components_factory=Some((index, extent, _, _) => {
+        entries.push(index)
+        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
+          Err(@connector.ComputeUnsupported)
+        })
+      }),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   if swapped || duplicate {
     assert_true(selected is Err(Installed(ForeignOriginal)))
     assert_true(entries.is_empty())
@@ -3791,7 +3807,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
     f.compiled,
@@ -3988,7 +4004,7 @@ test "captured unavailable originals receive no missing-copy credit or provider 
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
     f.compiled,
@@ -4136,7 +4152,7 @@ test "adopted captured Model reads only its retained original prefix before payl
     0,
     _ => [],
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   let expected = prepared_request_model_input_prefix(original).unwrap()
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
@@ -4299,7 +4315,7 @@ test "Request wide Query shape quote funds its same admitted Source before modul
       []
     },
     providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
-  ).unwrap()
+  )
   let query = @query.query_sequence_requirement(
     @planning.query_material_owner(
       @planning.query_requirement_material(original.captures[0].requirement),

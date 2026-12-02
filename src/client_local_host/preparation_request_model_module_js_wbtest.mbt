@@ -171,23 +171,27 @@ test "Model module constructor reserves before factory and retains same module t
     ).unwrap()
     let plan = if captured {
       let original = match
-        prepare_request_model_capture_module(
-          parent,
-          input,
-          request,
-          compiled,
-          definition,
-          compilation,
-          [declaration, declaration],
-          original_row_query_contract_fixture,
-          original_row_evidence_contract_fixture,
-          [4096L, 4096L],
-          [2048L, 2048L],
-          contracts,
-          true,
-          0,
-          factory,
-        ) {
+        (Ok(
+          prepare_request_model_capture_module(
+            parent,
+            input,
+            request,
+            compiled,
+            definition,
+            compilation,
+            [declaration, declaration],
+            original_row_query_contract_fixture,
+            original_row_evidence_contract_fixture,
+            [4096L, 4096L],
+            [2048L, 2048L],
+            contracts,
+            true,
+            0,
+            factory,
+          ),
+        ) catch {
+          issue => Err(issue)
+        }) {
         Ok(value) => value
         Err(ModelSource(@row_source_host.Source(reason))) =>
           fail("original Source: " + @debug.to_string(reason))
@@ -372,26 +376,30 @@ test "Model captured module retains original protocol refusal without factory or
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let calls = Ref(0)
   let invoke = () => {
-    prepare_request_model_capture_module(
-      parent,
-      input,
-      request,
-      compiled,
-      definition,
-      compilation,
-      [declaration, declaration],
-      "{}",
-      original_row_evidence_contract_fixture,
-      [4096L, 4096L],
-      [2048L, 2048L],
-      contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-    )
+    Ok(
+      prepare_request_model_capture_module(
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        [declaration, declaration],
+        "{}",
+        original_row_evidence_contract_fixture,
+        [4096L, 4096L],
+        [2048L, 2048L],
+        contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   }
   assert_true(invoke() is Err(ModelSource(@row_source_host.InvalidContracts)))
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()

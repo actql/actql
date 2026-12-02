@@ -258,27 +258,31 @@ test "same-stage acquired serialized Model preserves original capture module inp
     provider_captures=1,
   )
   let calls = Ref(0)
-  let result = prepare_request_model_capture_module(
-    parent,
-    input,
-    request,
-    compiled,
-    definition,
-    compilation,
-    [declaration],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
-    [4096L],
-    [2048L],
-    contracts,
-    true,
-    0,
-    _ => {
-      calls.val += 1
-      []
-    },
-    providers=Some([Some(provider)]),
-  )
+  let result = Ok(
+    prepare_request_model_capture_module(
+      parent,
+      input,
+      request,
+      compiled,
+      definition,
+      compilation,
+      [declaration],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      [4096L],
+      [2048L],
+      contracts,
+      true,
+      0,
+      _ => {
+        calls.val += 1
+        []
+      },
+      providers=Some([Some(provider)]),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let stopped_before_construction = parent.phase == ModelPlanReserved &&
     parent.program_captured is None &&
     calls.val == 0

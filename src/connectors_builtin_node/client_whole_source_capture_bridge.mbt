@@ -1378,7 +1378,7 @@ pub fn client_program_prepare_request_model_whole_inputs_component_capture_modul
   @client_local_host.ClientInstalledManagedCapturePlan,
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  let result = @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -1404,8 +1404,10 @@ pub fn client_program_prepare_request_model_whole_inputs_component_capture_modul
         }
       })
     }),
-  )
-  ClientNodeReply(result)
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|

@@ -281,30 +281,28 @@ fn portable_file_model_compute_plan(
   @local_host.ClientInstalledManagedRunIssue,
 ] {
   guard run.members is [selected_task] else { return Err(ForeignOriginal) }
-  let module_ = match
-    @local_host.prepare_request_model_capture_module(
-      parent,
-      slot,
-      run.request,
-      run.compiled,
-      run.definition,
-      compilation,
-      [],
-      "",
-      "",
-      [file.transfer],
-      [file.execution],
-      value.installed_sequences.contracts,
-      true,
-      1,
-      _ => [],
-      whole_sources=[file.capacity],
-      component_factory=Some((_, prefix, suffix) => {
-        portable_model_module_provider(run, selected_task, prefix, suffix)
-      }),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignOriginal)
+  let module_ = @local_host.prepare_request_model_capture_module(
+    parent,
+    slot,
+    run.request,
+    run.compiled,
+    run.definition,
+    compilation,
+    [],
+    "",
+    "",
+    [file.transfer],
+    [file.execution],
+    value.installed_sequences.contracts,
+    true,
+    1,
+    _ => [],
+    whole_sources=[file.capacity],
+    component_factory=Some((_, prefix, suffix) => {
+      portable_model_module_provider(run, selected_task, prefix, suffix)
+    }),
+  ) catch {
+    _ => return Err(ForeignOriginal)
   }
   let limits = selected_task.limits
   guard @local_host.portable_file_model_scope_inventory(

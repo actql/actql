@@ -686,7 +686,7 @@ pub fn[I] prepare_request_model_capture_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-) -> Result[ClientInstalledManagedCapturePlan, ClientRequestProgramPlanIssue] {
+) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
   let native = native_source_ref is Some(_)
   let whole = !whole_sources.is_empty()
   let count = if whole {
@@ -697,7 +697,7 @@ pub fn[I] prepare_request_model_capture_module(
     declarations.length()
   }
   if whole && (native || !declarations.is_empty() || providers is Some(_)) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   if (
       native &&
@@ -717,7 +717,7 @@ pub fn[I] prepare_request_model_capture_module(
         native_receipt_body is Some(_)
       )
     ) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   if (count != 1 && count != 2) ||
     transport_bytes.length() != count ||
@@ -726,14 +726,14 @@ pub fn[I] prepare_request_model_capture_module(
       providers is Some(originals) &&
       (originals.length() != count || originals.any(value => value is None))
     ) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   if (
       component_factory is Some(_) &&
       (compilation.infers.length() != 1 || components_factory is Some(_))
     ) ||
     (components_factory is Some(_) && compilation.infers.length() < 2) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let installed_providers = if components_factory is Some(_) {
     guard request_model_provider_count(
@@ -741,7 +741,7 @@ pub fn[I] prepare_request_model_capture_module(
         compilation.infers.length(),
       )
       is Some(total) else {
-      return Err(Installed(InsufficientCapacity))
+      raise Installed(InsufficientCapacity)
     }
     total
   } else {
@@ -751,7 +751,10 @@ pub fn[I] prepare_request_model_capture_module(
     PortableModelMetadataIssued(original) => Some(original)
     _ => None
   }
-  preparation_module_call(
+  let result : Result[
+    ClientInstalledManagedCapturePlan,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       let prepared = begin_request_model_module(
         owner,
@@ -1128,6 +1131,7 @@ pub fn[I] prepare_request_model_capture_module(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  result.unwrap_or_error()
 }
 
 ///|
