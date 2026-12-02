@@ -5398,7 +5398,7 @@ pub fn client_visit_node_values_lookup_floor_storage(ClientNodeValuesLookupFloor
 
 pub fn client_visit_node_values_owned_payload_names(ClientNodeValuesResultPayload, Int32, Bytes, (String, String) -> Bool) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
 
-pub fn client_visit_node_values_payload_reservation(ClientNodeValuesResultPayload, Int32, Bytes, Bool, Array[Double], (String, String, Array[Double]) -> Bool) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
+pub fn client_visit_node_values_payload_reservation(ClientNodeValuesResultPayload, Int32, Bytes, Bool, FixedArray[Double], (String, String, FixedArray[Double]) -> Bool) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
 
 pub fn client_visit_node_values_physical_claim_storage(ClientNodeValuesPhysicalClaim, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 

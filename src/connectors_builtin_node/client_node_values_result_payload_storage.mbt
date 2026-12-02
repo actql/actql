@@ -172,7 +172,7 @@ pub fn client_confirm_node_values_payload_record_write(
 
 ///|
 fn node_values_payload_capacity_word(
-  words : Array[Double],
+  words : FixedArray[Double],
   offset : Int32,
 ) -> Int64? {
   guard client_journal_read_stamp_word(words[offset]) is Some(low) &&
@@ -191,6 +191,19 @@ fn node_values_payload_capacity_word(
 }
 
 ///|
+fn set_node_values_payload_capacity_word(
+  words : FixedArray[Double],
+  offset : Int32,
+  value : Int64,
+) -> Unit {
+  let word = @publication_host.client_journal_physical_split_word64(
+    value.reinterpret_as_uint64(),
+  )
+  words[offset] = word.low.to_double()
+  words[offset + 1] = word.high.to_double()
+}
+
+///|
 /// The existing Common capacity law selects a single new reservation and
 /// exact successor counters from the actual same-Write AQLP observations.
 /// An existing reservation is confirmed separately by the same-row Read.
@@ -200,8 +213,8 @@ pub fn client_visit_node_values_payload_reservation(
   revision : Int32,
   body : Bytes,
   absent : Bool,
-  words : Array[Double],
-  visit : (String, String, Array[Double]) -> Bool,
+  words : FixedArray[Double],
+  visit : (String, String, FixedArray[Double]) -> Bool,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
   guard absent &&
     @payload.publication_payload_record_state(value.record) is Intent &&
@@ -231,21 +244,16 @@ pub fn client_visit_node_values_payload_reservation(
     ) {
     return Err(Record(InvalidTransition))
   }
-  let successor : Array[Double] = []
-  for
-    value in [
-      requested,
-      namespace_bytes + requested,
-      namespace_objects + 1L,
-      namespace_count + 1L,
-      store_count + 1L,
-    ] {
-    let word = @publication_host.client_journal_physical_split_word64(
-      value.reinterpret_as_uint64(),
-    )
-    successor.push(word.low.to_double())
-    successor.push(word.high.to_double())
-  }
+  let successor = FixedArray::make(10, 0.0)
+  set_node_values_payload_capacity_word(successor, 0, requested)
+  set_node_values_payload_capacity_word(
+    successor,
+    2,
+    namespace_bytes + requested,
+  )
+  set_node_values_payload_capacity_word(successor, 4, namespace_objects + 1L)
+  set_node_values_payload_capacity_word(successor, 6, namespace_count + 1L)
+  set_node_values_payload_capacity_word(successor, 8, store_count + 1L)
   if visit(
       @payload.PUBLICATION_PAYLOAD_NAMESPACE,
       @payload.publication_payload_material_identity(value.request),
