@@ -649,7 +649,9 @@ test "actual Request continues original compiler to the same typed reservation a
     if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_compilation_preparation(child) is Err(WrongPhase) {
+    if (Ok(take_program_compilation_preparation(child)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase) {
       flags.val += 4
     }
   })

@@ -181,10 +181,7 @@ fn[I, P] begin_program_compilation_work(
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
 ) -> @resources.PreparationPhaseWork64 raise ClientProgramCheckPreparationIssue {
-  match reserve_program_compilation_quote(owner, input, checked, data, limits) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_program_compilation_quote(owner, input, checked, data, limits)
   // Bounded by the SAME original lowering limits in every Stage. Binding and
   // graph retain their existing separate finite limits; their unavailable
   // consumed-work observation is not invented from a configured maximum.
@@ -215,10 +212,10 @@ fn[I, P] reserve_program_compilation_quote(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SemanticCheckComplete {
     guard program_check_data_extent_cost(data) is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     // Full-step and checked-text scalars on the existing per-pipeline demand
     // and aggregate may coexist. Fund their four words here before either
@@ -227,7 +224,7 @@ fn[I, P] reserve_program_compilation_quote(
         bytes, sequence_demand_scalar_delta_bytes, 1L,
       )
       is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     // The same checked occurrence inventory bounds retained selection records.
     // Their seven Strings are borrowed; price records, the array and its holder
@@ -240,16 +237,16 @@ fn[I, P] reserve_program_compilation_quote(
     guard program_effect_selection_extent_cost(occurrences) is Some(selection) &&
       @execution.checked_preparation_add_product(bytes, selection, 1L)
       is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.compilation_limits = Some(limits)
     owner.compilation_quote = Some((r, e))
@@ -258,10 +255,9 @@ fn[I, P] reserve_program_compilation_quote(
   let (r, e) = owner.compilation_quote.unwrap()
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
-  Ok(())
 }
 
 ///|
@@ -294,10 +290,7 @@ fn[I, P] begin_debug_program_compilation_work(
   if owner.topology_work is Some(_) {
     raise WrongPhase
   }
-  match reserve_program_compilation_quote(owner, input, checked, data, limits) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_program_compilation_quote(owner, input, checked, data, limits)
   owner.phase = DebugCompilationInspecting
   let (r, e) = owner.compilation_quote.unwrap()
   let controls = @publication_host.client_debug_graph_quotation_control_bytes()
@@ -670,16 +663,13 @@ fn observe_effect_program_compilation(
 /// The known count covers completed lowering passes only, not complete work.
 pub fn[I, P] take_program_compilation_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  (@publication_host.PreparedClientProgram, Int64),
-  ClientProgramCheckPreparationIssue,
-] {
+) -> (@publication_host.PreparedClientProgram, Int64) raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     owner.phase == CompilationComplete &&
     owner.compiled_program is Some(prepared) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let known = owner.compilation_known_work
   transfer_program_check_input(owner)
-  Ok((prepared, known))
+  (prepared, known)
 }

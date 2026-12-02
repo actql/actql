@@ -267,7 +267,14 @@ test "explicit Debug selected graph grow fences callback reentry on the same ori
       if clear_program_check_preparation(owner) is Err(WrongPhase) {
         flags.val += 2
       }
-      if take_program_compilation_preparation(owner) is Err(WrongPhase) {
+      let transfer_refused = try {
+        let _ = take_program_compilation_preparation(owner)
+        false
+      } catch {
+        WrongPhase => true
+        _ => false
+      }
+      if transfer_refused {
         flags.val += 4
       }
     }
@@ -414,7 +421,7 @@ test "same Request compiles its retained check and declared Results without a se
     parent.capacity,
     input,
   ).unwrap()
-  let (taken, known) = take_program_compilation_preparation(owner).unwrap()
+  let (taken, known) = take_program_compilation_preparation(owner)
   assert_true(physical_equal(prepared, taken) && known > 0L)
   assert_eq(calls.val - before, 1)
   assert_true(

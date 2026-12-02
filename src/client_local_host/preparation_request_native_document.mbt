@@ -313,16 +313,8 @@ fn[I] prepare_request_static_effect_check(
   preparation_module_call(
     () => {
       let checked = @checked.effect_computation_checked_program(candidate)
-      match
-        reserve_program_compilation_quote(
-          child,
-          input,
-          checked,
-          data,
-          limits.program,
-        ) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      reserve_program_compilation_quote(child, input, checked, data, limits.program) catch {
+        issue => return Err(Preparation(ProgramCheck(issue)))
       }
       guard owner.phase == Selecting &&
         child.busy &&
