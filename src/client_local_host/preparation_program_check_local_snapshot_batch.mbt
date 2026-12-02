@@ -37,9 +37,8 @@ pub fn[I, P] prepare_program_check_source_local_snapshots(
   @context.SourceRegistrationPhase,
   ClientProgramCheckPreparationIssue,
 ] {
-  match inspect_program_check_snapshot_batch_metadata(owner) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  ignore(inspect_program_check_snapshot_batch_metadata(owner)) catch {
+    issue => return Err(issue)
   }
   if owner.phase == SourceLocalSnapshotBatchComplete {
     return Ok(RegistrationLocal)
@@ -51,11 +50,15 @@ pub fn[I, P] prepare_program_check_source_local_snapshots(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = prepare_program_check_source_local_snapshots_owned(
-    owner,
-    input,
-    @checked.parsed_source_registration_read(original),
-  )
+  let result = Ok(
+    prepare_program_check_source_local_snapshots_owned(
+      owner,
+      input,
+      @checked.parsed_source_registration_read(original),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -66,13 +69,10 @@ pub fn[I, P] prepare_program_check_source_local_snapshots(
 // ordinary public driver invokes this same helper without a callback/hook.
 fn[I, P] inspect_program_check_snapshot_batch_metadata(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalGroupsPrepared {
     match reconcile_program_check_source_local_groups(owner) {
-      Err(issue) => return Err(issue)
+      Err(issue) => raise issue
       Ok(_) => ()
     }
   }
@@ -80,7 +80,7 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata(
   // never repeated by this whole-batch entrance.
   if owner.phase == SourceLocalSnapshotReferenceInspected {
     match reconcile_program_check_source_local_snapshot_reference(owner) {
-      Err(issue) => return Err(issue)
+      Err(issue) => raise issue
       Ok(_) => ()
     }
   }
@@ -101,16 +101,17 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = inspect_program_check_snapshot_batch_metadata_owned(
+  defer {
+    owner.busy = false
+  }
+  inspect_program_check_snapshot_batch_metadata_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -140,10 +141,7 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotBatchInitial {
     if @context.source_registration_local_phase(read)
       is Some(LocalEnvironmentDeclaration) ||
@@ -151,21 +149,21 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
       is Some(LocalEnvironmentAssembly) {
       // The original no-Member path already constructed the empty Stage array.
       match current_program_check_preparation(owner) {
-        Err(issue) => return Err(issue)
+        Err(issue) => raise issue
         Ok(_) => ()
       }
       owner.phase = SourceLocalSnapshotBatchComplete
-      return Ok(RegistrationLocal)
+      return RegistrationLocal
     }
     guard @context.source_registration_local_phase(read)
       is Some(LocalEnvironmentSnapshot) else {
-      return Err(WrongPhase)
+      raise WrongPhase
     }
     match
       grow_program_check_source_body(
         owner, input, program_source_snapshot_batch_quote_bytes,
       ) {
-      Err(issue) => return Err(issue)
+      Err(issue) => raise issue
       Ok(_) => owner.phase = SourceLocalSnapshotBatchQuoted
     }
   }
@@ -179,19 +177,19 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
         is Some(held) &&
         program_source_extent_cost(peak) is Some(peak) &&
         program_source_extent_cost(held) is Some(held) else {
-        return Err(Overflow)
+        raise Overflow
       }
       guard @execution.checked_preparation_add_product(
           peak, program_source_snapshot_batch_driver_bytes, 1L,
         )
         is Some(peak) else {
-        return Err(Overflow)
+        raise Overflow
       }
       owner.source_body_quote = Some((peak, held))
     }
     let (peak, held) = owner.source_body_quote.unwrap()
     match grow_program_check_source_body(owner, input, peak) {
-      Err(issue) => return Err(issue)
+      Err(issue) => raise issue
       Ok(_) => ()
     }
     guard @context.source_registration_local_snapshot_batch_inspection_bound(
@@ -199,7 +197,7 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
       )
       is Some(bound) else {
       owner.phase = Failed
-      return Err(WrongPhase)
+      raise WrongPhase
     }
     let work = match
       @resources.begin_preparation_phase_work64(
@@ -210,7 +208,7 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(value) => value
     }
@@ -220,14 +218,14 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
       )
       is Some(_) else {
       owner.phase = Failed
-      return Err(Overflow)
+      raise Overflow
     }
     // The Member selection loop adds one actual visit per original wrapper.
     let body = @context.source_registration_local_snapshot_batch_body_construction(
       read,
     ).unwrap()
     match finish_program_check_source_work(owner, work, body.inspection_work) {
-      Err(issue) => return Err(issue)
+      Err(issue) => raise issue
       Ok(_) => ()
     }
     owner.environment_scratch = Some(peak - held)
@@ -237,18 +235,18 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata_owned(
   if owner.phase == SourceLocalSnapshotBatchInspected {
     // No active work remains when the original parent/current is revisited.
     match reconcile_program_check_source_body_metadata(owner, input) {
-      Err(issue) => return Err(issue)
+      Err(issue) => raise issue
       Ok(_) => owner.phase = SourceLocalSnapshotBatchRetained
     }
   }
-  Ok(RegistrationLocal)
+  RegistrationLocal
 }
 
 ///|
 fn[I, P] quote_program_check_snapshot_batch_body(
   owner : ClientProgramCheckPreparation[I, P],
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.source_body_quote is None {
     guard @context.source_registration_local_snapshot_batch_body_construction(
         read,
@@ -256,17 +254,16 @@ fn[I, P] quote_program_check_snapshot_batch_body(
       is Some(inventory) &&
       program_catalog_extent_cost(inventory.peak) is Some(peak) &&
       program_catalog_extent_cost(inventory.retained) is Some(held) else {
-      return Err(Overflow)
+      raise Overflow
     }
     guard @execution.checked_preparation_add_product(
         peak, program_source_snapshot_batch_driver_bytes, 1L,
       )
       is Some(peak) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.source_body_quote = Some((peak, held))
   }
-  Ok(())
 }
 
 ///|
@@ -274,23 +271,17 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  match quote_program_check_snapshot_batch_body(owner, read) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
+  quote_program_check_snapshot_batch_body(owner, read)
   let (peak, held) = owner.source_body_quote.unwrap()
   match grow_program_check_source_body(owner, input, peak) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   guard @context.source_registration_local_snapshots_work_bound(read)
     is Some(bound) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -301,7 +292,7 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -312,12 +303,12 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
     phase = @context.advance_source_registration(read)
     guard @context.source_registration_local_snapshot_work(read) is Some(spent) else {
       owner.phase = Failed
-      return Err(WrongPhase)
+      raise WrongPhase
     }
     match @resources.spend_preparation_phase_work64(work, spent.to_int64()) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
@@ -325,7 +316,7 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
@@ -335,7 +326,7 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
       guard @context.source_registration_local_phase(read)
         is Some(LocalEnvironmentDeclaration) else {
         owner.phase = Failed
-        return Err(WrongPhase)
+        raise WrongPhase
       }
       owner.environment_scratch = Some(
         peak - held + program_source_snapshot_batch_quote_bytes,
@@ -344,10 +335,10 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
     }
     _ => {
       owner.phase = Failed
-      return Err(WrongPhase)
+      raise WrongPhase
     }
   }
-  Ok(phase)
+  phase
 }
 
 ///|

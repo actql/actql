@@ -21,7 +21,11 @@ pub fn[I, P] finish_program_check_preparation(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = finish_program_check_preparation_owned(owner, input, original)
+  let result = Ok(
+    finish_program_check_preparation_owned(owner, input, original),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -31,11 +35,8 @@ fn[I, P] finish_program_check_preparation_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   original : @checked.ParsedCheckRegistry,
-) -> Result[@checked.CheckOutcome, ClientProgramCheckPreparationIssue] {
-  let work = match begin_program_remaining_check(owner, input, original) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+) -> @checked.CheckOutcome raise ClientProgramCheckPreparationIssue {
+  let work = begin_program_remaining_check(owner, input, original)
   let calls = Ref(0L)
   let observed = @checked.observe_finish_parsed_check_registry(
     original,
@@ -45,7 +46,7 @@ fn[I, P] finish_program_check_preparation_owned(
   let (outcome, spent, complete) = match observed {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Prelude(issue))
+      raise Prelude(issue)
     }
     Ok(value) => value
   }
@@ -56,14 +57,14 @@ fn[I, P] finish_program_check_preparation_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
@@ -76,7 +77,7 @@ fn[I, P] finish_program_check_preparation_owned(
   }
   // Keep this single conservative data envelope with the original checked
   // output until the actual Plan/Run handoff or existing clear. No early refund.
-  Ok(outcome)
+  outcome
 }
 
 ///|
@@ -84,23 +85,20 @@ fn[I, P] begin_program_remaining_check(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   original : @checked.ParsedCheckRegistry,
-) -> Result[
-  @resources.PreparationPhaseWork64,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @resources.PreparationPhaseWork64 raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsRetained {
     guard @checked.parsed_check_registry_data_estimate(original) is Some(data) &&
       program_check_data_extent_cost(data) is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.check_data = Some(data)
     owner.check_quote = Some((r, e))
@@ -110,7 +108,7 @@ fn[I, P] begin_program_remaining_check(
   let (r, e) = owner.check_quote.unwrap()
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   // The external current callback may reenter or consume a borrowed original.
@@ -118,7 +116,7 @@ fn[I, P] begin_program_remaining_check(
   guard @checked.parsed_check_registry_remaining_work(original) is Ok(remaining) &&
     remaining.to_int64() == data.semantic_work else {
     owner.phase = Failed
-    return Err(ChangedInputs)
+    raise ChangedInputs
   }
   guard @execution.checked_preparation_add_product(
       data.semantic_work,
@@ -126,7 +124,7 @@ fn[I, P] begin_program_remaining_check(
       1L,
     )
     is Some(maximum) else {
-    return Err(Overflow)
+    raise Overflow
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -135,18 +133,18 @@ fn[I, P] begin_program_remaining_check(
       @resources.SemanticCheck,
       maximum,
     ) {
-    Err(issue) => return Err(Work(issue))
+    Err(issue) => raise Work(issue)
     Ok(value) => value
   }
   owner.work = Some(work)
   match @resources.spend_preparation_phase_work64(work, data.inspection_work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
-  Ok(work)
+  work
 }
 
 ///|
@@ -171,9 +169,11 @@ pub fn[I, P] finish_effect_program_check_preparation(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = finish_effect_program_check_preparation_owned(
-    owner, input, original,
-  )
+  let result = Ok(
+    finish_effect_program_check_preparation_owned(owner, input, original),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -183,14 +183,8 @@ fn[I, P] finish_effect_program_check_preparation_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   original : @checked.ParsedCheckRegistry,
-) -> Result[
-  @checked.EffectComputationCandidate,
-  ClientProgramCheckPreparationIssue,
-] {
-  let work = match begin_program_remaining_check(owner, input, original) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+) -> @checked.EffectComputationCandidate raise ClientProgramCheckPreparationIssue {
+  let work = begin_program_remaining_check(owner, input, original)
   let calls = Ref(0L)
   let (result, spent, complete) = @checked.observe_finish_parsed_effect_check_registry(
     original,
@@ -204,14 +198,14 @@ fn[I, P] finish_effect_program_check_preparation_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
@@ -219,12 +213,12 @@ fn[I, P] finish_effect_program_check_preparation_owned(
   match result {
     Err(issue) => {
       owner.phase = SemanticCheckRejected
-      Err(EffectInput(issue))
+      raise EffectInput(issue)
     }
     Ok(candidate) => {
       owner.effect_candidate = Some(candidate)
       owner.phase = SemanticCheckComplete
-      Ok(candidate)
+      candidate
     }
   }
 }

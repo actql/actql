@@ -204,8 +204,8 @@ test "same Request batch retains the original quantity across a one-short body g
     )
     // Run the SAME production metadata helper under its original latch, then
     // create this separate byte reservation outside the current callback.
-    inspect_program_check_snapshot_batch_metadata(owner).unwrap() |> ignore
-    quote_program_check_snapshot_batch_body(owner, read).unwrap()
+    inspect_program_check_snapshot_batch_metadata(owner) |> ignore
+    quote_program_check_snapshot_batch_body(owner, read)
     let (peak, _) = owner.source_body_quote.unwrap()
     let usage = @resources.ledger_usage(parent.ledger)
     let limits = @resources.ledger_limits(parent.ledger)
