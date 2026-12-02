@@ -66,6 +66,39 @@ test('closed selected C profile preserves original FFI/link flags and changes on
   }
 });
 
+test('RC1 object-only links use their exact generated compile and selected provider archive', () => {
+  const c = config();
+  const target = '/original/_build/scoped-owned';
+  const provider = c.inputs.find(input => input.source.endsWith('/bootstrap_stub.c'))!;
+  const archive = join(target, 'libhost_bootstrap.a');
+  const original = plan(c.repository, c.moonHome, target).split('\n').slice(0, -1);
+  const directory = join(target, 'native/release/test/pkg');
+  const source = join(directory, 'pkg.whitebox_test.c');
+  const object = join(directory, '__moonbit_link_core__/pkg.whitebox_test.o');
+  const output = source.slice(0, -2) + '.exe';
+  const archiveCommand = `/usr/bin/libtool -static -o ${archive} ${provider.output}`;
+  const compile = `/original/cc -o ${object} -c ${source}`;
+  const link = ['-o', output, '-O2', join(c.moonHome, 'lib/libmoonbitrun.o'), object, archive, '-lm'];
+  const inputsFor = (args: readonly string[], producer = archiveCommand) => nativeCoreScopedInputs(
+    c.repository, [...original, producer, compile, '/original/cc ' + args.join(' ')].join('\n'), c.moonHome);
+  const selected = {...c, inputs: inputsFor(link)};
+  assert.deepEqual(nativeCoreScopedCArguments(selected, link),
+    [...link, ...c.componentProviderOwner.symbols.map(symbol => '-Wl,-exported_symbol,_' + symbol)]);
+  const empty = link.filter(value => value !== archive);
+  assert.deepEqual(nativeCoreScopedCArguments({...c, inputs: inputsFor(empty)}, empty), empty);
+  assert.deepEqual(inputsFor(link, `moon tool archive --output ${archive} -- /usr/bin/ar -r -c -s ${archive} ${provider.output}`),
+    selected.inputs);
+  for (const changed of [[...link, object], [...link, '-Wl,--export-dynamic'], empty]) {
+    assert.throws(() => nativeCoreScopedCArguments(selected, changed), /arguments changed/u);
+  }
+  assert.throws(() => inputsFor(link.map(value => value === object ? join(directory, 'foreign.o') : value)),
+    /original generated test object/u);
+  assert.throws(() => inputsFor(link, ''), /original archives/u);
+  const foreignArchive = join(target, 'foreign.a');
+  assert.throws(() => inputsFor(link.map(value => value === archive ? foreignArchive : value),
+    archiveCommand.replace(archive, foreignArchive)), /own original archive/u);
+});
+
 
 test('explicit scoped review changes only the copied-value allocation selector for every original C input', () => {
   const c = config();

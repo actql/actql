@@ -10,7 +10,8 @@ import {fileURLToPath} from 'node:url';
 import {nativeCoreCArguments, nativeCoreCObjectCommands, runNativeCoreCCommands} from './native-core-c-compiler.mjs';
 import {parseCommands} from './verification-actions.mjs';
 
-type ScopedCInput = {source: string; output: string; mode: 'compile' | 'link'};
+type ScopedCInput = {source: string; output: string; mode: 'compile' | 'link'}
+  | {source: string; output: string; mode: 'object-link'; args: readonly string[]; linksProvider: boolean};
 type ControlMember = {path: string; bytes: number; sha256: string};
 type StockFileControl = {slots: number; stockFileControlBytes?: number; recipe: ControlMember; header: ControlMember};
 export type ScopedCPlan = {
@@ -84,15 +85,49 @@ function componentProviderLinkArguments(target: string, symbols: readonly string
   return symbols.map(symbol => prefix + symbol);
 }
 
+function requireOriginalProviderExports(args: readonly string[]) {
+  assert(!args.some(value => /(?:rdynamic|export[-_]dynamic|exported[-_]symbols?|dynamic[-_]list)/u.test(value) ||
+    /(?:^|,)(?:-E|--export-all-symbols)(?:,|$)/u.test(value)),
+    'Do not replace original component-provider exports');
+}
+
 function generatedTestLink(root: string, source: string, output: string) {
   const path = relative(root, source).split('\\').join('/');
   return /^_build\/(?:[^/]+\/)*native\/(?:debug|release)\/test\/.+\.(?:internal|whitebox|blackbox)_test\.c$/u.test(path) &&
     output === source.slice(0, -2) + '.exe';
 }
 
+const splitTestObject = (source: string) =>
+  join(dirname(source), '__moonbit_link_core__', basename(source, '.c') + '.o');
+
+function scopedArchiveOperands(command: string, args: readonly string[]): readonly string[] | undefined {
+  if (basename(command) === 'libtool' && args.includes('-static')) {
+    const output = args.indexOf('-o');
+    return output >= 0 ? args.slice(output + 1) : undefined;
+  }
+  if (basename(command) === 'moon' && args[0] === 'tool' && args[1] === 'archive' && args[2] === '--output') {
+    assert(args[4] === '--' && args[5] !== undefined && basename(args[5]) === 'ar',
+      'Invalid original Moon archive operation');
+    const operands = scopedArchiveOperands(args[5], args.slice(6));
+    assert(operands && args[3] === operands[0], 'Original Moon archive outputs must agree');
+    return operands;
+  }
+  if (basename(command) === 'ar') {
+    if (args.slice(0, 3).join(' ') === '-r -c -s') return args.slice(3);
+    if (/^(?:rcs|crs|cq|qc)$/u.test(args[0] ?? '')) return args.slice(1);
+  }
+  return undefined;
+}
+
+const scopedLinkArguments = (root: string, args: readonly string[]) =>
+  args.map(value => !value.startsWith('-') && /\.(?:a|o|exe)$/u.test(value)
+    ? resolve(root, value) : value);
+
 export function nativeCoreScopedInputs(root: string, plan: string, moonHome: string,
   runtimeOriginals = nativeCoreScopedRuntimeOriginals(readFileSync(scopedRuntimeRecipe))) {
   const inputs: ScopedCInput[] = [];
+  const archives = new Map<string, readonly string[]>();
+  const objectLinks: {source: string; output: string; args: readonly string[]}[] = [];
   for (const line of plan.split('\n')) {
     const parsed = parseCommands(line);
     if (parsed.reason !== null) {
@@ -101,9 +136,26 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
       continue;
     }
     for (const {argv} of parsed.commands) {
-      if (basename(argv[0]) === 'moonc' || !argv.some(cSource)) continue;
+      if (basename(argv[0]) === 'moonc') continue;
       const args = argv.slice(1).map(value => value.replaceAll('${MOON_HOME}', moonHome)
         .replaceAll('$MOON_HOME', moonHome));
+      const archive = scopedArchiveOperands(argv[0], args);
+      if (archive) {
+        const [output, ...members] = archive.map(value => resolve(root, value));
+        assert(output && members.length > 0 && !archives.has(output) &&
+          new Set(members).size === members.length, 'Invalid or duplicate original scoped archive');
+        archives.set(output, members);
+        continue;
+      }
+      if (!args.some(cSource)) {
+        const output = resolve(root, args[args.indexOf('-o') + 1] ?? '.');
+        const source = output.slice(0, -4) + '.c';
+        if (!generatedTestLink(root, source, output)) continue;
+        assert.equal(args.filter(value => value === '-o').length, 1, 'One original scoped object-link output');
+        assert(!args.includes('-c'), 'Original scoped object-link cannot compile');
+        objectLinks.push({source, output, args: scopedLinkArguments(root, args)});
+        continue;
+      }
       const sources = args.filter(cSource);
       assert.equal(sources.length, 1, 'One original scoped C source per command');
       assert.equal(args.filter(value => value === '-o').length, 1, 'One scoped output');
@@ -118,11 +170,37 @@ export function nativeCoreScopedInputs(root: string, plan: string, moonHome: str
     }
   }
   assert(inputs.length > 0, 'No scoped C inputs');
-  assert.equal(new Set(inputs.map(value => value.output)).size, inputs.length,
-    'Duplicate scoped C output');
   const providers = inputs.filter(value => value.source === join(root,
     'src/platform_native/host_bootstrap/bootstrap_stub.c'));
   assert.equal(providers.length, 1, 'Exactly one original scoped provider');
+  for (const link of objectLinks) {
+    const object = splitTestObject(link.source);
+    const objects = link.args.filter(value => value.endsWith('.o'));
+    const libraries = link.args.filter(value => value.endsWith('.a'));
+    assert(objects.length === 2 && objects.includes(object) &&
+      objects.includes(join(moonHome, 'lib/libmoonbitrun.o')) &&
+      inputs.some(input => input.mode === 'compile' && input.source === link.source && input.output === object),
+    'Scoped object-link requires its original generated test object and allocator');
+    assert(new Set(libraries).size === libraries.length &&
+      libraries.every(library => library === join(moonHome, 'lib/libbacktrace.a') || archives.has(library)),
+    'Scoped object-link requires its original archives');
+    const provider = providers[0].output;
+    const boundArchives = libraries.filter(library => archives.get(library)?.includes(provider));
+    assert(boundArchives.length <= 1 && boundArchives.every(library =>
+      library === join(dirname(provider), 'libhost_bootstrap.a')),
+      'Scoped provider is in its own original archive');
+    inputs.push({...link, mode: 'object-link', linksProvider: boundArchives.length === 1});
+  }
+  assert.equal(new Set(inputs.map(value => value.output)).size, inputs.length,
+    'Duplicate scoped C or object-link output');
+  for (const input of inputs) {
+    const executable = input.source.slice(0, -2) + '.exe';
+    if (input.mode === 'compile' && input.output === splitTestObject(input.source) &&
+        generatedTestLink(root, input.source, executable)) {
+      assert(objectLinks.some(link => link.output === executable),
+        'Missing original scoped object-link for its generated test object');
+    }
+  }
   const runtimeRoot = join(moonHome, 'lib/runtime');
   const runtimes = inputs.filter(value => value.source.startsWith(runtimeRoot + '/'));
   assert.equal(runtimes.length, runtimeOriginals.size, 'One compile per original runtime source');
@@ -137,6 +215,19 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
   assert(profiles.has(config.profile!), 'Unknown Native Core allocation profile');
   assert([...targets.values()].includes(config.target!), 'Unknown original scoped target');
   const sources = args.filter(cSource);
+  if (sources.length === 0) {
+    const output = resolve(config.repository, args[args.indexOf('-o') + 1] ?? '.');
+    const input = config.inputs.find(value => value.output === output);
+    assert(input?.mode === 'object-link' && generatedTestLink(config.repository, input.source, output),
+      'Scoped object-link output is outside the original Moon plan');
+    assert.deepEqual(scopedLinkArguments(config.repository, args), input.args,
+      'Scoped object-link arguments changed from the original Moon plan');
+    assert.deepEqual(config.componentProviderOwner, nativeCoreComponentProviderOwner(),
+      'Original component-provider export owner changed');
+    requireOriginalProviderExports(args);
+    return [...args, ...(input.linksProvider
+      ? componentProviderLinkArguments(config.target!, config.componentProviderOwner.symbols) : [])];
+  }
   assert.equal(sources.length, 1, 'One original scoped C source per invocation');
   assert.equal(args.filter(value => value === '-o').length, 1, 'One scoped C output');
   const source = canonicalSource(config.repository, sources[0]);
@@ -150,9 +241,7 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
     'Original component-provider export owner changed');
   // These are selected only by this same closed owner, never from a caller's
   // broad, duplicate, replacement or target-incompatible export option.
-  assert(!args.some(value => /(?:rdynamic|export[-_]dynamic|exported[-_]symbols?|dynamic[-_]list)/u.test(value) ||
-    /(?:^|,)(?:-E|--export-all-symbols)(?:,|$)/u.test(value)),
-    'Do not replace original component-provider exports');
+  requireOriginalProviderExports(args);
   if (input.mode === 'link') assert(generatedTestLink(config.repository, source, output),
     'Only original generated test executable links may select component exports');
   assert(args.filter(value => value.startsWith('-DMOONBIT_ALLOCATOR=')).every(value => value === allocator),
@@ -195,7 +284,7 @@ export function nativeCoreScopedCArguments(config: ScopedCPlan, args: readonly s
 // fresh link. Unknown generated-C flags keep the original combined compiler call.
 export function nativeCoreScopedCObjectCommands(config: ScopedCPlan, compiler: string, args: readonly string[], object?: string) {
   const selected = nativeCoreScopedCArguments(config, args);
-  if (config.target !== 'aarch64-apple-darwin') return;
+  if (config.target !== 'aarch64-apple-darwin' || !args.some(cSource)) return;
   const plan = nativeCoreCObjectCommands(config.repository, compiler, args, object);
   if (!plan) return;
   const base = nativeCoreCArguments(config.repository, args);
