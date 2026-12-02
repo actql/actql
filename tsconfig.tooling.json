@@ -210,7 +210,6 @@
     "proofs/relation-pipeline/sites.mts",
     "scripts/checkpoint-proof-preparation-vectors.test.mts",
     "scripts/decision-contract.test.mts",
-    "scripts/diagnostic-migration-contract.test.mts",
     "scripts/effect-review-projection-contract.test.mts",
     "scripts/graph-migration-contract.test.mts",
     "scripts/initial-from-join-contract.test.mts",
