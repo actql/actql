@@ -3,8 +3,8 @@
 /// Negative return values are adapter-facing validation results, not durable
 /// protocol state.
 pub fn select_site_candidate_index(
-  durations : Array[Int64],
-  selection_keys : Array[String],
+  durations : ArrayView[Int64],
+  selection_keys : ArrayView[String],
 ) -> Int {
   if durations.length() != selection_keys.length() {
     return -2

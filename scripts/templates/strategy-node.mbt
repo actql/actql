@@ -4283,10 +4283,10 @@ pub fn strategy_site_status(site : @site.ExecutionSite) -> Array[Int64] {
 ///|
 #export_name("strategySiteSelectCandidate")
 pub fn strategy_site_select_candidate(
-  durations : Array[Int64],
-  selection_keys : Array[String],
+  durations : FixedArray[Int64],
+  selection_keys : FixedArray[String],
 ) -> Int {
-  @site.select_site_candidate_index(durations, selection_keys)
+  @site.select_site_candidate_index(durations.exact_view(), selection_keys.exact_view())
 }
 
 ///|
