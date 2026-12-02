@@ -470,11 +470,29 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 }
 
 ///|
+#external
+type JsTaskResultSchemaFacts
+
+///|
+extern "js" fn make_js_task_result_schema_facts(
+  cid : String,
+  wire : String,
+) -> JsTaskResultSchemaFacts =
+  #|(cid, wire) => [cid, wire]
+
+///|
+extern "js" fn append_js_task_result_schema_field(
+  facts : JsTaskResultSchemaFacts,
+  field : String,
+) -> Unit =
+  #|(facts, field) => { facts[facts.length] = field; }
+
+///|
 #export_name("clientValuesHostTaskResultSchema")
 pub fn client_values_host_task_result_schema(
   prepared : @host.PreparedClientProgram,
   result : Int,
-) -> Result[Array[String], ClientValuesHostTaskResultSchemaIssue] {
+) -> Result[JsTaskResultSchemaFacts, ClientValuesHostTaskResultSchemaIssue] {
   let schema = match
     @host.issue_prepared_client_result_schema(prepared, result, {
       max_fields: 100,
@@ -485,12 +503,12 @@ pub fn client_values_host_task_result_schema(
     Ok(schema) => schema
     Err(issue) => return Err(Schema(issue))
   }
-  let facts = [
+  let facts = make_js_task_result_schema_facts(
     @execution.relation_schema_cid(schema),
     @execution.relation_schema_wire(schema),
-  ]
+  )
   for field in @execution.relation_schema_field_names(schema) {
-    facts.push(field)
+    append_js_task_result_schema_field(facts, field)
   }
   Ok(facts)
 }
