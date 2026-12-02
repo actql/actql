@@ -831,22 +831,26 @@ pub fn[I] issue_request_model_run_materials(
     is Some(controls) else {
     return Err(Preparation(Policy))
   }
-  construct_request_model_run_materials_on_request(
-    owner,
-    input,
-    compiled,
-    retained_aliases=1L,
-    extra_control_bytes=controls,
-    fund => {
-      @publication_host.issue_original_client_captured_infer_run_materials(
-        request,
-        compiled,
-        definition,
-        owner.native_parameters,
-        fund,
-      ).map_err(issue => InferMaterials(issue))
-    },
-  )
+  Ok(
+    construct_request_model_run_materials_on_request(
+      owner,
+      input,
+      compiled,
+      retained_aliases=1L,
+      extra_control_bytes=controls,
+      fund => {
+        @publication_host.issue_original_client_captured_infer_run_materials(
+          request,
+          compiled,
+          definition,
+          owner.native_parameters,
+          fund,
+        ).map_err(issue => InferMaterials(issue))
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
 }
 
 ///|
@@ -862,7 +866,7 @@ fn[I, A] construct_request_model_run_materials_on_request(
     A,
     ClientRequestProgramPlanIssue,
   ],
-) -> Result[A, ClientRequestProgramPlanIssue] {
+) -> A raise ClientRequestProgramPlanIssue {
   guard owner.program_capacity is Some(capacity) &&
     owner.compiled_program is Some(prepared) &&
     owner.program_compilation is Some(original_compilation) &&
@@ -871,9 +875,9 @@ fn[I, A] construct_request_model_run_materials_on_request(
     ) &&
     owner.input is Some(original) &&
     physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  construct_request_original_materials_owned(
+  let result = construct_request_original_materials_owned(
     owner,
     input,
     capacity,
@@ -893,4 +897,8 @@ fn[I, A] construct_request_model_run_materials_on_request(
     extra_scratch_bytes~,
     construct,
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }

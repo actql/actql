@@ -551,7 +551,7 @@ pub fn[I] prepare_request_portable_model_run_materials(
     is Some(controls) else {
     raise Preparation(Policy)
   }
-  match
+  let (compiled, materials, submission) =
     construct_request_model_run_materials_on_request(
       owner,
       input,
@@ -628,14 +628,10 @@ pub fn[I] prepare_request_portable_model_run_materials(
         }
         Ok((compiled, materials, submission))
       },
-    ) {
-    Err(issue) => raise issue
-    Ok((compiled, materials, submission)) => {
-      original.compiled = compiled
-      original.materials = Some(materials)
-      original.submission = submission
-    }
-  }
+    )
+  original.compiled = compiled
+  original.materials = Some(materials)
+  original.submission = submission
 }
 
 ///|
