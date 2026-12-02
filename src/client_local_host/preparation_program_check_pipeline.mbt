@@ -9,9 +9,8 @@ pub fn[I, P] prepare_program_check_source_pipeline(
   ClientProgramCheckPreparationIssue,
 ] {
   if owner.phase == SourceResolutionPrepared {
-    match reconcile_program_check_source_resolution(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_resolution(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceResolutionRetained {

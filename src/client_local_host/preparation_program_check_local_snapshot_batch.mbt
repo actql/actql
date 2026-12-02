@@ -71,18 +71,12 @@ fn[I, P] inspect_program_check_snapshot_batch_metadata(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalGroupsPrepared {
-    match reconcile_program_check_source_local_groups(owner) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_local_groups(owner)
   }
   // A previously selected first-Member prelude remains the SAME input. It is
   // never repeated by this whole-batch entrance.
   if owner.phase == SourceLocalSnapshotReferenceInspected {
-    match reconcile_program_check_source_local_snapshot_reference(owner) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_local_snapshot_reference(owner)
   }
   if !owner.busy &&
     (
@@ -327,12 +321,12 @@ fn[I, P] prepare_program_check_source_local_snapshots_owned(
 ///|
 pub fn[I, P] reconcile_program_check_source_local_snapshots(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalSnapshotBatchPrepared,
     SourceLocalSnapshotBatchComplete,
-  )
+  ).unwrap_or_error()
 }
 
 ///|

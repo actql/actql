@@ -104,9 +104,8 @@ fn[I, P] inspect_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceTopologyEntryPrepared {
-    match reconcile_program_check_source_topology_entry(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_topology_entry(owner) catch {
+      issue => return Err(issue)
     }
   }
   if owner.phase == SourceTopologyBodyReturned {

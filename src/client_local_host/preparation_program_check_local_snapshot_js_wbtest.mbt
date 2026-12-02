@@ -39,7 +39,7 @@ fn registration_local_snapshot_fixture(
   inspect_program_check_source_local_index(owner).unwrap()
   prepare_program_check_source_local_index(owner).unwrap() |> ignore
   prepare_program_check_source_local_groups(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_groups(owner).unwrap()
+  reconcile_program_check_source_local_groups(owner)
   (parent, owner, input)
 }
 
@@ -105,7 +105,7 @@ test "same parent backs original Local member capture before either one-short me
     assert_true(
       inspect_program_check_source_local_snapshot(owner) is Err(WrongPhase),
     )
-    reconcile_program_check_source_local_snapshot_inspection(owner).unwrap()
+    reconcile_program_check_source_local_snapshot_inspection(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 248L, before.1 + 248L)),

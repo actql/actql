@@ -8,7 +8,7 @@ test "same parent funds original Source selection once without repeating collect
     prepare_program_check_source_registration(owner, source).unwrap()
     inspect_program_check_source_collection(owner).unwrap()
     prepare_program_check_source_collection(owner).unwrap() |> ignore
-    reconcile_program_check_source_collection(owner).unwrap()
+    reconcile_program_check_source_collection(owner)
     let old_quote = owner.source_body_quote.unwrap()
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
@@ -150,7 +150,7 @@ test "same parent funds original Source selection once without repeating collect
     assert_true(
       prepare_program_check_source_resolution(owner) is Err(WrongPhase),
     )
-    reconcile_program_check_source_resolution(owner).unwrap()
+    reconcile_program_check_source_resolution(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 224L + quote.1, before.1 + 224L + quote.1)),
@@ -188,7 +188,7 @@ test "resolution stop and reentry preserve the same collected inputs and pending
   prepare_program_check_source_registration(owner, source).unwrap()
   inspect_program_check_source_collection(owner).unwrap()
   prepare_program_check_source_collection(owner).unwrap() |> ignore
-  reconcile_program_check_source_collection(owner).unwrap()
+  reconcile_program_check_source_collection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
@@ -264,9 +264,14 @@ test "original unresolved Source selection retains its own typed issue and full 
     @resources.preparation_capacity_working_extents(parent.capacity, input),
     Ok((before.0 + quote.0, before.1 + quote.0)),
   )
-  assert_true(
-    reconcile_program_check_source_resolution(owner) is Err(WrongPhase),
-  )
+  let wrong_phase = try {
+    reconcile_program_check_source_resolution(owner)
+    false
+  } catch {
+    WrongPhase => true
+    _ => false
+  }
+  assert_true(wrong_phase)
   assert_true(
     @context.take_source_registration_result(read)
     is Some(Err(Selection({ kind: Unresolved, .. }))),

@@ -64,7 +64,7 @@ test "same parent backs original Local child before entry across both one-byte-s
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_entry(owner).unwrap()
+    reconcile_program_check_source_local_entry(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 416L, before.1 + 416L)),

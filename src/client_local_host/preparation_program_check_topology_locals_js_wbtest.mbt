@@ -14,7 +14,7 @@ test "original reconciled-input constructor retains one returned work receipt on
   let (parent, owner, input) = context_entry_parent(2)
   prepare_program_check_source_context_input(owner).unwrap()
   prepare_program_check_source_topology_entry(owner).unwrap()
-  reconcile_program_check_source_topology_entry(owner).unwrap()
+  reconcile_program_check_source_topology_entry(owner)
   let original = owner.source_registration.unwrap()
   let context = @checked.parsed_source_context_input(original).unwrap().unwrap()
   let read = @context.sourceview_context_topology_read(context).unwrap()
@@ -175,7 +175,7 @@ test "reconciled-input one-short admission does not claim work or advance the or
     let (parent, owner, _) = context_entry_parent(0)
     prepare_program_check_source_context_input(owner).unwrap()
     prepare_program_check_source_topology_entry(owner).unwrap()
-    reconcile_program_check_source_topology_entry(owner).unwrap()
+    reconcile_program_check_source_topology_entry(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
       )
@@ -238,7 +238,7 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
   })
   prepare_program_check_source_context_input(owner).unwrap()
   prepare_program_check_source_topology_entry(owner).unwrap()
-  reconcile_program_check_source_topology_entry(owner).unwrap()
+  reconcile_program_check_source_topology_entry(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
     )
@@ -313,7 +313,7 @@ test "original resize current cannot move the read then make this driver execute
   })
   prepare_program_check_source_context_input(owner).unwrap()
   prepare_program_check_source_topology_entry(owner).unwrap()
-  reconcile_program_check_source_topology_entry(owner).unwrap()
+  reconcile_program_check_source_topology_entry(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
     )
@@ -348,7 +348,7 @@ test "returned quotation storage executes the same small constructor with one or
   })
   prepare_program_check_source_context_input(owner).unwrap()
   prepare_program_check_source_topology_entry(owner).unwrap()
-  reconcile_program_check_source_topology_entry(owner).unwrap()
+  reconcile_program_check_source_topology_entry(owner)
   calls.val = 0
   assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
   assert_eq(calls.val, 1)

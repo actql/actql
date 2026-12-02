@@ -135,7 +135,7 @@ fn batch_snapshot_parent(
   inspect_program_check_source_local_index(owner).unwrap()
   prepare_program_check_source_local_index(owner).unwrap() |> ignore
   prepare_program_check_source_local_groups(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_groups(owner).unwrap()
+  reconcile_program_check_source_local_groups(owner)
   (parent, owner, input)
 }
 
@@ -181,7 +181,7 @@ test "same Request parent consumes zero one two many and mixed Snapshot bodies w
         )
         is Err(AlreadyClaimed),
       )
-      reconcile_program_check_source_local_snapshots(owner).unwrap()
+      reconcile_program_check_source_local_snapshots(owner)
     }
     assert_true(
       prepare_program_check_source_local_snapshots(owner) is Err(WrongPhase),

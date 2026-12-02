@@ -6,7 +6,7 @@ test "same parent funds first original Member Reference observation before eithe
   for retention in [true, false] {
     let (parent, owner, input) = registration_local_snapshot_fixture()
     inspect_program_check_source_local_snapshot(owner).unwrap()
-    reconcile_program_check_source_local_snapshot_inspection(owner).unwrap()
+    reconcile_program_check_source_local_snapshot_inspection(owner)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
     let before = @resources.preparation_capacity_working_extents(
@@ -68,7 +68,7 @@ test "same parent funds first original Member Reference observation before eithe
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_snapshot_reference(owner).unwrap()
+    reconcile_program_check_source_local_snapshot_reference(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 184L, before.1 + 184L)),
@@ -118,7 +118,7 @@ test "Reference observation checks original current once and blocks reentry befo
     !stop.val
   })
   inspect_program_check_source_local_snapshot(owner).unwrap()
-  reconcile_program_check_source_local_snapshot_inspection(owner).unwrap()
+  reconcile_program_check_source_local_snapshot_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
@@ -167,7 +167,7 @@ test "Reference observation checks original current once and blocks reentry befo
 test "claimed Reference work is not reset or observed on the original parent's failure path" {
   let (parent, owner, input) = registration_local_snapshot_fixture()
   inspect_program_check_source_local_snapshot(owner).unwrap()
-  reconcile_program_check_source_local_snapshot_inspection(owner).unwrap()
+  reconcile_program_check_source_local_snapshot_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )

@@ -9,9 +9,8 @@ pub fn[I, P] prepare_program_check_source_local_groups(
   ClientProgramCheckPreparationIssue,
 ] {
   if owner.phase == SourceLocalIndexPrepared {
-    match reconcile_program_check_source_local_index(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_local_index(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceLocalIndexRetained {
@@ -144,10 +143,10 @@ fn[I, P] prepare_program_check_source_local_groups_owned(
 /// Only successful quotation/driver scratch retires. Failed peaks stay held.
 pub fn[I, P] reconcile_program_check_source_local_groups(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalGroupsPrepared,
     SourceLocalGroupsRetained,
-  )
+  ).unwrap_or_error()
 }

@@ -9,7 +9,7 @@ fn registration_local_index_fixture(
   let (parent, owner, input) = registration_pipeline_fixture(current~)
   prepare_program_check_source_pipeline(owner).unwrap() |> ignore
   prepare_program_check_source_local_entry(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_entry(owner).unwrap()
+  reconcile_program_check_source_local_entry(owner)
   (parent, owner, input)
 }
 
@@ -59,7 +59,7 @@ test "same parent funds original Local Index metadata and body across both one-s
       read,
     )
     assert_true(observed is Some(_))
-    reconcile_program_check_source_local_index_inspection(owner).unwrap()
+    reconcile_program_check_source_local_index_inspection(owner)
     let metadata = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
@@ -141,7 +141,7 @@ test "same parent funds original Local Index metadata and body across both one-s
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_index(owner).unwrap()
+    reconcile_program_check_source_local_index(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 216L + quote.1, before.1 + 216L + quote.1)),
@@ -166,7 +166,7 @@ test "Local Index body observes current once and retains metadata when stopped o
     !stop.val
   })
   inspect_program_check_source_local_index(owner).unwrap()
-  reconcile_program_check_source_local_index_inspection(owner).unwrap()
+  reconcile_program_check_source_local_index_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )

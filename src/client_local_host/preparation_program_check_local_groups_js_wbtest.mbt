@@ -9,7 +9,7 @@ fn registration_local_groups_fixture(
   let (parent, owner, input) = registration_local_index_fixture(current~)
   inspect_program_check_source_local_index(owner).unwrap()
   prepare_program_check_source_local_index(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_index(owner).unwrap()
+  reconcile_program_check_source_local_index(owner)
   (parent, owner, input)
 }
 
@@ -137,7 +137,7 @@ test "same parent funds both Local groups quotation and bodies without replaying
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_groups(owner).unwrap()
+    reconcile_program_check_source_local_groups(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + quote.1, before.1 + quote.1)),

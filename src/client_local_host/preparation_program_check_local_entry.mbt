@@ -120,10 +120,10 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
 ///|
 pub fn[I, P] reconcile_program_check_source_local_entry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalEntryPrepared,
     SourceLocalEntryRetained,
-  )
+  ).unwrap_or_error()
 }

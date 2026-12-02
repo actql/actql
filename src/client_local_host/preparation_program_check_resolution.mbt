@@ -5,9 +5,8 @@ pub fn[I, P] inspect_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceCollectionPrepared {
-    match reconcile_program_check_source_collection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_collection(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceCollectionRetained {
@@ -229,10 +228,13 @@ fn[I, P] prepare_program_check_source_resolution_owned(
 /// body/quotation scratch, never prior Source/Catalog backing or spent work.
 pub fn[I, P] reconcile_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  reconcile_program_check_environment_scratch(
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  match reconcile_program_check_environment_scratch(
     owner,
     SourceResolutionPrepared,
     SourceResolutionRetained,
-  )
+  ) {
+    Err(issue) => raise issue
+    Ok(_) => ()
+  }
 }

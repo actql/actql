@@ -24,10 +24,7 @@ fn[I, P] inspect_program_check_local_tail_metadata(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotBatchPrepared {
-    match reconcile_program_check_source_local_snapshots(owner) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_local_snapshots(owner)
   }
   if !owner.busy && owner.phase == SourceLocalSnapshotBatchComplete {
     owner.source_body_quote = None
@@ -247,10 +244,13 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
 ///|
 pub fn[I, P] reconcile_program_check_source_local_tail(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  reconcile_program_check_environment_scratch(
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  match reconcile_program_check_environment_scratch(
     owner,
     SourceLocalTailPrepared,
     SourceLocalTailComplete,
-  )
+  ) {
+    Err(issue) => raise issue
+    Ok(_) => ()
+  }
 }

@@ -18,7 +18,7 @@ fn context_entry_parent(
   )
   prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
   prepare_program_check_source_local_tail(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_tail(owner).unwrap()
+  reconcile_program_check_source_local_tail(owner)
   (parent, owner, input)
 }
 
@@ -57,7 +57,7 @@ test "same Request parent backs original Context registration entrance without r
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_context_input(owner).unwrap()
+    reconcile_program_check_source_context_input(owner)
     assert_true(owner.phase == SourceContextInputComplete)
     assert_true(
       prepare_program_check_source_context_input(owner) is Err(WrongPhase),

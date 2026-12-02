@@ -34,7 +34,7 @@ test "same Request parent backs original topology entrance once and retirement c
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_topology_entry(owner).unwrap()
+    reconcile_program_check_source_topology_entry(owner)
     assert_true(owner.phase == SourceTopologyEntryComplete)
     assert_true(
       prepare_program_check_source_topology_entry(owner) is Err(WrongPhase),
@@ -59,7 +59,7 @@ test "topology entry one-short retention or execution does not construct or spen
   for retention in [true, false] {
     let (parent, owner, _) = context_entry_parent(2)
     prepare_program_check_source_context_input(owner).unwrap()
-    reconcile_program_check_source_context_input(owner).unwrap()
+    reconcile_program_check_source_context_input(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
       )
@@ -120,7 +120,7 @@ test "topology entrance current reentry and cancellation precede reader construc
     !stop.val
   })
   prepare_program_check_source_context_input(owner).unwrap()
-  reconcile_program_check_source_context_input(owner).unwrap()
+  reconcile_program_check_source_context_input(owner)
   let original = owner.source_registration.unwrap()
   let context = @checked.parsed_source_context_input(original).unwrap().unwrap()
   let flags = Ref(0)

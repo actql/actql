@@ -27,7 +27,7 @@ test "same Request parent completes Local declarations reconciliation and assemb
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_tail(owner).unwrap()
+    reconcile_program_check_source_local_tail(owner)
     assert_true(owner.phase == SourceLocalTailComplete)
     assert_true(
       prepare_program_check_source_local_tail(owner) is Err(WrongPhase),
@@ -165,7 +165,7 @@ test "Local tail current callback cannot reenter or construct metadata after sto
     !stop.val
   })
   prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_snapshots(owner).unwrap()
+  reconcile_program_check_source_local_snapshots(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
@@ -211,7 +211,7 @@ test "original Local scoring tail completes with separate Connector Snapshot evi
   )
   assert_true(owner.phase == SourceLocalTailPrepared)
   assert_true(owner.work is None)
-  reconcile_program_check_source_local_tail(owner).unwrap()
+  reconcile_program_check_source_local_tail(owner)
   clear_program_check_preparation(owner).unwrap()
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)

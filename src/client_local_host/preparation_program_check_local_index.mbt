@@ -5,9 +5,8 @@ pub fn[I, P] inspect_program_check_source_local_index(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceLocalEntryPrepared {
-    match reconcile_program_check_source_local_entry(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_local_entry(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceLocalEntryRetained {
@@ -107,12 +106,12 @@ fn[I, P] inspect_program_check_source_local_index_owned(
 /// The quotation packet remains backed until actual Index construction has returned.
 pub fn[I, P] reconcile_program_check_source_local_index_inspection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalIndexInspected,
     SourceLocalIndexMetadataRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|
@@ -126,9 +125,8 @@ pub fn[I, P] prepare_program_check_source_local_index(
   ClientProgramCheckPreparationIssue,
 ] {
   if owner.phase == SourceLocalIndexInspected {
-    match reconcile_program_check_source_local_index_inspection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_local_index_inspection(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
@@ -229,10 +227,10 @@ fn[I, P] prepare_program_check_source_local_index_owned(
 /// body/quotation scratch, never prior Source/Catalog backing or spent work.
 pub fn[I, P] reconcile_program_check_source_local_index(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalIndexPrepared,
     SourceLocalIndexRetained,
-  )
+  ).unwrap_or_error()
 }

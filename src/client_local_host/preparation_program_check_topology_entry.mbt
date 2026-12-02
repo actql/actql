@@ -18,9 +18,8 @@ pub fn[I, P] prepare_program_check_source_topology_entry(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceContextInputPrepared {
-    match reconcile_program_check_source_context_input(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_context_input(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceContextInputComplete {
@@ -96,10 +95,13 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
 ///|
 pub fn[I, P] reconcile_program_check_source_topology_entry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  reconcile_program_check_environment_scratch(
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  match reconcile_program_check_environment_scratch(
     owner,
     SourceTopologyEntryPrepared,
     SourceTopologyEntryComplete,
-  )
+  ) {
+    Err(issue) => raise issue
+    Ok(_) => ()
+  }
 }

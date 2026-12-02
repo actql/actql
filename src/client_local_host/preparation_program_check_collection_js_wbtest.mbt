@@ -8,7 +8,7 @@ test "same Request parent funds collection metadata and body once across indepen
   for retention in [true, false] {
     let (parent, owner, source, input) = registration_parent_fixture()
     prepare_program_check_source_registration(owner, source).unwrap()
-    reconcile_program_check_source_registration(owner).unwrap()
+    reconcile_program_check_source_registration(owner)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
     let before = @resources.preparation_capacity_working_extents(
@@ -52,7 +52,7 @@ test "same Request parent funds collection metadata and body once across indepen
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 24784L, before.1 + 24784L)),
     )
-    reconcile_program_check_source_collection_inspection(owner).unwrap()
+    reconcile_program_check_source_collection_inspection(owner)
     let metadata = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
@@ -128,7 +128,7 @@ test "same Request parent funds collection metadata and body once across indepen
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_collection(owner).unwrap()
+    reconcile_program_check_source_collection(owner)
     let held = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
@@ -172,7 +172,7 @@ test "collection original current gates refuse stop and synchronous reentry with
     !stop.val
   })
   prepare_program_check_source_registration(owner, source).unwrap()
-  reconcile_program_check_source_registration(owner).unwrap()
+  reconcile_program_check_source_registration(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
@@ -193,7 +193,7 @@ test "collection original current gates refuse stop and synchronous reentry with
   assert_eq(calls.val - before, 1)
   assert_eq(flags.val, 7)
   let observed = @context.source_registration_collection_inspection_work(read)
-  reconcile_program_check_source_collection_inspection(owner).unwrap()
+  reconcile_program_check_source_collection_inspection(owner)
   stop.val = true
   let before = calls.val
   assert_true(
@@ -222,7 +222,7 @@ test "same-parent collection retains typed remote refusal and full failure backi
   let (parent, owner, source, input) = registration_parent_fixture(text~)
   prepare_program_check_source_registration(owner, source).unwrap()
   inspect_program_check_source_collection(owner).unwrap()
-  reconcile_program_check_source_collection_inspection(owner).unwrap()
+  reconcile_program_check_source_collection_inspection(owner)
   let before = @resources.preparation_capacity_working_extents(
     parent.capacity,
     input,
@@ -238,9 +238,10 @@ test "same-parent collection retains typed remote refusal and full failure backi
   )
   let spent = @context.source_registration_collection_work(read)
   assert_true(spent > 0)
-  assert_true(
-    reconcile_program_check_source_collection(owner) is Err(WrongPhase),
-  )
+  let reconciled = Ok(reconcile_program_check_source_collection(owner)) catch {
+    issue => Err(issue)
+  }
+  assert_true(reconciled is Err(WrongPhase))
   assert_eq(
     @resources.preparation_capacity_working_extents(parent.capacity, input),
     Ok((before.0 + quote.0, before.1 + quote.0)),

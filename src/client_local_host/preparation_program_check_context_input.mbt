@@ -68,10 +68,7 @@ fn[I, P] inspect_program_check_context_input(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalTailPrepared {
-    match reconcile_program_check_source_local_tail(owner) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_local_tail(owner)
   }
   if !owner.busy && owner.phase == SourceLocalTailComplete {
     owner.source_body_quote = None
@@ -245,10 +242,10 @@ fn[I, P] prepare_program_check_source_context_input_owned(
 ///|
 pub fn[I, P] reconcile_program_check_source_context_input(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceContextInputPrepared,
     SourceContextInputComplete,
-  )
+  ).unwrap_or_error()
 }

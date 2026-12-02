@@ -5,9 +5,8 @@ pub fn[I, P] inspect_program_check_source_collection(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceRegistrationPrepared {
-    match reconcile_program_check_source_registration(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_registration(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
@@ -103,12 +102,12 @@ fn[I, P] inspect_program_check_source_collection_owned(
 /// The quotation packet remains backed until actual collection has returned.
 pub fn[I, P] reconcile_program_check_source_collection_inspection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceCollectionInspected,
     SourceCollectionMetadataRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|
@@ -122,9 +121,8 @@ pub fn[I, P] prepare_program_check_source_collection(
   ClientProgramCheckPreparationIssue,
 ] {
   if owner.phase == SourceCollectionInspected {
-    match reconcile_program_check_source_collection_inspection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_collection_inspection(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
@@ -248,10 +246,10 @@ fn[I, P] finish_program_check_source_work(
 /// body/quotation scratch, never prior Source/Catalog backing or spent work.
 pub fn[I, P] reconcile_program_check_source_collection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceCollectionPrepared,
     SourceCollectionRetained,
-  )
+  ).unwrap_or_error()
 }

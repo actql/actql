@@ -112,12 +112,15 @@ fn[I, P] prepare_program_check_source_registration_owned(
 /// completed Catalog, continuation and the same parent reservation survive.
 pub fn[I, P] reconcile_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  reconcile_program_check_environment_scratch(
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  match reconcile_program_check_environment_scratch(
     owner,
     SourceRegistrationPrepared,
     SourceRegistrationRetained,
-  )
+  ) {
+    Err(issue) => raise issue
+    Ok(_) => ()
+  }
 }
 
 ///|

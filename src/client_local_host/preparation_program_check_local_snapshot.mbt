@@ -21,9 +21,8 @@ pub fn[I, P] inspect_program_check_source_local_snapshot(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceLocalGroupsPrepared {
-    match reconcile_program_check_source_local_groups(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_local_groups(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceLocalGroupsRetained {
@@ -103,10 +102,10 @@ fn[I, P] inspect_program_check_source_local_snapshot_owned(
 /// access/debit frame retires; no read, body retirement or permission follows.
 pub fn[I, P] reconcile_program_check_source_local_snapshot_inspection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalSnapshotInspected,
     SourceLocalSnapshotMetadataRetained,
-  )
+  ).unwrap_or_error()
 }

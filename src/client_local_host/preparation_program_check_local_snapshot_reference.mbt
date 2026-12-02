@@ -30,9 +30,8 @@ pub fn[I, P] inspect_program_check_source_local_snapshot_reference(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
   if owner.phase == SourceLocalSnapshotInspected {
-    match reconcile_program_check_source_local_snapshot_inspection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_source_local_snapshot_inspection(owner) catch {
+      issue => return Err(issue)
     }
   }
   if !owner.busy && owner.phase == SourceLocalSnapshotMetadataRetained {
@@ -135,10 +134,10 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
 /// inspection/work scratch retires; spent work and all older backing survive.
 pub fn[I, P] reconcile_program_check_source_local_snapshot_reference(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalSnapshotReferenceInspected,
     SourceLocalSnapshotReferenceRetained,
-  )
+  ).unwrap_or_error()
 }
