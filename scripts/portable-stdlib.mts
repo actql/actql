@@ -22,6 +22,23 @@ const groups: readonly [reason: string, names: readonly string[]][] = [
 export const auditedPackages = Object.fromEntries(groups.flatMap(([reason,names]) => names.map(name => [name,reason])));
 const hash = (value: BinaryLike) => createHash('sha256').update(value).digest('hex');
 
+const rc1Prelude = {
+  version: '1.0.0-rc1+3c0520448',
+  core: 'a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751',
+  sources: '783b718123b5d5e0515bcd51be9f45c6be36806706407c3ba7f6f9711cd6cc8d',
+  dependencies: new Set([
+    'async', 'async/aqueue', 'async/cond_var', 'async/external_loop_integration',
+    'async/internal/c_buffer', 'async/internal/cancellable_queue', 'async/internal/coroutine',
+    'async/internal/env_util', 'async/internal/errno_util', 'async/internal/event_loop',
+    'async/internal/fd_util', 'async/io', 'async/os_error', 'async/runtime_internal',
+    'async/semaphore', 'async/stdio', 'async/types', 'bytes', 'bytes/internal/regex_engine',
+    'bytes/internal/regex_engine/ast', 'bytes/internal/regex_engine/shared_types',
+    'bytes/internal/regex_engine/shared_types/byte_set', 'bytes/internal/regex_engine/symbol_map',
+    'bytes/internal/regex_parser', 'cmp', 'deque', 'env', 'internal/os_string', 'lexbuf', 'simd',
+    'string/internal/regex_engine/shared_types', 'string/internal/regex_engine/shared_types/rechar_set',
+  ]),
+};
+
 // Only used after the entire manifest has matched its audited source digest.
 // Tokenization avoids reading commented imports and quoted descriptions as edges.
 export function auditedImports(source: string) {
@@ -53,12 +70,17 @@ export function inspectStdlib(
   if (recorded && (recorded.version !== pin.version || recorded.core !== pin.core.sha256)) {
     throw new Error('UnauditedStdlibVersion');
   }
+  const pinnedRc1 = pin.version === rc1Prelude.version && pin.core.sha256 === rc1Prelude.core;
   const external = Object.keys(inspectCore(root).external).map(path => path.slice('moonbitlang/core/'.length));
   const pending = ['prelude','builtin',...external], entries: Record<string, StdlibPackage> = {};
   while (pending.length) {
     const name = pending.pop()!;
     if (Object.hasOwn(entries,name)) continue;
-    if (!Object.hasOwn(auditedPackages,name)) throw new Error(`UnreviewedStdlibPackage: ${name}`);
+    let reason = Object.hasOwn(auditedPackages,name) ? auditedPackages[name] : undefined;
+    if (reason === undefined && pinnedRc1 && rc1Prelude.dependencies.has(name)) {
+      reason = 'Transitive dependency of the pinned official RC1 Core sources. Core imports and generated artifacts have separate checks.';
+    }
+    if (reason === undefined) throw new Error(`UnreviewedStdlibPackage: ${name}`);
     const directory = join(home,'lib/core',name);
     const files = readdirSync(directory,{withFileTypes:true})
       .filter(entry => entry.isFile() && !/_(?:wb)?test\.mbt$/.test(entry.name) &&
@@ -72,12 +94,21 @@ export function inspectStdlib(
     const dependencies = auditedImports(readFileSync(join(directory,'moon.pkg'),'utf8'));
     for (const path of dependencies) {
       if (!path.startsWith('moonbitlang/core/')) throw new Error(`UnreviewedStdlibExternal: ${path}`);
-      pending.push(path.slice('moonbitlang/core/'.length));
+      const dependency = path.slice('moonbitlang/core/'.length);
+      if (dependency === 'env' && (!pinnedRc1 || name !== 'async/internal/event_loop')) {
+        throw new Error('UnreviewedStdlibPackage: env');
+      }
+      pending.push(dependency);
     }
-    entries[name] = {digest, reason:auditedPackages[name], dependencies, files:files.length};
+    entries[name] = {digest, reason, dependencies, files:files.length};
   }
-  return {version:pin.version,core:pin.core.sha256,
-    packages:Object.fromEntries(Object.entries(entries).sort(([a],[b]) => a.localeCompare(b)))};
+  const names = Object.keys(entries).sort();
+  // The package digests include the original manifests and their exact import
+  // edges. Recording with the RC1 pin uses the same closed-source check.
+  if (pinnedRc1 && hash(JSON.stringify(names.map(name => [name, entries[name].digest]))) !== rc1Prelude.sources) {
+    throw new Error('UnauditedStdlibSource: RC1 official closure');
+  }
+  return {version:pin.version,core:pin.core.sha256,packages:Object.fromEntries(names.map(name => [name, entries[name]]))};
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

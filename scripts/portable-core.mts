@@ -188,11 +188,12 @@ export function readPackageCompilerInputOptions({take, peek}: LiteralReader) {
   return {targets, nativeStubs};
 }
 
-function packageMetadata(source: string) {
+function packageMetadata(source: string, owner?: string) {
   const ts = tokens(source);
   let i = 0;
   const result: ManifestImport[] = [];
   let targets: TargetMap | null = null;
+  let warnings: string | undefined;
   const take = (kind: TokenKind, value?: string) => {
     const t = ts[i++];
     if (!t || t.kind !== kind || (value !== undefined && t.value !== value)) {
@@ -234,9 +235,12 @@ function packageMetadata(source: string) {
       symbol('('); take('word', 'ignore'); symbol(':'); symbol('[');
       while (!peek(']')) { take('string'); if (!peek(']')) symbol(','); }
       symbol(']'); if (peek(',')) symbol(','); symbol(')');
+    } else if (directive === 'warnings' && owner === 'map_capacity' && warnings === undefined) {
+      // The existing bucket-capacity shim uses the legacy Map API on RC1.
+      symbol('='); warnings = take('string', '-20');
     } else throw new Error(`UnknownManifestDirective: ${directive}`);
   }
-  return {imports: result, targets};
+  return {imports: result, targets, warnings};
 }
 
 // Dependency inspection keeps the established resolved-alias projection. The
@@ -247,13 +251,27 @@ export function packageImports(source: string) {
     ({path, alias: alias ?? path.split('/').at(-1), scope}));
 }
 
+function reviewedCoreDerive(ts: readonly SourceToken[], start: number) {
+  const token = (offset: number, kind: TokenKind, value: string) => {
+    const selected = ts[start + offset];
+    return selected?.kind === kind && selected.value === value;
+  };
+  if (!token(1, 'word', 'derive') || !token(2, 'symbol', '(')) return false;
+  const eq = token(3, 'word', 'Eq'), debug = token(3, 'word', 'Debug');
+  if (!eq && !debug) return false;
+  if (token(4, 'symbol', ')')) return true;
+  return token(4, 'symbol', ',') && token(6, 'symbol', ')') &&
+    (eq && (token(5, 'word', 'Debug') || token(5, 'word', 'Hash')) ||
+      debug && token(5, 'word', 'Eq'));
+}
+
 function inspectSource(source: string, path: string) {
   // Literal DATA and comments do not trigger name checks. Foreign declarations,
   // embedded target code and unsupported interpolated lines still fail closed.
   const ts = tokens(source, true);
   const words = ts.filter(t => t.kind !== 'string').map(t => t.value);
   const forbidden = new Set(['extern', 'fetch', 'performance', 'println', 'print',
-    'process', 'globalThis', 'require', 'eval', 'crypto']);
+    'eprintln', 'stdin', 'stdout', 'stderr', 'process', 'globalThis', 'require', 'eval', 'crypto']);
   for (const word of words) if (forbidden.has(word)) {
     throw new Error(`CoreEnvironmentAccess: ${path}: ${word}`);
   }
@@ -261,7 +279,8 @@ function inspectSource(source: string, path: string) {
     if (ts[i].kind === 'word' && ts[i].value === 'Date' && ts[i + 1]?.value === '.' && ts[i + 2]?.value === 'now') {
       throw new Error(`CoreEnvironmentAccess: ${path}: Date.now`);
     }
-    if (ts[i].kind === 'symbol' && ts[i].value === '#' && !['alias', 'warnings'].includes(ts[i + 1]?.value)) {
+    if (ts[i].kind === 'symbol' && ts[i].value === '#' &&
+        !['alias', 'warnings'].includes(ts[i + 1]?.value) && !reviewedCoreDerive(ts, i)) {
       throw new Error(`CoreForeignOrUnknownAttribute: ${path}`);
     }
     if (ts[i].kind === 'symbol' && ts[i].value === '@' && ts[i + 1]?.kind === 'string') {
@@ -292,7 +311,7 @@ export function inspectCore(root: string, roots: readonly string[] = coreRoots) 
     if (key.value === 'source' && value.value !== 'src') throw new Error('UnsupportedCoreSourceRoot');
     i += 3;
   }
-  const packages = new Map<string, ReturnType<typeof packageImports>>(), external = new Map<string, string>(), publicImports: [string, string][] = [];
+  const packages = new Map<string, ManifestImport[]>(), external = new Map<string, string>(), publicImports: [string, string][] = [];
   const pending = [...roots];
   while (pending.length) {
     const name = pending.pop()!;
@@ -305,7 +324,7 @@ export function inspectCore(root: string, roots: readonly string[] = coreRoots) 
     if (existsSync(join(directory, 'moon.pkg.json'))) {
       throw new Error(`AmbiguousCoreManifest: ${name}`);
     }
-    const imports = packageImports(readFileSync(join(directory, 'moon.pkg'), 'utf8'));
+    const {imports} = packageMetadata(readFileSync(join(directory, 'moon.pkg'), 'utf8'), name);
     packages.set(name, imports);
     for (const entry of imports.filter(x => x.scope === 'production')) {
       if (entry.path.startsWith('actql/actql/')) pending.push(entry.path.slice(12));
@@ -377,7 +396,7 @@ export function copyProductionCore(root: string, destination: string, roots: rea
     const source = join(root, 'src', name);
     const target = join(destination, 'src', name);
     mkdirSync(target, {recursive: true});
-    const metadata = packageMetadata(readFileSync(join(source, 'moon.pkg'), 'utf8'));
+    const metadata = packageMetadata(readFileSync(join(source, 'moon.pkg'), 'utf8'), name);
     const imports = metadata.imports.filter(entry => entry.scope === 'production');
     const files = readdirSync(source);
     const manifest = 'supported_targets = "+js+wasm+native"\n' +
@@ -391,7 +410,8 @@ export function copyProductionCore(root: string, destination: string, roots: rea
     const options = targets === undefined ? '' : '\noptions(targets: {\n' +
       targets.map(([file, expression]) =>
         `  ${JSON.stringify(file)}: ${JSON.stringify(expression)},\n`).join('') + '})\n';
-    writeFileSync(join(target, 'moon.pkg'), manifest + options);
+    const warnings = metadata.warnings === undefined ? '' : `\nwarnings = ${JSON.stringify(metadata.warnings)}\n`;
+    writeFileSync(join(target, 'moon.pkg'), manifest + warnings + options);
     for (const file of files) {
       if (file.endsWith('.mbt') && !/_(?:wb)?test\.mbt$/.test(file)) {
         copyFileSync(join(source, file), join(target, file));
