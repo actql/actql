@@ -47,7 +47,7 @@ type Runtime = Readonly<{
     runStartedAt: string, nowLow: number, nowHigh: number,
     withAuthority: (use: (custody: object, authenticate: Authenticate) => Result) => Result,
     read: ReadBody, fundDecode: FundDecode, current: () => boolean, inferMaterials?: object,
-    compiledPlanView?: string): unknown;
+    compiledPlanView?: string, fundEncode?: FundConstruction): unknown;
   clientPrepareNodeModelFirstWriteMaterials?(managed: object, prepared: object, request: object,
     material: object, current: () => boolean): unknown;
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
@@ -150,7 +150,7 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
           ...encodeJournalWord64(submissionObservedAt, 'i64'),
           use => epoch.withOriginal(rows, fundBody, original =>
             use(original.custody, original.authenticate)),
-          read, fundDecode, authorized, infer?.original, input.compiledPlanView));
+          read, fundDecode, authorized, infer?.original, input.compiledPlanView, fundConstruction));
         const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
           input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
           infer?.material));

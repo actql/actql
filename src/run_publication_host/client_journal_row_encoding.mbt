@@ -368,6 +368,7 @@ pub fn client_submitted_intent_journal_row_body(
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
+  status_row_bytes? : Int = CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES,
 ) -> Result[Bytes, ClientJournalEncodingIssue] {
   if preparation_problem is Some((code, classification)) {
     if run_admission is Some(_) ||
@@ -394,7 +395,15 @@ pub fn client_submitted_intent_journal_row_body(
     return Err(CapacityExceeded)
   }
   if run_state_original is Some(original) &&
-    (run_admission is None || @utf8.encode(original).length() > 131072) {
+    (
+      run_admission is None ||
+      @utf8.encode(original).length() >
+      (if before_construction is None {
+        131072
+      } else {
+        CLIENT_RUN_STATE_ORIGINAL_BYTES
+      })
+    ) {
     return Err(CapacityExceeded)
   }
   if run_state_observation is Some((revision, key)) {
@@ -417,7 +426,8 @@ pub fn client_submitted_intent_journal_row_body(
     })
   })
   let (maximum, construction_base) = match before_construction {
-    None => (CLIENT_SUBMITTED_JOURNAL_BODY_BYTES, 0L)
+    // An unfunded encoding keeps the former finite row profile.
+    None => (CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES, 0L)
     Some(_) => {
       // Complete fixed keys/punctuation/version, longest phase and null-key
       // spelling. Variable immutable Strings escape by at most six UTF8 bytes
@@ -448,9 +458,9 @@ pub fn client_submitted_intent_journal_row_body(
         bound < 2147483519L else {
         return Err(CapacityExceeded)
       }
-      // Funded status updates keep the same extent as the saved row.
+      // Funded status updates keep the extent their storage owner reserved.
       let maximum = if run_state_original is Some(_) {
-        Int::min(bound.to_int(), CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+        Int::min(bound.to_int(), status_row_bytes)
       } else {
         bound.to_int()
       }

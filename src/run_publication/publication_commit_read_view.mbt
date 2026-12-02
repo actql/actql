@@ -132,6 +132,16 @@ pub fn PublicationCommitPreparation::view_contract(
 }
 
 ///|
+/// The size of the original binding inventory this view admitted. Counting
+/// touches one length, never the inventory contents or wire bytes.
+pub fn PublicationCommitPreparation::view_binding_count(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+) -> Result[Int, PublicationCommitIssue] {
+  preparation.read_view_inputs(view).map(inputs => inputs.bindings.length())
+}
+
+///|
 /// Borrow one original binding by its supplied inventory index. This index is
 /// independent of checked Result occurrence order. No scan, re-sealing or
 /// inference of physical Store completion is performed.

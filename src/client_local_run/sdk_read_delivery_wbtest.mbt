@@ -383,8 +383,7 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
     limit : @host.ClientJournalPhysicalInventory,
   ) -> Result[@host.ClientJournalPhysicalInventory, String] {
     if scope != first.request_scope ||
-      limit.rows != 64L ||
-      limit.body_bytes != 65536L {
+      limit != @host.client_publication_read_evidence_limits() {
       return Err("wrong original scope query")
     }
     usage_observations.val += 1
@@ -397,11 +396,11 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   assert_eq(reservation.key.key, first.request_scope)
   assert_eq(
     (reservation.amount.reserved_bytes, reservation.amount.reserved_objects),
-    (65536L, 1L),
+    (@host.client_publication_read_evidence_limits().body_bytes, 1L),
   )
   assert_eq(
     (reservation.maximum.reserved_bytes, reservation.maximum.reserved_objects),
-    (131072L, 2L),
+    (2L * @host.client_publication_read_evidence_limits().body_bytes, 2L),
   )
   assert_true(reservation.insert_required)
   assert_true(

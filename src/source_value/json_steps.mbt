@@ -134,6 +134,15 @@ fn json_preflight_step(cursor : JsonParse) -> ParseError? {
 }
 
 ///|
+/// Actual work admitted so far by this parse: input bytes, nodes and the
+/// deepest nesting. A caller backs its own growth from these counts; they
+/// never widen the limits the parse was started with.
+pub fn json_parse_usage(cursor : JsonParse) -> (Int, Int, Int) {
+  let parser = cursor.document.parser
+  (parser.byte_offset, parser.nodes, parser.deepest)
+}
+
+///|
 pub fn advance_json_parse(
   cursor : JsonParse,
   quantum : Int,

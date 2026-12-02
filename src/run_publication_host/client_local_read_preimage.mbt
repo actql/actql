@@ -77,8 +77,11 @@ pub fn encode_client_local_read_evidence_body(
   egress : String,
 ) -> Result[Bytes, ClientLocalReadPreimageIssue] {
   try {
-    let limit = client_publication_read_evidence_limits()
-    let writer = @encode.writer(limit.body_bytes.to_int(), 16, 4)
+    let writer = @encode.writer(
+      client_publication_read_evidence_row_bytes().to_int(),
+      16,
+      4,
+    )
     @encode.begin_object(writer)
     for
       (name, body) in [

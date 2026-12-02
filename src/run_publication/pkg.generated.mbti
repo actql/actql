@@ -2458,6 +2458,7 @@ pub fn PublicationCommitPreparation::prepare_store_commit_rows(Self, Publication
 pub fn PublicationCommitPreparation::release_observed_commit(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_view(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_binding(Self, PublicationCommitReadView, Int) -> Result[PublicationContract, PublicationCommitIssue]
+pub fn PublicationCommitPreparation::view_binding_count(Self, PublicationCommitReadView) -> Result[Int, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_contract(Self, PublicationCommitReadView, Int) -> Result[PublicationContract, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_count(Self, PublicationCommitReadView) -> Result[Int, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_inspected_index_dependencies(Self, PublicationCommitReadView, String, PublicationContract) -> Result[(String, String), PublicationCommitIssue]

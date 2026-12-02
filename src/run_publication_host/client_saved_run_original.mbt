@@ -123,8 +123,8 @@ fn[E] inspect_client_saved_run_with_wires(
     restore_client_run_observation_originals_wire(
       run.definition,
       observation_wire,
-      CLIENT_RUN_JOURNAL_BODY_BYTES,
-      8192,
+      CLIENT_RUN_OBSERVATION_BYTES,
+      CLIENT_RUN_OBSERVATION_NODES,
       64,
       program=Some(client_request_program_cid(run.request)),
     ).map_err(_ => invalid_observation.unwrap_or(custody_lost))

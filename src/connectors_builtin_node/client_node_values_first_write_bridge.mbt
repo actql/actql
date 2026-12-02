@@ -244,6 +244,7 @@ pub fn client_admit_node_values_original(
   current : () -> Bool,
   infer_materials : @publication_host.ClientCapturedInferRunMaterials?,
   compiled_plan_view : String?,
+  fund_encode : ((Int, Int, Int) -> Bool)?,
 ) -> ClientNodeValuesAdmissionReply {
   if !current() {
     return Err("ClientNodeValuesCurrentRefused")
@@ -309,6 +310,15 @@ pub fn client_admit_node_values_original(
       stage => client_fund_node_submitted_journal_decode(stage, fund_decode),
       infer_materials~,
       compiled_plan_view~,
+      encode_construction=fund_encode.map(fund => {
+        (bytes, nodes, depth) => {
+          if fund(bytes, nodes, depth) {
+            Ok(())
+          } else {
+            Err(@publication_host.CapacityExceeded)
+          }
+        }
+      }),
     )
     if !current() {
       return Err("ClientNodeValuesCurrentRefused")
@@ -370,6 +380,10 @@ fn client_fund_node_submitted_journal_decode(
     @publication_host.SubmittedJournalCanonical(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
         "canonical", bytes, retained, nodes, depth, fund,
+      )
+    @publication_host.SubmittedJournalIntentParse(bytes, nodes, depth) =>
+      client_fund_node_journal_decode(
+        "intent_parse", bytes, 0L, nodes, depth, fund,
       )
     @publication_host.SubmittedJournalRetained(bytes, retained, nodes, depth) =>
       match current {

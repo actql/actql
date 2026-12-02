@@ -55,7 +55,15 @@ pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
 
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
-pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 131072
+pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 4194304
+
+pub const CLIENT_RUN_OBSERVATION_BYTES : Int = 2097152
+
+pub const CLIENT_RUN_OBSERVATION_NODES : Int = 262144
+
+pub const CLIENT_SUBMITTED_INTENT_MAX_DEPTH : Int = 64
+
+pub const CLIENT_SUBMITTED_INTENT_MAX_NODES : Int = 3000000
 
 pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?
 
@@ -1743,6 +1751,8 @@ pub fn client_publication_read_evidence_append_fits(ClientJournalPhysicalInvento
 
 pub fn client_publication_read_evidence_limits() -> ClientJournalPhysicalInventory
 
+pub fn client_publication_read_evidence_row_bytes() -> Int64
+
 pub fn client_publication_store_binding_body(String, String, UInt64, UInt64) -> Result[String, ClientPublicationStoreBindingIssue]
 
 pub fn client_publication_witness_bodies(ClientPublicationWitnesses) -> Array[String]
@@ -1947,11 +1957,13 @@ pub fn client_saved_run_reference_point_extent(String, Int64) -> Int64?
 
 pub fn client_saved_run_state_update_candidate_wire(ClientSavedRunStateUpdate) -> String
 
-pub fn client_saved_run_state_update_construction_capacity() -> (Int64, Int64)?
+pub fn client_saved_run_state_update_construction_capacity(row_bytes? : Int) -> (Int64, Int64)?
 
 pub fn client_saved_run_state_update_retention(Int64, Int64, Int64, Int64) -> Int64?
 
 pub fn client_saved_run_state_update_row(ClientSavedRunStateUpdate) -> (String, Int64, Int64, Bytes)
+
+pub fn client_saved_run_state_update_row_bytes(Int, @run_publication.PublicationContract?, String) -> Int
 
 pub fn client_saved_submission_admission_wire(ClientSavedSubmissionSnapshot) -> Result[String, ClientSavedSubmissionViewIssue]
 
@@ -2085,7 +2097,7 @@ pub fn client_submitted_intent_entry_breakpoint_count(ClientSubmittedIntent) -> 
 
 pub fn client_submitted_intent_execution_profile(ClientSubmittedIntent) -> ClientExecutionProfile
 
-pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_problem? : (String, String)?, before_construction? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
+pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_problem? : (String, String)?, before_construction? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])?, status_row_bytes? : Int) -> Result[Bytes, ClientJournalEncodingIssue]
 
 pub fn client_submitted_intent_observation_action(ClientSubmittedIntentObservation, Bool) -> String
 
@@ -2100,6 +2112,8 @@ pub fn client_submitted_intent_wire(ClientSubmittedIntent) -> String
 pub fn client_submitted_journal_append_rows(ClientSubmittedJournalAppend) -> (String, Bytes, Int64, Bytes)
 
 pub fn client_submitted_journal_append_usage(ClientSubmittedJournalAppend) -> (Int64, Bytes)?
+
+pub fn client_submitted_journal_body_bytes() -> Int64
 
 pub fn client_submitted_journal_decode_construction(ClientSubmittedJournalConstruction) -> (Int64, Int64, Int)?
 
@@ -3101,7 +3115,7 @@ pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCaptu
 
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 
-pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
+pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, compiled_plan_view? : String?, encode_construction? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
 
 pub fn prepare_client_local_node_values_execution_owner_receipt(ClientLocalNodeValuesStartStep, ClientLocalExecutionOwnerOriginal) -> Result[ClientLocalNodeValuesExecutionOwnerReceipt, ClientLocalOriginalCodecIssue]
 
@@ -7726,6 +7740,7 @@ pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int)
   SubmittedJournalCanonical(Int, Int64, Int, Int)
   SubmittedJournalRetained(Int, Int64, Int, Int)
+  SubmittedJournalIntentParse(Int, Int, Int)
 }
 
 pub(all) struct ClientSubmittedJournalEncoding {

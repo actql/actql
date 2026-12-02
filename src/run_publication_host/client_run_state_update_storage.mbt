@@ -52,7 +52,15 @@ pub fn prepare_client_run_state_storage_update(
       ).map(update => Some(update))
     })
   }
-  guard client_saved_run_state_update_construction_capacity()
+  // Reserve for the row this update actually rewrites.
+  let status_row_bytes = client_saved_run_state_update_row_bytes(
+    current.submission.body.length(),
+    manifest,
+    state_wire,
+  )
+  guard client_saved_run_state_update_construction_capacity(
+      row_bytes=status_row_bytes,
+    )
     is Some((retained, working)) &&
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
@@ -90,6 +98,7 @@ pub fn prepare_client_run_state_storage_update(
     manifest,
     state_wire,
     row_construction_funded=true,
+    status_row_bytes~,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })
@@ -137,7 +146,15 @@ pub fn prepare_client_run_state_storage_stop(
     run.revision <= 2147483647L else {
     return Err(OriginalUnavailable)
   }
-  guard client_saved_run_state_update_construction_capacity()
+  // Reserve for the row this update actually rewrites.
+  let status_row_bytes = client_saved_run_state_update_row_bytes(
+    current.submission.body.length(),
+    manifest,
+    state_wire,
+  )
+  guard client_saved_run_state_update_construction_capacity(
+      row_bytes=status_row_bytes,
+    )
     is Some((retained, working)) &&
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
@@ -168,6 +185,7 @@ pub fn prepare_client_run_state_storage_stop(
     manifest,
     wire,
     row_construction_funded=true,
+    status_row_bytes~,
   ).bind(update => {
     if stopped.advance && update.revision == update.prior_revision {
       return Err(OriginalUnavailable)

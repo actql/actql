@@ -72,6 +72,7 @@ fn prepare_client_run_state_update_body(
   state_wire : String,
   original_read? : (ClientJournalOriginalDataStamp, Int64)? = None,
   row_construction_funded? : Bool = false,
+  status_row_bytes? : Int = CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
   let original_read = match original_read {
     Some((stamp, reader)) if reader > 0L && stamp.is_current() => original_read
@@ -190,6 +191,7 @@ fn prepare_client_run_state_update_body(
       } else {
         None
       },
+      status_row_bytes~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

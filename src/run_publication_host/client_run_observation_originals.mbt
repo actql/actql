@@ -644,7 +644,11 @@ pub fn ClientRunObservationOriginals::wire(
 ) -> Result[String, ClientRunObservationOriginalsIssue] {
   write_client_run_observation_originals(
     self,
-    portable_run_observation_codec(131072, 8192, 64),
+    portable_run_observation_codec(
+      CLIENT_RUN_OBSERVATION_BYTES,
+      CLIENT_RUN_OBSERVATION_NODES,
+      64,
+    ),
   )
 }
 
@@ -657,7 +661,10 @@ pub fn restore_client_run_observation_originals_wire(
   max_depth : Int,
   program? : String? = None,
 ) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue] {
-  if max_bytes < 1 || max_bytes > 131072 || max_nodes < 1 || max_depth < 1 {
+  if max_bytes < 1 ||
+    max_bytes > CLIENT_RUN_OBSERVATION_BYTES ||
+    max_nodes < 1 ||
+    max_depth < 1 {
     return Err(Encoding)
   }
   read_client_run_observation_originals(

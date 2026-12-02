@@ -57,9 +57,13 @@ pub fn[I] reserve_request_result_read_metadata(
   if bytes < 0 {
     return Err(Policy)
   }
+  // Stored metadata is JSON: every node but the root needs at least two
+  // bytes (its own text and a separator or bracket), so the raw byte count
+  // bounds its tree at bytes / 2 + 1 nodes. Pricing one node per byte refused
+  // the documented 100-result read under the 512 MiB request budget.
   let peak = match
     result_read_data_cost(
-      bytes.to_int64(),
+      bytes.to_int64() / 2L + 1L,
       6L * bytes.to_int64(),
       2L * bytes.to_int64(),
     ) {
@@ -327,6 +331,21 @@ pub fn[I] reserve_request_submitted_journal_decode(
     return Err(WrongPhase)
   }
   match stage {
+    // The intent parse grows the same Parse peak from its actual node count,
+    // before any canonical measurement.
+    @publication_host.SubmittedJournalIntentParse(_, _, _) => {
+      if measured is Some(_) {
+        return Err(WrongPhase)
+      }
+      let reserve = if working <= peak {
+        check_request_result_metadata_owner(owner, input)
+      } else {
+        reserve_request_result_read_metadata_peak(owner, input, working - peak)
+      }
+      reserve.map(_ => {
+        value.submitted_decode_peak = Some((Int64::max(working, peak), None))
+      })
+    }
     @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth) => {
       if measured is Some(_) {
         return Err(WrongPhase)
