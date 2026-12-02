@@ -10,6 +10,8 @@ pub fn client_prepare_node_run_state_storage_update(
   fund : (Double, Double, Double, Double) -> Bool,
   settled : ClientNodeValuesPhysicalClaim?,
   physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_decode : ClientNodeJournalDecodeFunding?,
+  fund_encode : ((Int, Int, Int) -> Bool)?,
 ) -> Result[
   (@publication_host.ClientRunStateStorageUpdate, String?)?,
   @publication_host.ClientSavedRunStateUpdateIssue,
@@ -36,6 +38,18 @@ pub fn client_prepare_node_run_state_storage_update(
           ).map_err(_ => lost)
         },
         lost,
+        fund_run=fund_decode.map(fund => {
+          stage => client_fund_node_run_journal_decode(stage, fund)
+        }),
+        fund_encode=fund_encode.map(fund => {
+          (bytes, nodes, depth) => {
+            if fund(bytes, nodes, depth) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          }
+        }),
       )
     }
   })
@@ -69,6 +83,64 @@ pub fn client_prepare_node_run_state_storage_update(
       )
     })
   })
+}
+
+///|
+/// Reuse the authenticated state from the same saved Journal observation.
+#export_name("clientRestoreJournalSavedRunState")
+pub fn client_restore_journal_saved_run_state(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+) -> Result[String?, Int] {
+  let restored : Result[
+    @publication_host.ClientSavedRunState?,
+    @publication_host.ClientSavedRunStateRestoreIssue[Unit],
+  ] = saved.restore_state()
+  match restored {
+    Ok(Some(state)) if state.original is Some(original) &&
+      original.is_unpublished_terminal() => Ok(Some(state.state_wire))
+    Ok(_) => Ok(None)
+    Err(@publication_host.SavedModelProofRequired) => Err(4)
+    Err(_) => Err(2)
+  }
+}
+
+///|
+/// The original Publisher confirmed absence in this observation. The Run's
+/// cancellation head and the actual execution owner determine unpublished
+/// outcomes through the existing portable state issuer.
+#export_name("clientObserveNodeUnpublishedRunState")
+pub fn client_observe_node_unpublished_run_state(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  at : String,
+  live : Bool,
+  settled : Bool,
+  failed : Bool,
+) -> Result[String, Int] {
+  let (_, record) = saved.run()
+  guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
+    return Err(2)
+  }
+  let cancelled = record.cancellation_requested()
+  let outcome = if settled && cancelled {
+    Some(@publication.RunOutcomeStatus::Cancelled)
+  } else if settled && failed {
+    Some(@publication.RunOutcomeStatus::Failed)
+  } else {
+    None
+  }
+  @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    at,
+    [],
+    record.dispatch_reserved,
+    false,
+    65536,
+    8192,
+    64,
+    cancelled_before_start=cancelled && !record.physical_start_claimed,
+    observed_terminal_outcome=outcome,
+    execution_unknown=record.physical_start_claimed && !live && outcome is None,
+  ).map_err(_ => 2)
 }
 
 ///|
@@ -130,4 +202,64 @@ pub fn client_observe_node_published_run_state(
   owner
   .observed_run_state_wire(view, at, 65536, 8192, 64)
   .map(wire => (wire, manifest))
+}
+
+///|
+#export_name("clientObserveNodeValuesRunAvailability")
+pub fn client_observe_node_values_run_availability(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  at : String,
+  max_results : Int,
+  read : ClientNodeSubmissionPhysicalRead,
+  fund_policy : (Array[Double]) -> Bool,
+  trusted_clock : (String) -> Bool,
+  generation_current : (String, String, Array[Double]) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  (String, @publication.PublicationContract),
+  @client_local_run.LocalSDKReadPayloadCodecIssue[Int],
+] {
+  guard current() else { return Err(@client_local_run.Observation(1)) }
+  let observed = @client_local_run.observe_local_node_values_run_availability(
+    saved,
+    owner,
+    view,
+    at,
+    max_results,
+    (namespace_name, key, extent) => {
+      client_node_submission_read_point(
+        read,
+        namespace_name,
+        key,
+        extent.to_int64(),
+      )
+    },
+    stage => {
+      match @publication_host.client_task_policy_construction_capacity(stage) {
+        Some((retained, working)) =>
+          fund_policy(client_node_delivery_words([retained, working]))
+        None => false
+      }
+    },
+    trusted_clock,
+    (directory_name, directory, name, file) => {
+      generation_current(
+        directory_name,
+        name,
+        client_node_delivery_words([
+          directory.device.reinterpret_as_int64(),
+          directory.inode.reinterpret_as_int64(),
+          file.device.reinterpret_as_int64(),
+          file.inode.reinterpret_as_int64(),
+          file.size,
+        ]),
+      )
+    },
+  )
+  if !current() {
+    return Err(@client_local_run.Observation(1))
+  }
+  observed
 }

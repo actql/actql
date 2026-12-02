@@ -802,20 +802,42 @@ pub fn[I] admit_request_model_recovery_materials(
 pub fn[I] issue_request_model_run_materials(
   owner : ClientRequestPreparation[I],
   input : I,
+  request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[String, ClientRequestProgramPlanIssue] {
-  guard owner.phase == ModelPlanReserved else {
+) -> Result[
+  @publication_host.ClientCapturedInferRunMaterials,
+  ClientRequestProgramPlanIssue,
+] {
+  guard owner.phase == ModelPlanReserved &&
+    owner.compiled_program is Some(prepared) &&
+    @publication_host.validate_client_run_binding(
+      request, prepared, compiled, definition,
+    )
+    is Ok(_) else {
     return Err(Preparation(ForeignOriginal))
+  }
+  // The Common material holder and its two-field Host projection coexist
+  // with the already funded material wire.
+  guard @execution.preparation_representation_cost({
+      record_headers: 2L,
+      reference_slots: 6L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) else {
+    return Err(Preparation(Policy))
   }
   construct_request_model_run_materials_on_request(
     owner,
     input,
     compiled,
     retained_aliases=1L,
-    extra_control_bytes=0L,
+    extra_control_bytes=controls,
     fund => {
-      @publication_host.issue_original_client_infer_run_materials(
+      @publication_host.issue_original_client_captured_infer_run_materials(
+        request,
         compiled,
         definition,
         owner.native_parameters,

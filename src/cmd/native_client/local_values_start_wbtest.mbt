@@ -98,27 +98,6 @@ test "CLI Values configuration rejects null optional bodies unknown fields and o
 }
 
 ///|
-test "CLI Values caller uses existing Native work publication and immutable policy retention" {
-  // Matching Native caller compilation only; this does not open a Host/Store,
-  // execute a CLI process, admit a read grant or prove installed acceptance.
-  let caller : (
-    @local_host.NativeLocalHostConnection,
-    LocalHostSettings,
-    LocalRunInstallation,
-    @run_host.PreparedClientProgram,
-    @run_host.ClientCompiledRun,
-    @publication.PublicationContract,
-    @run_host.ClientRequestIdentity,
-    @local_host.NativeClientSubmissionReference,
-    String,
-    @local_crypto.Library,
-    @local_store.Store,
-    () -> Bool,
-  ) -> String raise ClientStop = local_execute_publish_values
-  caller |> ignore
-}
-
-///|
 // Pure metadata definitions, compiler-only until matching Native execution.
 test "current runtime asset selection keeps original Result Policy identity and bytes" {
   let current = @run_host.client_local_product_assets()

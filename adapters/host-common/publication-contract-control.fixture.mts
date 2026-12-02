@@ -3,6 +3,15 @@
 // canonical identity, contract admission, and publication transitions.
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import type {PublicationCapacityFits} from './runtime-result-delivery-control.mjs';
+
+// Adapter tests inject only the arithmetic response when the compiled Node
+// runtime is outside the selected fixture. The production arithmetic is
+// exercised by the Common bridge and the physical Node publication test.
+export const publicationCapacityTestControl: PublicationCapacityFits = (used, reserved, needed, limit) =>
+  used.bytes + reserved.bytes + BigInt(needed.requiredBytes) <= limit.bytes &&
+  used.objects + reserved.objects + BigInt(needed.objectCount) <= limit.objects &&
+  needed.maxObjectBytes <= limit.maxObjectBytes;
 
 type JsonRecord = Record<string, unknown>;
 type Schema = Readonly<{
@@ -267,6 +276,7 @@ export function createPublicationContractControlFixture() {
     return result;
   };
   return Object.freeze({
+    publicationCapacityFits: publicationCapacityTestControl,
     // Shape/identity-only adapter fixture, not the Core commit-chain verdict.
     // These closed artifact names deliberately do not extend publication APIs.
     admitArtifactFixture(name: string, completeWire: string) {

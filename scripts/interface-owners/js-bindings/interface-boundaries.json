@@ -18650,7 +18650,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18680,7 +18680,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18706,7 +18706,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18732,7 +18732,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18762,7 +18762,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18788,7 +18788,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18814,7 +18814,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18840,7 +18840,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18870,7 +18870,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18904,7 +18904,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ]
@@ -24044,7 +24044,6 @@
         {
           "operations": [
             "publicationControl",
-            "publicationControl/inferAdmissionControls/inferAdmissionControls",
             "publicationControl/runPlanControls/runPlanControls",
             "publicationControl/inspectSourceAdvance/inspectSourceAdvance",
             "publicationControl/effectRecoveryControls/effectRecoveryControls",
@@ -24159,7 +24158,8 @@
             "publicationControl/token/token",
             "publicationControl/captureContractLimits/captureContractLimits",
             "publicationControl/inspect/inspect",
-            "publicationControl/issuanceLimits/issuanceLimits"
+            "publicationControl/issuanceLimits/issuanceLimits",
+            "publicationControl/publicationControl#2"
           ],
           "exports": [],
           "attributes": {
@@ -24217,7 +24217,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24279,7 +24279,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24341,7 +24341,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24407,7 +24407,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24473,7 +24473,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24535,7 +24535,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24593,7 +24593,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24663,7 +24663,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24725,7 +24725,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24835,7 +24835,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -26056,7 +26056,7 @@
                 "anchor": "test('generic Source-only keyed publication uses original metadata and completion without Native history'"
               },
               {
-                "path": "adapters/host-common/keyed-effect-definition-original.test.mjs",
+                "path": "adapters/host-common/keyed-effect-definition-original.test.mts",
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
@@ -26732,7 +26732,7 @@
               },
               {
                 "path": "adapters/host-common/runtime-core.mts",
-                "anchor": "return write(value, originalDefinition, originalRetention);"
+                "anchor": "return modelCompilation === undefined ? write"
               }
             ],
             "failure": [
@@ -26942,6 +26942,75 @@
               {
                 "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
                 "anchor": "verify_node_values_publisher("
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+            "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+            "publicationControl/assembled/init:publicationCapacityFits/init:publicationCapacityFits",
+            "publicationControl/assembled/init:withNodeResultPayloadOriginals/init:withNodeResultPayloadOriginals"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "inspectNodeValuesResultDescriptionOriginals(original: unknown)"
+              },
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "function publicationControl("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const schemaWire = runtimeField(original, 5);"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "manifest: contract(runtimeField(original, 1), 'result_manifest'),"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const originalDefinition = token(definition);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "throw new TypeError('Invalid Node Result description originals');"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "This synchronous adapter lends existing Common handles; the selected original owner supplies the physical limits."
+            },
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "return checkNodePublicationCapacity(moon, ...input);"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher("
               }
             ]
           }
@@ -27500,6 +27569,20 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+          "parameters": [
+            "binding"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:inspectNodeValuesSealedBinding/init:inspectNodeValuesSealedBinding",
           "parameters": [
             "original",
@@ -27984,6 +28067,13 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:publicationCapacityFits/init:publicationCapacityFits",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:readCheckedClientComposedInferSavedInputScope/init:readCheckedClientComposedInferSavedInputScope",
           "parameters": [
             "compiled",
@@ -28239,12 +28329,23 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:withNodeResultPayloadOriginals/init:withNodeResultPayloadOriginals",
+          "parameters": [
+            "definition",
+            "invocation",
+            "retention",
+            "consume"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:withNodeValuesFirstWriteOriginals/init:withNodeValuesFirstWriteOriginals",
           "parameters": [
             "compiled",
             "definition",
             "retention",
-            "write"
+            "write",
+            "model"
           ],
           "async": false
         },
@@ -28328,11 +28429,6 @@
           "parameters": [
             "value"
           ],
-          "async": false
-        },
-        {
-          "name": "publicationControl/inferAdmissionControls/inferAdmissionControls",
-          "parameters": [],
           "async": false
         },
         {
@@ -28452,6 +28548,11 @@
         },
         {
           "name": "publicationControl/publicationControl",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "publicationControl/publicationControl#2",
           "parameters": [],
           "async": false
         },
@@ -28590,7 +28691,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "319400796ba64097be47be7221490446dbf3576fc5cf39728c0a999eda2429e5"
+      "sha256": "27f34293a7663181bb6064d4dec7d252470b26ab908d8992c6cab0aeb34938e5"
     },
     {
       "module": "adapters/host-common/runtime-infer-admission-control.mjs",
@@ -28679,7 +28780,8 @@
             "createInferAdmissionControls/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal",
             "createInferAdmissionControls/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal#2",
             "createInferAdmissionControls/init:captureOriginalClientInferRun/init:captureOriginalClientInferRun",
-            "createInferAdmissionControls/init:originalInferRunAdmissionEvidence/init:originalInferRunAdmissionEvidence"
+            "createInferAdmissionControls/init:originalInferRunAdmissionEvidence/init:originalInferRunAdmissionEvidence",
+            "createInferAdmissionControls/init:originalInferRunJournalCompilation/init:originalInferRunJournalCompilation"
           ],
           "exports": [],
           "attributes": {
@@ -28707,6 +28809,10 @@
               {
                 "path": "adapters/host-node/infer-run-original-journal.test.mjs",
                 "anchor": "test('first Infer journal admission refuses copied or other-control tickets and raw evidence'"
+              },
+              {
+                "path": "adapters/host-common/runtime-infer-admission-control.mts",
+                "anchor": "compilation.definition !== token(definition) || retained?.request !== request"
               }
             ],
             "ownership": [
@@ -28737,6 +28843,10 @@
               {
                 "path": "adapters/host-node/infer-run-original-journal.test.mjs",
                 "anchor": "test('saved Infer reader refuses altered original Task materials Run program and admission correspondence'"
+              },
+              {
+                "path": "adapters/host-common/runtime-infer-admission-control.mts",
+                "anchor": "Foreign Client original Infer journal compilation"
               }
             ],
             "cancellation": [
@@ -28777,6 +28887,10 @@
               {
                 "path": "adapters/host-node/infer-run-original-journal.test.mjs",
                 "anchor": "test('another process reads the same Journal original pair after an acceptance reply is discarded'"
+              },
+              {
+                "path": "adapters/host-node/infer-original-result-policy.test.mjs",
+                "anchor": "Model first Write receives its held compilation and funds its materials before staging"
               }
             ]
           }
@@ -29000,6 +29114,17 @@
             "evidence"
           ],
           "async": false
+        },
+        {
+          "name": "createInferAdmissionControls/init:originalInferRunJournalCompilation/init:originalInferRunJournalCompilation",
+          "parameters": [
+            "selected",
+            "prepared",
+            "compiled",
+            "definition",
+            "request"
+          ],
+          "async": false
         }
       ],
       "imports": [
@@ -29007,7 +29132,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "68b07b6573b41b33e9d29fafb810c81eb6e27c4e378fcb8a43e466c6ad911582"
+      "sha256": "fbf0b2c3bab300f40a350d9114a7464a51b0858a2f237e835dd61bc6fe16b479"
     },
     {
       "module": "adapters/host-common/runtime-run-plan-control.mjs",
@@ -29157,7 +29282,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29223,7 +29348,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29285,7 +29410,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29351,7 +29476,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29421,7 +29546,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29483,7 +29608,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29541,7 +29666,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29611,7 +29736,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29677,7 +29802,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29787,7 +29912,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29861,7 +29986,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29927,7 +30052,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29989,7 +30114,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30055,7 +30180,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30125,7 +30250,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30187,7 +30312,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30245,7 +30370,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30315,7 +30440,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30381,7 +30506,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30491,7 +30616,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -31279,7 +31404,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -33273,7 +33398,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33303,7 +33428,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33329,7 +33454,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33355,7 +33480,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33385,7 +33510,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33411,7 +33536,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33437,7 +33562,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33463,7 +33588,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33493,7 +33618,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33527,7 +33652,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ]
@@ -33746,7 +33871,7 @@
                 "anchor": "test('generic Source-only keyed publication uses original metadata and completion without Native history'"
               },
               {
-                "path": "adapters/host-common/keyed-effect-definition-original.test.mjs",
+                "path": "adapters/host-common/keyed-effect-definition-original.test.mts",
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
@@ -37315,7 +37440,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]
@@ -38020,7 +38145,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "prepared Source adapter projects N original handles with one Core call"
               }
             ]
@@ -38130,7 +38255,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]
@@ -38238,7 +38363,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ]
@@ -39586,7 +39711,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39616,7 +39741,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39642,7 +39767,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39668,7 +39793,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39698,7 +39823,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39724,7 +39849,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39750,7 +39875,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39776,7 +39901,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39806,7 +39931,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39840,7 +39965,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ]
@@ -41484,78 +41609,6 @@
         },
         {
           "operations": [
-            "bindNodeSavedRunOriginal",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/authorized/authorized",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/read/read"
-          ],
-          "exports": [
-            "bindNodeSavedRunOriginal"
-          ],
-          "attributes": {
-            "responsibility": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "export function bindNodeSavedRunOriginal("
-              }
-            ],
-            "inputsOutputs": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "reference.namespaceId, reference.authorityScopeCid, reference.runDefinitionCid"
-              }
-            ],
-            "identity": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "return Object.freeze({stamp, original: original as NodeSavedRunSnapshot});"
-              }
-            ],
-            "ownership": [
-              {
-                "path": "adapters/host-node/client-values-saved-original.mts",
-                "anchor": "export function installNodeValuesSavedOriginal("
-              }
-            ],
-            "synchronization": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "if (!authorized()) throw new Error('NodeSavedRunCurrentRefused');"
-              }
-            ],
-            "failure": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "InvalidNodeSavedRunOriginal"
-              }
-            ],
-            "cancellation": {
-              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
-            },
-            "resources": [
-              {
-                "path": "adapters/host-common/runtime-result-delivery-control.mts",
-                "anchor": "const point = bindDeliveryStoragePoints(rows, fundBody);"
-              }
-            ],
-            "extension": {
-              "notApplicable": "The Saved projection neither dispatches work nor issues replacement originals."
-            },
-            "verification": [
-              {
-                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
-                "anchor": "verify_node_values_saved_originals("
-              },
-              {
-                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
-                "anchor": "test \"Read points follow the returned scope and invalidate per database\""
-              }
-            ]
-          }
-        },
-        {
-          "operations": [
             "createSdkDeliveryStorageWrite",
             "createSdkDeliveryStorageWrite/assertCurrent/assertCurrent/assertCurrent",
             "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted",
@@ -41651,13 +41704,81 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "checkNodePublicationCapacity",
+            "checkNodePublicationCapacity/checkNodePublicationCapacity"
+          ],
+          "exports": [
+            "checkNodePublicationCapacity"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function checkNodePublicationCapacity("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const values = [used.bytes, used.objects, reserved.bytes, reserved.objects,"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "clientPublicationCapacityFits(values: readonly bigint[])"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "publicationCapacitySupports(requirement: unknown)"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "return original.store.read(rows => {"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "throw new TypeError('PublicationCapacityCommonUnavailable');"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "values.every(value => BigInt.asIntN(64, value) === value)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "runtime.clientPublicationCapacityFits(values) === true;"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher("
+              }
+            ]
+          }
         }
       ],
       "exports": [
         "bindDeliveryStoragePoints",
         "bindDeliveryStorageRead",
         "bindNodeJournalFactStore",
-        "bindNodeSavedRunOriginal",
+        "checkNodePublicationCapacity",
         "createResultDeliveryControls",
         "createSdkDeliveryStorageWrite",
         "decodeJournalWord64",
@@ -41721,47 +41842,6 @@
           "async": false
         },
         {
-          "name": "bindNodeSavedRunOriginal",
-          "parameters": [
-            "moon",
-            "journal",
-            "inspect",
-            "fundBody"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-          "parameters": [
-            "reference",
-            "current"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/authorized/authorized",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
-          "parameters": [
-            "rows",
-            "stamp"
-          ],
-          "async": false
-        },
-        {
-          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/read/read",
-          "parameters": [
-            "namespace_name",
-            "key",
-            "material",
-            "missing"
-          ],
-          "async": false
-        },
-        {
           "name": "bindPreparedNodeJournalFactStore/init:<computed>/init:<computed>",
           "parameters": [
             "body"
@@ -41818,6 +41898,24 @@
         {
           "name": "bindPreparedNodeJournalFactStore/init:write/init:write/result/result#2",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "checkNodePublicationCapacity",
+          "parameters": [
+            "moon",
+            "used",
+            "reserved",
+            "needed",
+            "limit"
+          ],
+          "async": false
+        },
+        {
+          "name": "checkNodePublicationCapacity/checkNodePublicationCapacity",
+          "parameters": [
+            "value"
+          ],
           "async": false
         },
         {
@@ -42336,11 +42434,12 @@
         }
       ],
       "imports": [
+        "./compiler-binding.generated.mjs",
         "./runtime-result.mjs"
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "8b49814b3fb6c6a76b81168aff03cba6ba2cda54ab06df86bc4f9a90ee22dc02"
+      "sha256": "8dfdf126d5d52f2e63a9b62e733b8744dcbd8a607244dd7c3c9c6525f847982e"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",
@@ -47760,6 +47859,7 @@
         "installNodeClientDispatchOwner",
         "installNodeRelationSampleDebugEntry",
         "installNodeRelationSampleStart",
+        "installNodeValuesClientDispatchOwner",
         "observeNodeRestoredLocalStop",
         "observeNodeRestoredModelStop",
         "observeNodeRunCancellation",
@@ -47772,55 +47872,21 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner",
+          "name": "installClientDispatchOwner/acquireSource/acquireSource",
           "parameters": [
-            "moon",
-            "control",
-            "journal",
-            "store",
-            "checkpoints",
-            "startRun",
-            "hostConnection",
-            "beforeDispatch",
-            "observed",
-            "prepareAcquisition",
-            "planFor",
-            "sourceProfile",
-            "registry",
-            "values",
-            "fragment",
-            "ordered",
-            "namespaceId",
-            "authorityScopeCid",
-            "storeAuthorityCid",
-            "now",
-            "faultInjection",
-            "runInfer",
-            "runContent",
-            "computeConfigurations",
-            "observation",
-            "preparationCustody",
-            "beforePublication",
-            "authorizeLogicalObservation",
-            "authorizeSampleCapture",
-            "prepareSampleStart",
-            "prepareDebugEntryResume",
-            "assertInstalledModelPreflight",
-            "managedComputeRequired",
-            "retainedRelationOutput",
-            "runPublished"
+            "args"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/cancel/cancel",
+          "name": "installClientDispatchOwner/cancel/cancel",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/checkSampleProfile",
+          "name": "installClientDispatchOwner/checkSampleProfile",
           "parameters": [
             "entry",
             "requested",
@@ -47834,7 +47900,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
+          "name": "installClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
           "parameters": [
             "bytes",
             "previousBytes"
@@ -47842,59 +47908,59 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/controlledDebugTask/allowed/allowed",
+          "name": "installClientDispatchOwner/controlledDebugTask/allowed/allowed",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
+          "name": "installClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/current/current",
+          "name": "installClientDispatchOwner/current/current",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/drain/drain",
+          "name": "installClientDispatchOwner/drain/drain",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/failureMessage/failureMessage",
+          "name": "installClientDispatchOwner/failureMessage/failureMessage",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/init:beforeDrain/init:beforeDrain",
+          "name": "installClientDispatchOwner/init:beforeDrain/init:beforeDrain",
           "parameters": [
             "entry"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/keyOf/keyOf",
+          "name": "installClientDispatchOwner/keyOf/keyOf",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/live/live",
+          "name": "installClientDispatchOwner/live/live",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume",
+          "name": "installClientDispatchOwner/lookupDebugResume/lookupDebugResume",
           "parameters": [
             "ref",
             "operationId",
@@ -47909,12 +47975,12 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
+          "name": "installClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect",
+          "name": "installClientDispatchOwner/observeDebugInspect/observeDebugInspect",
           "parameters": [
             "ref",
             "actor",
@@ -47923,7 +47989,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
+          "name": "installClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
           "parameters": [
             "owner",
             "allowed"
@@ -47931,7 +47997,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask",
+          "name": "installClientDispatchOwner/observeDebugTask/observeDebugTask",
           "parameters": [
             "ref",
             "actor"
@@ -47939,7 +48005,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
+          "name": "installClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
           "parameters": [
             "owner",
             "allowed"
@@ -47947,21 +48013,21 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeStop",
+          "name": "installClientDispatchOwner/observeStop",
           "parameters": [
             "entry"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/operation/operation",
+          "name": "installClientDispatchOwner/operation/operation",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample",
+          "name": "installClientDispatchOwner/readDebugNextSample/readDebugNextSample",
           "parameters": [
             "ref",
             "actor",
@@ -47972,7 +48038,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
+          "name": "installClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
           "parameters": [
             "owner",
             "allowed"
@@ -47980,14 +48046,14 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/resourceUsage/resourceUsage",
+          "name": "installClientDispatchOwner/resourceUsage/resourceUsage",
           "parameters": [
             "ledger"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask",
+          "name": "installClientDispatchOwner/resumeDebugTask/resumeDebugTask",
           "parameters": [
             "ref",
             "actor",
@@ -47996,7 +48062,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
+          "name": "installClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
           "parameters": [
             "owner",
             "allowed"
@@ -48004,7 +48070,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start",
+          "name": "installClientDispatchOwner/start/start",
           "parameters": [
             "submission",
             "requested",
@@ -48016,71 +48082,71 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/physical/physical",
+          "name": "installClientDispatchOwner/start/start/physical/physical",
           "parameters": [
             "resolve"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start",
+          "name": "installClientDispatchOwner/start/start/start",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/capacities/capacities",
+          "name": "installClientDispatchOwner/start/start/start/capacities/capacities",
           "parameters": [
             "source"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/current/current",
+          "name": "installClientDispatchOwner/start/start/start/current/current",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture",
+          "name": "installClientDispatchOwner/start/start/start/init:capture/init:capture",
           "parameters": [
             "witness"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture#2",
+          "name": "installClientDispatchOwner/start/start/start/init:capture/init:capture#2",
           "parameters": [
             "scope"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
+          "name": "installClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
           "parameters": [
             "revision"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:close/init:close",
+          "name": "installClientDispatchOwner/start/start/start/init:close/init:close",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
+          "name": "installClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
           "parameters": [
             "execution"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published",
+          "name": "installClientDispatchOwner/start/start/start/published/published",
           "parameters": [
             "owner"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published#2",
+          "name": "installClientDispatchOwner/start/start/start/published/published#2",
           "parameters": [
             "event",
             "task",
@@ -48089,7 +48155,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published#3",
+          "name": "installClientDispatchOwner/start/start/start/published/published#3",
           "parameters": [
             "phase",
             "task"
@@ -48097,245 +48163,252 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published#4",
+          "name": "installClientDispatchOwner/start/start/start/published/published#4",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
+          "name": "installClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
           "parameters": [
             "execution"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/result/result",
+          "name": "installClientDispatchOwner/start/start/start/result/result",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/result/result#2",
+          "name": "installClientDispatchOwner/start/start/start/result/result#2",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start",
+          "name": "installClientDispatchOwner/start/start/start/start",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start/start",
+          "name": "installClientDispatchOwner/start/start/start/start/start",
           "parameters": [
             "receipt"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#10",
+          "name": "installClientDispatchOwner/start/start/start/start#10",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#11",
+          "name": "installClientDispatchOwner/start/start/start/start#11",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#12",
+          "name": "installClientDispatchOwner/start/start/start/start#12",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#13",
+          "name": "installClientDispatchOwner/start/start/start/start#13",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#14",
+          "name": "installClientDispatchOwner/start/start/start/start#14",
           "parameters": [
             "operation"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#15",
+          "name": "installClientDispatchOwner/start/start/start/start#15",
           "parameters": [
             "operation"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#16",
+          "name": "installClientDispatchOwner/start/start/start/start#16",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#17",
+          "name": "installClientDispatchOwner/start/start/start/start#17",
           "parameters": [
             "execution"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#18",
+          "name": "installClientDispatchOwner/start/start/start/start#18",
           "parameters": [
             "source"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#19",
+          "name": "installClientDispatchOwner/start/start/start/start#19",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#2",
+          "name": "installClientDispatchOwner/start/start/start/start#2",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#20",
+          "name": "installClientDispatchOwner/start/start/start/start#20",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#21",
+          "name": "installClientDispatchOwner/start/start/start/start#21",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#22",
+          "name": "installClientDispatchOwner/start/start/start/start#22",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#23",
+          "name": "installClientDispatchOwner/start/start/start/start#23",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#24",
+          "name": "installClientDispatchOwner/start/start/start/start#24",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#25",
+          "name": "installClientDispatchOwner/start/start/start/start#25",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#26",
+          "name": "installClientDispatchOwner/start/start/start/start#26",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#27",
+          "name": "installClientDispatchOwner/start/start/start/start#27",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#3",
+          "name": "installClientDispatchOwner/start/start/start/start#3",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#4",
+          "name": "installClientDispatchOwner/start/start/start/start#4",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#5",
+          "name": "installClientDispatchOwner/start/start/start/start#5",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#6",
+          "name": "installClientDispatchOwner/start/start/start/start#6",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#7",
+          "name": "installClientDispatchOwner/start/start/start/start#7",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#8",
+          "name": "installClientDispatchOwner/start/start/start/start#8",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#9",
+          "name": "installClientDispatchOwner/start/start/start/start#9",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start#2",
+          "name": "installClientDispatchOwner/start/start/start#2",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start#3",
+          "name": "installClientDispatchOwner/start/start/start#3",
           "parameters": [
             "cause"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start#4",
+          "name": "installClientDispatchOwner/start/start/start#4",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/step/step",
+          "name": "installClientDispatchOwner/step/step",
           "parameters": [
             "name",
             "detail"
           ],
           "async": true
+        },
+        {
+          "name": "installNodeClientDispatchOwner",
+          "parameters": [
+            "options"
+          ],
+          "async": false
         },
         {
           "name": "installNodeRelationSampleDebugEntry",
@@ -48536,6 +48609,13 @@
         {
           "name": "installNodeRelationSampleStart/installNodeRelationSampleStart/installNodeRelationSampleStart",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesClientDispatchOwner",
+          "parameters": [
+            "options"
+          ],
           "async": false
         },
         {
@@ -49050,53 +49130,54 @@
         {
           "operations": [
             "installNodeClientDispatchOwner",
-            "installNodeClientDispatchOwner/cancel/cancel",
-            "installNodeClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
-            "installNodeClientDispatchOwner/current/current",
-            "installNodeClientDispatchOwner/keyOf/keyOf",
-            "installNodeClientDispatchOwner/live/live",
-            "installNodeClientDispatchOwner/observeStop",
-            "installNodeClientDispatchOwner/operation/operation",
-            "installNodeClientDispatchOwner/resourceUsage/resourceUsage",
-            "installNodeClientDispatchOwner/start/start",
-            "installNodeClientDispatchOwner/start/start/physical/physical",
-            "installNodeClientDispatchOwner/start/start/start",
-            "installNodeClientDispatchOwner/start/start/start#2",
-            "installNodeClientDispatchOwner/start/start/start#3",
-            "installNodeClientDispatchOwner/start/start/start/capacities/capacities",
-            "installNodeClientDispatchOwner/start/start/start/init:close/init:close",
-            "installNodeClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
-            "installNodeClientDispatchOwner/start/start/start/published/published",
-            "installNodeClientDispatchOwner/start/start/start/published/published#2",
-            "installNodeClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
-            "installNodeClientDispatchOwner/start/start/start/result/result",
-            "installNodeClientDispatchOwner/start/start/start/result/result#2",
-            "installNodeClientDispatchOwner/start/start/start/start",
-            "installNodeClientDispatchOwner/start/start/start/start#10",
-            "installNodeClientDispatchOwner/start/start/start/start#11",
-            "installNodeClientDispatchOwner/start/start/start/start#12",
-            "installNodeClientDispatchOwner/start/start/start/start#13",
-            "installNodeClientDispatchOwner/start/start/start/start#14",
-            "installNodeClientDispatchOwner/start/start/start/start#15",
-            "installNodeClientDispatchOwner/start/start/start/start#18",
-            "installNodeClientDispatchOwner/start/start/start/start#19",
-            "installNodeClientDispatchOwner/start/start/start/start#2",
-            "installNodeClientDispatchOwner/start/start/start/start#20",
-            "installNodeClientDispatchOwner/start/start/start/start#21",
-            "installNodeClientDispatchOwner/start/start/start/start#22",
-            "installNodeClientDispatchOwner/start/start/start/start#23",
-            "installNodeClientDispatchOwner/start/start/start/start#3",
-            "installNodeClientDispatchOwner/start/start/start/start#4",
-            "installNodeClientDispatchOwner/start/start/start/start#5",
-            "installNodeClientDispatchOwner/start/start/start/start#6",
-            "installNodeClientDispatchOwner/start/start/start/start#7",
-            "installNodeClientDispatchOwner/start/start/start/start#8",
-            "installNodeClientDispatchOwner/start/start/start/start#9",
-            "installNodeClientDispatchOwner/step/step",
             "retainDispatchPrimaryFailure",
-            "installNodeClientDispatchOwner/start/start/start/start/start",
-            "installNodeClientDispatchOwner/start/start/start/start#26",
-            "installNodeClientDispatchOwner/start/start/start/start#27"
+            "installClientDispatchOwner/acquireSource/acquireSource",
+            "installClientDispatchOwner/cancel/cancel",
+            "installClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
+            "installClientDispatchOwner/current/current",
+            "installClientDispatchOwner/keyOf/keyOf",
+            "installClientDispatchOwner/live/live",
+            "installClientDispatchOwner/observeStop",
+            "installClientDispatchOwner/operation/operation",
+            "installClientDispatchOwner/resourceUsage/resourceUsage",
+            "installClientDispatchOwner/start/start",
+            "installClientDispatchOwner/start/start/physical/physical",
+            "installClientDispatchOwner/start/start/start",
+            "installClientDispatchOwner/start/start/start/capacities/capacities",
+            "installClientDispatchOwner/start/start/start/init:close/init:close",
+            "installClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
+            "installClientDispatchOwner/start/start/start/published/published",
+            "installClientDispatchOwner/start/start/start/published/published#2",
+            "installClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
+            "installClientDispatchOwner/start/start/start/result/result",
+            "installClientDispatchOwner/start/start/start/result/result#2",
+            "installClientDispatchOwner/start/start/start/start",
+            "installClientDispatchOwner/start/start/start/start/start",
+            "installClientDispatchOwner/start/start/start/start#10",
+            "installClientDispatchOwner/start/start/start/start#11",
+            "installClientDispatchOwner/start/start/start/start#12",
+            "installClientDispatchOwner/start/start/start/start#13",
+            "installClientDispatchOwner/start/start/start/start#14",
+            "installClientDispatchOwner/start/start/start/start#15",
+            "installClientDispatchOwner/start/start/start/start#18",
+            "installClientDispatchOwner/start/start/start/start#19",
+            "installClientDispatchOwner/start/start/start/start#2",
+            "installClientDispatchOwner/start/start/start/start#20",
+            "installClientDispatchOwner/start/start/start/start#21",
+            "installClientDispatchOwner/start/start/start/start#22",
+            "installClientDispatchOwner/start/start/start/start#23",
+            "installClientDispatchOwner/start/start/start/start#26",
+            "installClientDispatchOwner/start/start/start/start#27",
+            "installClientDispatchOwner/start/start/start/start#3",
+            "installClientDispatchOwner/start/start/start/start#4",
+            "installClientDispatchOwner/start/start/start/start#5",
+            "installClientDispatchOwner/start/start/start/start#6",
+            "installClientDispatchOwner/start/start/start/start#7",
+            "installClientDispatchOwner/start/start/start/start#8",
+            "installClientDispatchOwner/start/start/start/start#9",
+            "installClientDispatchOwner/start/start/start#2",
+            "installClientDispatchOwner/start/start/start#3",
+            "installClientDispatchOwner/step/step"
           ],
           "exports": [
             "installNodeClientDispatchOwner"
@@ -49118,6 +49199,10 @@
               {
                 "path": "docs/design/source-input-acquisition.md",
                 "anchor": "## Mixed installed capture originals"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49338,7 +49423,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture"
+            "installClientDispatchOwner/start/start/start/init:capture/init:capture"
           ],
           "exports": [],
           "attributes": {
@@ -49346,6 +49431,10 @@
               {
                 "path": "docs/design/reference-host.md",
                 "anchor": "An installed provider operation may additionally retain its exact first"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49410,7 +49499,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/published/published#3"
+            "installClientDispatchOwner/start/start/start/published/published#3"
           ],
           "exports": [],
           "attributes": {
@@ -49422,6 +49511,10 @@
               {
                 "path": "docs/design/typed-publication-resource.md",
                 "anchor": "## JS representation"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49522,7 +49615,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/start#16"
+            "installClientDispatchOwner/start/start/start/start#16"
           ],
           "exports": [],
           "attributes": {
@@ -49530,6 +49623,10 @@
               {
                 "path": "docs/design/model-provider-registration.md",
                 "anchor": "###### Ordinary Host composition"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49614,7 +49711,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start#4"
+            "installClientDispatchOwner/start/start/start#4"
           ],
           "exports": [],
           "attributes": {
@@ -49626,6 +49723,10 @@
               {
                 "path": "docs/design/local-capacity-plan.md",
                 "anchor": "## Preparation and capacity authority"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50140,7 +50241,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/start#17"
+            "installClientDispatchOwner/start/start/start/start#17"
           ],
           "exports": [],
           "attributes": {
@@ -50148,6 +50249,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original whole-Source caller connection"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50494,7 +50599,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/failureMessage/failureMessage"
+            "installClientDispatchOwner/failureMessage/failureMessage"
           ],
           "exports": [],
           "attributes": {
@@ -50502,6 +50607,10 @@
               {
                 "path": "packages/local-node/README.md",
                 "anchor": "When an accepted Compute exceeds a managed memory or runtime-work quota,"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50566,8 +50675,8 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/published/published#4",
-            "installNodeClientDispatchOwner/start/start/start/start#24"
+            "installClientDispatchOwner/start/start/start/published/published#4",
+            "installClientDispatchOwner/start/start/start/start#24"
           ],
           "exports": [],
           "attributes": {
@@ -50575,6 +50684,10 @@
               {
                 "path": "docs/design/node-host-observability.md",
                 "anchor": "The installed source-free Compute consumer prepares its optional metadata loan"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50636,25 +50749,6 @@
         {
           "operations": [
             "DebugPauseHostClosing/constructor:constructor/constructor:constructor",
-            "installNodeClientDispatchOwner/checkSampleProfile",
-            "installNodeClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
-            "installNodeClientDispatchOwner/controlledDebugTask/allowed/allowed",
-            "installNodeClientDispatchOwner/drain/drain",
-            "installNodeClientDispatchOwner/init:beforeDrain/init:beforeDrain",
-            "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume",
-            "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
-            "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect",
-            "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
-            "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask",
-            "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
-            "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample",
-            "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
-            "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask",
-            "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
-            "installNodeClientDispatchOwner/start/start/start/current/current",
-            "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture#2",
-            "installNodeClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
-            "installNodeClientDispatchOwner/start/start/start/start#25",
             "installNodeRelationSampleDebugEntry",
             "installNodeRelationSampleDebugEntry/installNodeRelationSampleDebugEntry",
             "installNodeRelationSampleDebugEntry/installNodeRelationSampleDebugEntry/call/call",
@@ -50692,7 +50786,26 @@
             "selectedSampleAdoption/scope/init:arm/init:arm",
             "selectedSampleAdoption/scope/init:captureAdoption/init:captureAdoption",
             "selectedSampleAdoption/scope/init:close/init:close",
-            "selectedSampleAdoption/scope/init:requireWriter/init:requireWriter"
+            "selectedSampleAdoption/scope/init:requireWriter/init:requireWriter",
+            "installClientDispatchOwner/checkSampleProfile",
+            "installClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
+            "installClientDispatchOwner/controlledDebugTask/allowed/allowed",
+            "installClientDispatchOwner/drain/drain",
+            "installClientDispatchOwner/init:beforeDrain/init:beforeDrain",
+            "installClientDispatchOwner/lookupDebugResume/lookupDebugResume",
+            "installClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
+            "installClientDispatchOwner/observeDebugInspect/observeDebugInspect",
+            "installClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
+            "installClientDispatchOwner/observeDebugTask/observeDebugTask",
+            "installClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
+            "installClientDispatchOwner/readDebugNextSample/readDebugNextSample",
+            "installClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
+            "installClientDispatchOwner/resumeDebugTask/resumeDebugTask",
+            "installClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
+            "installClientDispatchOwner/start/start/start/current/current",
+            "installClientDispatchOwner/start/start/start/init:capture/init:capture#2",
+            "installClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
+            "installClientDispatchOwner/start/start/start/start#25"
           ],
           "exports": [
             "installNodeRelationSampleDebugEntry",
@@ -50703,6 +50816,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-owner.mts",
                 "anchor": "function installNodeRelationSampleDebugEntry"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50836,6 +50953,112 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "installNodeValuesClientDispatchOwner"
+          ],
+          "exports": [
+            "installNodeValuesClientDispatchOwner"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOptions)"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "export function installNodeValuesClientDispatchOwner("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "Options | ValuesDispatchOptions, installedJournal: Options | undefined"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-dispatch-reservation.mts",
+                "anchor": "runtimeField(selected, 4) !== ref.runDefinitionCid) throw denied();"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function requireInstalledJournal()"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Synchronization"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "physical-close transaction compares that complete original row before its"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Failure"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "COMMIT failure retains the existing Unknown outcome. Copied, foreign-journal,"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-dispatch-reservation.mts",
+                "anchor": "const borrow = settledStops.get(stop);"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Resources"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "they do not cache Account decisions, issue a cleanup ACK or replay execution."
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Extension"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "An unchanged complete row reuses its original request identity and"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_start_wbtest.mbt",
+                "anchor": "assert_false(initial.physical_start_claimed)"
+              }
+            ]
+          }
         }
       ],
       "imports": [
@@ -50854,6 +51077,7 @@
         "./entry.mjs",
         "./infer-operation.mjs",
         "./installed-source.mjs",
+        "./local-source-free-plan.mjs",
         "./local-values-plan.mjs",
         "./logical-task-observation.mjs",
         "./ordinary-source-binding.mjs",
@@ -50863,7 +51087,7 @@
       "compilerFields": [],
       "unresolvedSyntax": [],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
-      "sha256": "e07b3c009499da3f240b4e079a5c48aa3e27b05ca600708c89370ed53fce6f5e",
+      "sha256": "fe0e6babe29b10b927bcfd460e15786fe59ad145d769e669ada4e20921d15ed1",
       "rationale": "The cleanup diagnostic is sampled only after the existing full-parent retirement predicate and preparation retirement complete. This changes observation timing, not cleanup acknowledgement, physical stop or reservation release authority."
     },
     {
@@ -59481,9 +59705,7 @@
           "operations": [
             "assertInitialControlHostPreparation",
             "assertSourceManagedHostPreparation",
-            "openInstalledHost/closeHostPublicationOwnership",
             "openInstalledHost/closeHostRequestJournal",
-            "openInstalledHost/hostJournalExclusion",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/init:requestIdentityFor/init:requestIdentityFor",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/executeEffectComputation/executeEffectComputation/executeEffectComputation/executeEffectComputation/executeEffectComputation#5",
             "openInstalledHost/retireModelPreparationReferences",
@@ -59513,12 +59735,7 @@
             "readInstalledMockPreparation",
             "readSourceManagedRunRequirements",
             "retireEffectCaptureResourceFrame",
-            "sourceManagedSubmittedIntentCid",
-            "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal",
-            "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
-            "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher",
-            "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
-            "openPreparedInstalledHost/preparation/init:openValuesState/init:openValuesState"
+            "sourceManagedSubmittedIntentCid"
           ],
           "exports": [
             "admitOriginalHostRootFormat",
@@ -62235,11 +62452,9 @@
             "openInstalledHost/initializePublicationServices/initializePublicationServices/cancelHeldRun/cancelHeldRun",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/cancelRequest/cancelRequest",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/captureSubmission/captureSubmission/captureSubmission",
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/check/check",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointOperations/checkpointOperations",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointOperations/checkpointOperations#2",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointOperations/init:resolve/init:resolve",
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/effectRun#2",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/effectRun#3",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/effectRun#4",
@@ -62409,7 +62624,23 @@
             "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#2",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#3",
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#6"
+            "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#6",
+            "openInstalledHost/init:prepareShutdown/init:prepareShutdown#2",
+            "openInstalledHost/local/local",
+            "openInstalledHost/localPreparationCustody/localPreparationCustody",
+            "openInstalledHost/localPreparationCustody/localPreparationCustody#2",
+            "openInstalledHost/localPreparationCustody/localPreparationCustody#3",
+            "openInstalledHost/observeRun",
+            "openInstalledHost/openInstalledHost#13",
+            "openInstalledHost/prepareSubmit/prepareSubmit",
+            "openInstalledHost/readAuthority/init:admitResultDescription/init:admitResultDescription",
+            "openInstalledHost/readAuthority/init:admitResultRead/init:admitResultRead",
+            "openInstalledHost/staticEffectExplanation/init:authorizeEgress/init:authorizeEgress",
+            "openInstalledHost/staticEffectExplanation/init:withOriginal/init:withOriginal",
+            "openInstalledHost/withCancellation/withCancellation",
+            "openInstalledHost/withSubmissionWork/original/original",
+            "openInstalledHost/withSubmissionWork/releaseFunding/releaseFunding",
+            "openInstalledHost/withSubmissionWork/withSubmissionWork"
           ],
           "exports": [],
           "attributes": {
@@ -62525,6 +62756,10 @@
               {
                 "path": "adapters/host-node/local-result-authorization.mts",
                 "anchor": "debugEntryImmediate({principalId: actual}"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "async function openInstalledHost("
               }
             ],
             "inputsOutputs": [
@@ -64790,78 +65025,6 @@
               {
                 "path": "adapters/host-node/client-interactive-read-public.test.mts",
                 "anchor": "installed Local SDK Debug steps one original and a cold process reads its Sample and receipt"
-              }
-            ]
-          }
-        },
-        {
-          "operations": [
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource#2"
-          ],
-          "exports": [],
-          "attributes": {
-            "responsibility": [
-              {
-                "path": "docs/design/check-sdk.md",
-                "anchor": "Installed short UPDATE names follow the same metadata-read boundary"
-              }
-            ],
-            "inputsOutputs": [
-              {
-                "path": "src/client_local_preparation/client_check_program.mbt",
-                "anchor": "pub fn client_program_project_original_static_effect_check("
-              }
-            ],
-            "identity": [
-              {
-                "path": "src/client_local_host/preparation_request_native_document.mbt",
-                "anchor": "physical_equal(selected.publication, publication)"
-              }
-            ],
-            "ownership": [
-              {
-                "path": "adapters/host-node/installed-row-effect-owner-projection.mts",
-                "anchor": "const retained = rowInstallations.get(adapter as object);"
-              }
-            ],
-            "synchronization": [
-              {
-                "path": "src/client_local_host/preparation_request_check_observation.mbt",
-                "anchor": "physical_equal(current_result, result)"
-              }
-            ],
-            "failure": [
-              {
-                "path": "src/client_local_preparation/client_check.mbt",
-                "anchor": "fn check_static_effect_type_issue("
-              }
-            ],
-            "cancellation": [
-              {
-                "path": "adapters/host-node/installed-effect-inventory.mts",
-                "anchor": "signal?.throwIfAborted();"
-              }
-            ],
-            "resources": [
-              {
-                "path": "src/client_local_host/preparation_program_check_layout.mbt",
-                "anchor": "5H/7R/4W = 168 bytes"
-              },
-              {
-                "path": "src/client_local_host/preparation_request_check_observation.mbt",
-                "anchor": "record_headers: 12L * count"
-              }
-            ],
-            "extension": [
-              {
-                "path": "docs/design/check-sdk.md",
-                "anchor": "no synthetic"
-              }
-            ],
-            "verification": [
-              {
-                "path": "src/client_local_host/preparation_request_native_document_js_wbtest.mbt",
-                "anchor": "test \"static Native UPDATE keeps one original semantic check"
               }
             ]
           }
@@ -75612,6 +75775,269 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "openInstalledHost/authorityCid/authorityCid",
+            "openInstalledHost/authorizedScope/authorizedScope#2",
+            "openInstalledHost/bindSubmissionRequest",
+            "openInstalledHost/cancellationCurrent/cancellationCurrent/cancellationCurrent",
+            "openInstalledHost/checkForConnection/checkForConnection/check/check",
+            "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource",
+            "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource#2",
+            "openInstalledHost/current/current",
+            "openInstalledHost/currentAccount/currentAccount",
+            "openInstalledHost/dispatch/dispatch",
+            "openInstalledHost/hostConnection/hostConnection#2",
+            "openInstalledHost/ingress/ingress",
+            "openInstalledHost/ingress/ingress/ingress",
+            "openInstalledHost/ingress/ingress/ingress/ingress",
+            "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal",
+            "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal#2",
+            "openInstalledHost/ingress/ingress/ingress/observed/observed",
+            "openInstalledHost/ingress/ingress/ingress#4",
+            "openInstalledHost/ingress/ingress/ingress#5",
+            "openInstalledHost/ingress/ingress#10",
+            "openInstalledHost/ingress/ingress#11",
+            "openInstalledHost/ingress/ingress#2",
+            "openInstalledHost/ingress/ingress#3",
+            "openInstalledHost/ingress/ingress#4",
+            "openInstalledHost/ingress/ingress#5",
+            "openInstalledHost/ingress/ingress#6",
+            "openInstalledHost/ingress/ingress#8",
+            "openInstalledHost/ingress/ingress#9",
+            "openInstalledHost/ingress/init:attach/init:attach",
+            "openInstalledHost/ingress/init:attach/init:attach/attach/attach",
+            "openInstalledHost/ingress/init:attach/init:attach/attach/init:current/init:current",
+            "openInstalledHost/ingress/init:negotiate/init:negotiate",
+            "openInstalledHost/ingress/init:wait/init:wait",
+            "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation",
+            "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation/cancellation",
+            "openInstalledHost/observeSelectedRun/authorized/authorized",
+            "openInstalledHost/observeSelectedRun/cleanup/cleanup",
+            "openInstalledHost/observeSelectedRun/cleanup/cleanup/cleanup",
+            "openInstalledHost/observeSelectedRun/cleanup/init:retry/init:retry",
+            "openInstalledHost/observeSelectedRun/construction/construction",
+            "openInstalledHost/observeSelectedRun/fund/fund",
+            "openInstalledHost/observeSelectedRun/fund/init:state/init:state",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/child/child",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/prior/prior",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#2",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#3",
+            "openInstalledHost/observeSelectedRun/observeSelectedRun",
+            "openInstalledHost/plan/plan",
+            "openInstalledHost/plan/plan/plan",
+            "openInstalledHost/plan/plan/plan#2",
+            "openInstalledHost/submission/init:operation/init:operation",
+            "openInstalledHost/submission/init:operation/init:operation/init:operation",
+            "openInstalledHost/submission/init:operation/init:operation/init:operation#2",
+            "openInstalledHost/submission/submission",
+            "openInstalledHost/submission/submission#2",
+            "openInstalledHost/submission/submission#3",
+            "openInstalledHost/submission/submission#4",
+            "openInstalledHost/submit/init:authorizeStart/init:authorizeStart",
+            "openInstalledHost/submit/init:completePublication/init:completePublication",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication#2",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:retainPublisher/init:retainPublisher",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication#2",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/requireCurrent/requireCurrent",
+            "openInstalledHost/submit/init:observePublication/init:observePublication",
+            "openInstalledHost/submit/init:prepare/init:prepare",
+            "openInstalledHost/submit/init:settle/init:settle",
+            "openInstalledHost/submit/init:start/init:start",
+            "openInstalledHost/submit/init:stopFacts/init:stopFacts",
+            "openInstalledHost/withRunMetadata/authorize/authorize",
+            "openInstalledHost/withRunMetadata/authorizedCurrent",
+            "openInstalledHost/withRunMetadata/current",
+            "openInstalledHost/withRunMetadata/current/current",
+            "openInstalledHost/withRunMetadata/current/current/current",
+            "openInstalledHost/withRunMetadata/init:read/init:read",
+            "openInstalledHost/withRunMetadata/load/load/load",
+            "openInstalledHost/withRunMetadata/load/load/load/load",
+            "openInstalledHost/withRunMetadata/load/load/load/load/saved/saved",
+            "openInstalledHost/withRunMetadata/observe/observe",
+            "openInstalledHost/withRunMetadata/observe/observe/init:readSnapshot/init:readSnapshot",
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation#2",
+            "openInstalledHost/ingress/ingress/ingress#6",
+            "openInstalledHost/ingress/ingress/ingress#7",
+            "openInstalledHost/ingress/ingress#12"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "async function openInstalledHost("
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "function openPreparedInstalledHost("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "hostJournalOpenAttempted = true;"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const original = await Reflect.apply(open, owner, args);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "throw clientOperationError('HostResultPublicationUnavailable');"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "if ((await closeSelectedValuesJournal()).pending !== false) {"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const currentAccount = () => observeInstalledAccount(moon, local.authorization, accountConstruction);"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
+                "anchor": "test('the canonical Journal refuses an unrelated Publisher before acquiring SQLite'"
+              },
+              {
+                "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
+                "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "openInstalledHost/ingress/ingress/fund/fund",
+            "openInstalledHost/ingress/ingress/ingress#2",
+            "openInstalledHost/ingress/ingress/ingress#3",
+            "openInstalledHost/ingress/ingress#7"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "cancelRequest: request => {"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "return cancellation.cancelRequest(scope, request.requestId, fund, authorized,"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const authorized = cancellationCurrent(request, false);"
+              },
+              {
+                "path": "src/connectors_builtin_node/client_node_values_cancellation_bridge.mbt",
+                "anchor": "#export_name(\"clientConfirmNodeRequestCancellation\")"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');\n        workspace.begin(request);"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "(run, live) => publication.observeRequestCancellationTerminal(run, live, fund),"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "ref => {dispatch.cancel(ref);});"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "encode: (bytes: number, nodes: number, depth: number) => workspace.journalConstruction(request, bytes, nodes, depth)};"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/connectors_builtin_node/client_node_values_cancellation_bridge.mbt",
+                "anchor": "#export_name(\"clientPrepareNodeRequestCancellation\")"
+              },
+              {
+                "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+                "anchor": "#export_name(\"clientObserveNodeValuesRequestCancellationPublication\")"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_request_cancellation_original_wbtest.mbt",
+                "anchor": "test \"request cancellation reads one genuine accepted request and immutable receipt\""
+              },
+              {
+                "path": "adapters/host-node/client-cancel-response-loss.test.mjs",
+                "anchor": "request cancellation loss ${phase} keeps the original lookup without inventing acceptance"
+              },
+              {
+                "path": "adapters/host-node/client-cancel-response-loss.test.mjs",
+                "anchor": "request cancellation already-terminal observation does not invent its Run outcome"
+              }
+            ]
+          }
         }
       ],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
@@ -75835,7 +76261,19 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/authorityCid/authorityCid",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/authorizedScope/authorizedScope",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/authorizedScope/authorizedScope#2",
           "parameters": [
             "actual"
           ],
@@ -75845,6 +76283,14 @@
           "name": "openInstalledHost/bindModelSdkStaticOriginals",
           "parameters": [
             "originals"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/bindSubmissionRequest",
+          "parameters": [
+            "parent",
+            "derived"
           ],
           "async": false
         },
@@ -75894,9 +76340,30 @@
           "async": true
         },
         {
-          "name": "openInstalledHost/closeHostPublicationOwnership",
+          "name": "openInstalledHost/cancellationCurrent/cancellationCurrent/cancellationCurrent",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/checkForConnection/checkForConnection/check/check",
+          "parameters": [
+            "actual",
+            "connection",
+            "request"
+          ],
           "async": true
+        },
+        {
+          "name": "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource#2",
+          "parameters": [
+            "actual"
+          ],
+          "async": false
         },
         {
           "name": "openInstalledHost/closeHostRequestJournal",
@@ -75920,6 +76387,23 @@
           "async": true
         },
         {
+          "name": "openInstalledHost/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/currentAccount/currentAccount",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/dispatch/dispatch",
+          "parameters": [
+            "prepared"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/hostConnection/hostConnection",
           "parameters": [
             "actual",
@@ -75929,7 +76413,223 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/hostJournalExclusion",
+          "name": "openInstalledHost/hostConnection/hostConnection#2",
+          "parameters": [
+            "actual",
+            "connection",
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/fund/fund",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress",
+          "parameters": [
+            "target",
+            "fund",
+            "current"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/ingress",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/observed/observed",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#2",
+          "parameters": [
+            "run",
+            "live"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#3",
+          "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#4",
+          "parameters": [
+            "target",
+            "fund",
+            "current"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#5",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#6",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#7",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#10",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#11",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#12",
+          "parameters": [
+            "request",
+            "consume"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#2",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#3",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#4",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#5",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#6",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#7",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#8",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#9",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:attach/init:attach",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/ingress/init:attach/init:attach/attach/attach",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:attach/init:attach/attach/init:current/init:current",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:negotiate/init:negotiate",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/ingress/init:wait/init:wait",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation",
+          "parameters": [
+            "_",
+            "reject"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation/cancellation",
           "parameters": [],
           "async": false
         },
@@ -75940,6 +76640,11 @@
         },
         {
           "name": "openInstalledHost/init:prepareShutdown/init:prepareShutdown",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/init:prepareShutdown/init:prepareShutdown#2",
           "parameters": [],
           "async": true
         },
@@ -76103,15 +76808,6 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/check/check",
-          "parameters": [
-            "actual",
-            "connection",
-            "request"
-          ],
-          "async": true
-        },
-        {
           "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointConnection/checkpointConnection",
           "parameters": [
             "value"
@@ -76142,18 +76838,6 @@
             "items"
           ],
           "async": true
-        },
-        {
-          "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource#2",
-          "parameters": [
-            "actual"
-          ],
-          "async": false
         },
         {
           "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/captureDefinitionExplanation",
@@ -77972,6 +78656,13 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/local/local",
+          "parameters": [
+            "subjects"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/localFileEffectResources/init:assertCurrent/init:assertCurrent",
           "parameters": [
             "original"
@@ -77996,6 +78687,28 @@
           "name": "openInstalledHost/localFileEffectResources/init:limits/init:limits",
           "parameters": [
             "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/localPreparationCustody/localPreparationCustody",
+          "parameters": [
+            "prepared"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/localPreparationCustody/localPreparationCustody#2",
+          "parameters": [
+            "prepared"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/localPreparationCustody/localPreparationCustody#3",
+          "parameters": [
+            "prepared",
+            "request"
           ],
           "async": false
         },
@@ -78042,12 +78755,157 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/observeRun",
+          "parameters": [
+            "request",
+            "settled",
+            "readOnly"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/authorized/authorized",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/cleanup/cleanup",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/cleanup/cleanup/cleanup",
+          "parameters": [
+            "child"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/cleanup/init:retry/init:retry",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/construction/construction",
+          "parameters": [
+            "low",
+            "high"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/fund/fund",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/fund/init:state/init:state",
+          "parameters": [
+            "_retainedLow",
+            "_retainedHigh",
+            "workingLow",
+            "workingHigh"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe",
+          "parameters": [
+            "savedOriginal",
+            "retainedState"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe",
+          "parameters": [
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe/init:observe",
+          "parameters": [
+            "requireCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation",
+          "parameters": [
+            "owner",
+            "view",
+            "_index",
+            "read",
+            "current",
+            "saved"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value",
+          "parameters": [
+            "words"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/child/child",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/prior/prior",
+          "parameters": [
+            "_key",
+            "_low",
+            "_high",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#2",
+          "parameters": [
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#3",
+          "parameters": [
+            "directory",
+            "name",
+            "words"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/observeSelectedRun",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/openInstalledHost",
           "parameters": [],
           "async": false
         },
         {
           "name": "openInstalledHost/openInstalledHost#10",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/openInstalledHost#11",
           "parameters": [
             "event",
             "detail"
@@ -78055,7 +78913,7 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/openInstalledHost#11",
+          "name": "openInstalledHost/openInstalledHost#12",
           "parameters": [
             "key",
             "bytes",
@@ -78065,7 +78923,7 @@
           "async": true
         },
         {
-          "name": "openInstalledHost/openInstalledHost#12",
+          "name": "openInstalledHost/openInstalledHost#13",
           "parameters": [
             "ref"
           ],
@@ -78124,9 +78982,53 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/plan/plan",
+          "parameters": [
+            "request",
+            "retainEgress"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/plan/plan/plan",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/plan/plan/plan#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/prepareSubmit/prepareSubmit",
+          "parameters": [
+            "request",
+            "selected",
+            "verifier",
+            "signal"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/projectEffects/projectEffects",
           "parameters": [],
           "async": false
+        },
+        {
+          "name": "openInstalledHost/readAuthority/init:admitResultDescription/init:admitResultDescription",
+          "parameters": [
+            "facts",
+            "original"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/readAuthority/init:admitResultRead/init:admitResultRead",
+          "parameters": [
+            "facts",
+            "original"
+          ],
+          "async": true
         },
         {
           "name": "openInstalledHost/recoveredInstalledEffect/descriptors/descriptors",
@@ -78165,6 +79067,243 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/staticEffectExplanation/init:authorizeEgress/init:authorizeEgress",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/staticEffectExplanation/init:withOriginal/init:withOriginal",
+          "parameters": [
+            "request",
+            "visit"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/init:operation/init:operation",
+          "parameters": [
+            "request",
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/init:operation/init:operation/init:operation",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/init:operation/init:operation/init:operation#2",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission#2",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission#3",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission#4",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:authorizeStart/init:authorizeStart",
+          "parameters": [
+            "submission"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication",
+          "parameters": [
+            "_submission",
+            "accepted",
+            "funds"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication",
+          "parameters": [
+            "execution",
+            "resource",
+            "signal"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication",
+          "parameters": [
+            "bytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication#2",
+          "parameters": [
+            "facts"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:retainPublisher/init:retainPublisher",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication#2",
+          "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/requireCurrent/requireCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:observePublication/init:observePublication",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:prepare/init:prepare",
+          "parameters": [
+            "submission",
+            "installedValuesPolicy"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:settle/init:settle",
+          "parameters": [
+            "submission",
+            "stopped"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/submit/init:start/init:start",
+          "parameters": [
+            "submission",
+            "requested",
+            "admission",
+            "held"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:stopFacts/init:stopFacts",
+          "parameters": [
+            "_ref",
+            "failureObserved"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withCancellation/withCancellation",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/authorize/authorize",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/authorizedCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/current/current",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/current/current/current",
+          "parameters": [
+            "point"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/init:read/init:read",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/load/load/load",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/load/load/load/load",
+          "parameters": [
+            "_",
+            "policy"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/load/load/load/load/saved/saved",
+          "parameters": [
+            "point"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/observe/observe",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/observe/observe/init:readSnapshot/init:readSnapshot",
+          "parameters": [],
+          "async": true
+        },
+        {
           "name": "openInstalledHost/withStandardAccountSubjects/modelTasks/modelTasks",
           "parameters": [
             "entry"
@@ -78191,6 +79330,23 @@
           "parameters": [
             "connection"
           ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withSubmissionWork/original/original",
+          "parameters": [
+            "resolve"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withSubmissionWork/releaseFunding/releaseFunding",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withSubmissionWork/withSubmissionWork",
+          "parameters": [],
           "async": false
         },
         {
@@ -78738,6 +79894,23 @@
           "async": false
         },
         {
+          "name": "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+          "parameters": [
+            "args"
+          ],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation#2",
+          "parameters": [],
+          "async": true
+        },
+        {
           "name": "openPreparedInstalledHost/preparation/init:openRequestJournal/init:openRequestJournal",
           "parameters": [
             "directory",
@@ -78751,40 +79924,6 @@
             "root",
             "storeAuthorityCid",
             "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal",
-          "parameters": [
-            "runtime",
-            "publisher",
-            "account",
-            "epochOptions"
-          ],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher",
-          "parameters": [
-            "args"
-          ],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
-          "parameters": [],
-          "async": true
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesState/init:openValuesState",
-          "parameters": [
-            "account"
           ],
           "async": false
         },
@@ -80102,6 +81241,7 @@
         "../host-common/run-state-access.mjs",
         "../host-common/run-state-observation.mjs",
         "../host-common/runtime-core.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
         "../host-common/runtime-result.mjs",
         "../local-node/declared-file-installation.mjs",
         "../local-node/installed-mock-row-effect.mjs",
@@ -80133,7 +81273,11 @@
         "./client-run-inspect.mjs",
         "./client-run-plan.mjs",
         "./client-run-start.mjs",
+        "./client-saved-run-original.mjs",
         "./client-submission.mjs",
+        "./client-values-cancellation.mjs",
+        "./client-values-publication-installation.mjs",
+        "./client-values-run-state.mjs",
         "./compile-cache.mjs",
         "./effect-capture-resources.mjs",
         "./effect-run-recovery.mjs",
@@ -80176,7 +81320,6 @@
         "./installed-update-originals.mjs",
         "./local-account-config.mjs",
         "./local-checkpoint-answer.mjs",
-        "./local-continuation-evidence.mjs",
         "./local-files-native.mjs",
         "./local-preparation-registry.mjs",
         "./local-result-authorization.mjs",
@@ -80191,6 +81334,7 @@
         "./ordinary-local-account.mjs",
         "./ordinary-mock-account.mjs",
         "./ordinary-source-binding.mjs",
+        "./ordinary-values-run-submission.mjs",
         "./result-access.mjs",
         "./source-alias-construction.mjs",
         "./source-alias-publication.mjs",
@@ -80206,8 +81350,10 @@
         "node:url"
       ],
       "compilerFields": [],
-      "unresolvedSyntax": [],
-      "sha256": "d9e293285012bffb46eab1cc9cb1278145ed6303ed5c87d797072668815ed2b9"
+      "unresolvedSyntax": [
+        "runtime-dependent module dependency requires original owner/artifact mapping"
+      ],
+      "sha256": "d52b1420344a3f3e13399264df3901e62e51cb34ca442d0693c17cce7d2dbc1d"
     },
     {
       "module": "adapters/host-node/infer-capture-custody.mjs",
@@ -87487,7 +88633,7 @@
     {
       "module": "adapters/host-node/installed-composed-infer-run.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "211b157e6bbcd9e29f830790e51e7b25e68c0db04cd81d0a96d8ed604cba20bd",
+      "sha256": "a25227e4f107bee1de9ce4dcbe33632d17c0bb4be8b31c756df16f96fc79d16b",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -87512,6 +88658,7 @@
             "submission",
             "existingModel",
             "modelClaim",
+            "selectModelJournal",
             "assertCurrent",
             "modelController",
             "inferEvidence",
@@ -87531,7 +88678,8 @@
             "ordered",
             "computeConfigurations",
             "originalPreparation",
-            "managedPublication"
+            "managedPublication",
+            "acceptedRetention"
           ],
           "async": true
         },
@@ -87905,6 +89053,10 @@
               {
                 "path": "docs/design/infer-physical-observation.md",
                 "anchor": "## Complete Model groups on one Request"
+              },
+              {
+                "path": "adapters/host-node/installed-composed-infer-run.mts",
+                "anchor": "originalPreparation, managedPublication, acceptedRetention}: Options)"
               }
             ],
             "identity": [
@@ -89263,7 +90415,7 @@
     {
       "module": "adapters/host-node/installed-infer-run.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "5709b7c3f7da348df5df6d30768ff7283c23950faca7ac2350552876ef3ff418",
+      "sha256": "d3f1abaab04958d747d810a23ac52f587e14ecc8a63a1f2d0df8fd33d43de269",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -89418,6 +90570,7 @@
             "submission",
             "existingModel",
             "modelClaim",
+            "selectModelJournal",
             "assertCurrent",
             "originalPreparation",
             "preparationHolder"
@@ -89833,6 +90986,10 @@
               {
                 "path": "src/client_local_host/infer_retained_input_original.mbt",
                 "anchor": "pub fn prepare_original_client_infer_input_materialization("
+              },
+              {
+                "path": "adapters/host-node/installed-infer-run.mts",
+                "anchor": "if (selected === undefined || selected.graph !== plan.inferGraph)"
               }
             ],
             "ownership": [
@@ -89859,6 +91016,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-node/installed-infer-run.mts",
+                "anchor": "borrowNodeModelFirstWriteRetention(plan, owner?.value, preparedProgram, owner?.request)"
               }
             ],
             "synchronization": [
@@ -90217,6 +91378,7 @@
         "../host-common/completed-run-publication.mjs",
         "../host-common/runtime-result.mjs",
         "./acquired-effect-continuation.mjs",
+        "./client-values-first-write.mjs",
         "./infer-capture-custody.mjs",
         "./infer-evaluation-evidence.mjs",
         "./infer-io-notification.mjs",
@@ -90899,7 +92061,7 @@
     {
       "module": "adapters/host-node/installed-model-continuation.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "6af7ddfe13cf9b69127244af57edb1e0e4ee92a0c8b57b5f0ff59de2c78af47c",
+      "sha256": "540acfca5ead0f1335edcb5f9facd69a71e59c9278b52c6e69d12a136e9f3ec4",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -91224,13 +92386,6 @@
         {
           "name": "installNodeModelContinuation/openOwned/openOwned#2",
           "parameters": [
-            "wire"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeModelContinuation/openOwned/openOwned#3",
-          "parameters": [
             "record"
           ],
           "async": false
@@ -91238,6 +92393,13 @@
         {
           "name": "installNodeModelContinuation/openOwned/originalJournalInstallation",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeModelContinuation/openOwned/originalSlots/originalSlots",
+          "parameters": [
+            "slot"
+          ],
           "async": false
         },
         {
@@ -91261,9 +92423,9 @@
           "async": false
         },
         {
-          "name": "installNodeModelContinuation/openOwned/review/review",
+          "name": "installNodeModelContinuation/openOwned/slotCids/slotCids",
           "parameters": [
-            "slot"
+            "wire"
           ],
           "async": false
         }
@@ -91318,12 +92480,12 @@
             "installNodeModelContinuation/openOwned/installed/installed",
             "installNodeModelContinuation/openOwned/openOwned",
             "installNodeModelContinuation/openOwned/openOwned#2",
-            "installNodeModelContinuation/openOwned/openOwned#3",
             "installNodeModelContinuation/openOwned/originalJournalInstallation",
             "installNodeModelContinuation/openOwned/owner/owner",
             "installNodeModelContinuation/openOwned/persistence/init:settled/init:settled",
             "installNodeModelContinuation/openOwned/receipt/init:consume/init:consume",
-            "installNodeModelContinuation/openOwned/review/review"
+            "installNodeModelContinuation/openOwned/originalSlots/originalSlots",
+            "installNodeModelContinuation/openOwned/slotCids/slotCids"
           ],
           "exports": [
             "installNodeModelContinuation"
@@ -91357,6 +92519,10 @@
               {
                 "path": "docs/development/js-compiler-bindings.md",
                 "anchor": "## Identity"
+              },
+              {
+                "path": "adapters/host-node/installed-model-continuation.mts",
+                "anchor": "const originalSlots = inventory.slots.map(slot => slot.slotCid);"
               }
             ],
             "ownership": [
@@ -91371,6 +92537,10 @@
               {
                 "path": "src/model_execution/partial_restore.mbt",
                 "anchor": "  attachment_admission : @publication.RunEvidenceValue?"
+              },
+              {
+                "path": "adapters/host-node/installed-model-continuation.mts",
+                "anchor": "selectedOriginal = selectOriginalJournal(originalSlots);"
               }
             ],
             "synchronization": [
@@ -91662,6 +92832,7 @@
         "./installed-model-input-custody.mjs",
         "./installed-model-originals.mjs",
         "./local-account-config.mjs",
+        "./model-checkpoint-waiting-journal.mjs",
         "node:timers/promises"
       ],
       "compilerFields": [],
@@ -126571,7 +127742,7 @@
     {
       "module": "adapters/host-node/local-model-content-publication.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "8895613005894bfab690fcf2509baa83bcdc3d2b01f872b8d5d86f2552d8d8c6",
+      "sha256": "9e4ab853ab2d260a1d6aef63243c6074ab80734b6d19171faf7b5c3eb94f158c",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -126600,7 +127771,8 @@
             "storeAuthorityCid",
             "now",
             "managedPublication",
-            "assertCurrent"
+            "assertCurrent",
+            "acceptedRetention"
           ],
           "async": false
         },
@@ -126822,6 +127994,10 @@
               {
                 "path": "docs/design/check-sdk.md",
                 "anchor": "## Original Request authoring context in the Node publication path"
+              },
+              {
+                "path": "adapters/host-node/local-model-content-publication.mts",
+                "anchor": "observation.data_policy_cid !== acceptedRetention.dataPolicyCid"
               }
             ],
             "ownership": [
@@ -126836,6 +128012,10 @@
               {
                 "path": "docs/design/check-sdk.md",
                 "anchor": "## Original Request authoring context in the Node publication path"
+              },
+              {
+                "path": "adapters/host-node/local-model-content-publication.mts",
+                "anchor": "const originalRetention = acceptedRetention?.retention"
               }
             ],
             "synchronization": [
@@ -126924,6 +128104,10 @@
               {
                 "path": "docs/design/check-sdk.md",
                 "anchor": "## Original Request authoring context in the Node publication path"
+              },
+              {
+                "path": "adapters/host-node/infer-original-result-policy.test.mjs",
+                "anchor": "Model first Write receives its held compilation and funds its materials before staging"
               }
             ]
           }

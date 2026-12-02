@@ -20,7 +20,7 @@ fn sdk_payload_record_binding_current(
         is Some((actual, original)) &&
         physical_equal(parent, actual) &&
         physical_equal(saved, original) &&
-        first.sdk_payload_outcome is Some(Ok(encoding)) else {
+        sdk_delivery_encoding(first) is Some(encoding) else {
         return -32
       }
       let ordinals = match
@@ -245,7 +245,7 @@ pub fn bind_publication_sdk_payload_record(
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(_)) &&
+    sdk_delivery_encoding(first) is Some(_) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
@@ -338,7 +338,7 @@ pub fn validate_publication_sdk_live_return(
     value.commit_exports.get(first_handle) is Some(first) &&
     first.sdk_live_return is Some((control, original_configuration, _)) &&
     first.sdk_payload_record is Some(_) &&
-    first.sdk_payload_outcome is Some(Ok(_)) &&
+    sdk_delivery_encoding(first) is Some(_) &&
     current_configuration == original_configuration &&
     value.run_configurations.get(current_configuration) is Some(current) &&
     current.host_current is Some(current_handle) &&

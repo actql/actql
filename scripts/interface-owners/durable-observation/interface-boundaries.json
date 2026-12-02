@@ -2881,7 +2881,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-capture-custody.mts",
@@ -3091,7 +3091,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-capture-custody.mts",
@@ -3339,7 +3339,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-capture-custody.mts",
@@ -3486,11 +3486,48 @@
     {
       "module": "adapters/host-node/infer-entry-persistence.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "8321e75513fb910b4b3e28aeeaf4072337dafe52add01d487356218a117ce99c",
+      "sha256": "8bb76aa65f567e2d13c047b52fddb79d902600fa0daf1fbb00206f9bc8e584da",
       "exports": [
+        "createInferEntryPersistenceGate",
         "createNodeInferEntryPersistence"
       ],
       "operations": [
+        {
+          "name": "createInferEntryPersistenceGate",
+          "parameters": [
+            "moon",
+            "preparedCallSet",
+            "ioNotification"
+          ],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin",
+          "parameters": [
+            "entry",
+            "save",
+            "confirm",
+            "settled"
+          ],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin/begin",
+          "parameters": [
+            "receipt"
+          ],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin/unknown/unknown",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin/view/view",
+          "parameters": [],
+          "async": false
+        },
         {
           "name": "createNodeInferEntryPersistence",
           "parameters": [
@@ -3504,27 +3541,17 @@
         },
         {
           "name": "createNodeInferEntryPersistence/begin/begin",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createNodeInferEntryPersistence/begin/finish/finish",
           "parameters": [
             "receipt"
           ],
           "async": false
         },
         {
-          "name": "createNodeInferEntryPersistence/begin/finish/finish/finish",
+          "name": "createNodeInferEntryPersistence/begin/begin/begin",
           "parameters": [
             "key",
             "value"
           ],
-          "async": false
-        },
-        {
-          "name": "createNodeInferEntryPersistence/begin/view/view",
-          "parameters": [],
           "async": false
         },
         {
@@ -3564,16 +3591,20 @@
           "operations": [
             "createNodeInferEntryPersistence",
             "createNodeInferEntryPersistence/begin/begin",
-            "createNodeInferEntryPersistence/begin/finish/finish",
-            "createNodeInferEntryPersistence/begin/finish/finish/finish",
-            "createNodeInferEntryPersistence/begin/view/view",
             "createNodeInferEntryPersistence/init:beginImmediate/init:beginImmediate",
             "createNodeInferEntryPersistence/init:beginImmediate/init:beginImmediate/init:beginImmediate",
             "createNodeInferEntryPersistence/init:beginResumed/init:beginResumed",
-            "createNodeInferEntryPersistence/init:beginResumed/init:beginResumed/init:beginResumed"
+            "createNodeInferEntryPersistence/init:beginResumed/init:beginResumed/init:beginResumed",
+            "createInferEntryPersistenceGate",
+            "createInferEntryPersistenceGate/begin",
+            "createInferEntryPersistenceGate/begin/begin",
+            "createInferEntryPersistenceGate/begin/unknown/unknown",
+            "createInferEntryPersistenceGate/begin/view/view",
+            "createNodeInferEntryPersistence/begin/begin/begin"
           ],
           "exports": [
-            "createNodeInferEntryPersistence"
+            "createNodeInferEntryPersistence",
+            "createInferEntryPersistenceGate"
           ],
           "attributes": {
             "responsibility": [
@@ -3585,7 +3616,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               }
             ],
             "identity": [
@@ -3598,12 +3629,20 @@
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
                 "anchor": "rawCustodyRetained"
+              },
+              {
+                "path": "adapters/host-node/infer-entry-persistence.mts",
+                "anchor": "The persistence view never starts another save for the same Entry."
               }
             ],
             "synchronization": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.test.mjs",
                 "anchor": "one original ACK"
+              },
+              {
+                "path": "adapters/host-node/infer-entry-persistence.mts",
+                "anchor": "const gate = createInferEntryPersistenceGate"
               }
             ],
             "failure": [
@@ -3657,7 +3696,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               }
             ],
             "identity": [
@@ -4099,7 +4138,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4260,7 +4299,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4430,7 +4469,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4584,7 +4623,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4741,7 +4780,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -5047,7 +5086,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -9635,6 +9674,270 @@
               {
                 "path": "adapters/host-node/logical-task-observation.test.mjs",
                 "anchor": "test('funded logical queue retains its same original until actual delivery settles'"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/host-node/model-checkpoint-waiting-journal.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "da76ff62f600e2e6e2d7655d9b0d284eb83515bccfa99d31583ed69fee3ad578",
+      "exports": [
+        "bindNodeModelWaitingCheckpoint",
+        "bindNodeModelWaitingCheckpointScope",
+        "bindNodeModelWaitingDecision",
+        "isBoundNodeModelWaitingCheckpoint",
+        "observeNodeModelWaitingDecision"
+      ],
+      "operations": [
+        {
+          "name": "bindNodeModelWaitingCheckpoint",
+          "parameters": [
+            "moon",
+            "facts",
+            "run"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/current",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/observeCommitted/observeCommitted",
+          "parameters": [
+            "checkpointCid",
+            "expected"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/observeCommitted/observeCommitted/observeCommitted",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/observeCommitted/observeCommitted/observeCommitted/result/result",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist",
+          "parameters": [
+            "gate"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist/acknowledged/acknowledged",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist/acknowledged/acknowledged/selected/selected",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist/acknowledged/acknowledged#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist/confirmed/confirmed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist/observe/observe/result/result",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/persist/persist/persist",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpoint/readBody/readBody",
+          "parameters": [
+            "namespace",
+            "key",
+            "low",
+            "high",
+            "present",
+            "absent"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingCheckpointScope",
+          "parameters": [
+            "port",
+            "scope"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingDecision",
+          "parameters": [
+            "checkpoint",
+            "port"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeModelWaitingDecision/bindNodeModelWaitingDecision",
+          "parameters": [
+            "expected"
+          ],
+          "async": false
+        },
+        {
+          "name": "isBoundNodeModelWaitingCheckpoint",
+          "parameters": [
+            "port",
+            "facts"
+          ],
+          "async": false
+        },
+        {
+          "name": "observeNodeModelWaitingDecision",
+          "parameters": [
+            "checkpoint",
+            "expected"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "../host-common/compiler-binding.generated.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
+        "../host-common/runtime-result.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Local Node waiting Checkpoint physical transport under the existing Model decision and Run owner",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bindNodeModelWaitingCheckpoint",
+            "bindNodeModelWaitingCheckpoint/current",
+            "bindNodeModelWaitingCheckpoint/observeCommitted/observeCommitted",
+            "bindNodeModelWaitingCheckpoint/observeCommitted/observeCommitted/observeCommitted",
+            "bindNodeModelWaitingCheckpoint/observeCommitted/observeCommitted/observeCommitted/result/result",
+            "bindNodeModelWaitingCheckpoint/persist/persist",
+            "bindNodeModelWaitingCheckpoint/persist/persist/acknowledged/acknowledged",
+            "bindNodeModelWaitingCheckpoint/persist/persist/acknowledged/acknowledged/selected/selected",
+            "bindNodeModelWaitingCheckpoint/persist/persist/acknowledged/acknowledged#2",
+            "bindNodeModelWaitingCheckpoint/persist/persist/confirmed/confirmed",
+            "bindNodeModelWaitingCheckpoint/persist/persist/observe/observe/result/result",
+            "bindNodeModelWaitingCheckpoint/persist/persist/persist",
+            "bindNodeModelWaitingCheckpoint/readBody/readBody",
+            "bindNodeModelWaitingCheckpointScope",
+            "bindNodeModelWaitingDecision",
+            "bindNodeModelWaitingDecision/bindNodeModelWaitingDecision",
+            "isBoundNodeModelWaitingCheckpoint",
+            "observeNodeModelWaitingDecision"
+          ],
+          "exports": [
+            "bindNodeModelWaitingCheckpoint",
+            "bindNodeModelWaitingCheckpointScope",
+            "bindNodeModelWaitingDecision",
+            "isBoundNodeModelWaitingCheckpoint",
+            "observeNodeModelWaitingDecision"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "export function bindNodeModelWaitingCheckpoint"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "export function bindNodeModelWaitingDecision"
+              },
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "export function observeNodeModelWaitingDecision"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "export function isBoundNodeModelWaitingCheckpoint"
+              },
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "ModelWaitingCheckpointRunChanged"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "export function bindNodeModelWaitingCheckpointScope"
+              },
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "The existing authorization gate supplies an already chosen Model body"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "waiting projection only after the exact successors are read back."
+              },
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "if (exact === undefined || rolledBack) throw primary;"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "ModelWaitingCheckpointOriginalUnavailable"
+              },
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "InvalidModelWaitingCheckpointPlan"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This custody transport borrows the original Run transaction and retains no producer."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-node/model-checkpoint-waiting-journal.mts",
+                "anchor": "This transport takes the original Store loan"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "ClientJournalPhysicalRow"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_infer_host/model_checkpoint_waiting_wbtest.mbt",
+                "anchor": "Model waiting requires the exact original Run and commits one scoped locator"
               }
             ]
           }

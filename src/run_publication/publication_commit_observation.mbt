@@ -49,7 +49,7 @@ pub fn PublicationCommitPreparation::begin_observed_commit(
   // observations still take the complete validator above. Physical reads,
   // current checks, the observed child and separate cleanup remain unchanged.
   let stored_inputs = match inputs.origin {
-    StoredInputs | OwnedInputs => true
+    StoredInputs(_) | OwnedInputs => true
     BorrowedInputs => false
   }
   if stored_inputs &&

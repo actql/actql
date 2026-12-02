@@ -1,4 +1,5 @@
 import {join} from 'node:path';
+import {lstatSync} from 'node:fs';
 import {localSqliteProjectSourceFileNames, type LocalSqliteProjectSourceFiles}
   from '../store-local/local-sqlite-state-directory.mjs';
 import {localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -51,29 +52,58 @@ export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, 
       }
       return readOrdinaryValuesProjectSource(moon, root, {...files, read(name) {
         return published.get(name) ?? fail();
-      }}, original, principal, connection);
+      }}, principal, connection, original);
     },
   });
 }
 
 export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot: string,
-  files: LocalSqliteProjectSourceFiles, accountOriginal: Uint8Array, principal: string, connection: string) {
+  files: LocalSqliteProjectSourceFiles, principal: string, connection?: string, accountOriginal?: Uint8Array) {
   const source: Directory = Object.freeze({path: join(installationRoot, 'source'), identity: files.identity()});
-  const account = files.read('account.json', 65536);
-  if (!account.body.equals(accountOriginal)) return fail();
+  const watch = (name: SourceName) => {
+    const path = join(source.path, name);
+    const original = lstatSync(path, {bigint: true, throwIfNoEntry: false});
+    const file = files.read(name, limit(name));
+    if (original?.isFile() !== true || original.dev !== file.identity.device ||
+        original.ino !== file.identity.inode || original.size !== file.identity.size) return fail();
+    const assertCurrent = () => {
+      const observed = lstatSync(path, {bigint: true, throwIfNoEntry: false});
+      if (observed?.isFile() !== true || observed.dev !== original.dev || observed.ino !== original.ino ||
+          observed.size !== original.size || observed.ctimeNs !== original.ctimeNs ||
+          observed.mtimeNs !== original.mtimeNs) return fail();
+    };
+    assertCurrent();
+    return {file, assertCurrent};
+  };
+  const watchedAccount = watch('account.json');
+  const account = watchedAccount.file;
+  if (accountOriginal !== undefined && !account.body.equals(accountOriginal)) return fail();
   const results: Directory = Object.freeze({path: join(installationRoot, resultsDirectory),
     identity: files.resultsIdentity()});
-  const settings = selected.map(name => ({name, ...files.read(name, limit(name))}));
-  const store: SourceFile | undefined = settings.find(file => file.name === 'store.json');
-  const runtime = moon as SourceRuntime;
-  if (store === undefined || typeof runtime?.clientSelectNodeLocalStoreAuthority !== 'function') return fail();
-  const authorityCid = checked(runtime.clientSelectNodeLocalStoreAuthority(source.path, principal, store.body));
-  if (typeof authorityCid !== 'string') return fail();
+  const watchedStore = watch('store.json');
+  const store = watchedStore.file;
+  const settings = selected.map(name => ({name, ...(name === 'store.json' ? store : files.read(name, limit(name)))}));
   const requireSetting = (name: SourceName) => settings.find(file => file.name === name)?.body ?? fail();
-  const policyFiles = Object.freeze({principal, connection, bytes: Object.freeze([
+  const policyFiles = Object.freeze({principal, ...(connection === undefined ? {} : {connection}), bytes: Object.freeze([
     account.body, requireSetting('retention.json'), requireSetting('retention-policy.json'), store.body,
     requireSetting('result-policy.json'), requireSetting('run-policy-profile.json'), requireSetting('sdk-read.json'),
   ])});
   const storage = projectNodeLocalSettings(moon, settings, results);
-  return Object.freeze({source, account, results, store, ...storage, authorityCid, policyFiles});
+  const assertStoreCurrent = () => {
+    const observed = lstatSync(source.path, {bigint: true, throwIfNoEntry: false});
+    if (observed?.isDirectory() !== true || observed.dev !== source.identity.device ||
+        observed.ino !== source.identity.inode) return fail();
+    watchedAccount.assertCurrent();
+    watchedStore.assertCurrent();
+  };
+  return Object.freeze({source, account, results, store, ...storage, policyFiles, assertStoreCurrent});
+}
+
+export function selectOrdinaryValuesStoreAuthority(moon: unknown,
+  project: Pick<ReturnType<typeof readOrdinaryValuesProjectSource>, 'source' | 'store'>, principal: string) {
+  const runtime = moon as SourceRuntime;
+  if (typeof runtime?.clientSelectNodeLocalStoreAuthority !== 'function') return fail();
+  const authorityCid = checked(runtime.clientSelectNodeLocalStoreAuthority(project.source.path, principal, project.store.body));
+  if (typeof authorityCid !== 'string') return fail();
+  return authorityCid;
 }

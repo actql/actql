@@ -110,6 +110,42 @@ fn[E] observe_client_accepted_cancellation_original(
 }
 
 ///|
+fn[E] confirm_client_cancellation_head_original(
+  head : ClientAcceptedCancellationHead,
+  namespace_id : String,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  revision : Int64,
+  submitted : ClientSubmittedJournalEncoding,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[Unit, E] {
+  match read("client_cancellations", head.record_key) {
+    Err(issue) => Err(issue)
+    Ok(None) =>
+      confirm_client_request_cancellation_transfer_head(
+        head, namespace_id, request, definition, revision, submitted, read, custody_lost,
+      )
+    Ok(Some(operation)) =>
+      observe_client_accepted_cancellation_original(
+        head,
+        namespace_id,
+        request,
+        definition,
+        revision,
+        (table, key) => {
+          if table == "client_cancellations" && key == head.record_key {
+            Ok(Some(operation))
+          } else {
+            read(table, key)
+          }
+        },
+        custody_lost,
+      ).map(_ => ())
+  }
+}
+
+///|
 priv struct ClientLegacyAcceptedCancellation {
   scope_cid : String
   intent_cid : String

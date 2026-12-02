@@ -83,6 +83,7 @@ import type {ActivePhysicalRecordWriter} from './physical-holding-record-writer.
 import type {PublicationContract} from './publication-contract-store.mjs';
 import type {PublicationIndexEntry, SelectedIndex} from './publication-index-reader.mjs';
 import type {SemanticReader} from './publication-object-verifier.mjs';
+import type {PublicationCapacityFits} from '../host-common/runtime-result-delivery-control.mjs';
 
 type ContractControl = Parameters<typeof createPublicationContractStore<PublicationContract>>[1] &
   Parameters<typeof createDeliveryRecordStore<PublicationContract>>[3] &
@@ -91,7 +92,8 @@ type ContractControl = Parameters<typeof createPublicationContractStore<Publicat
   Parameters<typeof createPublicationEvidence<PublicationContract>>[1] &
   Parameters<typeof createPublicationIndexCommit<PublicationContract, Removal>>[2] &
   Parameters<typeof createOriginalStoreStorageBindings>[3] &
-  Readonly<{readIssuedDeliveryAttempt?: Parameters<typeof createDeliveryAttemptStore<PublicationContract>>[4]}>;
+  Readonly<{readIssuedDeliveryAttempt?: Parameters<typeof createDeliveryAttemptStore<PublicationContract>>[4];
+    publicationCapacityFits?: PublicationCapacityFits}>;
 
 type Removal = NonNullable<Awaited<ReturnType<ReturnType<typeof createPublicationPhysicalAccounting>['rememberPhysicalRemoval']>>>;
 type IndexOriginal = Parameters<ReturnType<typeof createPublicationIndexReader<PublicationContract>>['admitNativeIndexOriginal']>[0];
@@ -735,7 +737,7 @@ async function openOriginalLocalPublicationStore(
       pendingResultDeletions, pendingMetadataDeletions, pendingUncommittedMetadataCleanups, pendingPhysicalHoldingDeletions,
       activeResultReaders, activePhysicalHoldingReaders, activeSemanticReaders, activePhysicalRecordWriters,
     }, {active, currentDeliveryIndex, clearEffectCaptureCustodyObservation, readContract, readSemanticOriginal,
-      inspectEffectfulStoredEvidence},
+      inspectEffectfulStoredEvidence, publicationCapacityFits: contractControl.publicationCapacityFits},
   );
   const view = Object.freeze({
     storeAuthorityCid: configuration.storeAuthorityCid,

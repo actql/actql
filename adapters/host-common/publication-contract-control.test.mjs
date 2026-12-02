@@ -22,6 +22,7 @@ import {prepareCompletedEffectFreeRunPublication} from
   './run-publication-preflight.mjs';
 import {deliverPublishedResult} from './result-delivery.mjs';
 import {
+  bindNodeResultAccess,
   deliverAuthorizedResult,
   installResultAccessAuthority,
   installNodeResultAccessService,
@@ -3071,7 +3072,7 @@ test('portable control validates Receipt and Captured Run references',
       return {ref, durability: 'durable', revision: 0};
     },
     stateService, runStateObservation,
-    resultService: accessService,
+    ...bindNodeResultAccess(accessService),
   }));
   await new Promise(resolve => clientHost.listen(0, '127.0.0.1', resolve));
   try {

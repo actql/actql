@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
     moonbit_bytes_t oversized = moonbit_make_bytes_raw(length);
     memset(oversized, 'x', (size_t)length);
     actql_journal_inspection *refused = inspection_open_bounded_original(
-      oversized, length, 1024, getenv("TMPDIR"), 1);
+      oversized, length, 1024, getenv("TMPDIR"), 1, NULL);
     assert(!refused->ready && refused->directory == NULL &&
       refused->descriptors[0] == -1 && refused->descriptors[1] == -1 &&
       refused->path_descriptor == -1 && refused->output_descriptor == -1);
@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
       ? actql_journal_inspection_open_command_bounded(
           path, (int32_t)strlen(source), 1024)
       : inspection_open_bounded_original(
-          path, (int32_t)strlen(source), 1024, oversized, 1);
+          path, (int32_t)strlen(source), 1024, oversized, 1, NULL);
     assert(!refused->ready && refused->source == NULL &&
       refused->directory == NULL && refused->copy == NULL);
     assert(refused->descriptors[0] == -1 && refused->descriptors[1] == -1 &&
@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
     fail_close = strcmp(argv[1], "selected-path-close-unknown") == 0;
 #endif
     actql_journal_inspection *selected = inspection_open_bounded_original(
-      path, (int32_t)strlen(source), 1024, original_scratch, 1);
+      path, (int32_t)strlen(source), 1024, original_scratch, 1, NULL);
 #ifdef __APPLE__
     if (path_fault || strcmp(argv[1], "selected-path-overlap") == 0) {
       assert(!selected->ready && selected->directory == NULL &&

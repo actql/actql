@@ -286,7 +286,7 @@ test "closed named census observes the selected physical original before missing
   for target_present in [false, true] {
     let scanned = Ref(0)
     let selected_reads : Array[(String, String)] = []
-    let controls : Array[(String, String)] = []
+    let controls : Array[String?] = []
     let select : ClientJournalPhysicalRow = { key: index, body, revision: 0L, }
     let issued : ClientJournalPhysicalRow = {
       key: "issued",
@@ -301,35 +301,38 @@ test "closed named census observes the selected physical original before missing
         1L
       },
     }
-    let result = inspect_client_submitted_name_inventory(
+    let observe_name = cursor => {
+      scanned.val += 1
+      Ok(
+        if target_present && cursor == "" {
+          Some((index, 0L))
+        } else if cursor < other {
+          Some((other, 0L))
+        } else {
+          None
+        },
+      )
+    }
+    let (result, observed_issued, retained) = inspect_client_submitted_name_inventory_with_retained(
       key,
       2,
-      (table, cursor) => {
-        controls.push((table, cursor))
-        Ok(if cursor == "" { Some(issued) } else { None })
-      },
       cursor => {
-        scanned.val += 1
-        Ok(
-          if target_present && cursor == "" {
-            Some((index, 0L))
-          } else if cursor < other {
-            Some((other, 0L))
-          } else {
-            None
-          },
-        )
+        controls.push(cursor)
+        Ok(named_test_original_controls(issued, cursor))
       },
-      (table, key) => {
+      () => observe_name(""),
+      observe_name,
+      (table, key, maximum) => {
+        guard maximum == 16384L else { return Err("unexpected body bound") }
         selected_reads.push((table, key))
-        if table == "client_submission_name_custody" {
-          Ok(Some(issued))
-        } else {
-          Ok(if target_present { Some(select) } else { None })
-        }
+        Ok(if target_present { Some(select) } else { None })
       },
       "lost",
     ).unwrap()
+    assert_eq(observed_issued.key, issued.key)
+    assert_eq(observed_issued.revision, issued.revision)
+    assert_eq(observed_issued.body, issued.body)
+    assert_eq(retained.body, issued.body)
     assert_eq(result.index, index)
     assert_eq(result.issued.to_int64(), issued.revision)
     assert_eq(result.issued_revision, issued.revision)
@@ -342,14 +345,8 @@ test "closed named census observes the selected physical original before missing
       },
     )
     assert_eq(scanned.val.to_int64(), issued.revision + 1L)
-    assert_eq(controls, [
-      ("client_submission_name_custody", ""),
-      ("client_submission_name_custody", "issued"),
-    ])
-    assert_eq(selected_reads, [
-      ("client_submission_name_custody", "issued"),
-      ("client_submission_names", index),
-    ])
+    assert_eq(controls, [None, Some("issued"), Some("retained")])
+    assert_eq(selected_reads, [("client_submission_names", index)])
   }
 }
 
@@ -367,33 +364,31 @@ test "closed named census distinguishes torn inventory and first physical refusa
       },
     }
     let selected_reads = Ref(0)
-    let result = inspect_client_submitted_name_inventory(
+    let observe_name = cursor => {
+      if mode == 1 {
+        Err("original physical failure")
+      } else if mode == 2 {
+        Ok(None)
+      } else if mode == 3 {
+        Ok(Some((index, 1L)))
+      } else if cursor == "" || mode == 4 {
+        Ok(Some((index, 0L)))
+      } else {
+        Ok(None)
+      }
+    }
+    let result = inspect_client_submitted_name_inventory_with_retained(
       named_original_key(),
       4,
-      (_, cursor) => Ok(if cursor == "" { Some(issued) } else { None }),
-      cursor => {
-        if mode == 1 {
-          Err("original physical failure")
-        } else if mode == 2 {
+      cursor => Ok(named_test_original_controls(issued, cursor)),
+      () => observe_name(""),
+      observe_name,
+      (_, key, _) => {
+        selected_reads.val += 1
+        if mode == 5 {
           Ok(None)
-        } else if mode == 3 {
-          Ok(Some((index, 1L)))
-        } else if cursor == "" || mode == 4 {
-          Ok(Some((index, 0L)))
         } else {
-          Ok(None)
-        }
-      },
-      (table, key) => {
-        if table == "client_submission_name_custody" {
-          Ok(Some(issued))
-        } else {
-          selected_reads.val += 1
-          if mode == 5 {
-            Ok(None)
-          } else {
-            Ok(Some({ key, body: b"changed", revision: 1L, }))
-          }
+          Ok(Some({ key, body: b"changed", revision: 1L, }))
         }
       },
       "lost",
@@ -404,6 +399,20 @@ test "closed named census distinguishes torn inventory and first physical refusa
     )
     assert_eq(selected_reads.val, if mode < 5 { 0 } else { 1 })
   }
+}
+
+///|
+fn named_test_original_controls(
+  issued : ClientJournalPhysicalRow,
+  cursor : String?,
+) -> (String, Int64, () -> Result[ClientJournalPhysicalRow?, String])? {
+  let row : ClientJournalPhysicalRow = match cursor {
+    None => issued
+    Some("issued") =>
+      { key: "retained", revision: issued.revision + 3L, body: issued.body, }
+    _ => return None
+  }
+  Some((row.key, row.revision, () => Ok(Some(row))))
 }
 
 ///|
@@ -489,5 +498,94 @@ test "authenticated name precedence never borrows the proposed reference" {
       | (5, Err("first decoder refusal")) => ()
       _ => fail("unexpected original name selection")
     }
+  }
+}
+
+///|
+test "paired named inventory borrows exact controls and sees the inclusive first name" {
+  for mode in 0..<6 {
+    let controls : Array[String?] = []
+    let borrowed : Array[String] = []
+    let names_started = Ref(0)
+    let read_names = Ref(0)
+    let result = inspect_client_submitted_name_inventory_with_retained(
+      named_original_key(),
+      2,
+      cursor => {
+        controls.push(cursor)
+        let next = match cursor {
+          None => if mode == 1 { Some("") } else { Some("issued") }
+          Some("issued") => Some("retained")
+          Some("retained") if mode == 4 => Some("surplus")
+          _ => None
+        }
+        Ok(
+          next.map(key => {
+            (
+              key,
+              0L,
+              () => {
+                borrowed.push(key)
+                Ok(
+                  Some({
+                    key,
+                    revision: if mode == 5 {
+                      1L
+                    } else {
+                      0L
+                    },
+                    body: b"0",
+                  }),
+                )
+              },
+            )
+          }),
+        )
+      },
+      () => {
+        names_started.val += 1
+        if mode == 2 {
+          Ok(Some(("", 0L)))
+        } else if mode == 3 {
+          Err("physical refusal")
+        } else {
+          Ok(None)
+        }
+      },
+      _ => Err("scan advanced without a valid name"),
+      (_, _, _) => {
+        read_names.val += 1
+        Ok(None)
+      },
+      "lost",
+    )
+    if mode == 0 {
+      let (inventory, _, _) = result.unwrap()
+      assert_eq(inventory.issued, 0)
+      assert_true(inventory.original is None)
+      assert_eq(read_names.val, 1)
+    } else {
+      let expected = if mode == 3 { "physical refusal" } else { "lost" }
+      assert_true(result is Err(issue) && issue == expected)
+      assert_eq(read_names.val, 0)
+    }
+    if mode == 1 {
+      assert_eq(controls, [None])
+    } else {
+      assert_eq(controls, [None, Some("issued"), Some("retained")])
+    }
+    if mode == 1 || mode == 4 {
+      assert_eq(borrowed, [])
+    } else {
+      assert_eq(borrowed, ["issued", "retained"])
+    }
+    assert_eq(
+      names_started.val,
+      if mode == 0 || mode == 2 || mode == 3 {
+        1
+      } else {
+        0
+      },
+    )
   }
 }

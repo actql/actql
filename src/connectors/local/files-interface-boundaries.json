@@ -140,6 +140,19 @@
           "async": false
         },
         {
+          "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:observePayloadGeneration/init:observePayloadGeneration",
+          "parameters": [
+            "directory",
+            "file"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:observePayloadGeneration/init:observePayloadGeneration/assertCurrent/assertCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read",
           "parameters": [
             "path",
@@ -252,7 +265,9 @@
             "physicalReadChild/child/init:close/init:close",
             "physicalReadChild/child/init:start/init:start",
             "physicalReadChild/child/init:start/init:start/init:assertCurrent/init:assertCurrent",
-            "physicalReadChild/child/init:status/init:status"
+            "physicalReadChild/child/init:status/init:status",
+            "openLocalFileRoot/init:openReader/init:openReader/reader/init:observePayloadGeneration/init:observePayloadGeneration",
+            "openLocalFileRoot/init:openReader/init:openReader/reader/init:observePayloadGeneration/init:observePayloadGeneration/assertCurrent/assertCurrent"
           ],
           "exports": [
             "openLocalFileRoot",
@@ -263,6 +278,10 @@
               {
                 "path": "docs/connectors/local-files.md",
                 "anchor": "Paths are resolved under"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-filesystem.mts",
+                "anchor": "export function openLocalFileRoot("
               }
             ],
             "inputsOutputs": [
@@ -1261,7 +1280,7 @@
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
@@ -1566,7 +1585,7 @@
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
@@ -2130,7 +2149,7 @@
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
@@ -5340,6 +5359,15 @@
           "async": false
         },
         {
+          "name": "prepareLocalPayloadReader/init:observeGeneration/init:observeGeneration",
+          "parameters": [
+            "original",
+            "maxFileBytes",
+            "signal"
+          ],
+          "async": false
+        },
+        {
           "name": "prepareLocalPayloadReader/init:start/init:start",
           "parameters": [
             "original",
@@ -5368,7 +5396,8 @@
             "prepareLocalPayloadReader",
             "prepareLocalPayloadReader/child/child",
             "prepareLocalPayloadReader/child/child#2",
-            "prepareLocalPayloadReader/init:start/init:start"
+            "prepareLocalPayloadReader/init:start/init:start",
+            "prepareLocalPayloadReader/init:observeGeneration/init:observeGeneration"
           ],
           "exports": [
             "prepareLocalPayloadReader"
@@ -5378,6 +5407,10 @@
               {
                 "path": "adapters/connectors/local/site/root-payload-reader.mts",
                 "anchor": "export function prepareLocalPayloadReader"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "export function prepareLocalPayloadReader("
               }
             ],
             "inputsOutputs": [
