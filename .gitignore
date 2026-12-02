@@ -47,7 +47,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/node/**/*.cjs
 /packages/node/**/*.d.cts
 
-# Tracked JavaScript approved by scripts/javascript-source-exceptions.json.
+# Tracked JavaScript allowed by scripts/javascript-source-inventory.mts.
 !/adapters/connectors-builtin-rela/strategy.generated.mjs
 !/adapters/connectors-builtin/installations.generated.mjs
 !/adapters/connectors-builtin/strategy.generated.mjs
@@ -81,7 +81,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs
 !/scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs
 
-# Existing Node Local JavaScript. Remove these entries at node-local-host-cutover.
+# Existing Node Local JavaScript. TypeScript emits beside these files, so each
+# tracked file is listed instead of one directory rule. Remove these entries at
+# node-local-host-cutover.
 !/adapters/host-node/account-construction.test.mjs
 !/adapters/host-node/account-only-effect-stop.actual.test.mjs
 !/adapters/host-node/account-only-run-acceptance.test.mjs
