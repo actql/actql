@@ -106,7 +106,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
       3 => prepare_program_check_values(owner).unwrap()
       4 => prepare_program_check_views(owner).unwrap()
       5 => prepare_program_check_carriers(owner)
-      _ => prepare_program_check_requests(owner).unwrap()
+      _ => prepare_program_check_requests(owner)
     }
     assert_true(physical_equal(original, actual))
     assert_true(owner.work is None)

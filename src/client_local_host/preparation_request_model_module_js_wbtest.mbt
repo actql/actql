@@ -557,7 +557,7 @@ fn request_model_guard_distinct_input() -> (
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
+  prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
   guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("guard-distinct original checker")

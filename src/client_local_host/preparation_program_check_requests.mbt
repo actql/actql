@@ -4,20 +4,16 @@
 /// or original semantic work. Current/retirement remain Resource boundaries.
 pub fn[I, P] prepare_program_check_requests(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == CarriersPrepared {
-    reconcile_program_check_carriers(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_carriers(owner)
   }
   if owner.phase == RequestsInspected {
     reconcile_program_check_environment_scratch(
       owner,
       RequestsInspected,
       RequestsMetadataRetained,
-    ) catch {
-      issue => return Err(issue)
-    }
+    )
   }
   guard !owner.busy &&
     (
@@ -27,15 +23,16 @@ pub fn[I, P] prepare_program_check_requests(
     ) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  owner.busy = true
-  let observed = Ok(prepare_program_check_requests_owned(owner, input, original)) catch {
-    issue => Err(issue)
-  }
-  owner.busy = false
-  if observed is Err(issue) {
-    return Err(issue)
+  let observed = {
+    owner.busy = true
+    errdefer {
+      owner.busy = false
+    }
+    let result = prepare_program_check_requests_owned(owner, input, original)
+    owner.busy = false
+    result
   }
   if owner.phase != RequestsInspected {
     return observed
@@ -44,13 +41,12 @@ pub fn[I, P] prepare_program_check_requests(
     owner,
     RequestsInspected,
     RequestsMetadataRetained,
-  ) catch {
-    issue => return Err(issue)
-  }
+  )
   owner.busy = true
-  let result = Ok(prepare_program_check_requests_owned(owner, input, original)) catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  let result = prepare_program_check_requests_owned(owner, input, original)
   owner.busy = false
   result
 }

@@ -279,7 +279,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
+  prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
   guard finish_program_check_preparation(child)
     is @checked.Checked(checked) else {
@@ -395,7 +395,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
     prepare_program_check_values(child).unwrap() |> ignore
     prepare_program_check_views(child).unwrap() |> ignore
     prepare_program_check_carriers(child) |> ignore
-    prepare_program_check_requests(child).unwrap() |> ignore
+    prepare_program_check_requests(child) |> ignore
     reconcile_program_check_requests(child)
     match finish_program_check_preparation(child) {
       @checked.Checked(_) => ()

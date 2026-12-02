@@ -366,7 +366,7 @@ test "Request native input reaches the existing Program and original checker on 
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
+  prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
   guard finish_program_check_preparation(child)
     is @checked.Checked(checked) else {
@@ -557,7 +557,7 @@ test "Request captured Parameters keep their original cursor through binding com
   prepare_program_check_values(child).unwrap() |> ignore
   prepare_program_check_views(child).unwrap() |> ignore
   prepare_program_check_carriers(child) |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
+  prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
   guard finish_program_check_preparation(child)
     is @checked.Checked(checked) else {

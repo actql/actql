@@ -98,7 +98,7 @@ fn registration_parent_fixture(
   prepare_program_check_values(owner).unwrap() |> ignore
   prepare_program_check_views(owner).unwrap() |> ignore
   prepare_program_check_carriers(owner) |> ignore
-  prepare_program_check_requests(owner).unwrap() |> ignore
+  prepare_program_check_requests(owner) |> ignore
   reconcile_program_check_requests(owner)
   (parent, owner, source, input)
 }
