@@ -273,11 +273,16 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     Err(issue) => return Err(Observation(issue))
     Ok(_) => ()
   }
-  guard owner.observed_result_read_materials(view, result_name, max_results)
-    is Ok(actual) &&
-    physical_equal(actual.index, original.materials.index) &&
-    physical_equal(actual.manifest, original.materials.manifest) else {
-    return Err(ChangedObservation)
+  let retained = owner.keeps_observed_result_read_originals(
+    view, original.materials,
+  )
+  if !retained {
+    guard owner.observed_result_read_materials(view, result_name, max_results)
+      is Ok(actual) &&
+      physical_equal(actual.index, original.materials.index) &&
+      physical_equal(actual.manifest, original.materials.manifest) else {
+      return Err(ChangedObservation)
+    }
   }
   let reservation = match
     prepared.prepare_first_evidence_reservation(maximum_scopes, observe_usage) {

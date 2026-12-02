@@ -104,3 +104,20 @@ pub fn PublicationCommitPreparation::observed_result_read_materials(
   }
   Ok({ index, manifest: chain.manifest, definition, artifact, retention, read, })
 }
+
+///|
+/// The stored owner built private immutable inventories and completed their
+/// validation. A later check in the same view can keep the selected originals.
+pub fn PublicationCommitPreparation::keeps_observed_result_read_originals(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  selected : ObservedResultReadMaterials,
+) -> Bool {
+  guard preparation.read_view_inputs(view)
+    is Ok({ origin: StoredInputs(_), computation, .. }) &&
+    preparation.finish_observed_commit(view) is Ok(index) else {
+    return false
+  }
+  physical_equal(index, selected.index) &&
+  physical_equal(computation.manifest, selected.manifest)
+}

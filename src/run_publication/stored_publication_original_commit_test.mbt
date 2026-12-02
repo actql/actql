@@ -21,6 +21,20 @@ test "stored original commit consumes completed private inventory once" {
   let selected = owner
     .observed_result_read_materials(view, "answer", 16)
     .unwrap()
+  assert_true(owner.keeps_observed_result_read_originals(view, selected))
+  let copied_index = admit_publication_contract(
+    "public_index_entry",
+    publication_contract_json(selected.index),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_false(
+    owner.keeps_observed_result_read_originals(view, {
+      ..selected,
+      index: copied_index,
+    }),
+  )
   assert_eq(
     publication_contract_json(selected.artifact),
     rows.get(publication_contract_identity(selected.artifact)).unwrap(),
@@ -28,6 +42,7 @@ test "stored original commit consumes completed private inventory once" {
   assert_true(owner.release_view(view) is Err(CommitEncoding))
   owner.release_observed_commit(view).unwrap()
   assert_true(owner.finish_observed_commit(view) is Err(CommitEncoding))
+  assert_false(owner.keeps_observed_result_read_originals(view, selected))
   assert_true(
     owner.begin_observed_commit(view, request, attempt, index)
     is Err(CommitEncoding),

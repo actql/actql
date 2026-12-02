@@ -173,7 +173,8 @@ pub fn PublicationCommitPreparation::finish_observed_commit(
     child.inputs is Some(stored) else {
     return Err(CommitEncoding)
   }
-  if !public_index_same_committed_content(
+  if !physical_equal(stored.index_entry, original.index_entry) &&
+    !public_index_same_committed_content(
       stored.index_entry,
       original.index_entry,
     ) {

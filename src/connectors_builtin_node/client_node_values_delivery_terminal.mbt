@@ -40,7 +40,7 @@ pub fn client_stage_node_values_sdk_success(
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
   @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
 ] {
-  let (terminal, rows) = match
+  stage_node_values_sdk_success(
     @client_local_run.prepare_local_node_values_sdk_success(
       delivery,
       payload,
@@ -61,7 +61,56 @@ pub fn client_stage_node_values_sdk_success(
       },
       () => if current() { Ok(()) } else { Err(1) },
       2,
-    ) {
+    ),
+    stage,
+  )
+}
+
+///|
+#export_name("clientStageNodeValuesSdkSuccessFromOriginal")
+pub fn client_stage_node_values_sdk_success_from_original(
+  delivery : @client_local_run.LocalNodeValuesSDKDelivery,
+  payload : @client_local_run.LocalNodeValuesSDKPayload,
+  account : @authorization.AdmittedAccountConfiguration,
+  attempt_id : String,
+  observed_at : String,
+  read : ClientNodeSubmissionPhysicalRead,
+  stage : ClientNodeDeliveryStageRows,
+  current : () -> Bool,
+) -> Result[
+  (@client_local_run.LocalSDKDeliveryTerminal, String, String),
+  @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
+] {
+  stage_node_values_sdk_success(
+    @client_local_run.prepare_local_node_values_sdk_success_from_original(
+      delivery, payload, account, attempt_id, observed_at,
+      (namespace_name, key, extent) => {
+        client_node_submission_read_point(
+          read, namespace_name, key, extent.to_int64(),
+        )
+      },
+      () => if current() { Ok(()) } else { Err(1) },
+      2,
+    ),
+    stage,
+  )
+}
+
+///|
+fn stage_node_values_sdk_success(
+  prepared : Result[
+    (
+      @client_local_run.LocalSDKDeliveryTerminal,
+      Array[@publication_host.ClientJournalPhysicalMutation],
+    ),
+    @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
+  ],
+  stage : ClientNodeDeliveryStageRows,
+) -> Result[
+  (@client_local_run.LocalSDKDeliveryTerminal, String, String),
+  @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
+] {
+  let (terminal, rows) = match prepared {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

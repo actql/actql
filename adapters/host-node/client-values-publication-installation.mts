@@ -162,6 +162,8 @@ type Runtime = Readonly<{
   clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
     owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: ReadPhysical,
     stage: StagePhysical, current: () => boolean): unknown;
+  clientStageNodeValuesSdkSuccessFromOriginal?(delivery: OriginalDelivery, payload: object, account: unknown,
+    attemptId: string, observedAt: string, read: ReadPhysical, stage: StagePhysical, current: () => boolean): unknown;
   clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
     read: ReadPhysical, stage: StagePhysical, current: () => boolean): unknown;
@@ -438,14 +440,16 @@ export function bindNodeValuesPublicationInstallation(
       assertCurrent();
       return result;
     }
-    function withCurrentJournal<Result extends SynchronousRuntimeData>(use: () => Result): Result {
+    function withCurrentJournal<Result extends SynchronousRuntimeData>(
+      use: (journalCurrent: () => boolean) => Result,
+    ): Result {
       assertCurrent();
       // Run status supplies its exact Journal guard through its own Write.
       // Description and payload delivery reacquire it after authorization.
-      if (!retainJournal) return use();
+      if (!retainJournal) return use(() => true);
       const outcome = journal.facts.read(rows => {
         if (!originalPointsMatch(rows, journalPoints.values())) return {kind: 'changed' as const};
-        try { return {kind: 'current' as const, value: use()}; }
+        try { return {kind: 'current' as const, value: use(() => rows.matchExact([]))}; }
         catch (cause) { return {kind: 'publisher_failure' as const, cause}; }
       });
       if (outcome.kind === 'changed') throw changed();
@@ -464,15 +468,24 @@ export function bindNodeValuesPublicationInstallation(
         return readCurrent(use);
       },
       readCurrent,
-      writeCurrent<Result extends SynchronousRuntimeData>(use: (rows: WriteRows, assert: () => void) => Result): Result {
-        return withCurrentJournal(() => database.store.write(rows => confirm(rows, () => use(rows, assertCurrent))));
+      writeCurrent<Result extends SynchronousRuntimeData>(
+        use: (rows: WriteRows, assert: () => void) => Result,
+        write: (use: (rows: WriteRows) => Result) => Result = use => database.store.write(use),
+      ): Result {
+        return withCurrentJournal(journalCurrent => write(rows => confirm(rows, () => use(rows, () => {
+          if (!journalCurrent()) throw changed();
+          assertCurrent();
+        }))));
       },
     };
   }
   const liveDeliveries = new WeakSet<OriginalDelivery>();
   const livePayloads = new WeakMap<SelectedPayload, OriginalDelivery>();
-  const preparedPayloadCurrent = new WeakMap<SelectedPayload, (ref: RunReference, current: () => boolean,
-    fund: SavedFunding, operation: PayloadCurrent) => boolean>();
+  const preparedPayloadCurrent = new WeakMap<SelectedPayload, Readonly<{
+    matches(ref: RunReference, current: () => boolean, fund: SavedFunding, operation: PayloadCurrent): boolean;
+    observe(operation: PayloadCurrent): undefined;
+    writeCurrent: ReturnType<typeof observeStoredPublication>['writeCurrent'];
+  }>>();
   const terminalEntered = new WeakSet<SelectedPayload>();
   const unacknowledgedTerminal = new WeakMap<SelectedPayload, PhysicalTerminal>();
   function recordSuccessfulPayload(ref: RunReference, delivery: OriginalDelivery, payload: SelectedPayload,
@@ -481,18 +494,40 @@ export function bindNodeValuesPublicationInstallation(
     let original: PhysicalTerminal | undefined;
     let commitObserved = false;
     let commitUnknown = false;
+    const write = <Value extends SynchronousRuntimeData>(use: (rows: WriteRows) => Value): Value => {
+      try {
+        const value = database.store.write(use);
+        commitObserved = original !== undefined;
+        return value;
+      } catch (cause) {
+        commitUnknown = (cause as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
+        throw cause;
+      }
+    };
     try {
-      const stored = withPublicationScope<WriteRows, PhysicalTerminal>(ref, authorizedCurrent, fund,
-        use => {
-          try {
-            const value = database.store.write(use);
-            commitObserved = value.kind === 'found';
-            return value;
-          } catch (cause) {
-            commitUnknown = (cause as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
-            throw cause;
-          }
-        }, (saved, owner, view, _, rows, current) => {
+      const prepared = preparedPayloadCurrent.get(payload);
+      const stageOriginal = runtime.clientStageNodeValuesSdkSuccessFromOriginal;
+      if (prepared?.matches(ref, authorizedCurrent, fund, operation) && typeof stageOriginal === 'function') {
+        let entered = false;
+        try {
+          const terminal = prepared.writeCurrent((rows, assert) => journal.withPublisherInstallation(moon, () => {
+            entered = true;
+            const current = () => {assert(); return rows.matchExact([]);};
+            original = selectedTerminal(checked(stageOriginal(delivery, payload.original, operation.account(),
+              operation.attemptId, operation.observedAt, physicalPayloadRead(rows, fund),
+              physicalTerminalWrite(rows, hold), current)));
+            return original;
+          }), write);
+          const {receiptCid, receiptWire} = terminal;
+          return Object.freeze({receiptCid, receiptWire});
+        } catch (cause) {
+          // Once entered the original terminal is the only candidate. A lost
+          // COMMIT reply or refusal cannot replay a second terminal Write.
+          if (entered || (cause as {code?: unknown} | undefined)?.code !== 'RunStateObservationChanged') throw cause;
+        }
+      }
+      const stored = withPublicationScope<WriteRows, PhysicalTerminal>(ref, authorizedCurrent, fund, write,
+        (saved, owner, view, _, rows, current) => {
           original = selectedTerminal(checked(runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original,
             saved, operation.account(), owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
             physicalPayloadRead(rows, fund), physicalTerminalWrite(rows, hold), current)));
@@ -888,7 +923,7 @@ export function bindNodeValuesPublicationInstallation(
       if (!liveDeliveries.has(delivery) || typeof runtime.clientPrepareNodeValuesSdkPayload !== 'function') {
         throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       }
-      const {stored, readCurrent, captureRetained} = observeStoredPublication(ref, authorizedCurrent, fund,
+      const {stored, readCurrent, writeCurrent, captureRetained} = observeStoredPublication(ref, authorizedCurrent, fund,
         (owner, view, _, read, current, saved) => {
           const tuple = checked(runtime.clientPrepareNodeValuesSdkPayload(delivery, saved, operation.account(), owner, view,
             operation.attemptId, operation.observedAt, operation.maxResults, operation.maxRowBytes,
@@ -903,18 +938,22 @@ export function bindNodeValuesPublicationInstallation(
       if (captureRetained) {
         // The observation belongs to this one prepared delivery. The Stores
         // and the output operation are re-opened for every authorization.
-        preparedPayloadCurrent.set(payload, (nextRef, nextCurrent, nextFund, next) => {
-          if (nextRef !== ref || nextCurrent !== authorizedCurrent || nextFund !== fund ||
-              next.maxResults !== operation.maxResults) return false;
-          readCurrent((rows, assertCurrent) => {
-            const current = () => {assertCurrent(); return rows.matchExact([]);};
-            if (checked(observe(next.account(), next.attemptId, next.observedAt,
-                physicalPayloadRead(rows, fund), current)) !== undefined) {
-              throw new TypeError('InvalidClientNodeValuesDeliveryObservation');
-            }
-            return undefined;
-          });
-          return true;
+        preparedPayloadCurrent.set(payload, {
+          matches(nextRef, nextCurrent, nextFund, next) {
+            return nextRef === ref && nextCurrent === authorizedCurrent && nextFund === fund &&
+              next.attemptId === operation.attemptId && next.maxResults === operation.maxResults;
+          },
+          observe(next) {
+            return readCurrent((rows, assertCurrent) => {
+              const current = () => {assertCurrent(); return rows.matchExact([]);};
+              if (checked(observe(next.account(), next.attemptId, next.observedAt,
+                  physicalPayloadRead(rows, fund), current)) !== undefined) {
+                throw new TypeError('InvalidClientNodeValuesDeliveryObservation');
+              }
+              return undefined;
+            });
+          },
+          writeCurrent,
         });
       }
       return Object.freeze({kind: 'found' as const, value: payload});
@@ -925,11 +964,10 @@ export function bindNodeValuesPublicationInstallation(
         throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       }
       const prepared = preparedPayloadCurrent.get(payload);
-      if (prepared !== undefined) {
+      if (prepared?.matches(ref, authorizedCurrent, fund, operation)) {
         try {
-          if (prepared(ref, authorizedCurrent, fund, operation)) {
-            return Object.freeze({kind: 'found' as const, value: undefined});
-          }
+          prepared.observe(operation);
+          return Object.freeze({kind: 'found' as const, value: undefined});
         } catch (cause) {
           if ((cause as {code?: unknown} | undefined)?.code !== 'RunStateObservationChanged') throw cause;
           preparedPayloadCurrent.delete(payload);
@@ -1030,12 +1068,13 @@ export function bindNodeValuesPublicationInstallation(
         await offer(new Uint8Array(), true);
         observe(await io.authorize('finish', confirmed));
         await finishResultDeliverySink(io.sink, io.signal);
-        preparedPayloadCurrent.delete(payload);
         const returned = await io.authorize('receipt', confirmed);
         current();
         terminalAttempted = true;
-        return recordSuccessfulPayload(ref, delivery, payload, authorizedCurrent, fund, returned,
+        const receipt = recordSuccessfulPayload(ref, delivery, payload, authorizedCurrent, fund, returned,
           io.holdTerminalReadMetadata);
+        preparedPayloadCurrent.delete(payload);
+        return receipt;
       } catch (cause) {
         preparedPayloadCurrent.delete(payload);
         if (terminalAttempted &&

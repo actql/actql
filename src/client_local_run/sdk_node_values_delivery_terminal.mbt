@@ -19,6 +19,58 @@ pub fn[E] prepare_local_node_values_sdk_success(
   (LocalSDKDeliveryTerminal, Array[@host.ClientJournalPhysicalMutation]),
   LocalSDKDeliveryTerminalIssue[E],
 ] {
+  prepare_node_values_sdk_success(
+    delivery, payload, observed_at, read, current, read_current => {
+      validate_local_node_values_sdk_payload_current(
+        delivery, payload, saved, account, owner, view, attempt_id, observed_at,
+        max_results, read_current, current, custody_lost,
+      )
+    },
+  )
+}
+
+///|
+/// Reuse the original selected materials only after the Host reopens both
+/// stores and matches the funded first-write observations. The streaming
+/// head used for the terminal CAS still comes from this Write.
+pub fn[E] prepare_local_node_values_sdk_success_from_original(
+  delivery : LocalNodeValuesSDKDelivery,
+  payload : LocalNodeValuesSDKPayload,
+  account : @authorization.AdmittedAccountConfiguration,
+  attempt_id : String,
+  observed_at : String,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[
+  (LocalSDKDeliveryTerminal, Array[@host.ClientJournalPhysicalMutation]),
+  LocalSDKDeliveryTerminalIssue[E],
+] {
+  prepare_node_values_sdk_success(
+    delivery, payload, observed_at, read, current, read_current => {
+      validate_local_node_values_sdk_payload_original_current(
+        delivery, payload, account, attempt_id, observed_at,
+        read_current, current, custody_lost,
+      )
+    },
+  )
+}
+
+///|
+fn[E] prepare_node_values_sdk_success(
+  delivery : LocalNodeValuesSDKDelivery,
+  payload : LocalNodeValuesSDKPayload,
+  observed_at : String,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+  validate : ((String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E]) -> Result[
+    Unit,
+    LocalSDKReadPayloadCodecIssue[E],
+  ],
+) -> Result[
+  (LocalSDKDeliveryTerminal, Array[@host.ClientJournalPhysicalMutation]),
+  LocalSDKDeliveryTerminalIssue[E],
+] {
   let encoder = payload.encoding
   let first = delivery.progress.first
   guard delivery.progress.can_prepare_payload_terminal() &&
@@ -37,11 +89,7 @@ pub fn[E] prepare_local_node_values_sdk_success(
     }
     found
   }
-  match
-    validate_local_node_values_sdk_payload_current(
-      delivery, payload, saved, account, owner, view, attempt_id, observed_at, max_results,
-      read_current, current, custody_lost,
-    ) {
+  match validate(read_current) {
     Ok(_) => ()
     Err(issue) => return Err(Current(issue))
   }

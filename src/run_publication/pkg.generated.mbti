@@ -2451,6 +2451,7 @@ pub fn PublicationCommitPreparation::finish(Self) -> Result[Unit, PublicationCom
 pub fn PublicationCommitPreparation::finish_observed_commit(Self, PublicationCommitReadView) -> Result[PublicationContract, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::finish_view(Self) -> Result[PublicationCommitReadView, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::is_stored_effectful_read(Self, PublicationCommitReadView) -> Bool
+pub fn PublicationCommitPreparation::keeps_observed_result_read_originals(Self, PublicationCommitReadView, ObservedResultReadMaterials) -> Bool
 pub fn PublicationCommitPreparation::observed_result_limit(Self, PublicationCommitReadView, Int) -> Int
 pub fn PublicationCommitPreparation::observed_result_read_materials(Self, PublicationCommitReadView, String, Int) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::observed_run_state_wire(Self, PublicationCommitReadView, String, Int, Int, Int) -> Result[String, ObservedPublicationRunStateIssue]
