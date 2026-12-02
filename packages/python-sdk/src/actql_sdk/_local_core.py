@@ -39,6 +39,7 @@ from ._local_storage import (ByteWrite as _ByteWrite,
                              _NamespaceReader, _SQLiteReadObservation, _SQLiteReadStamp,
                              LocalByteStore, _SAVED_READER_FACTS_EXPORT,
                              _JournalMutationGroup, _DELIVERY_MUTATION_MAX, _START_MUTATION_MAX,
+                             _FIRST_JOURNAL_MUTATION_MAX,
                              _decode_journal_mutations)
 from ._local_native_holding import _NativeHoldingLease
 from ._local_work import OriginalLocalWork
@@ -88,8 +89,8 @@ _MOCK_EFFECT_REVIEW_READ_KIND = 17
 _MOCK_EFFECT_CHECKPOINT_CONFIRM_KIND = 18
 _MOCK_EFFECT_WAITING_KIND = 19
 _MOCK_EFFECT_WAITING_FIELD_KIND = 23
-_JOURNAL_GENESIS_METADATA_KIND = 9
-_JOURNAL_GENESIS_PACKET_BYTES = 4096
+_JOURNAL_FIRST_WRITE_METADATA_KIND = 9
+_JOURNAL_FIRST_WRITE_REQUEST_HEADER = 112
 _JOURNAL_EPOCH_METADATA_KIND = 10
 _JOURNAL_EPOCH_MAX_BODY = 4096
 _JOURNAL_EPOCH_REQUEST_HEADER = 52
@@ -3047,7 +3048,8 @@ class LocalCore:
             return value
 
     def reserve_original_metadata(self, source: _Input, kind: int, *, cleanup: Callable[[], bool],
-                                  task_locators: int = 0, review_bytes: int | None = None) -> _Output:
+                                  task_locators: int = 0, review_bytes: int | None = None,
+                                  first_journal_bytes: int | None = None) -> _Output:
         """Retain original physical observations before the existing Core codec.
 
         Kind selects initialization/configuration custody/journal custody/selected
@@ -3058,7 +3060,7 @@ class LocalCore:
         with self._lock:
             self._owned_input(source)
             if (self._closing or type(kind) is not int
-                    or kind not in (1, 2, 3, 4, 5, 6, 7, 8, _JOURNAL_GENESIS_METADATA_KIND,
+                    or kind not in (1, 2, 3, 4, 5, 6, 7, 8, _JOURNAL_FIRST_WRITE_METADATA_KIND,
                                     _JOURNAL_EPOCH_METADATA_KIND, 11, 12, 13, *_MOCK_EFFECT_METADATA_KINDS,
                                     *_MOCK_EFFECT_REVIEW_KINDS, _MOCK_EFFECT_REVIEW_EXTENT_KIND,
                                     _MOCK_EFFECT_WAITING_FIELD_KIND,
@@ -3072,16 +3074,22 @@ class LocalCore:
                     _MOCK_EFFECT_REVIEW_READ_KIND, _MOCK_EFFECT_WAITING_FIELD_KIND)
                     or type(review_bytes) is not int or not 0 < review_bytes <= 1048576):
                 raise ValueError('Invalid original Mock Review copy extent')
+            if first_journal_bytes is not None and (kind != _JOURNAL_FIRST_WRITE_METADATA_KIND
+                    or type(first_journal_bytes) is not int
+                    or not 0 < first_journal_bytes <= _FIRST_JOURNAL_MUTATION_MAX):
+                raise ValueError('Invalid original Local first Journal write extent')
             ticket = self._next_ticket
             if ticket >= 2**31:
                 raise RuntimeError('Local Core input identity exhausted')
             self._next_ticket += 1
             limit = 0 if kind in (6, 7, 8, 12, 13, *_MOCK_EFFECT_METADATA_KINDS, _LOCAL_CSV_RESPONSE_KIND) else 65536
             family = 'original'
-            if kind == _JOURNAL_GENESIS_METADATA_KIND:
-                if len(self._inputs[source.ticket].payload) != 32:
-                    raise ValueError('Invalid original Local Journal entropy extent')
-                limit = _JOURNAL_GENESIS_PACKET_BYTES
+            if kind == _JOURNAL_FIRST_WRITE_METADATA_KIND:
+                if (first_journal_bytes is None or not
+                        _JOURNAL_FIRST_WRITE_REQUEST_HEADER < len(self._inputs[source.ticket].payload)
+                        <= _JOURNAL_FIRST_WRITE_REQUEST_HEADER + 2 * 8192):
+                    raise ValueError('Invalid original Local first Journal write request')
+                limit = first_journal_bytes
             elif kind == _JOURNAL_EPOCH_METADATA_KIND:
                 if not _JOURNAL_EPOCH_REQUEST_HEADER < len(self._inputs[source.ticket].payload) <= (
                         _JOURNAL_EPOCH_REQUEST_HEADER + _JOURNAL_EPOCH_MAX_BODY):
@@ -3123,7 +3131,8 @@ class LocalCore:
                 # the registry producer writes its one original output.
                 physical_bytes += 16 * limit + 1024 * task_locators + 8192
             wire_kind = (kind | limit << 5) if kind in (
-                _MOCK_EFFECT_REVIEW_READ_KIND, _MOCK_EFFECT_WAITING_FIELD_KIND) else kind
+                _MOCK_EFFECT_REVIEW_READ_KIND, _MOCK_EFFECT_WAITING_FIELD_KIND,
+                _JOURNAL_FIRST_WRITE_METADATA_KIND) else kind
             handle = self._call('original', 'reserve', source.handle, wire_kind, ticket, physical_bytes)
             if handle <= 0:
                 del self._inputs[ticket]

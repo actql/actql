@@ -36,7 +36,7 @@ for (const [name, change] of modelChanges) test(`reviewed model extension refuse
 });
 for(const file of Object.keys(baseline.modelExtension.files)) test(`model extension refuses changed ${file} even with a resealed current digest`,()=>{
  const changed=structuredClone(baseline), bytes=Buffer.concat([readFileSync(join(root,file)),Buffer.from('\n-- changed\n')]);
- assert.throws(()=>checkBaseline(root,withBaseline(changed,{[file]:bytes})),/Changed reviewed model extension/);
+ assert.throws(()=>checkBaseline(root,withBaseline(changed,{[file]:bytes})),/Changed reviewed (?:model|runner) extension/);
  changed.modelExtension.files[file]=hash(bytes);
  assert.throws(()=>checkBaseline(root,withBaseline(changed,{[file]:bytes})),/Unrelated model extension history/);
 });

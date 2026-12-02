@@ -227,7 +227,14 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
   };
   async function observeOutcome(value: LookupRequest, scope: Scope, retained: ValuesRetained):
       Promise<WireSubmissionLookup> {
-    if (retained.phase === 'preparation_failed') fail('ClientSubmittedIntentCustodyLost');
+    if (retained.phase === 'not_accepted' || retained.phase === 'preparation_failed') {
+      const outcome = {kind: retained.phase, submissionRef: value.submissionRef,
+        intentCid: retained.intentCid, problem: retained.problem};
+      if (!validSubmissionOutcome(outcome, value.connection, value.submissionRef, retained.intentCid)) {
+        fail('InvalidClientHostSubmissionOutcome');
+      }
+      return immutable(outcome);
+    }
     const original = retained.internallyAccepted;
     if (retained.phase === 'preparing' && original === undefined) {
       return immutable({kind: 'preparing', submissionRef: value.submissionRef, intentCid: retained.intentCid});
@@ -333,12 +340,37 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     let releaseRequestTime: (() => void) | undefined;
     const flight = Promise.resolve().then(async () => {
       if (retained !== undefined) {
+        if (retained.problem !== undefined) await assertScope(value, scope);
         const observed = await observeOutcome(value, scope, retained);
         if (observed.kind === 'unresolvable') fail('ClientSubmissionUnresolvable');
         if (observed.kind !== 'preparing') return projectAttempt(value, 'already_satisfied', observed);
       }
-      const prepared = await prepareOwned(value, requestId);
-      prepareSubmit.assertSubmittedIntent?.(preparedValue(prepared), originalIntent);
+      let prepared;
+      try {
+        prepared = await prepareOwned(value, requestId);
+        prepareSubmit.assertSubmittedIntent?.(preparedValue(prepared), originalIntent);
+      } catch (error) {
+        const refusal = requestProgramPreparationRefusalCode(error);
+        if (refusal === undefined || !isClientSubmitRejection(refusal) ||
+            (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
+        const problem: ProblemOutcome['problem'] = {code: requestProgramPreparationProblemCode(error) ?? refusal,
+          classification: classification(refusal)};
+        await assertScope(value, scope);
+        if (retained === undefined) {
+          const physical = operation(value, scope);
+          const accepted = await record.recordAttempt({...physical, reference: value.submissionRef,
+            intent: originalIntent, reauthorize: () => reauthorize(value, scope), initialProblem: problem},
+          value.attemptRef, value.intentCid);
+          if (accepted.kind !== 'prepared') return accepted;
+        } else {
+          submission.preparationFailed({...observation(value, scope), intent: originalIntent},
+            retained.outerRevision, problem);
+        }
+        await assertScope(value, scope);
+        const original = submission.observe(observation(value, scope));
+        if (original === undefined) fail('ClientSubmittedIntentCustodyLost');
+        return projectAttempt(value, 'recorded', await observeOutcome(value, scope, original));
+      }
       await assertScope(value, scope);
       const candidate = Object.freeze(own(value, preparedSubmission(copyRequest(value, {requestId}), prepared)));
       if (admitPreparedSubmission !== undefined && admitPreparedSubmission(candidate) !== undefined) {

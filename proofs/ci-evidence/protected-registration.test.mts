@@ -3,35 +3,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
-// @ts-expect-error TS7016: The session input encoder is maintained in JavaScript.
 import {encode} from '../bounded-session/action-inputs.mjs';
-// @ts-expect-error TS7016: The Git action inputs and blob parser are maintained in JavaScript.
 import {gitTree} from './inputs.mjs';
 import {catalogPath, readCatalog, initialRegistrationRevision, protectedRegistrationRevision,
-// @ts-expect-error TS7016: The action-catalog validator is maintained in JavaScript.
-  preserveProtectedActions} from './actions.mjs';
-// @ts-expect-error TS7016: The action-application verifier is maintained in JavaScript.
+  preserveProtectedActions, type Action} from './actions.mjs';
 import {checkApplications} from './applications.mjs';
-// @ts-expect-error TS7016: The CI execution recipe validator is maintained in JavaScript.
 import {checkExecutionRecipes, executionRecipes} from './execution-recipes.mjs';
 
-type Action = {
-  id: string;
-  command: string[];
-  target: string;
-  profile: string;
-  premises: string[];
-  minimumUnits: number;
-  dependencies: string[];
-};
-type Catalog = Readonly<{actions: Action[]}>;
+type Catalog = ReturnType<typeof readCatalog>;
 
-type Recipe = Readonly<{action: Action}>;
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const protectedTree = gitTree(root, protectedRegistrationRevision);
 const protectedCatalog = JSON.parse(protectedTree.read(catalogPath).toString('utf8')) as Catalog;
-const current = readCatalog() as Catalog;
+const current = readCatalog();
 const bridge = ['events-model', 'events-connection-js', 'events-connection-wasm', 'events-connection-native'];
 
 test('the actual pinned main catalog protects all 30 published descriptors and permits additive obligations', () => {
@@ -44,7 +29,7 @@ test('the actual pinned main catalog protects all 30 published descriptors and p
 
 test('an edited recipe/catalog pair cannot delete all four published Bridge obligations', () => {
   const removed = {...current, actions: current.actions.filter(action => !bridge.includes(action.id))};
-  const recipes = (executionRecipes() as Recipe[]).filter(recipe => !bridge.includes(recipe.action.id));
+  const recipes = executionRecipes().filter(recipe => !bridge.includes(recipe.action.id));
   // A matching edited pair is insufficient. The former bootstrap missed this.
   assert.equal(checkExecutionRecipes(removed, recipes).length, 26);
   const initial = JSON.parse(gitTree(root, initialRegistrationRevision).read(catalogPath).toString('utf8')) as Catalog;
@@ -66,7 +51,8 @@ test('the actual application entrance rejects omissions and weakened Bridge desc
   let transport = 0, proofs = 0;
   for (const catalog of candidates) {
     const tree = {...protectedTree, read: (path: string) => path === catalogPath ? Buffer.from(encode(catalog)) : protectedTree.read(path)};
-    await assert.rejects(checkApplications({root, context: {candidateRevision: candidate}, runtime: {},
+    await assert.rejects(checkApplications({root, context: {candidateRevision: candidate, repository: 'actql/actql', repositoryId: 1, workflowId: 2},
+      runtime: {unresolved: ['protected inventory fixture']},
       protectedRevision: protectedRegistrationRevision, entries: [],
       treeAt: (revision: string) => revision === candidate ? tree : protectedTree,
       request: async () => {transport++; assert.fail('No transport for removed/changed obligations');},

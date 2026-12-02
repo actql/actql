@@ -8197,7 +8197,8 @@
             "kind",
             "cleanup",
             "task_locators",
-            "review_bytes"
+            "review_bytes",
+            "first_journal_bytes"
           ]
         },
         {
@@ -30524,7 +30525,8 @@
             "_sample_stamp",
             "_closed_read",
             "_lend_journal_facts",
-            "_additional_fences"
+            "_retain_task_points",
+            "_effect_points"
           ]
         },
         {
@@ -30615,10 +30617,11 @@
           "parameters": [
             "self",
             "operation",
-            "journal_fences",
+            "effect_points",
             "_sample_stamp",
             "_closed_read",
-            "_lend_journal_facts"
+            "_lend_journal_facts",
+            "_retain_task_points"
           ]
         },
         {
@@ -30642,7 +30645,7 @@
           "parameters": [
             "self",
             "operation",
-            "journal_fences",
+            "effect_points",
             "_lend_journal_facts"
           ]
         },
@@ -34505,7 +34508,8 @@
           "parameters": [
             "self",
             "kind",
-            "payload"
+            "payload",
+            "first_journal_bytes"
           ]
         },
         {
@@ -61122,6 +61126,14 @@
         },
         {
           "async": false,
+          "name": "InstalledLocalHost/_read_original_reference/inspect",
+          "parameters": [
+            "consume",
+            "closed"
+          ]
+        },
+        {
+          "async": false,
           "name": "InstalledLocalHost/_read_original_reference/observe",
           "parameters": [
             "current"
@@ -61231,6 +61243,14 @@
           "name": "InstalledLocalHost/_record_original_effect_file_journal/inspect",
           "parameters": [
             "reader"
+          ]
+        },
+        {
+          "async": false,
+          "name": "InstalledLocalHost/_record_original_effect_file_journal/inspect_publication",
+          "parameters": [
+            "reader",
+            "consume"
           ]
         },
         {
@@ -63985,6 +64005,7 @@
             "InstalledLocalHost/_has_live_original_run_reference",
             "InstalledLocalHost/_lookup_original_submission",
             "InstalledLocalHost/_read_original_reference",
+            "InstalledLocalHost/_read_original_reference/inspect",
             "InstalledLocalHost/_read_original_reference/observe",
             "InstalledLocalHost/_reserve_original_result_read",
             "InstalledLocalHost/_open_ordinary_saved",
@@ -65802,6 +65823,7 @@
             "InstalledLocalHost/_record_original_effect_file_journal/assemble",
             "InstalledLocalHost/_record_original_effect_file_journal/assemble/prepare",
             "InstalledLocalHost/_record_original_effect_file_journal/inspect",
+            "InstalledLocalHost/_record_original_effect_file_journal/inspect_publication",
             "InstalledLocalHost/_record_original_effect_file_journal/transfer",
             "InstalledLocalHost/_record_original_effect_file_response",
             "InstalledLocalHost/_resolve_original_effect",
@@ -73039,9 +73061,7 @@
             "namespace",
             "fences",
             "physical_current",
-            "row_current",
-            "_retain_task_points",
-            "_effect_points"
+            "row_current"
           ],
           "async": false
         },
@@ -73217,7 +73237,6 @@
             "_journal_projection",
             "_journal_prewrite",
             "_sdk_first_evidence",
-            "_effect_points",
             "_publication_index_ordinal",
             "_publication_project"
           ],
@@ -73726,6 +73745,8 @@
             "current",
             "_sample_stamp",
             "_installation_read",
+            "_retain_task_points",
+            "_effect_points",
             "_read_fence"
           ],
           "async": false
@@ -73757,9 +73778,7 @@
             "namespace",
             "current",
             "before_lookup",
-            "_before_row",
-            "_retain_task_points",
-            "_effect_points"
+            "_before_row"
           ],
           "async": false
         },
@@ -73912,7 +73931,6 @@
             "inspect",
             "current",
             "before_commit",
-            "_effect_points",
             "_publication_index_ordinal"
           ],
           "async": false
@@ -74080,7 +74098,8 @@
           "parameters": [
             "packet",
             "start",
-            "first_evidence"
+            "first_evidence",
+            "first_journal"
           ],
           "async": false
         },
@@ -87848,10 +87867,27 @@
       ]
     },
     {
-      "module": "scripts/check-python-local-core.mjs",
-      "sha256": "812ab5856068af641d67294968c87e45bde2ac2290777e2d68e000b0bada2dd0",
+      "module": "scripts/check-python-local-core.mts",
+      "sha256": "633531b48742bdbdbf44e6aa705c8cfd7698f7187b677050f55c19fe951ad1be",
       "exports": [],
-      "operations": [],
+      "operations": [
+        {
+          "name": "run",
+          "parameters": [
+            "command: string",
+            "args: readonly string[]",
+            "timeout = 60000"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "run/hash",
+          "parameters": [
+            "path: string"
+          ],
+          "result": null
+        }
+      ],
       "imports": [
         "./local-checks-guard.mjs",
         "node:assert/strict",
@@ -87871,7 +87907,9 @@
       "contracts": [
         {
           "operations": [
-            "<module>"
+            "<module>",
+            "run",
+            "run/hash"
           ],
           "exports": [],
           "attributes": {
@@ -87881,7 +87919,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87891,7 +87929,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87901,7 +87939,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87911,7 +87949,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87921,7 +87959,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87931,7 +87969,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87941,7 +87979,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87951,7 +87989,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -87961,7 +87999,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -106394,7 +106432,7 @@
     },
     {
       "module": "src/run_publication_host/client_saved_submission_public_view.mbt",
-      "sha256": "a6b5fe3c34abf04479bff88a72b64c511e768580bfe5e12896a0e74b8287084f",
+      "sha256": "c38117f8a95d10f89a75eb41b61c0aeba55a3ceac67cf547edbe54ef82a54b83",
       "exports": [],
       "operations": [
         {
@@ -106403,7 +106441,7 @@
         },
         {
           "name": "client_saved_submission_preparation_failure_body",
-          "declaration": "client_saved_submission_preparation_failure_body ( value : ClientSavedSubmissionSnapshot , intent : ClientSubmittedIntent , problem : ( String , String ) , ) - > Result [ Bytes , ClientSavedSubmissionViewIssue ]"
+          "declaration": "client_saved_submission_preparation_failure_body ( value : ClientSavedSubmissionSnapshot , intent : ClientSubmittedIntent , problem : ( String , String ) , before_construction ? : ( ( Int , Int , Int ) - > Result [ Unit , ClientJournalEncodingIssue , ] ) ?"
         }
       ],
       "role": "common-semantics",

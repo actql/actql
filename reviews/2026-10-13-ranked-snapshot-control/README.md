@@ -1,5 +1,7 @@
 # Catalog-backed score fusion at the ordinary text entry
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-ranked-snapshot-control/prepared-checks.mjs) refer to the linked historical revision.
+
 Base: `66c3d9ff1723f0dacde5b9c861f4cf4ab09bdf66`. This closes a
 Frontend connection in the adopted F05 max/weighted_sum ranking requirement.
 It does not add a score evaluator, acquisition owner, declaration adapter,

@@ -140,12 +140,13 @@ static int inspection_close_descriptor(int *descriptor, int *close_errno) {
  * working storage. This descriptor has its own one-shot close responsibility. */
 static char *inspection_command_directory_path(
     actql_journal_inspection *owner, const char *path) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__)
   if (owner->path_close_errno || owner->path_descriptor >= 0) return NULL;
   owner->path_descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (owner->path_descriptor < 0) return NULL;
-  struct statfs filesystem;
   char *resolved = NULL;
+#ifdef __APPLE__
+  struct statfs filesystem;
   if (fstatfs(owner->path_descriptor, &filesystem) == 0 &&
       !(filesystem.f_flags & MNT_UNION) &&
       memcmp(filesystem.f_fstypename, "apfs", sizeof("apfs")) == 0) {
@@ -176,6 +177,30 @@ static char *inspection_command_directory_path(
       }
     }
   }
+#else
+  char descriptor[64];
+  int length = snprintf(descriptor, sizeof(descriptor), "/proc/self/fd/%d",
+    owner->path_descriptor);
+  if (length > 0 && (size_t)length < sizeof(descriptor)) {
+    resolved = malloc(PATH_MAX);
+    if (resolved != NULL) {
+      ssize_t bytes = readlink(descriptor, resolved, PATH_MAX);
+      struct stat original, current;
+      if (bytes <= 0 || bytes >= PATH_MAX || resolved[0] != '/') {
+        free(resolved);
+        resolved = NULL;
+      } else {
+        resolved[bytes] = 0;
+        if (fstat(owner->path_descriptor, &original) != 0 ||
+            lstat(resolved, &current) != 0 || !S_ISDIR(current.st_mode) ||
+            original.st_dev != current.st_dev || original.st_ino != current.st_ino) {
+          free(resolved);
+          resolved = NULL;
+        }
+      }
+    }
+  }
+#endif
   if (!inspection_close_descriptor(&owner->path_descriptor,
       &owner->path_close_errno)) {
     free(resolved);

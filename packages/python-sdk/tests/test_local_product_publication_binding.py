@@ -21,7 +21,8 @@ class ProductPublicationBindingTests(unittest.TestCase):
         with TemporaryDirectory(prefix='actql-sdk-binding-') as directory:
             fixture, (host, core, run, events, _) = self.host(directory)
             host._configure_original_compute(run)
-            self.assertLess(events.index((9, 'confirm_sdk_publication')), events.index((7, 'produce')))
+            self.assertLess(events.index((9, 'confirm_sdk_publication')),
+                            events.index((7, 'stage_sdk_start')))
             self.assertEqual((fixture.row(host).payload, fixture.row(host).generation), (start_fixture.CLAIM, 3))
             original, output = host._publication_bindings[0]
             self.assertIs(original, run)

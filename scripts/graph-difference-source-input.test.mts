@@ -46,7 +46,7 @@ test('Delta expectations retain separate parallel identities and complete contra
 });
 
 test('ordinary packed corpus and narrow consumer retain the same authored Delta cases', () => {
-  const consumer = readFileSync('scripts/fixtures/packed-public-query.mjs', 'utf8');
+  const consumer = readFileSync('scripts/fixtures/packed-public-query.mts', 'utf8');
   assert.ok(consumer.includes('graphDifferenceOnly ? {successes: graphDifferenceSourceSuccesses, refusals: graphDifferenceSourceRefusals}'));
   assert.ok(consumer.includes('scopeInputs.successes.push(...graphDifferenceSourceSuccesses)'));
   assert.ok(consumer.includes('scopeInputs.refusals.push(...graphDifferenceSourceRefusals)'));

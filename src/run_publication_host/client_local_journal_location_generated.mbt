@@ -48,3 +48,11 @@ const CLIENT_LOCAL_RUN_ID_INDEX_NAMESPACE : String = "client_run_id_index"
 fn client_local_run_id_index_ambiguous_body() -> Bytes {
   b"ambiguous"
 }
+
+///|
+const CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE : String = "client_run_reference_index"
+
+///|
+fn client_local_run_reference_index_ambiguous_body() -> Bytes {
+  b"ambiguous"
+}
