@@ -193,14 +193,18 @@ fn[I] prepare_request_model_compilation_owned(
         Err(_) => return Err(Preparation(ForeignOriginal))
         Ok(_) => ()
       }
-      let result = prepare_request_compilation_owned(
-        owner,
-        input,
-        prepared,
-        manifests,
-        compilation_limits,
-        reserve_invocation_metadata~,
-      )
+      let result = Ok(
+        prepare_request_compilation_owned(
+          owner,
+          input,
+          prepared,
+          manifests,
+          compilation_limits,
+          reserve_invocation_metadata~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
       match result {
         Err(issue) => return Err(issue)
         Ok(@publication_host.Tasks(compilation)) => {
@@ -325,17 +329,18 @@ fn[I] prepare_request_models_compilation_owned(
         Err(_) => return Err(Preparation(ForeignOriginal))
         Ok(_) => ()
       }
-      match
-        prepare_request_compilation_owned(
-          owner,
-          input,
-          prepared,
-          manifests,
-          compilation_limits,
-          reserve_invocation_metadata~,
-        ) {
-        Err(issue) => Err(issue)
-        Ok(@publication_host.Tasks(compilation)) => {
+      let compiled = prepare_request_compilation_owned(
+        owner,
+        input,
+        prepared,
+        manifests,
+        compilation_limits,
+        reserve_invocation_metadata~,
+      ) catch {
+        issue => return Err(issue)
+      }
+      match compiled {
+        @publication_host.Tasks(compilation) => {
           owner.phase = if reserve_invocation_metadata {
             ModelPlanReserved
           } else {

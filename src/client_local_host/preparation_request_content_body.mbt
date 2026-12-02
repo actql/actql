@@ -280,15 +280,16 @@ fn[I] prepare_request_serialization_compilation_owned(
         Err(_) => return Err(Preparation(ForeignOriginal))
         Ok(_) => ()
       }
-      match
-        prepare_request_compilation_owned(
-          owner, input, prepared, manifests, compilation_limits,
-        ) {
-        Ok(@publication_host.Tasks(compilation)) => {
+      let compiled = prepare_request_compilation_owned(
+        owner, input, prepared, manifests, compilation_limits,
+      ) catch {
+        issue => return Err(issue)
+      }
+      match compiled {
+        @publication_host.Tasks(compilation) => {
           owner.phase = ContentPlanReserved
           Ok(compilation)
         }
-        Err(issue) => Err(issue)
         _ => Err(Preparation(ForeignOriginal))
       }
     },
