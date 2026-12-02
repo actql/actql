@@ -8,6 +8,15 @@ struct ClientLocalNodeInferFirstWriteMaterials {
 }
 
 ///|
+/// The Source admission carries its original Task into the first local Write.
+struct ClientLocalNodeCapturedTaskFirstWriteMaterials {
+  original : ClientCapturedTaskRunMaterials
+  publication_policy : String
+  cid : String
+  rows : Array[(String, Bytes)]
+}
+
+///|
 pub fn client_local_node_infer_first_write_matches_run(
   material : ClientCapturedInferRunMaterials,
   prepared : PreparedClientProgram,
@@ -31,8 +40,66 @@ pub fn prepare_client_local_node_infer_first_write_materials(
   fund : (Int64, Int64) -> Bool,
   current : () -> Bool,
 ) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue] {
+  prepare_client_local_node_task_material_rows(
+    material,
+    material.request,
+    material.compiled,
+    material.wire,
+    fund,
+    current,
+  ).map(result => {
+    let (captured, rows) = result
+    {
+      original: material,
+      publication_policy: captured.publication_policy_originals,
+      cid: captured.cid,
+      rows,
+    }
+  })
+}
+
+///|
+/// The same construction owns the captured Task policy and material chunks.
+pub fn prepare_client_local_node_captured_task_first_write_materials(
+  material : ClientCapturedTaskRunMaterials,
+  fund : (Int64, Int64) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  ClientLocalNodeCapturedTaskFirstWriteMaterials,
+  ClientJournalEncodingIssue,
+] {
+  prepare_client_local_node_task_material_rows(
+    material,
+    material.request,
+    material.compiled,
+    material.wire,
+    fund,
+    current,
+  ).map(result => {
+    let (captured, rows) = result
+    {
+      original: material,
+      publication_policy: captured.publication_policy_originals,
+      cid: captured.cid,
+      rows,
+    }
+  })
+}
+
+///|
+fn[Material] prepare_client_local_node_task_material_rows(
+  material : Material,
+  request : ClientRequestIdentity,
+  compiled : ClientCompiledRun,
+  wire : String,
+  fund : (Int64, Int64) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  (ClientTaskMaterialsOriginal[Material], Array[(String, Bytes)]),
+  ClientJournalEncodingIssue,
+] {
   guard current() &&
-    client_task_material_original_construction_capacity(material.wire)
+    client_task_material_original_construction_capacity(wire)
     is Some((retained, scratch)) &&
     fund(retained, scratch) &&
     current() else {
@@ -46,7 +113,6 @@ pub fn prepare_client_local_node_infer_first_write_materials(
     }
     fund(retained, scratch) && current()
   }
-  let compiled = material.compiled
   let collection : ClientRunPolicyCollectionFunding? = if prepared_client_acquisition_count(
       compiled.owner,
     ) ==
@@ -69,8 +135,8 @@ pub fn prepare_client_local_node_infer_first_write_materials(
   let captured = match
     capture_client_task_materials_original(
       material,
-      client_request_scope_cid(material.request),
-      material.wire,
+      client_request_scope_cid(request),
+      wire,
       () => {
         // Fund the source-free checked policy admission before packet encoding.
         if collection is None {
@@ -112,7 +178,7 @@ pub fn prepare_client_local_node_infer_first_write_materials(
   // byte arrays and row carriers coexist with the funded original chunk text.
   let count = chunks.length().to_int64()
   let bytes = @scalar.admit_utf8_length(
-    material.wire,
+    wire,
     @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
   ).unwrap()
   guard @execution.preparation_representation_cost({
@@ -128,10 +194,5 @@ pub fn prepare_client_local_node_infer_first_write_materials(
     return Err(CapacityExceeded)
   }
   let rows = chunks.map(chunk => (chunk.0, @utf8.encode(chunk.1)))
-  Ok({
-    original: material,
-    publication_policy: captured.publication_policy_originals,
-    cid: captured.cid,
-    rows,
-  })
+  Ok((captured, rows))
 }

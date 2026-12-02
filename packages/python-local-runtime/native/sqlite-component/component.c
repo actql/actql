@@ -14,6 +14,7 @@
 #include "api.h"
 #include "owned_capacity.h"
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdalign.h>
 #include <stdatomic.h>
 #include <unistd.h>
@@ -133,13 +134,21 @@ struct component_shared_wal {
     uint64_t inode;
     size_t bytes;
     size_t mapped;
+    pthread_t map_thread;
+    int map_active;
 };
 
 static component_shared_wal *component_shared_wals;
 static component_shared_map *component_shared_maps;
-/* The upstream VFS opens and extends the SHM file inside xShmMap. Only this
- * selected call can associate the resulting syscall with its original DB. */
-static _Thread_local component_shared_wal *component_map_owner;
+/* The descriptor mutex protects the live xShmMap loan on each original WAL.
+ * The VFS opens and extends SHM inside that call, so only its thread may
+ * associate the resulting mmap with the selected database. */
+static component_shared_wal *component_map_owner_locked(pthread_t thread) {
+    for (component_shared_wal *owner = component_shared_wals; owner != NULL; owner = owner->next) {
+        if (owner->map_active && pthread_equal(owner->map_thread, thread)) return owner;
+    }
+    return NULL;
+}
 
 /* Called with the descriptor mutex held. A second connection in this same
  * component must not share an inode and map under an unselected method table. */
@@ -156,9 +165,14 @@ static int component_shared_wal_open_conflict(int fd) {
 
 static void *component_map_shared_wal(void *address, size_t length, int protection,
                                       int flags, int fd, off_t offset) {
-    component_shared_wal *owner = component_map_owner;
-    if (owner == NULL) return mmap(address, length, protection, flags, fd, offset);
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    component_shared_wal *owner = component_map_owner_locked(pthread_self());
+    if (owner == NULL) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return mmap(address, length, protection, flags, fd, offset);
+    }
     if (owner->file->pShm == NULL || owner->file->pShm->pShmNode->hShm != fd || fd < 0) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
         errno = EIO;
         return MAP_FAILED;
     }
@@ -166,9 +180,11 @@ static void *component_map_shared_wal(void *address, size_t length, int protecti
     if (offset < 0 || (uint64_t)offset > owner->bytes ||
         length == 0 || length > owner->bytes - (size_t)offset ||
         length > owner->bytes - owner->mapped) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
         errno = ENOMEM;
         return MAP_FAILED;
     }
+    sqlite3_mutex_leave(component_descriptor_mutex);
     component_shared_map *child = sqlite3_malloc(sizeof(*child));
     if (child == NULL) {
         errno = ENOMEM;
@@ -224,16 +240,31 @@ static int component_admit_shared_wal_map(sqlite3_file *file, int index, int siz
                                          int extend, void volatile **output) {
     *output = NULL;
     component_shared_wal *owner = (component_shared_wal *)file->pMethods;
-    if (index < 0 || size != 32768 || component_map_owner != NULL ||
-        owner->file != (unixFile *)file) return SQLITE_IOERR_SHMMAP;
+    if (index < 0 || size != 32768) return SQLITE_IOERR_SHMMAP;
     sqlite3_int64 regions = unixShmRegionPerMap();
     sqlite3_int64 required = (((sqlite3_int64)index + regions) / regions) * regions * size;
+    pthread_t thread = pthread_self();
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    if (owner->file != (unixFile *)file || owner->map_active ||
+        component_map_owner_locked(thread) != NULL) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return SQLITE_IOERR_SHMMAP;
+    }
     /* The original function can grow the sidecar before mmap. Reject here,
      * including SQLite's ordinary read probe requesting a mapping. */
-    if (required > INT_MAX || (size_t)required > owner->bytes) return SQLITE_FULL;
-    component_map_owner = owner;
+    if (required > INT_MAX || (size_t)required > owner->bytes) {
+        sqlite3_mutex_leave(component_descriptor_mutex);
+        return SQLITE_FULL;
+    }
+    owner->map_thread = thread;
+    owner->map_active = 1;
+    sqlite3_mutex_leave(component_descriptor_mutex);
+
     int result = owner->original_methods->xShmMap(file, index, size, extend, output);
-    component_map_owner = NULL;
+
+    sqlite3_mutex_enter(component_descriptor_mutex);
+    owner->map_active = 0;
+    sqlite3_mutex_leave(component_descriptor_mutex);
     return result;
 }
 
@@ -320,7 +351,7 @@ static int component_retire_shared_wal_impl(void **selected) {
         sqlite3_mutex_leave(component_descriptor_mutex);
         return ACTQL_SQLITE_COMPONENT_INVALID;
     }
-    if (owner->file != NULL || owner->mapped != 0 || component_descriptor_unknown) {
+    if (owner->file != NULL || owner->map_active || owner->mapped != 0 || component_descriptor_unknown) {
         sqlite3_mutex_leave(component_descriptor_mutex);
         return ACTQL_SQLITE_COMPONENT_BUSY;
     }

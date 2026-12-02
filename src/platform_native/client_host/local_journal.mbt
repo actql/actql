@@ -61,17 +61,6 @@ fn NativeLocalAdoptionSession::journal_filename(
 }
 
 ///|
-fn NativeLocalAdoptionSession::prepare_journal_file(
-  self : NativeLocalAdoptionSession,
-  crypto : @crypto.Library,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
-) -> Result[(@filesystem.NativeFileOwnership, Bytes), NativeLocalAdoptionIssue] {
-  self
-  .prepare_journal_file_original(crypto, construction~)
-  .map(original => (original.ownership, original.journal_custody))
-}
-
-///|
 fn NativeLocalAdoptionSession::prepare_journal_file_original(
   self : NativeLocalAdoptionSession,
   crypto : @crypto.Library,
@@ -206,18 +195,21 @@ fn NativeLocalAdoptionSession::open_journal_selected(
   if self.canonical_journal is Some(_) {
     return Err(InvalidInput)
   }
-  let (ownership, adoption_body) = match self.prepare_journal_file(crypto) {
+  let file = match self.prepare_journal_file_original(crypto) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let first = match self.prepare_journal_marker(ownership, adoption_body) {
+  let ownership = file.ownership
+  let marker = match
+    self.observe_journal_marker(ownership, file.journal_custody) {
     Err(issue) => return Err(issue)
-    Ok(true) => true
-    // The existing-only SQLite entrance cannot initialize missing schema or
-    // keys. Its fixed adoption/epoch anchors are checked before any command.
-    // Copying and auditing all historical rows is an explicit recovery task.
-    Ok(false) => false
+    Ok(value) => value
   }
+  let selection = match self.select_journal_adoption(file, marker) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let first = selection is @host.InitializeOriginal(_)
   if !first && (initial_signing is Some(_) || initial_policy is Some(_)) {
     return Err(AmbiguousInitialization)
   }
@@ -241,8 +233,7 @@ fn NativeLocalAdoptionSession::open_journal_selected(
     database,
     crypto,
     ownership,
-    adoption_body,
-    first,
+    selection,
     ttl_ms,
     max_records,
     signing,
@@ -263,8 +254,7 @@ fn NativeLocalAdoptionSession::bind_journal(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   ownership : @filesystem.NativeFileOwnership,
-  adoption_body : Bytes,
-  first : Bool,
+  selection : @host.ClientLocalJournalAdoptionSelection,
   ttl_ms : Double,
   max_records : Int,
   signing : Array[NativeLocalSigningInstallationSelection],
@@ -272,6 +262,8 @@ fn NativeLocalAdoptionSession::bind_journal(
   initial_policy : @host.ClientLocalSigningBootstrapPolicy?,
   max_retained_intent_bytes? : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
+  let adoption_body = native_journal_adoption_row(selection).row.body
+  let first = selection is @host.InitializeOriginal(_)
   let initial = match (initial_signing, initial_policy) {
     (None, None) => None
     (Some(material), Some(policy)) if first =>
@@ -288,8 +280,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     self.bind_journal_sqlite_originals(
       database,
       crypto,
-      adoption_body,
-      first,
+      selection,
       initial,
       ttl_ms,
       max_records,

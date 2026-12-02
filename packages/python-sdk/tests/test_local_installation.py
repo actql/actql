@@ -21,13 +21,17 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
 
 
-def journal_genesis_fixture(authentication_key):
+def first_journal_write_fixture(authentication_key, settings, files, adoption):
     rows = [(EPOCH_NAMESPACE, EPOCH_POINT, epoch_body(authentication_key)),
             ('client_cancel_custody', 'issued', b'0'), ('client_run_custody', 'issued', b'0'),
             ('client_submitted_intent_usage', 'retained', b'0:0'),
             ('client_submitted_intent_custody', 'issued', b'0'),
             ('client_submission_name_custody', 'issued', b'0'),
             ('client_submission_name_custody', 'retained', b'0')]
+    rows.append(('client_local_settings', 'manifest', settings))
+    rows.extend(('client_local_settings', 'file:' + file['name'], file['body'].encode())
+                for file in files)
+    rows.append(('client_local_adoption', 'adoption', adoption))
     packet = bytearray(pack('<II', len(rows), 0))
     for namespace, key, body in rows:
         namespace, key = namespace.encode(), key.encode()
@@ -48,6 +52,7 @@ class OriginalLocalInstallationTests(unittest.TestCase):
         calls = []
         outputs = {}
         projections = {}
+        first_settings = {}
         # Independent opaque material, not an assertion of Account/Policy
         # validation. The real Core must still perform its own admission.
         packet = {name: '{"original":"e\u0301\\r\\n","null":null}' for name in (
@@ -71,8 +76,15 @@ class OriginalLocalInstallationTests(unittest.TestCase):
             if family == 'original' and name == 'produce':
                 original, kind = projections[args[0]]
                 received = source(original)
-                if kind == 9:
-                    outputs[args[0]] = journal_genesis_fixture(received)
+                if kind & 31 == 9:
+                    key, initialization, settings, *physical, configuration_bytes, journal_bytes = unpack_from(
+                        '<32sIIQQQQqQQqII', received)
+                    self.assertEqual(len(received), 112 + configuration_bytes + journal_bytes)
+                    self.assertIn(initialization, outputs)
+                    self.assertEqual(physical[-1], 0)
+                    manifest, files = first_settings.pop(settings)
+                    outputs[args[0]] = first_journal_write_fixture(
+                        key, manifest, files, received[112 + configuration_bytes:])
                     return 0
                 if kind == 10:
                     flags, minimum, sample, key = unpack_from('<Iqq32s', received)
@@ -82,10 +94,15 @@ class OriginalLocalInstallationTests(unittest.TestCase):
                     outputs[args[0]] = pack('<q32s', clock, key) + (replacement or b'')
                     return 0
                 fields = json.loads(received)
+                first = kind == 4 and fields.pop('first_write')
+                if kind == 1:
+                    fields.pop('retained_sdk', None)
                 # Canonical transport only for the independent scalar double.
                 # No Scope, Allow, Run, publication or ACK is emitted here.
                 body = json.dumps(fields if kind == 1 else {'kind': kind, 'fields': fields}, ensure_ascii=False,
                                   sort_keys=True, separators=(',', ':'))
+                if first:
+                    first_settings[args[0]] = body.encode(), fields['files']
                 outputs[args[0]] = encode({'body': body, 'cid': 'sha256:' + hashlib.sha256(body.encode()).hexdigest()})
                 return 0
             if name == 'length':

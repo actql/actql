@@ -288,6 +288,49 @@ pub fn validate_client_submitted_retained_run(
 }
 
 ///|
+/// The original admission either opens the Saved observation sequence or,
+/// for retained-capable legacy policies, owns no such observation.
+pub(all) enum ClientFirstRunReadyObservation {
+  InitializeSavedObservation
+  WithoutSavedObservation
+}
+
+///|
+/// Project the Ready CAS for an already selected original admission. The
+/// caller has matched the preparing predecessor and entered its original
+/// current-authority Write. The admission revision comes from that Run.
+pub fn prepare_client_first_run_ready_mutation(
+  reference : ClientSubmissionReferenceRecord,
+  intent : ClientSubmittedIntent,
+  admission : (ClientRequestIdentity, String, Int64),
+  preparing_revision : Int64,
+  observation : ClientFirstRunReadyObservation,
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
+) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
+  let initial : (Int64, String?)? = match observation {
+    InitializeSavedObservation => Some((0L, None))
+    WithoutSavedObservation => None
+  }
+  client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some(admission),
+    run_state_observation=initial,
+    before_construction~,
+  ).map(body => {
+    target: {
+      namespace_name: "client_submitted_intents",
+      key: client_submission_reference_record_request_id(reference),
+    },
+    expected_revision: Some(preparing_revision),
+    body,
+  })
+}
+
+///|
 // Reuse the preserving parser's own completed measurements. Literal JSON has
 // different number semantics, so it is deliberately not substituted here.
 fn restore_observed_client_submitted_intent(

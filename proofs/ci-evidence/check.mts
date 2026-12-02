@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-// @ts-expect-error TS7016: The signed Git input reader is still authored in JavaScript.
 import {hash} from './inputs.mjs';
 
 const names = ['checker_sound', 'checker_complete', 'scope_and_kind_preserved',

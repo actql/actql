@@ -29,7 +29,7 @@ class StoreReconciliationTests(unittest.TestCase):
     request_key = 'namespace:20:publication_contract:' + request_ref.decode()
     attempt_key = 'namespace:20:publication_contract:' + attempt_ref.decode()
 
-    def bridge(self, root, reader, store, *, populate=True):
+    def bridge(self, root, reader, store, *, omit=()):
         helper = original_fixture.ReaderFactsTests()
         core, record, publisher, projection, facts, calls, state, metadata = helper.bridge(root, reader, result=0, binding_index=0)
         facts.validate()
@@ -91,9 +91,9 @@ class StoreReconciliationTests(unittest.TestCase):
         for transfer in transfers:
             transfer.reserve()
         originals = helper.original(store)
-        if populate:
-            for key, raw in ((self.scope_key, self.ref), (self.index_key, self.index),
-                             (self.request_key, self.request), (self.attempt_key, self.attempt)):
+        for key, raw in ((self.scope_key, self.ref), (self.index_key, self.index),
+                         (self.request_key, self.request), (self.attempt_key, self.attempt)):
+            if key not in omit:
                 store.compare_exchange(key, None, raw)
         caller = OriginalStoreReconciliation(projection, (facts,), store, originals, publisher, *transfers)
         return core, record, projection, facts, transfers, caller, calls, state, packets
@@ -197,7 +197,7 @@ class StoreReconciliationTests(unittest.TestCase):
         helper = original_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final), TemporaryDirectory() as directory, helper.store(Path(directory)/'original.sqlite') as store:
             reader = helper.transfer_ready(root, final)
-            _, _, _, _, transfers, caller, calls, state, packets = self.bridge(root, reader, store, populate=False)
+            _, _, _, _, transfers, caller, calls, state, packets = self.bridge(root, reader, store, omit=(self.scope_key,))
             # A foreign scope entry is not adopted and is not an execution grant.
             store.compare_exchange('namespace:12:public_index:'+'a'*64, None, self.ref)
             caller.prepare()
@@ -260,12 +260,15 @@ class StoreReconciliationTests(unittest.TestCase):
 
     def test_missing_index_or_dependent_body_is_not_scoped_absence_or_query_failed(self):
         helper = original_fixture.ReaderFactsTests()
-        for missing in (self.index_key, self.request_key, self.attempt_key):
+        for missing, message in (
+                (self.index_key, 'Original stored index body is missing'),
+                (self.request_key, 'Original stored publication contract is missing'),
+                (self.attempt_key, 'Original stored publication contract is missing')):
             with self.subTest(missing=missing), helper.file() as (_, root, _, final), TemporaryDirectory() as directory, helper.store(Path(directory)/'original.sqlite') as store:
                 reader = helper.transfer_ready(root, final)
-                _, _, projection, _, transfers, caller, calls, state, packets = self.bridge(root, reader, store)
-                store._connection.execute('DELETE FROM core_bytes WHERE key=?', (missing,))
-                with self.assertRaises(LocalStorageError):
+                _, _, projection, facts, transfers, caller, calls, state, packets = self.bridge(
+                    root, reader, store, omit=(missing,))
+                with self.assertRaisesRegex(LocalStorageError, message):
                     caller.prepare()
                 self.assertFalse(any(b'"kind":"not_found"' in raw or b'"kind":"query_failed"' in raw for _, raw in packets))
                 self.assertIsNone(transfers[1].pending_input)
@@ -274,6 +277,7 @@ class StoreReconciliationTests(unittest.TestCase):
                 state['borrow'] = False
                 self.assertTrue(projection.retire_outputs())
                 self.assertTrue(all(t.close() for t in reversed(transfers)))
+                self.assertTrue(facts.close())
 
     def test_scope_index_chain_and_publisher_rejection_are_original_owner_failures_not_python_match(self):
         helper = original_fixture.ReaderFactsTests()

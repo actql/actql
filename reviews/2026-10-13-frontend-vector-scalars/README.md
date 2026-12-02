@@ -1,5 +1,7 @@
 # Adopted vector scalar frontend connection
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-vector-scalars/prepared-checks.mjs) refer to the linked historical revision.
+
 This independent PR-6/F05 unit connects the four already adopted public names
 from `spec/frontend/frontend-profile-r1.json` to the existing expression Owner.
 It does not change a numerical law, add a cast, admit a new profile, or repair

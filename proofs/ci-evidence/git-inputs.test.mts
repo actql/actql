@@ -5,7 +5,6 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, writeFileSync, chmodSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-// @ts-expect-error TS7016: The Git action inputs and blob parser are maintained in JavaScript.
 import {gitTree, readBlobBatch} from './inputs.mjs';
 
 const object = (bytes: Buffer) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
@@ -50,8 +49,9 @@ test('batched reads use actual immutable Git blobs and modes, including shared b
     const revision = git(['rev-parse', 'HEAD']), tree = gitTree(root, revision);
     tree.prefetch(['two', 'empty', 'one']);
     assert.deepEqual(tree.read('one'), bytes); assert.deepEqual(tree.read('two'), bytes);
-    assert.equal(tree.entries.get('one').mode, '100644'); assert.equal(tree.entries.get('two').mode, '100755');
-    assert.equal(tree.entries.get('one').object, tree.entries.get('two').object);
+    const one = tree.entries.get('one'), two = tree.entries.get('two');
+    assert.equal(one?.mode, '100644'); assert.equal(two?.mode, '100755');
+    assert.equal(one?.object, two?.object);
     assert.equal(tree.read('empty').length, 0);
     writeFileSync(join(root, 'one'), 'uncommitted body');
     assert.deepEqual(gitTree(root, revision).read('one'), bytes);

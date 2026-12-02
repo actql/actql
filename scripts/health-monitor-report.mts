@@ -16,7 +16,7 @@ type MetricDefinition = {
   id: string;
   target: string;
   kind: string;
-  unit: string;
+  unit?: string;
   required?: boolean;
   artifactKind?: string;
   temperature?: string;
@@ -26,7 +26,7 @@ type MetricDefinition = {
 export type HealthMetric = MetricDefinition & {
   status?: string;
   reason?: string;
-  samples?: PublicLatencySample[];
+  samples?: readonly PublicLatencySample[];
   value?: number | null;
   evidence?: unknown;
   evidenceSha256?: string;
@@ -49,8 +49,9 @@ type Artifact<T = NativeInventory | PythonInventory> = {
 };
 type Verdict = {target: string; metric: string; status: string; reason: string; required?: boolean; evidence?: unknown};
 type ComparisonVerdict = Verdict & {absoluteDelta?: number; relativeDelta?: number; unit?: string};
-type Comparison = {available: boolean; comparable?: boolean; baselineId?: string | null;
-  status: string; reasons?: string[]; verdicts?: ComparisonVerdict[]};
+type Comparison = ({available: true; status: string} | {available: false; status?: string}) & {
+  comparable?: boolean; baselineId?: string | null; reason?: string; reasons?: string[]; verdicts?: ComparisonVerdict[];
+  baselineSelection?: 'explicit' | 'default'; baselinePath?: string | null; baselineSha256?: string};
 type Threshold = {warning: number; regression: number};
 type LatencyThreshold = {relative: number; absoluteMs: number};
 type Policy = {

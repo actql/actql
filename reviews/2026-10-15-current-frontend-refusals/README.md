@@ -1,5 +1,7 @@
 # Current Frontend refusal fixture repair
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-current-frontend-refusals/prepared-checks.mjs) refer to the linked historical revision.
+
 G's immutable `7b93446cd66c6d91e1bf808ed89d8296cb3139da` Wasm campaign ran
 14,216 tests: 14,214 passed and two failed. This unit fixes only the two active
 test expectations, after separately reproducing their actual outcomes on JS.
