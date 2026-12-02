@@ -19,7 +19,7 @@ test "retained large append uses the same full observed decoder without insertio
       inventory_row(append_request_id, body, revision=9L),
     ),
   ]
-  let mut decoded = 0
+  let decoded : Array[ClientSubmittedJournalConstruction] = []
   let mut constructed = 0
   let decide = observer => {
     prepare_client_submitted_journal_append(
@@ -41,8 +41,8 @@ test "retained large append uses the same full observed decoder without insertio
   }
   assert_true(decide(None) is Err(Observation("custody")))
   guard decide(
-      Some(_ => {
-        decoded += 1
+      Some(stage => {
+        decoded.push(stage)
         Ok(())
       }),
     )
@@ -51,7 +51,7 @@ test "retained large append uses the same full observed decoder without insertio
   }
   assert_eq(client_saved_submission_revision(snapshot), 9L)
   assert_eq(client_saved_submission_record(snapshot).intent, intent)
-  assert_eq(decoded, 2)
+  assert_submitted_decode_handoffs(decoded, 1)
   assert_eq(constructed, 0)
   assert_true(
     decide(Some(_ => Err(CustodyLost))) is Err(Observation("custody")),

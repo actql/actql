@@ -298,7 +298,7 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
   rows.push(
     ("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))),
   )
-  let stages = Ref(0)
+  let stages : Array[ClientSubmittedJournalConstruction] = []
   let chunk_reads = Ref(0)
   let changed = Ref(false)
   let read = (table, name) => {
@@ -315,8 +315,8 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
       read,
       _ => Ok(original),
       "custody",
-      before_construction=Some(_ => {
-        stages.val += 1
+      before_construction=Some(stage => {
+        stages.push(stage)
         Ok(())
       }),
     )
@@ -326,8 +326,9 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
     client_saved_submission_task_materials_original(snapshot),
     Some(wire),
   )
-  // Existing observed decoding admits Parse and Canonical once each.
-  assert_eq(stages.val, 2)
+  // Existing observed decoding admits Parse and Canonical once each, then
+  // hands the Canonical quote back as Retained.
+  assert_submitted_decode_handoffs(stages, 1)
   assert_eq(chunk_reads.val, 4)
   changed.val = true
   assert_true(
@@ -336,14 +337,14 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
       read,
       _ => Ok(original),
       "custody",
-      before_construction=Some(_ => {
-        stages.val += 1
+      before_construction=Some(stage => {
+        stages.push(stage)
         Ok(())
       }),
     )
     is Err("custody"),
   )
-  assert_eq(stages.val, 4)
+  assert_submitted_decode_handoffs(stages, 2)
   assert_eq(chunk_reads.val, 8)
   let before = chunk_reads.val
   assert_true(
@@ -488,7 +489,7 @@ test "retained material saved reader retains original construction and physical 
     ("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))),
   )
   let chunks = Ref(0)
-  let constructors = Ref(0)
+  let constructors : Array[ClientSubmittedJournalConstruction] = []
   let validators = Ref(0)
   let changed = Ref(false)
   let read = (table, name) => {
@@ -510,8 +511,8 @@ test "retained material saved reader retains original construction and physical 
       validate,
       "custody",
       Some(original),
-      before_construction=Some(_ => {
-        constructors.val += 1
+      before_construction=Some(stage => {
+        constructors.push(stage)
         Ok(())
       }),
     )
@@ -522,7 +523,7 @@ test "retained material saved reader retains original construction and physical 
     Some(wire),
   )
   assert_eq(chunks.val, 4)
-  assert_eq(constructors.val, 2)
+  assert_submitted_decode_handoffs(constructors, 1)
   assert_eq(validators.val, 1)
   changed.val = true
   assert_true(
@@ -532,15 +533,15 @@ test "retained material saved reader retains original construction and physical 
       validate,
       "custody",
       Some(original),
-      before_construction=Some(_ => {
-        constructors.val += 1
+      before_construction=Some(stage => {
+        constructors.push(stage)
         Ok(())
       }),
     )
     is Err("custody"),
   )
   assert_eq(chunks.val, 8)
-  assert_eq(constructors.val, 4)
+  assert_submitted_decode_handoffs(constructors, 2)
   assert_eq(validators.val, 2)
   assert_true(
     read_client_saved_submission_with_task_original(
