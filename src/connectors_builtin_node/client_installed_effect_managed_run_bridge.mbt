@@ -37,7 +37,7 @@ pub fn client_program_installed_effect_managed_plan_source_coordinates(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[
-  Array[Array[Int32]],
+  FixedArray[FixedArray[Int32]],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   let selected = match
@@ -49,7 +49,7 @@ pub fn client_program_installed_effect_managed_plan_source_coordinates(
     Ok(Some(selected)) => selected
   }
   Ok(
-    Array::makei(
+    FixedArray::makei(
       @publication_host.client_direct_acquisition_occurrence_count(selected),
       slot => {
         let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(

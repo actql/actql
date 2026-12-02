@@ -1263,13 +1263,13 @@ pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time
 pub fn client_program_direct_source_coordinates(
   prepared : @publication_host.PreparedClientProgram,
 ) -> Result[
-  Array[Array[Int32]],
+  FixedArray[FixedArray[Int32]],
   @publication_host.ClientDirectAcquisitionOccurrenceIssue,
 ] {
   @publication_host.select_client_direct_acquisition_occurrences(
     prepared, 1000000,
   ).map(value => {
-    Array::makei(
+    FixedArray::makei(
       @publication_host.client_direct_acquisition_occurrence_count(value),
       slot => {
         let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(
