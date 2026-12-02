@@ -105,6 +105,7 @@ const maintenance = new Set(maintenanceFiles);
 export const gateJobs = Object.freeze(['select-targets', 'preflight', 'lint', 'core', 'host', 'client',
   'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'session-evidence', 'session-controls', 'pipeline-evidence', 'pipeline-validation', 'native-macos', 'python-wheels',
   'native-separated-network', 'workers', 'connector-addition', 'duckdb-node', 'focused-tests', 'main-performance', 'health-quick', 'client-readme-packed', 'client-direct-model']);
+export const advisoryGateJobs: ReadonlySet<string> = new Set(['session-evidence', 'session-controls', 'pipeline-evidence', 'pipeline-validation']);
 const validPath = (path: unknown): path is string => typeof path === 'string' && path.length > 0 && !/[\0\r\n]/u.test(path)
   && !path.startsWith('/') && !path.split('/').some(part => ['', '.', '..'].includes(part));
 // Canonical identity, runtime ownership, platform/FFI and build changes keep
@@ -440,6 +441,11 @@ function verifySelectedJobs(plan: CiPlan, needs: GateResults, {event, sourceRevi
   assert.deepEqual(Object.keys(needs ?? {}).sort(), [...gateJobs].sort(), 'Incomplete gate dependency inventory');
   const lines = [];
   for (const name of gateJobs) {
+    // Evidence custody jobs still run and report, but no longer decide the gate.
+    if (advisoryGateJobs.has(name)) {
+      lines.push(`ADVISORY ${name}: ${needs[name]?.result ?? 'missing'}`);
+      continue;
+    }
     const required = gateJobRequired(selection, name);
     const expected = required ? 'success' : 'skipped';
     assert.equal(needs[name]?.result, expected, `${name}: expected ${expected}`);

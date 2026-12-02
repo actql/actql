@@ -88,10 +88,8 @@ execute product modules, infer business decisions or define another ABI table.
 Documentation and function bodies are not frozen as type signatures; unknown
 item macros, ambiguous mounts and outside-root modules refuse source coverage.
 
-The existing interface Owner checker validates these actual source facts and
-all ten responsibility references. The Rust generated binding also passes its
-original generator's read-only freshness check. This is source responsibility
-coverage, separately from actual Cargo type checking, artifact identity,
+The Rust generated binding passes its original generator's read-only freshness
+check. This is a source check, separate from actual Cargo type checking, artifact identity,
 compiled Wasm admission and Host/Run lifecycle acceptance. Tooling process
 bounds and cancellation remain with the existing verification supervisor; the
 source reader owns no business resource, permission or cleanup acknowledgment.

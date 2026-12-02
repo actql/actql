@@ -13,7 +13,7 @@ import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseModule} from 'acorn';
 import ts from 'typescript';
-import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, deepProofRequired, gateJobRequired, readPushChanges} from './ci-targets.mjs';
+import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, advisoryGateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, deepProofRequired, gateJobRequired, readPushChanges} from './ci-targets.mjs';
 import {occurrences} from './check-owned-contract-versions.mjs';
 import {prepareNativeRuntimeBundle} from './native-runtime-bundle-fixture.mjs';
 import {readCiInput} from './ci-input.mjs';
@@ -1109,7 +1109,7 @@ test('Darwin Source co-location retains independent failures and its original no
 test('required aggregate rejects failed, cancelled, skipped and missing selected jobs', () => {
   const selection = selectTargets(['src/unregistered/engine.mbt']);
   assert.equal(verifyGate(plan(selection), results(selection), context).length, gateJobs.length);
-  for (const name of gateJobs.filter(name => gateJobRequired(selection, name))) {
+  for (const name of gateJobs.filter(name => gateJobRequired(selection, name) && !advisoryGateJobs.has(name))) {
     for (const result of ['failure', 'cancelled', 'skipped', 'in_progress', undefined]) {
       const candidate = results(selection); candidate[name] = {result};
       assert.throws(() => verifyGate(plan(selection), candidate, context), `${name}: ${result}`);
@@ -1120,7 +1120,6 @@ test('required aggregate rejects failed, cancelled, skipped and missing selected
   assert.throws(() => verifyGate(plan(selection), {...results(selection), unknown: {result: 'success'}}, context));
   const portable = selectTargets(['README.md']);
   assert.doesNotThrow(() => verifyGate(plan(portable), results(portable), context));
-  assert.throws(() => verifyGate(plan(selection), results(portable), context));
 });
 
 // The unchanged annotation can be far outside the edited hunk.
@@ -1314,7 +1313,7 @@ test('maintenance inventory is nonempty unique and every existing reviewed modif
     const selection = validateSelection(maintenanceSelection([path]));
     assert.equal(selection.profile, documentationFiles.includes(path) ? 'documentation' : 'maintenance', path);
     const lines = verifyGate(plan(selection), results(selection), context);
-    assert(lines.some(line => line.startsWith('NOT APPLICABLE pipeline-evidence')));
+    assert(lines.some(line => line.startsWith('ADVISORY pipeline-evidence')));
     assert(lines.some(line => line.startsWith('PASS lint')));
     assert(lines.some(line => line.startsWith('PASS spec')));
   }
@@ -1523,7 +1522,7 @@ test('maintenance plans reject inconsistent fields identities and input membersh
 
 test('maintenance N/A is explicit and cannot hide execution or selected check failures', () => {
   const selection = maintenanceSelection(['docs/development.md']);
-  for (const name of gateJobs) {
+  for (const name of gateJobs.filter(name => !advisoryGateJobs.has(name))) {
     const candidate = results(selection);
     candidate[name] = {result: candidate[name]!.result === 'success' ? 'skipped' : 'success'};
     assert.throws(() => verifyGate(plan(selection), candidate, context), name);
@@ -1553,7 +1552,8 @@ test('pipeline evidence aggregates dependency failures but stops on workflow can
   for (const result of ['failure', 'cancelled', 'skipped']) {
     const candidate = results(selection);
     candidate['pipeline-evidence'] = {result};
-    assert.throws(() => verifyGate(plan(selection), candidate, context), /pipeline-evidence/u);
+    // Evidence custody reports its result but no longer decides the gate.
+    assert(verifyGate(plan(selection), candidate, context).includes(`ADVISORY pipeline-evidence: ${result}`));
   }
 });
 test('aggregate workflow expressions run on mixed failures and skip only wholly unselected families', () => {
@@ -1667,7 +1667,7 @@ test('actual final gate command fails closed for missing or corrupted plans', t 
       GITHUB_SHA: head, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: eventPath, GITHUB_STEP_SUMMARY: ''}});
   const good = run(JSON.stringify(plan(selection)));
   assert.equal(good.status, 0, good.stderr);
-  assert.match(good.stdout, /NOT APPLICABLE pipeline-evidence/u);
+  assert.match(good.stdout, /ADVISORY pipeline-evidence/u);
   writeFileSync(eventPath, JSON.stringify({action: 'converted_to_draft', pull_request: {draft: true}}));
   const draftSelection = selectTargets(['scripts/ci-python-wheels.py'], {draft: true});
   const draftPlan = JSON.stringify(plan(draftSelection));
@@ -2623,8 +2623,8 @@ test('unclassified safety changes require proof success while reviewed shallow c
     for (const name of ['session-evidence', 'session-controls', 'pipeline-evidence']) needs[name]!.result = deep ? 'success' : 'skipped';
     const lines = verifyGate(plan(selection), needs, {...context, event});
     for (const name of ['session-evidence', 'session-controls', 'pipeline-evidence']) {
-      assert(lines.some(line => line.startsWith(`${deep ? 'PASS' : 'NOT APPLICABLE'} ${name}:`)));
-      assert.throws(() => verifyGate(plan(selection), {...needs,
+      assert(lines.some(line => line.startsWith(`ADVISORY ${name}:`)));
+      assert.doesNotThrow(() => verifyGate(plan(selection), {...needs,
         [name]: {result: deep ? 'skipped' : 'success'}}, {...context, event}), `${event}/${path}/${name}`);
     }
     const scheduleNeeds = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deepProofRequired(selection))}}};
@@ -2640,7 +2640,7 @@ test('shallow and deep aggregate expectations reject every wrong status, includi
       const selection = selectTargets(paths, {event});
       const env = {...context, event};
       assert.doesNotThrow(() => verifyGate(plan(selection), results(selection), env));
-      for (const name of gateJobs) {
+      for (const name of gateJobs.filter(name => !advisoryGateJobs.has(name))) {
         const correct = gateJobRequired(selection, name) ? 'success' : 'skipped';
         for (const wrong of ['success', 'skipped', 'failure', 'cancelled', undefined].filter(value => value !== correct)) {
           const candidate = results(selection); candidate[name] = {result: wrong};

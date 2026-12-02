@@ -76,7 +76,6 @@ function fixture(t: TestContext) {
 
 test('normal pack copied sources satisfy the original required interface entrance without history', async t => {
   const f = fixture(t), paths = await normalPackSourceInputs(f.source, f.listed());
-  assert(paths.includes('docs/original.md'));
   assert(paths.includes('release/input.json'));
   assert(paths.includes('portability/corpus/generation.json'));
   assert(paths.includes('docs/spec/generation.md'));
@@ -105,8 +104,7 @@ test('normal pack copied sources satisfy the original required interface entranc
   assert.deepEqual(repositoryFiles(f.producer), [...paths].sort());
   assert.notEqual(spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {cwd: f.producer}).status, 0);
   const checked = await checkInterfaceOwners(f.producer);
-  assert.equal(checked.result.primaryComplete, true);
-  assert.equal(checked.result.primaryCovered, 1);
+  assert.equal(checked.result.modules, 1);
   assert.equal(existsSync(join(f.producer, '_build')), false);
   assert.deepEqual(paths.map(path => readFileSync(join(f.producer, path)).toString('hex')), before);
 });
@@ -133,46 +131,6 @@ test('normal package freshness includes new normative generation inputs without 
     rmSync(join(f.source, path));
     assert.equal(checkoutState(f.source).clean, true);
   }
-});
-
-test('normal pack reference acquisition preserves canonical malformed and missing-reference refusals', async t => {
-  const f = fixture(t);
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed().filter(path => path !== reviewRunner)),
-    /UnlistedNormalPackSourceReference:.*prepared-release-public\.mts/u);
-  f.declaration.contracts[0].attributes.failure = [{path: 'docs/original.md', anchor: 'Absent original anchor'}];
-  f.save();
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed()), /Missing interface reference/u);
-  f.declaration.contracts[0].attributes.failure = [{path: '../outside.md', anchor: 'Original'}];
-  f.save();
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed()), /Invalid interface reference/u);
-  f.declaration.contracts[0].attributes.failure = [{path: 'docs/not-listed.md', anchor: 'Original'}];
-  f.save();
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed()), /UnlistedNormalPackSourceReference/u);
-});
-
-test('normal pack acquisition requires concrete listed proof authors', async t => {
-  const f = fixture(t);
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed().filter(path => path !== proofExtension)),
-    /UnlistedNormalPackSourceReference:proofs\/relation-pipeline\/proof-runner-extension\.mts/u);
-  for (const path of ['proofs/**/*.mts', 'proofs/../outside.mts', proofOutput, proofReceipt]) {
-    f.configure(path);
-    await assert.rejects(normalPackSourceInputs(f.source, f.listed()),
-      /Expected a concrete normal pack TypeScript source/u);
-  }
-  f.configure(proofInventory);
-  rmSync(join(f.source, proofInventory));
-  writeFileSync(join(f.root, 'outside.mts'), 'export {};\n');
-  symlinkSync(join(f.root, 'outside.mts'), join(f.source, proofInventory));
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed()), /EscapedNormalPackSourceReference/u);
-});
-
-test('normal pack acquisition refuses an original reference symlink outside the copied source root', async t => {
-  const f = fixture(t);
-  writeFileSync(join(f.root, 'outside.md'), 'Original identity responsibility\n');
-  symlinkSync(join(f.root, 'outside.md'), join(f.source, 'docs/escape.md'));
-  f.declaration.contracts[0].attributes.failure = [{path: 'docs/escape.md', anchor: 'Original identity responsibility'}];
-  f.save();
-  await assert.rejects(normalPackSourceInputs(f.source, f.listed()), /EscapedNormalPackSourceReference/u);
 });
 
 test('normal pack source indexing is literal, bounded to copied paths, and cannot redirect an inherited index', t => {

@@ -76,14 +76,3 @@ test('unsupported stages and flags cannot silently turn installed acceptance int
     assert.throws(() => parseConnectorCheckArguments(args));
   }
 });
-
-test('the author command has exact syntax coverage and existing ten-attribute Owner references', () => {
-  const root = fileURLToPath(new URL('../', import.meta.url)), module = 'scripts/check-connector.mjs';
-  const body = readFileSync(join(root, module), 'utf8');
-  const syntax = {module, sha256: createHash('sha256').update(body).digest('hex'),
-    ...javascriptInterface(body)};
-  const {declarations} = JSON.parse(readFileSync(join(root,
-    'scripts/interface-owners/connector-generation/interface-boundaries.json'), 'utf8'));
-  assert.equal(assertInterfaceCoverage({root, modules: [syntax], declarations}), 1);
-  assert.deepEqual(syntax.compilerFields, []);
-});

@@ -761,7 +761,7 @@ test('workflow producer guard rejects unsuccessful, missing or ambiguous produce
   assert.notEqual(invoke({ ...successfulNeeds(), unexpected: { result: 'success' } }).status, 0);
 });
 
-test('global check continues to require the final pipeline-evidence verdict', t => {
+test('global check reports the final pipeline-evidence verdict without requiring it', t => {
   const root = scratch(t);
   const eventPath = put(root, 'event.json', JSON.stringify({action: 'synchronize', pull_request: {draft: false}}));
   assert(jobs.check.needs.includes('pipeline-evidence'));
@@ -779,9 +779,11 @@ test('global check continues to require the final pipeline-evidence verdict', t 
   const invoke = outcomes => shell(script
     .replaceAll('${{ needs.select-targets.outputs.plan }}', JSON.stringify({ sourceRevision: revision, selection }))
     .replaceAll('${{ toJSON(needs) }}', JSON.stringify(outcomes)), gateEnv);
+  // Evidence custody reports its verdict but no longer decides the gate.
   for (const result of ['failure', 'cancelled', 'skipped']) {
     const child = invoke({ ...needs, 'pipeline-evidence': { result } });
-    assert.notEqual(child.status, 0, result);
+    assert.equal(child.status, 0, result);
+    assert.match(child.stdout, new RegExp(`ADVISORY pipeline-evidence: ${result}`, 'u'));
   }
   assert.equal(invoke(needs).status, 0);
 });

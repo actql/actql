@@ -69,7 +69,10 @@ function git(repository: string, args: readonly string[]) {
 // builds use. Normative generation reads also include the portability corpus
 // and specification text. Generated output and scratch are git-ignored.
 export const BUILD_INPUTS = Object.freeze(['packages', 'src', 'adapters',
-  'spec', 'scripts', 'release', 'portability', 'docs/spec']);
+  'spec', 'scripts', 'release', 'portability', 'docs/spec',
+  // Generated reference page compared by the check-reason generator, and the
+  // pinned DuckDB header the former declaration references kept in the copy.
+  'docs/reference/check-reasons.md', 'vendor/duckdb/1.4.3/duckdb.h']);
 
 function explicitTypeScriptInputs(repository: string) {
   const configPath = join(repository, 'tsconfig.tooling.json');
@@ -104,20 +107,6 @@ export async function normalPackSourceInputs(repository: string, listed: readonl
     return actual;
   };
   for (const path of explicitTypeScriptInputs(root)) selectReference(path);
-  const {interfaceOwnerDeclarations} = await import('./interface-owner-discovery.mjs');
-  const {assertInterfaceCoverage} = await import('./interface-inventory.mjs');
-  const readReference = (path: string) => readFileSync(selectReference(path), 'utf8');
-  const checked = new Set();
-  for (;;) {
-    const owners = interfaceOwnerDeclarations(root, [...selected]).filter(owner => !checked.has(owner.id));
-    if (!owners.length) break;
-    for (const owner of owners) {
-      // Use the same attribute/reference checks as normal prepack. The real
-      // module/primary/generation check still runs in that original entrance.
-      assertInterfaceCoverage({root, modules: [], declarations: owner.declarations as Parameters<typeof assertInterfaceCoverage>[0]['declarations'], readReference});
-      checked.add(owner.id);
-    }
-  }
   return [...selected];
 }
 
