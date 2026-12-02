@@ -7,12 +7,11 @@ test "stored lookup references retain original request and actual earlier attemp
   let (attempt, index) = observed_commit_test_pair(fixture)
   let reference = publication_contract_identity(index)
   assert_eq(
-    owner.view_inspected_index_reference(view, reference, index, 0).unwrap(),
-    publication_contract_identity(fixture.originals[5]),
-  )
-  assert_eq(
-    owner.view_inspected_index_reference(view, reference, index, 1).unwrap(),
-    publication_contract_identity(attempt),
+    owner.view_inspected_index_dependencies(view, reference, index).unwrap(),
+    (
+      publication_contract_identity(fixture.originals[5]),
+      publication_contract_identity(attempt),
+    ),
   )
   assert_true(
     publication_contract_identity(attempt) !=
@@ -34,7 +33,7 @@ test "stored lookup refuses reference identity scope and original request collis
   let view = owner.finish_view().unwrap()
   let (_, index) = observed_commit_test_pair(fixture)
   assert_true(
-    owner.view_inspected_index_reference(view, ordering_test_cid("f"), index, 0)
+    owner.view_inspected_index_dependencies(view, ordering_test_cid("f"), index)
     is Err(CommitReferenceMismatch("stored_index.identity")),
   )
   let body = observed_commit_test_body(index)
@@ -66,11 +65,10 @@ test "stored lookup refuses reference identity scope and original request collis
       32,
     ).unwrap()
     assert_true(
-      owner.view_inspected_index_reference(
+      owner.view_inspected_index_dependencies(
         view,
         publication_contract_identity(wrong),
         wrong,
-        0,
       )
       is Err(CommitReferenceMismatch("stored_index.scope")),
     )
@@ -91,24 +89,18 @@ test "stored lookup refuses foreign released cancelled and incomplete original v
   let (_, index) = observed_commit_test_pair(fixture)
   let reference = publication_contract_identity(index)
   assert_true(
-    owner.view_inspected_index_reference(foreign, reference, index, 0)
+    owner.view_inspected_index_dependencies(foreign, reference, index)
     is Err(CommitEncoding),
   )
-  for field in [-1, 2] {
-    assert_true(
-      owner.view_inspected_index_reference(view, reference, index, field)
-      is Err(CommitEncoding),
-    )
-  }
   owner.cancel()
   assert_true(
-    owner.view_inspected_index_reference(view, reference, index, 0)
+    owner.view_inspected_index_dependencies(view, reference, index)
     is Err(CommitEncoding),
   )
   owner.release_view(view).unwrap()
   other.release_view(foreign).unwrap()
   assert_true(
-    other.view_inspected_index_reference(foreign, reference, index, 0)
+    other.view_inspected_index_dependencies(foreign, reference, index)
     is Err(CommitEncoding),
   )
 }
@@ -132,14 +124,16 @@ test "stored lookup cannot promote a dangling chain to observed completion" {
   ).unwrap()
   assert_eq(
     owner
-    .view_inspected_index_reference(
+    .view_inspected_index_dependencies(
       view,
       publication_contract_identity(wrong),
       wrong,
-      1,
     )
     .unwrap(),
-    ordering_test_cid("f"),
+    (
+      publication_contract_identity(fixture.originals[5]),
+      ordering_test_cid("f"),
+    ),
   )
   assert_true(owner.finish_observed_commit(view) is Err(CommitEncoding))
   owner

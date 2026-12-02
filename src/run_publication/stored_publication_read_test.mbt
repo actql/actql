@@ -18,6 +18,7 @@ fn stored_publication_test_load(
   current : () -> Result[Unit, Int],
   max_contracts? : Int = 14,
   max_total_bytes? : Int = 1048576,
+  read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, Int]], Int])? = None,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[Int]] {
   let index = fixture.originals[7]
   let projected = project_public_index_read(index).unwrap()
@@ -43,12 +44,53 @@ fn stored_publication_test_load(
     4096,
     32,
     32768,
+    read_group~,
   ).bind(value => {
     match value {
       Some(owner) => Ok(owner)
       None => Err(Missing(index_cid))
     }
   })
+}
+
+///|
+test "stored publication admits a bounded prefix before requesting the rest of its phase" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  let index = publication_contract_identity(fixture.originals[7])
+  let mut pages = 0
+  let requested : Map[String, Unit] = Map([])
+  let owner = stored_publication_test_load(
+    fixture,
+    cid => if cid == index { Ok(rows.get(cid)) } else { Err(75) },
+    () => Ok(()),
+    read_group=Some(keys => {
+      pages += 1
+      let count = if pages == 1 { 3 } else { keys.length() }
+      let bodies = []
+      for ordinal in 0..<count {
+        let key = keys[ordinal]
+        if requested.contains(key) {
+          return Err(76)
+        }
+        requested[key] = ()
+        bodies.push(Ok(rows.get(key).map(text => @utf8.encode(text))))
+      }
+      Ok(bodies)
+    }),
+  ).unwrap()
+  assert_eq(pages, 5)
+  assert_eq(requested.length(), 13)
+  commit_read_complete(owner, 64) |> ignore
+  let view = owner.finish_view().unwrap()
+  for ordinal in 0..<14 {
+    assert_eq(
+      publication_contract_json(owner.view_contract(view, ordinal).unwrap()),
+      publication_contract_json(fixture.originals[ordinal]),
+    )
+  }
+  owner.release_view(view).unwrap()
+  fixture.preparation.cancel()
 }
 
 ///|
@@ -69,7 +111,8 @@ test "stored publication reads and validates every original body before Result s
     },
   ).unwrap()
   assert_eq(calls.length(), 14)
-  assert_true(checks >= calls.length() * 2 + 2)
+  // Entry, the index key, each actual contract body, and final return.
+  assert_eq(checks, calls.length() + 3)
   for original in fixture.originals {
     assert_eq(
       calls
@@ -285,5 +328,25 @@ test "stored publication distinguishes absent index from malformed or missing or
     })
     is Err(References),
   )
+  fixture.preparation.cancel()
+}
+
+///|
+test "stored publication refuses revocation in each physical contract read before another read" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  for revoked_at in 1..<=rows.length() {
+    let mut reads = 0
+    let result = stored_publication_test_load(
+      fixture,
+      cid => {
+        reads += 1
+        Ok(rows.get(cid))
+      },
+      () => if reads >= revoked_at { Err(73) } else { Ok(()) },
+    )
+    assert_true(result is Err(Read(73)))
+    assert_eq(reads, revoked_at)
+  }
   fixture.preparation.cancel()
 }

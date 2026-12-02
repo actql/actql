@@ -9,6 +9,7 @@ import {CapturedRunPublicationError,
   runPublishedCapturedStrategy} from './entry.mjs';
 import {acquiredTaskPublicationPlan, acquiredMultiTaskPublicationPlan,
   localContractLimits, sourceFreePlanExecutionOwner} from './local-values-plan.mjs';
+import {sourceFreeValuesPolicyOriginal} from './local-source-free-plan.mjs';
 import {installedSourceFor} from './installed-source.mjs';
 import {ordinarySourceDescriptors, verifyOrdinarySourceBinding} from './ordinary-source-binding.mjs';
 import {acquisitionEndHandoff} from '../host-common/acquisition-outcome.mjs';
@@ -37,6 +38,7 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {openClientRequestJournal} from './client-request-journal.mjs';
+import type {bindNodeValuesDispatch} from './client-values-dispatch-reservation.mjs';
 import type {installClientRunSample} from './client-run-plan.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -144,6 +146,7 @@ type Plan = PreparedPlan | (ReturnType<typeof acquiredTaskPublicationPlan<unknow
 type Held = {
   plan?: Plan; preparedSource?: Prepared; preparedSourceAccess?: SourceAccess;
   preparedSources?: readonly PreparedMember[]; managedRun?: unknown;
+  valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
   debugEntryExpiresAt?: number;
@@ -169,6 +172,8 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
   promise?: Promise<unknown>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
+  observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  valuesStop?: {retainExecution?: (execution: Execution) => void};
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -939,12 +944,20 @@ export function installNodeClientDispatchOwner({moon, control, journal,
     if (gate === undefined && checkpoints?.heldOrigin(submission!.requestId)) {
       return Promise.resolve('not_started');
     }
+    const valuesDispatch = held!.valuesDispatch;
     let debugResumeCid = held!.debugResumeCid;
     const debugEntryExpiresAt = held!.debugEntryExpiresAt;
     let retainedDebugEntry = held!.retainedDebugEntry;
     delete held!.retainedDebugEntry;
     const parkDebugEntry = debugEntryExpiresAt !== undefined;
     const resumesDebug = parkDebugEntry || debugResumeCid !== undefined;
+    if (valuesDispatch !== undefined && (gate !== undefined || resumesDebug || retainedDebugEntry !== undefined ||
+        held!.managedRun === undefined || held!.plan === undefined || held!.preparedSource !== undefined ||
+        held!.preparedSources !== undefined || held!.keyedSource !== undefined ||
+        Object.hasOwn(held!, 'sampleProfile') || sourceFreeValuesPolicyOriginal(held!.plan) === undefined ||
+        !valuesDispatch.matches(held!.plan, requested, accepted!.ref))) {
+      return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});
+    }
     let preparationLease = preparationCustody?.begin(submission!);
     let preparedProgram = preparationLease === undefined
       ? submission!.preparedProgram : preparationLease.preparedProgram;
@@ -984,6 +997,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         preparationLease = undefined;
       };
     }
+    if (valuesDispatch !== undefined) entry.valuesStop = {};
     entries.set(keyOf(accepted!.ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       // Request preparation can already own unentered Source reads. Keep
@@ -1000,8 +1014,14 @@ export function installNodeClientDispatchOwner({moon, control, journal,
         entry.sourcePreparations ??= [];
         entry.sourcePreparations.push({source: source.adapter, prepared: source.prepared, retire});
       }
-      const claim = await startRun({identity: requested, namespaceId,
-        principalId: actual, connection});
+      const claim = valuesDispatch === undefined
+        ? await startRun({identity: requested, namespaceId, principalId: actual, connection})
+        : {kind: 'reserved', ref: await valuesDispatch.reserve(held!.plan!, requested, entry.ref)};
+      if (valuesDispatch !== undefined && (claim.ref.namespaceId !== entry.ref.namespaceId ||
+          claim.ref.authorityScopeCid !== entry.ref.authorityScopeCid ||
+          claim.ref.runDefinitionCid !== entry.ref.runDefinitionCid)) {
+        throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
+      }
       if (claim.kind !== 'reserved' &&
           !(claim.kind === 'reconcile' &&
             accepted!.dispatchReserved === true &&
@@ -1509,7 +1529,24 @@ export function installNodeClientDispatchOwner({moon, control, journal,
             capture(witness) {debugStart = witness;}};
         }
         entry.physicalStartClaimAttempted = true;
-        physicalStarted = journal.reservePhysicalStart(requested, {
+        if (valuesDispatch !== undefined) {
+          const physical = valuesDispatch.claim();
+          physicalStarted = physical.kind === 'entered';
+          if (physical.kind === 'entered') {
+            const valuesStop = entry.valuesStop!;
+            entry.observeSettledExecution = async () => {
+              throw new Error('ClientRunStopCleanupOriginalUnavailable');
+            };
+            valuesStop.retainExecution = execution => {
+              const observe = physical.output(execution);
+              entry.observeSettledExecution = receipt => {
+                const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
+                return observe(receipt, failureObserved);
+              };
+              valuesStop.retainExecution = undefined;
+            };
+          }
+        } else physicalStarted = journal.reservePhysicalStart(requested, {
           namespaceId, ref: accepted!.ref,
           currentAuthorization: hostConnection({principalId: actual,
             connection, ref: accepted!.ref}),
@@ -1887,6 +1924,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
           return beforePublication(preparedProgram);
         }, entry.sampleAdoption?.driver, taskControl);
       entry.cleanupOwner = published;
+      entry.valuesStop?.retainExecution?.(published);
       entry.publicationCommitted = true;
       await step('computed', {ref: accepted!.ref,
         outputRepresentations: (published.execution?.completed ?? [])
@@ -1936,12 +1974,13 @@ export function installNodeClientDispatchOwner({moon, control, journal,
           entry.unresolvedCleanup = true;
         }
       }
-      if (entry.reserved && !entry.physicalStartClaimAttempted &&
+      if (entry.valuesStop === undefined && entry.reserved && !entry.physicalStartClaimAttempted &&
           !resumesDebug && !entry.abort.signal.aborted) {
         entry.failureObservationPending = true;
       }
       if (failedExecution !== undefined) entry.cleanupOwner = failedExecution;
       if (entry.physicalStarted && entry.cleanupOwner !== undefined) {
+        entry.valuesStop?.retainExecution?.(entry.cleanupOwner);
         entry.stopObservationPending = true;
       }
       try { await settleCleanup(entry); }

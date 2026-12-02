@@ -31,6 +31,9 @@ class ProductPayloadReaderTests(unittest.TestCase):
             if family not in ('payload_binding', 'payload_names'): return previous(family, name, *args)
             calls.append((family, name, args))
             if name in faults: return faults[name]
+            if family == 'payload_binding' and name == 'transport_limit':
+                self.assertEqual(args[0], held.record.handle)
+                return 65536
             if name == 'reserve':
                 self.assertEqual(args[0], held.record.handle)
                 handle = 100 + args[1]

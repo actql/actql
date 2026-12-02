@@ -208,14 +208,16 @@ the selected input directory (the working directory by default). Ordinary file
 names preserve spaces and Unicode; the same byte, JSON and value-contract
 limits apply.
 
-With an explicit `json`, `jsonl` or `csv` format, `--output` delivers that saved
-Result to an exclusively created file instead of stdout:
+With an independently adopted File read policy and an explicit `json`, `jsonl`
+or `csv` format, `--output` delivers that saved Result to an exclusively
+created file:
 
 ```sh
 actql sql 'SELECT 1 AS id' --format jsonl --output rows.jsonl
 ```
 
-Existing destinations are not overwritten. A delivery failure after submission
+The File policy must already authorize the selected Result and destination.
+Existing destinations are preserved. A delivery failure after submission
 reports the original Run ID; inspect that Run instead of repeating the query.
 Outside a project, `result <run-id>` and `status <run-id>` restore the existing
 default Local Host; they do not initialize an absent Host. Explicit Remote or
@@ -561,21 +563,26 @@ come before or after the Program path.
 - [Configuration reference](reference/configuration.md): every file the CLI
   reads.
 
-### Local Journal compatibility maintenance
+### Interrupted first Local adoption
 
-After upgrading an older Local installation, run
-`actql --mode local adopt --migrate-journal --json` once before admitting a new
-Run. The command requires the installation's current Run-read permission and
-uses its existing Account, Journal, key and exclusion. It preserves original
-Runs and Results while installing bounded append quota metadata and the native
-definition uniqueness constraint atomically. It also indexes the admitted
-original Run IDs for saved reads; it does not restrict IDs to CLI defaults. It does not initialize signing, renew grants, issue an
-epoch or execute a Program. Existing project and Local configuration selection
-still apply.
+Local `adopt` and `sql` use `results/.actql-publication.sqlite3` and
+`state/client.sqlite3` in the installation directory. Explicit profiles use
+the same locations. Their source, Effect, and File output policies must be
+selected in the admitted configuration. For a new Mock installation, run
+`adopt` with the project's declared configuration before running SQL.
 
-Ordinary open and read do not scan history to perform this migration. Repeating
-the explicit command on an already migrated installation checks its local
-metadata; deleted or inconsistent adopted metadata is refused. An uncertain
-COMMIT remains Unknown on its original handle and must be reconciled before
-continuing. A successful command retains the existing adoption metadata reply;
-it is not a Run receipt.
+If a first adoption stops after creating the Publication Store and before
+committing the Journal, preserve the entire original installation directory
+and stop every process using it. If this was a new installation and no Run was
+accepted, choose an unused absolute path with `--state-dir` for new work.
+
+```sh
+actql --mode local --state-dir "$PWD/local-state-new" adopt
+actql --mode local --state-dir "$PWD/local-state-new" sql 'SELECT 1 AS n' --format jsonl
+```
+
+Use that same directory for subsequent commands on the new Runs. If the
+installation may contain accepted Runs, keep both databases, the adopted
+Account, and the original files at their existing locations. Have the operator
+verify the original Run and file identities before retrying work. Keep the
+original directory available for reconciliation.

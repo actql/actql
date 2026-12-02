@@ -958,7 +958,6 @@ fn[E] encode_client_run_journal_append(
     ClientRunJournalAppendIssue[E],
   ])?,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
-  let (count, revision) = issuance
   let policy = match local_policy_original {
     None => None
     Some(original) => {
@@ -973,6 +972,33 @@ fn[E] encode_client_run_journal_append(
       Some(wire)
     }
   }
+  encode_client_run_journal_append_with_policy(
+    request, definition, issuance, policy, run_observation_originals, task_materials_cid,
+    publication_policy_originals, effect_material_originals, before_row_encoding,
+  )
+}
+
+///|
+fn[E] encode_client_run_journal_append_with_policy(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  issuance : (Int, Int64),
+  policy : String?,
+  run_observation_originals : ClientRunObservationOriginals?,
+  task_materials_cid : String?,
+  publication_policy_originals : String?,
+  effect_material_originals : String?,
+  before_row_encoding : ((String?, String?) -> Result[
+    Unit,
+    ClientRunJournalAppendIssue[E],
+  ])?,
+  publication_binding? : String? = None,
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
+) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
+  let (count, revision) = issuance
   let observation = match run_observation_originals {
     None => None
     Some(original) => {
@@ -1006,7 +1032,7 @@ fn[E] encode_client_run_journal_append(
     dispatch_reserved: false,
     physical_start_claimed: false,
     cancellation_head: None,
-    publication_binding: None,
+    publication_binding,
     publication_policy_originals,
     effect_material_originals,
     task_materials_cid,
@@ -1017,6 +1043,7 @@ fn[E] encode_client_run_journal_append(
       record,
       local_run_policy_originals=policy,
       run_observation_originals=observation,
+      before_construction~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

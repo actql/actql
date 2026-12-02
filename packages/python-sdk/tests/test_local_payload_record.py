@@ -2,13 +2,17 @@
 import copy
 from threading import RLock
 import unittest
+from unittest.mock import patch
 
-from actql_sdk._local_core import LocalCore, LocalCoreError, _Input, _Output
-from local_abi_declaration_fixture import original_byte_fixture_port
+from actql_sdk._local_core import (
+    LocalCore, LocalCoreError, _Input, _Output,
+    _PAYLOAD_RECORD_WIRE_LIMIT, _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT,
+)
+from local_abi_declaration_fixture import original_byte_fixture_port, saved_descriptor_fixture
 
 
 class PayloadRecordCustodyTests(unittest.TestCase):
-    def bridge(self):
+    def bridge(self, *, saved=False):
         core = LocalCore.__new__(LocalCore)
         core._identity = object()
         core._lock = RLock()
@@ -22,6 +26,10 @@ class PayloadRecordCustodyTests(unittest.TestCase):
         state = {'reserve': 29, 'produce': 0, 'validate': 0, 'begin': 0,
                  'confirm': 0, 'close': -9, 'cleanup_ready': False}
         wire = b'{"revision":"0","state":"intent","original":"e\xcc\x81/~"}'
+        limit = _PAYLOAD_RECORD_WIRE_LIMIT
+        if saved:
+            wire = saved_descriptor_fixture(wire, revision=4, result=2, binding=1, deadline=200000)
+            limit = _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT
         calls = []
 
         def call(family, name, *args):
@@ -32,7 +40,11 @@ class PayloadRecordCustodyTests(unittest.TestCase):
             self.assertEqual(family, 'payload_record')
             if name == 'reserve':
                 self.assertEqual(args[:2], (23, 8))
-                self.assertGreaterEqual(args[2], 2 * 65536)
+                self.assertGreaterEqual(args[2], 2 * limit)
+                if saved:
+                    # Both bounded metadata bodies coexist in SQLite, the
+                    # response, and the Wasmtime transfer during acquisition.
+                    self.assertGreaterEqual(args[2], 3 * 2 * 65536 + 2 * limit)
             if name == 'length':
                 return state.get('length', len(wire))
             if name == 'close' and state['close'] == 0:
@@ -124,12 +136,19 @@ class PayloadRecordCustodyTests(unittest.TestCase):
         self.assertEqual(len(calls), before)
 
     def test_saved_parent_reservation_preserves_original_family_and_read_only_core_refusal(self):
-        core, _, _, calls, state, wire = self.bridge()
+        core, _, _, calls, state, wire = self.bridge(saved=True)
         parent = _Output(core._identity, 7, 23, 65536, 'submission_lookup')
         core._loans[7] = parent
         record = core.reserve_saved_payload_record(parent, cleanup=lambda: True)
-        core.produce_payload_record(record, 31)
-        self.assertEqual(core.read_payload_record(record, 31), wire)
+        extent = int.from_bytes(wire[8:12], 'little')
+        current = _Output(core._identity, 31, 49, 1, 'current')
+        with patch.object(core, '_read_closed_projection', return_value=wire) as reader:
+            descriptor = core.project_saved_payload_descriptor(record, current)
+            self.assertEqual((descriptor.revision, descriptor.result, descriptor.binding,
+                              descriptor.deadline), (4, 2, 1, 200000))
+            self.assertEqual(descriptor.body, wire[72:72 + extent])
+        reader.assert_called_once_with(record, current, 'payload_record',
+                                       'read_saved_descriptor', 'produce_saved_payload_descriptor')
         state['begin'] = -2
         with self.assertRaises(LocalCoreError):
             core.begin_payload_record(record, 31)

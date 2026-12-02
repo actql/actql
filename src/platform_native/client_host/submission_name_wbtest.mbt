@@ -10,7 +10,10 @@ fn named_test_setup(
 ) {
   let setup = submitted_test_setup(name, max_records~)
   setup.0.begin_immediate().unwrap()
-  initialize_native_client_submitted_names(setup.0).unwrap()
+  seed_test_journal_counters(setup.0, SubmittedName).unwrap()
+  guard install_bootstrap_submission_name_schema(setup.0, None) else {
+    abort("cannot install the test submission-name schema")
+  }
   setup.0.commit().unwrap()
   setup
 }
@@ -743,7 +746,8 @@ test "Native legacy issued-only name extension cannot initialize or replace miss
   )
   database.begin_immediate().unwrap()
   assert_true(
-    initialize_native_client_submitted_names(database) is Err(CustodyLost),
+    check_native_journal_bootstrap_empty(database, None, canonical_catalog=true)
+    is Err(CustodyLost),
   )
   database.rollback().unwrap()
   assert_true(

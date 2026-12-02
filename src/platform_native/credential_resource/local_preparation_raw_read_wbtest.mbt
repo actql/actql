@@ -130,6 +130,38 @@ test "Raw journal lookup reopens original unknown use without transport or outco
   database.close_checked().unwrap()
   let reopened = sqlite.open_existing_database(path, 65536L).unwrap()
   let stages : Array[String] = []
+  let reads = Ref(0)
+  let clock_inserts = Ref(0)
+  let clock_changes = Ref(0)
+  let access : @trusted_clock.NativeTrustedClockJournalAccess = {
+    database: reopened,
+    read: (table, key) => {
+      reads.val += 1
+      reopened.read(table, key)
+    },
+    insert: (table, key, body) => {
+      clock_inserts.val += 1
+      reopened.insert(table, key, body)
+    },
+    compare_exchange: (table, key, revision, body) => {
+      clock_changes.val += 1
+      reopened.compare_exchange(table, key, revision, body)
+    },
+  }
+  assert_true(
+    bind_native_local_preparation_raw_lookup_with_clock(
+      reopened,
+      raw,
+      grant,
+      scope,
+      _ => true,
+      () => true,
+      () => 1999999999999L,
+      access=Some({ ..access, database, }),
+    )
+    is Err(Journal(@sqlite.Collision)),
+  )
+  assert_eq(reads.val, 0)
   let view = bind_native_local_preparation_raw_lookup_with_clock(
     reopened,
     raw,
@@ -141,6 +173,7 @@ test "Raw journal lookup reopens original unknown use without transport or outco
     },
     () => true,
     () => 1999999999999L,
+    access=Some(access),
   ).unwrap()
   for _ in 0..<2 {
     let result = view.lookup("observe-use").unwrap()
@@ -168,6 +201,9 @@ test "Raw journal lookup reopens original unknown use without transport or outco
   assert_eq(stages, [
     "query", "raw-query", "raw-return", "query", "raw-query", "raw-return",
   ])
+  assert_eq(reads.val, 16)
+  assert_eq(clock_inserts.val, 1)
+  assert_eq(clock_changes.val, 0)
   assert_true(
     view.lookup("missing-original-use") is Err(Journal(@sqlite.NotFound)),
   )

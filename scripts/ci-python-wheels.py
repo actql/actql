@@ -171,8 +171,8 @@ def accept_public_lifecycle(run, python: Path, module: Path, receipt: Path,
          'public_commit_reply_loss_original_lookup_same_result_without_reexecution', 300),
         ('task-drive-mixed', 'python-local-public-success-abi.py', 'task-drive-mixed',
          'public_core_derived_task_drive_mixed_quanta_joined_result_same_saved', 300),
-        ('cancellation-drive-start', 'python-local-public-cancellation-abi.py', 'drive-start-state',
-         'public_cancel_between_derived_drives_before_first_input_feed', 120),
+        ('cancellation-before-activation', 'python-local-public-cancellation-abi.py',
+         'reserved-task-state', 'public_cancel_reserved_task_before_activation', 120),
     )
     for name, fixture, selection, expected, timeout in controls:
         args = [python, ROOT / 'scripts/fixtures' / fixture, module,
@@ -180,19 +180,19 @@ def accept_public_lifecycle(run, python: Path, module: Path, receipt: Path,
         if selection is not None:
             args.append(selection)
         succeeded = fixture == 'python-local-public-success-abi.py'
-        if succeeded:
-            args.extend(('--platform-artifact', platform_artifact))
+        args.extend(('--platform-artifact', platform_artifact))
         observed = json.loads(run(name, args, timeout=timeout))
         unchanged()
         if (observed.get('success') is not True or type(observed.get('actualCases')) is not int
                 or observed['actualCases'] != 1 or observed.get('case') != expected
                 or observed.get('module_sha256') != original['module_sha256']):
             raise ValueError('Incomplete original public lifecycle component')
+        if observed.get('image_sha256') != image_digest:
+            raise ValueError('Incomplete original platform image observation')
         if succeeded:
             if observed.get('atomic_precommit_writer_exclusion') is not True:
                 raise ValueError('Incomplete original atomic publication component')
-            if (observed.get('image_sha256') != image_digest
-                    or observed.get('first_core_closed') is not True
+            if (observed.get('first_core_closed') is not True
                     or observed.get('saved_first_core_closed') is not True):
                 raise ValueError('Incomplete original platform image and Saved close observation')
         if (selection == 'commit-unknown'
@@ -450,8 +450,9 @@ def accept_installed_saved(run, consumer: Path, destination: Path,
             or type(injection.get('after')) is not int or injection['after'] != 0
             or type(injection.get('ticket')) is not int or injection['ticket'] <= 0
             or type(injection.get('operation')) is not int or injection['operation'] <= 0
-            or type(injection.get('actualCurrentResult')) is not int
-            or injection['actualCurrentResult'] != injection['operation']):
+            or type(injection.get('actualJournalReadStatus')) is not int or injection['actualJournalReadStatus'] != 0
+            or type(injection.get('currentOperation')) is not int
+            or injection['currentOperation'] != injection['operation']):
         raise ValueError('Missing one actual Saved fuel injection under current')
     trap_code = stopped.get('originalTrapCode')
     out_of_fuel_code = stopped.get('outOfFuelTrapCode')

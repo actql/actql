@@ -284,7 +284,6 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
     prefix = PrefixObservation() if phase == 'target' else None
     original_header = LocalCore._journal_query_header
     original_current = LocalCore._journal_current
-    original_operation = LocalCore._journal_current_operation
     original_query = _JournalCallbacks.query
     fault_used = False
     injected_primary = RuntimeError('Original component current/reentry failure')
@@ -405,19 +404,14 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
         return code
 
     def current(core, ticket):
-        if trace.active is not None:
-            trace.active['physicalCurrentCalls'] += 1
-        return original_current(core, ticket)
-
-    def operation(core, ticket):
         nonlocal fault_used, failed_callbacks
         if trace.active is not None:
-            trace.active['physicalOperationCalls'] += 1
+            trace.active['physicalCurrentCalls'] += 1
             if fault == 'current' and not fault_used:
                 fault_used = True
                 failed_callbacks = core._journal_callbacks(ticket)
                 return failed_callbacks._fail(injected_primary)
-        return original_operation(core, ticket)
+        return original_current(core, ticket)
 
     if phase not in (None, 'prepare', 'target') or phase is not None and (not installed or not pending or history != 100):
         raise ValueError('Split phases require the selected installed pending100 case')
@@ -461,7 +455,6 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
     try:
         with patch.object(LocalCore, '_journal_query_header', query), \
                 patch.object(LocalCore, '_journal_current', current), \
-                patch.object(LocalCore, '_journal_current_operation', operation), \
                 patch.object(_JournalCallbacks, 'query', queried):
             await open_original()
             for index in range(0 if phase == 'target' else history):
@@ -517,21 +510,21 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
                 assert closed_pending_history == 0
 
             if phase != 'prepare':
-                read_start = core.read_sdk_start_step
+                stage_start = core.stage_sdk_start_step
                 select_task = core.reserve_next_sdk_task
                 drive_task_step = core.drive_task_step
 
-                def original_claim(*args, **kwargs):
-                    wire = read_start(*args, **kwargs)
-                    record = json.loads(wire)
-                    if record['kind'] == 'claim':
-                        assert trace.target is None or trace.target == record['key']
-                        trace.target = record['key']  # Labelling only, never claim acceptance.
-                        # Correlate returned bytes with this original claim DATA;
-                        # unchanged Core validators still decide current/authority.
-                        trace.target_body = record['body'].encode('utf-8')
-                        trace.target_revision = int(record['revision']) + 1
-                    return wire
+                def original_start(*args, **kwargs):
+                    write, count = stage_start(*args, **kwargs)
+                    assert write.expected_generation is not None
+                    _, _, key = write.key.partition('namespace:11:client_runs:')
+                    assert key and (trace.target is None or trace.target == key)
+                    # Task observations follow the physical claim. The later
+                    # start proposal replaces the dispatch sample here.
+                    trace.target = key
+                    trace.target_body = write.payload
+                    trace.target_revision = write.expected_generation + 1
+                    return write, count
 
                 def select(*args, **kwargs):
                     return trace.call('select', lambda: select_task(*args, **kwargs))
@@ -540,7 +533,7 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
                     return trace.drive(drive_task_step, task, quantum,
                                        production_quantum=production_quantum)
 
-                with patch.object(core, 'read_sdk_start_step', original_claim), \
+                with patch.object(core, 'stage_sdk_start_step', original_start), \
                         patch.object(core, 'reserve_next_sdk_task', select), \
                         patch.object(core, 'drive_task_step', drive), \
                         prefix.bind(host, core) if prefix is not None else nullcontext():
@@ -617,7 +610,7 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
             assert type(error) is _ExchangeFailure and error.code == 'ClientTransportUnknown'
             assert error.sent is True
             assert failed_callbacks is not None and failed_callbacks.failure is trace.refusal
-            assert trace.steps[0]['counts'].get('physicalOperationCalls', 0) > 0
+            assert trace.steps[0]['counts'].get('physicalCurrentCalls', 0) > 0
             if fault == 'current':
                 assert trace.refusal is injected_primary
             else:

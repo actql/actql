@@ -44,7 +44,6 @@ fn check_sdk_file_physical_start(
     value,
     step,
     claim,
-    true,
     live=Some((handle, custody, managed)),
   )
 }
@@ -60,8 +59,7 @@ fn adopt_sdk_file_physical_start(
   if custody.invoked {
     return check_sdk_file_physical_start(value, handle, custody, step, claim)
   }
-  guard claim.observed is Some(_) else { return -35 }
-  let observed = observe_sdk_file_start(value, step, claim, true)
+  let observed = observe_sdk_file_start(value, step, claim)
   if observed != 0 {
     return observed
   }

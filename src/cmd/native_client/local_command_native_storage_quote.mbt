@@ -16,6 +16,8 @@ priv struct LocalCommandNativeStorageBounds {
   // SQLite domain's original context, Library/DB receivers and managed aliases
   // outside the configured SQLite heap. No loader or heap duplicate here.
   sqlite_external_execution_bytes : Int64?
+  shared_journal_wal : Bool
+  publication_snapshot_bytes : Int64?
   // The shared outer registration/controller lifetime, counted once in the
   // existing actual control envelope, not once per Library or phase.
   shared_control_bytes : Int64?
@@ -70,6 +72,9 @@ priv struct LocalCommandNativeStorageQuote {
   source : String
   snapshot_bytes : Int64
   sqlite_domain_facility_ceiling : Int64?
+  journal_shared_wal_bytes : Int64
+  publication_snapshot_bytes : Int64?
+  publication_shared_wal_bytes : Int64
   read_facility_ceiling : Int64?
 }
 
@@ -210,6 +215,44 @@ fn native_storage_wal_regions(
 }
 
 ///|
+// The component's Unix VFS maps complete groups of logical WAL-index regions.
+// The external bound must be independent of the MEMSYS5 heap and fit SQLite's
+// signed C extent arithmetic.
+fn native_storage_shared_wal_extent(
+  regions : Int64,
+  page : Int64,
+) -> Result[Int64, LocalCommandNativeStorageIssue] {
+  if regions <= 0L ||
+    regions > 2147483647L / 32768L ||
+    page <= 0L ||
+    (page <= 32768L && 32768L % page != 0L) ||
+    (page > 32768L && page % 32768L != 0L) {
+    return Err(NativeStorageInvalidInput)
+  }
+  let group = Int64::max(32768L, page)
+  let rounded = native_storage_page_round(regions * 32768L, group)
+  match rounded {
+    Ok(bytes) if bytes > 2147483647L => Err(NativeStorageOverflow)
+    result => result
+  }
+}
+
+///|
+fn selected_local_shared_wal_bytes(
+  selected : Bool,
+  snapshot_bytes : Int64,
+) -> Result[Int64, LocalCommandNativeStorageIssue] {
+  if !selected {
+    return Ok(0L)
+  }
+  match native_storage_wal_regions(snapshot_bytes) {
+    Err(issue) => Err(issue)
+    Ok((_, regions)) =>
+      native_storage_shared_wal_extent(regions, native_storage_page_bytes())
+  }
+}
+
+///|
 // Necessary simultaneous Journal payload only, not complete SQLite demand.
 // The actual finite quote uses these same MEMSYS5/WAL calculations before its
 // physical domain provider can admit anything.
@@ -318,6 +361,35 @@ fn quote_local_command_native_storage(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let page = native_storage_page_bytes()
+  let (publication_payload, publication_shared_wal_bytes) = match
+    bounds.publication_snapshot_bytes {
+    None => (0L, 0L)
+    Some(extent) => {
+      if !bounds.shared_journal_wal {
+        return Err(NativeStorageInvalidInput)
+      }
+      let (_, publication_regions) = match native_storage_wal_regions(extent) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let inspection_payload = match
+        native_storage_journal_necessary_payload(publication_regions) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let shared = match
+        native_storage_shared_wal_extent(publication_regions, page) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      (inspection_payload, shared)
+    }
+  }
+  let payload = match native_storage_sum([payload, publication_payload]) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   if payload > profile.sqlite_heap_bytes / 17L * 16L {
     return Err(NativeStorageInsufficient)
   }
@@ -330,8 +402,32 @@ fn quote_local_command_native_storage(
     Err(issue) => return Err(issue)
   }
   let CommandSqliteDomainFiniteFacility(sqlite) = bounds.sqlite_domain_selection
-  let page = native_storage_page_bytes()
   if sqlite <= 0L || page <= 0L || sqlite % page != 0L {
+    return Err(NativeStorageInvalidInput)
+  }
+  let journal_shared_wal_bytes = if bounds.shared_journal_wal {
+    match native_storage_shared_wal_extent(regions, page) {
+      Err(issue) => return Err(issue)
+      Ok(value) => value
+    }
+  } else {
+    0L
+  }
+  // The Host funds the arena and the independent sidecar mappings once.
+  // The SQLite heap and its domains are contained in the arena.
+  let host_execution = match
+    native_storage_sum([
+      profile.arena_bytes,
+      journal_shared_wal_bytes,
+      publication_shared_wal_bytes,
+    ]) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if host_execution > profile.host_limits.execution_bytes {
+    return Err(NativeStorageInsufficient)
+  }
+  if host_execution != profile.host_limits.execution_bytes {
     return Err(NativeStorageInvalidInput)
   }
   // The original physical provider includes actual control/context/receiver
@@ -359,6 +455,9 @@ fn quote_local_command_native_storage(
     source: bounds.source,
     snapshot_bytes: bounds.max_snapshot_bytes,
     sqlite_domain_facility_ceiling: Some(sqlite),
+    journal_shared_wal_bytes,
+    publication_snapshot_bytes: bounds.publication_snapshot_bytes,
+    publication_shared_wal_bytes,
     read_facility_ceiling: Some(read),
   })
 }

@@ -51,29 +51,6 @@ test "Literal query discovery preserves explicit Remote and legacy file backed s
 }
 
 ///|
-test "Unsupplied literal query destinations refuse before any original submission" {
-  for
-    (args, expected) in [
-      (["sql", "SELECT 1"], "LocalQueryTablePresentationUnavailable"),
-      (
-        ["aql", "SELECT 1", "--format", "jsonl", "--output", "rows.jsonl"],
-        "LocalResultFileDeliveryUnavailable",
-      ),
-    ] {
-    let selected = quick_query_arguments(args[:])
-    let issue = try {
-      ignore(local_quick_query_delivery(selected.subcommand.unwrap().1))
-      "unexpected delivery"
-    } catch {
-      ClientStop(issue) => issue
-    }
-    assert_eq(issue, expected)
-    assert_true(command_preparation_invocation.val is None)
-    assert_true(initial_crypto_invocation.val is None)
-  }
-}
-
-///|
 test "ordinary literal File selection retains bounded exact presentation metadata" {
   for operation in ["sql", "aql"] {
     for format in ["json", "jsonl", "csv"] {
@@ -86,7 +63,6 @@ test "ordinary literal File selection retains bounded exact presentation metadat
         Some("/explicit-project/results éé.jsonl"),
       )
       assert_true(command_preparation_invocation.val is None)
-      assert_true(initial_crypto_invocation.val is None)
     }
   }
   let stdout = quick_query_arguments(["sql", "SELECT 1"])
@@ -129,7 +105,6 @@ test "ordinary literal File selection refuses unsupported or invalid destination
     }
     assert_eq(issue, expected)
     assert_true(command_preparation_invocation.val is None)
-    assert_true(initial_crypto_invocation.val is None)
   }
   let empty_destination = try {
     ignore(local_result_output_path("/explicit-project", ""))

@@ -338,6 +338,11 @@ declare module '*/dist/client_values_host_abi.js' {
     index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
     attempt: PublicationContract, deliveredByteCount: number, deliveredSha256: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
+  export function clientValuesHostPrepareResultDeliverySuccess(
+    index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
+    attempt: PublicationContract, streaming: PublicationContract, confirmedBytes: number,
+    deliveredSha256: string, observedAt: string, maxWireBytes: number, maxNodes: number,
+    maxDepth: number): Result<PublicationContract[]>;
   export function clientValuesHostIssueResultManifest(
     runDefinition: PublicationContract, invocation: PublicationContract,
     definitions: readonly PublicationContract[], artifacts: readonly PublicationContract[],

@@ -1,14 +1,13 @@
 """Private physical transport, not public admission or publisher authority."""
 import copy
-import json
 from threading import RLock
 import unittest
 
-from actql_sdk._local_core import LocalCore, LocalCoreError, _Input, _Output, _PUBLISHER_LIMIT
+from actql_sdk._local_core import LocalCore, LocalCoreError, _Input, _Output
 
 
 class PublisherTransportTests(unittest.TestCase):
-    def bridge(self, current=lambda: True, authorize=lambda _: True):
+    def bridge(self, current=lambda: True):
         core = LocalCore.__new__(LocalCore)
         core._identity = object()
         core._lock = RLock()
@@ -27,42 +26,15 @@ class PublisherTransportTests(unittest.TestCase):
             self.assertEqual(family, 'publisher')
             if name == 'reserve':
                 self.assertEqual(args[:3], (21, 23, state.get('expected_ticket', 8)))
-                self.assertGreaterEqual(args[3], 128 * _PUBLISHER_LIMIT)
+                self.assertGreaterEqual(args[3], core._output_copy_bytes(1))
             if name == 'close' and state['close'] == 0:
                 return 0 if core._cleanup(8) == 0 else -9
             return state[name]
 
         core._call = call
         port = core.reserve_publisher(preflight, request, current=current,
-                                      authorize=authorize, cleanup=lambda: state['ready'])
+                                      cleanup=lambda: state['ready'])
         return core, port, preflight, request, calls, state
-
-    def wire(self, stage='request', namespace='e\u0301😀\r\n'):
-        # Independent six-field fixture, not copied from the product encoder.
-        return json.dumps({'stage': stage, 'namespace_id': namespace,
-            'authority_scope_cid': 'cid:sha256:' + '3' * 64,
-            'run_definition_cid': 'cid:sha256:' + '4' * 64,
-            'publication_request_cid': 'cid:sha256:' + '5' * 64,
-            'public_index_entry_cid': None if stage == 'request' else 'cid:sha256:' + '6' * 64},
-            ensure_ascii=False).encode()
-
-    def transfer(self, core, wire):
-        self.assertEqual(core._publisher_begin(8, len(wire)), 0)
-        for index, byte in enumerate(wire):
-            self.assertEqual(core._publisher_byte(8, index, byte), 0)
-        return core._publisher_finish(8)
-
-    def test_original_six_facts_preserve_unicode_null_and_all_stages(self):
-        facts = []
-        core, _, _, _, _, _ = self.bridge(authorize=lambda fact: facts.append(fact) or True)
-        for stage in ('request', 'commit', 'return_committed'):
-            self.assertEqual(self.transfer(core, self.wire(stage)), 0)
-        self.assertEqual([fact.stage for fact in facts], ['request', 'commit', 'return_committed'])
-        self.assertEqual(facts[0].namespace_id, 'e\u0301😀\r\n')
-        self.assertIsNone(facts[0].public_index_entry_cid)
-        self.assertEqual(facts[2].public_index_entry_cid, 'cid:sha256:' + '6' * 64)
-        self.assertEqual(set(facts[0].__dataclass_fields__), {'stage', 'namespace_id',
-            'authority_scope_cid', 'run_definition_cid', 'publication_request_cid', 'public_index_entry_cid'})
 
     def test_current_is_not_a_cached_grant_and_unknown_is_not_denial(self):
         state = {'value': True}
@@ -71,16 +43,6 @@ class PublisherTransportTests(unittest.TestCase):
             state['value'] = value
             self.assertEqual(core._publisher_current(8), code)
         self.assertEqual(core._publisher_current(999), -2)
-
-    def test_authority_false_truthy_and_exception_are_distinct(self):
-        def raises(_):
-            raise RuntimeError('independent Owner unavailable')
-        for callback, code in ((lambda _: True, 0), (lambda _: False, -1),
-                               (lambda _: 1, -2), (raises, -2)):
-            core, _, _, _, _, _ = self.bridge(authorize=callback)
-            self.assertEqual(self.transfer(core, self.wire()), code)
-            self.assertEqual(core._publisher_finish(8), -2)
-            self.assertIsNone(core._inputs[8].publisher.buffer)
 
     def test_current_exception_retains_original_custody(self):
         def raises():
@@ -91,34 +53,6 @@ class PublisherTransportTests(unittest.TestCase):
         self.assertIs(core._loans[6], preflight)
         self.assertIs(core._loans[7], request)
 
-    def test_incomplete_reordered_replayed_and_over_budget_frames_never_authorize(self):
-        facts = []
-        core, _, _, _, _, _ = self.bridge(authorize=lambda fact: facts.append(fact) or True)
-        for length in (0, -1, _PUBLISHER_LIMIT + 1, True):
-            self.assertEqual(core._publisher_begin(8, length), -2)
-        self.assertEqual(core._publisher_begin(8, 3), 0)
-        self.assertEqual(core._publisher_byte(8, 1, 65), -2)
-        self.assertEqual(core._publisher_byte(8, 0, 256), -2)
-        self.assertEqual(core._publisher_byte(8, 0, 65), 0)
-        self.assertEqual(core._publisher_byte(8, 0, 65), -2)
-        self.assertEqual(core._publisher_begin(8, 3), -2)
-        self.assertEqual(core._publisher_finish(8), -2)
-        self.assertEqual(facts, [])
-        self.assertIsNone(core._inputs[8].publisher.buffer)
-
-    def test_closed_fields_duplicate_wrong_stage_index_and_invalid_utf8_are_unknown(self):
-        facts = []
-        core, _, _, _, _, _ = self.bridge(authorize=lambda fact: facts.append(fact) or True)
-        original = self.wire()
-        bad = [b'\xff', original[:-1] + b',"extra":true}',
-               original[:-1] + b',"stage":"request"}',
-               original.replace(b'"request"', b'"other"'),
-               original.replace(b'"public_index_entry_cid": null', b'"public_index_entry_cid": true'),
-               original.replace(b'"request"', b'"commit"')]
-        for wire in bad:
-            self.assertEqual(self.transfer(core, wire), -2)
-        self.assertEqual(facts, [])
-
     def test_authorize_control_rejects_copies_foreign_inputs_and_missing_index_before_io(self):
         core, port, preflight, request, calls, _ = self.bridge()
         before = len(calls)
@@ -127,9 +61,9 @@ class PublisherTransportTests(unittest.TestCase):
                        lambda: core.authorize_publisher(port, 31, stage='commit'),
                        lambda: core.authorize_publisher(port, 31, stage='request', publication=preflight),
                        lambda: core.reserve_publisher(copy.copy(preflight), request,
-                           current=lambda: True, authorize=lambda _: True, cleanup=lambda: True),
+                           current=lambda: True, cleanup=lambda: True),
                        lambda: core.reserve_publisher(preflight, copy.copy(request),
-                           current=lambda: True, authorize=lambda _: True, cleanup=lambda: True)):
+                           current=lambda: True, cleanup=lambda: True)):
             with self.assertRaises(ValueError):
                 action()
         self.assertEqual(len(calls), before)
@@ -179,7 +113,7 @@ class PublisherTransportTests(unittest.TestCase):
         state['expected_ticket'] = 9
         with self.assertRaises(LocalCoreError):
             core.reserve_publisher(preflight, request, current=lambda: True,
-                authorize=lambda _: True, cleanup=lambda: True)
+                cleanup=lambda: True)
         self.assertNotIn(9, core._inputs)
         self.assertIs(core._loans[6], preflight)
         self.assertIs(core._loans[7], request)
@@ -192,7 +126,7 @@ class PublisherTransportTests(unittest.TestCase):
         for action in (lambda: core.install_publisher(port, 31),
                        lambda: core.authorize_publisher(port, 31, stage='request'),
                        lambda: core.reserve_publisher(preflight, request, current=lambda: True,
-                           authorize=lambda _: True, cleanup=lambda: True)):
+                           cleanup=lambda: True)):
             with self.assertRaises(RuntimeError):
                 action()
         self.assertEqual(len(calls), before)
