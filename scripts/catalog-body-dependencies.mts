@@ -39,7 +39,7 @@ const text = [
   ...Object.entries(pushdown.semantic_dependencies).flatMap(([name, pin])=>[
     '///|', `fn pushdown_${name}_cid() -> String {`, `  ${JSON.stringify(pin.cid)}`, '}', '',
   ]),
-  '///|', 'fn pushdown_operation_limit() -> Int {', `  ${operations.length}`, '}', '',
+  '///|', 'fn pushdown_operation_limit() -> Int32 {', `  ${operations.length}`, '}', '',
   '///|', 'fn pushdown_operation_name(name : String) -> Bool {', '  match name {',
   `    ${operations.map(name=>JSON.stringify(name)).join(' | ')} => true`,
   '    _ => false', '  }', '}', '',

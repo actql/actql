@@ -26,7 +26,7 @@ export function credentialInvocationFields(source: string) {
   const match = /^struct RemoteCredentialGrant \{\n([^}]+)\n\}/mu.exec(source);
   if (match === null) throw new Error('CredentialGrantOwnerDeclarationMissing');
   const fields = match[1].trim().split('\n').map(line => {
-    const field = /^\s*([a-z][a-z0-9_]*)\s*:\s*(String|Int|Int64)\s*$/u.exec(line);
+    const field = /^\s*([a-z][a-z0-9_]*)\s*:\s*(String|Int|Int32|Int64)\s*$/u.exec(line);
     if (field === null) throw new Error('CredentialGrantOwnerFieldUnsupported');
     return field[1];
   });
@@ -77,7 +77,7 @@ function preparationOwnerFields(source: string, name: string, opaque = false) {
     const match = new RegExp(`^pub\\(all\\) struct ${name} \\{\\n([^}]+)\\n\\}`, 'mu').exec(source);
     if (match === null) throw new Error('InstallationPreparationOwnerDeclarationMissing');
     const fields = match[1].trim().split('\n').map(line => {
-      const field = /^\s*([a-z][a-z0-9_]*)\s*:\s*(String|Int|Int64|InstallationPreparationSubject)\s*$/u.exec(line);
+      const field = /^\s*([a-z][a-z0-9_]*)\s*:\s*(String|Int|Int32|Int64|InstallationPreparationSubject)\s*$/u.exec(line);
       if (field === null || (field[2] === 'InstallationPreparationSubject' &&
           (!opaque || field[1] !== 'subject')) ||
           (opaque && field[1] === 'subject' && field[2] !== 'InstallationPreparationSubject')) {
@@ -105,7 +105,8 @@ function preparationBindingRows(subjectSource: string, grantSource: string): Bin
     name: `installationPreparation${kind === 'subject' ? 'Subject' : 'Request'}Keys`,
     values: fields[kind as keyof typeof fields],
   })), {name: 'installationPreparationSubjectKinds',
-    values: preparationOwnerFields(subjectSource, 'InstallationPreparationSubjectFields').map(field => field.type)}];
+    values: preparationOwnerFields(subjectSource, 'InstallationPreparationSubjectFields')
+      .map(({type}) => type === 'Int32' ? 'Int' : type)}];
 }
 
 export function renderInstallationPreparationBinding(subjectSource: string, grantSource: string) {
