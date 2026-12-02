@@ -213,9 +213,9 @@ pub fn client_observe_node_values_run_availability(
   at : String,
   max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
-  fund_policy : (Array[Double]) -> Bool,
+  fund_policy : (FixedArray[Double]) -> Bool,
   trusted_clock : (String) -> Bool,
-  generation_current : (String, String, Array[Double]) -> Bool,
+  generation_current : (String, String, FixedArray[Double]) -> Bool,
   current : () -> Bool,
 ) -> Result[
   (String, @publication.PublicationContract),
@@ -238,24 +238,52 @@ pub fn client_observe_node_values_run_availability(
     },
     stage => {
       match @publication_host.client_task_policy_construction_capacity(stage) {
-        Some((retained, working)) =>
-          fund_policy(client_node_delivery_words([retained, working]))
+        Some((retained, working)) => {
+          let retained = @publication_host.client_journal_physical_split_word64(
+            retained.reinterpret_as_uint64(),
+          )
+          let working = @publication_host.client_journal_physical_split_word64(
+            working.reinterpret_as_uint64(),
+          )
+          fund_policy([
+            retained.low.to_double(),
+            retained.high.to_double(),
+            working.low.to_double(),
+            working.high.to_double(),
+          ])
+        }
         None => false
       }
     },
     trusted_clock,
     (directory_name, directory, name, file) => {
-      generation_current(
-        directory_name,
-        name,
-        client_node_delivery_words([
-          directory.device.reinterpret_as_int64(),
-          directory.inode.reinterpret_as_int64(),
-          file.device.reinterpret_as_int64(),
-          file.inode.reinterpret_as_int64(),
-          file.size,
-        ]),
+      let directory_device = @publication_host.client_journal_physical_split_word64(
+        directory.device,
       )
+      let directory_inode = @publication_host.client_journal_physical_split_word64(
+        directory.inode,
+      )
+      let file_device = @publication_host.client_journal_physical_split_word64(
+        file.device,
+      )
+      let file_inode = @publication_host.client_journal_physical_split_word64(
+        file.inode,
+      )
+      let size = @publication_host.client_journal_physical_split_word64(
+        file.size.reinterpret_as_uint64(),
+      )
+      generation_current(directory_name, name, [
+        directory_device.low.to_double(),
+        directory_device.high.to_double(),
+        directory_inode.low.to_double(),
+        directory_inode.high.to_double(),
+        file_device.low.to_double(),
+        file_device.high.to_double(),
+        file_inode.low.to_double(),
+        file_inode.high.to_double(),
+        size.low.to_double(),
+        size.high.to_double(),
+      ])
     },
   )
   if !current() {
