@@ -35,10 +35,10 @@ SAVED_DESCRIPTOR_U64 = (2**64 - 1, 2**63 + 2, 17, 5, 9)
 
 
 def saved_descriptor_fixture(raw, *, fields=SAVED_DESCRIPTOR_FIELDS, revision=23,
-                             result=2, binding=3, deadline=4000000):
+                             result=2, binding=3, deadline=4000000, child=29):
     return (pack('<qIBBq5Q5H', revision, len(raw), result, binding, deadline,
                  *SAVED_DESCRIPTOR_U64, *map(len, fields))
-            + raw + b''.join(fields))
+            + raw + b''.join(fields) + pack('<I', child))
 
 
 def original_byte_fixture_port(original):

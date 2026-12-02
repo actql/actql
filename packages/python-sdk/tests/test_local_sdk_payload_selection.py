@@ -68,7 +68,13 @@ class AdjacentCodecSelectionTests(unittest.TestCase):
         state['after_selection'] = lambda: None
         def call(family, name, *args):
             if family == 'publication_commit_export' and name == 'prepare_sdk_payload_selection':
-                frame = core._journal_callbacks(holder._observation._binding._current.ticket).reader
+                binding = holder._observation._binding
+                _, callbacks = core._mutation_receiver(binding, publication=True)
+                self.assertIsNotNone(callbacks)
+                frame = callbacks.reader
+                self.assertIs(binding._observed_reader.owner, binding._store)
+                self.assertIsNot(frame, binding._observed_reader)
+                self.assertTrue(binding._store._connection.in_transaction)
                 self.assertIs(frame.owner, store)
                 self.assertTrue(store._connection.in_transaction)
                 self.assertIs(core._loans[first.ticket], first)

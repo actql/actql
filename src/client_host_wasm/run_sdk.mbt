@@ -16,7 +16,7 @@ fn sdk_run_append_issue(issue : @host.ClientRunJournalAppendIssue[Int]) -> Int {
     ChangedIntent => -45
     ForeignRun => -35
     CapacityExceeded => -4
-    InvalidOriginal => -31
+    InvalidOriginal | RequestCancelled => -31
     Encoding(_) => -34
   }
 }

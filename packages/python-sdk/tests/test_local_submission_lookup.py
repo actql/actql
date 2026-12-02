@@ -210,6 +210,19 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                 restoration=False, pending_saved_result=None):
         fixture = append_fixture.LocalSubmissionAppendTests()
         host, core, calls, _ = fixture.host(Path(directory))
+        if result_name is not None:
+            core._pending_saved_descriptors = {}
+            binding = host._installation.binding
+            inspect_original = binding.inspect_publication
+
+            def inspect_publication(consume, *, _sample_stamp=False, _closed_read=False):
+                # This older opaque bootstrap fixture still owns real SQLite
+                # reads. Its scalar Core has no adopted catalog stamp to lend.
+                return inspect_original(consume)
+
+            transport = patch.object(binding, 'inspect_publication', side_effect=inspect_publication)
+            transport.start()
+            self.addCleanup(transport.stop)
         if result_name is not None or saved_state or restoration:
             # Scalar metadata selects this transport branch only. It does not
             # prove actual SDK Account/profile/Run admission or Core execution.
@@ -241,10 +254,13 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                     self.assertLess(args[4], 262144)
                 sources[handle] = args[1]
                 return handle
-            if family == 'submission' and name == 'produce' and args[0] in sources:
+            if (family, name) in (('submission', 'produce'), ('submission', 'advance_saved_read')) and args[0] in sources:
                 counters['produce'] += 1
                 handle = args[0]
-                if result_name is not None and handle in saved_planning:
+                if result_name is not None:
+                    self.assertEqual((family, name), ('submission', 'advance_saved_read'))
+                    self.assertEqual(args[2:], (0, 0))
+                if result_name is not None and args[1] == 0 and handle in saved_planning:
                     pending = saved_planning[handle]
                     if pending is not None:
                         callbacks = core._journal_callbacks(host._installation.binding._current.ticket)
@@ -257,6 +273,12 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                 expected = ({'reference': json.dumps(reference, ensure_ascii=False, separators=(',', ':'))}
                             if run_reference is None else run_reference if result_name is None else
                             {**run_reference, "resultName": result_name})
+                if result_name is not None:
+                    selected = json.loads(source)
+                    self.assertEqual(selected['format'], 'jsonl')
+                    self.assertIn(selected['operation'], ('read', 'delivery-attempt'))
+                    self.assertTrue(selected['attemptId'])
+                    expected.update({key: selected[key] for key in ('format', 'operation', 'attemptId')})
                 if type(observed) is dict and 'expectedIntentCid' in observed:
                     submitted = self.submit_body(reference)
                     transported = json.loads(source)
@@ -498,10 +520,13 @@ class LocalSubmissionLookupTests(unittest.TestCase):
             store = host._installation._store
             with patch.object(store, 'compare_exchange_many_inspected',
                               side_effect=AssertionError('Metadata read must not write or deliver')):
-                output = host._reserve_original_result_read(reference, 'answer')
-                host._installation.binding.inspect(lambda current: self.assertFalse(core.begin_saved_result(output, current)))
-                self.assertTrue(core.advance_saved_result(output))
-                host._installation.binding.inspect(lambda current: core.finish_saved_result(output, current))
+                output = host._reserve_original_result_read(
+                    reference, 'answer', 'jsonl', 'original-attempt', 'delivery-attempt')
+                host._installation.binding.inspect(lambda current: self.assertEqual(
+                    core.advance_saved_read_operation(output, current, descriptor=False), (1, None)))
+                self.assertEqual(core.advance_saved_read_operation(output, descriptor=False), (2, None))
+                host._installation.binding.inspect(lambda current: self.assertEqual(
+                    core.advance_saved_read_operation(output, current, descriptor=False), (0, None)))
             self.assertEqual(core._inputs[output.ticket].payload, b'')
             self.assertIs(core._loans[output.ticket], output)
             self.assertIs(host._projections[-1], output)
@@ -522,18 +547,21 @@ class LocalSubmissionLookupTests(unittest.TestCase):
         with TemporaryDirectory(prefix='actql-cold-foreign-') as directory:
             host, core, _, _, _ = self.fixture(directory, None,
                 run_reference=reference, result_name='answer')
-            output = host._reserve_original_result_read(reference, 'answer')
-            host._installation.binding.inspect(lambda current: self.assertFalse(core.begin_saved_result(output, current)))
-            self.assertTrue(core.advance_saved_result(output))
+            output = host._reserve_original_result_read(
+                reference, 'answer', 'jsonl', 'original-attempt', 'delivery-attempt')
+            host._installation.binding.inspect(lambda current: self.assertEqual(
+                core.advance_saved_read_operation(output, current, descriptor=False), (1, None)))
+            self.assertEqual(core.advance_saved_read_operation(output, descriptor=False), (2, None))
             original_call = core._call
             def refuse(family, operation, *args):
-                if (family, operation) == ('submission', 'produce'):
+                if (family, operation) == ('submission', 'advance_saved_read'):
                     return -32
                 return original_call(family, operation, *args)
 
             with patch.object(core, '_call', side_effect=refuse):
                 with self.assertRaises(LocalCoreError) as refusal:
-                    host._installation.binding.inspect(lambda current: core.finish_saved_result(output, current))
+                    host._installation.binding.inspect(lambda current:
+                        core.advance_saved_read_operation(output, current, descriptor=False))
             self.assertEqual(refusal.exception.code, -32)
             self.assertIs(host._projections[-1], output)
             self.assertIs(core._loans[output.ticket], output)

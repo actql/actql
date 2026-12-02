@@ -50,13 +50,16 @@ test "Native submit scope identity stays exact without becoming Account permissi
   assert_eq(capture.open().issue_family(), 0)
   let host = capture.original_host().unwrap()
   let material = host.adopted_current_material().unwrap()
-  let body = @host.client_local_adopted_authority_scope_body(
+  let scope = @host.client_local_adopted_authority_scope_cid(
     material,
     host.database,
     "operator",
     "cli",
   ).unwrap()
-  let scope = local_adoption_digest(capture.crypto, body).unwrap()
+  assert_eq(
+    scope,
+    host.authority_scope_cid("operator", "cli", capture.crypto).unwrap(),
+  )
   // This legacy component fixture cannot supply an installed physical Read.
   assert_true(
     capture.original_submit_allowed(host, material, "operator", "cli", scope)
@@ -97,14 +100,11 @@ test "Native submit scope identity stays exact without becoming Account permissi
     )
     is Err(AuthorizationDenied),
   )
-  let other_scope = local_adoption_digest(
-    capture.crypto,
-    @host.client_local_adopted_authority_scope_body(
-      material,
-      host.database,
-      "operator",
-      "other",
-    ).unwrap(),
+  let other_scope = @host.client_local_adopted_authority_scope_cid(
+    material,
+    host.database,
+    "operator",
+    "other",
   ).unwrap()
   let (other_request, _, _, _) = journal_test_run(
     "scope-other",
@@ -141,7 +141,7 @@ test "Native submit scope identity stays exact without becoming Account permissi
     authority.current_with_material_for(host.journal, request, foreign_material),
   )
   assert_true(
-    @host.client_local_adopted_authority_scope_body(
+    @host.client_local_adopted_authority_scope_cid(
       foreign_material,
       host.database,
       "operator",
@@ -155,7 +155,7 @@ test "Native submit scope identity stays exact without becoming Account permissi
     authority.current_with_material_for(host.journal, request, material),
   )
   assert_true(
-    @host.client_local_adopted_authority_scope_body(
+    @host.client_local_adopted_authority_scope_cid(
       material,
       host.database,
       "operator",
@@ -177,13 +177,16 @@ test "Native submit scope DATA never overrides Deny or changed original custody"
   assert_eq(capture.open().issue_family(), 0)
   let host = capture.original_host().unwrap()
   let material = host.adopted_current_material().unwrap()
-  let body = @host.client_local_adopted_authority_scope_body(
+  let scope = @host.client_local_adopted_authority_scope_cid(
     material,
     host.database,
     "operator",
     "cli",
   ).unwrap()
-  let scope = local_adoption_digest(capture.crypto, body).unwrap()
+  assert_eq(
+    scope,
+    host.authority_scope_cid("operator", "cli", capture.crypto).unwrap(),
+  )
   assert_true(
     capture.original_submit_allowed(host, material, "operator", "cli", scope)
     is Err(OriginalResourceScopePending),
@@ -221,7 +224,7 @@ test "Native submit scope DATA never overrides Deny or changed original custody"
   replacement.append(denied).unwrap()
   replacement.seal(host.session.source_name).unwrap() |> ignore
   assert_true(
-    @host.client_local_adopted_authority_scope_body(
+    @host.client_local_adopted_authority_scope_cid(
       material,
       host.database,
       "operator",

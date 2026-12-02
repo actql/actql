@@ -1,0 +1,627 @@
+///|
+fn verify_local_saved_run_original(
+  first : ClientLocalNodeValuesAdmission,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  first_rows : Array[(String, ClientJournalPhysicalRow)],
+) -> Unit raise {
+  let (preparing, reference, request, definition, intent, source) = client_local_node_values_admission_originals(
+    first,
+  )
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let scope = client_request_authority_scope_cid(request)
+  let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let points : Array[(String, Int64)] = []
+  let task_funding : Array[Int64] = []
+  let task_decode_funding : Array[(Int, Int, Int)] = []
+  let refuse_task_decode = Ref(false)
+  fn observe_with(rows, selected_namespace : String, fund_tasks : Bool) {
+    points.clear()
+    task_funding.clear()
+    task_decode_funding.clear()
+    fn read(table, key) {
+      guard client_saved_run_reference_point_extent(
+          table,
+          CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Some(limit) else {
+        return Err("foreign")
+      }
+      points.push((table, limit))
+      match inventory_read(rows, table, key) {
+        Ok(Some(row)) if row.body.length().to_int64() > limit => Err("foreign")
+        observed => observed
+      }
+    }
+    read_client_saved_run_reference_for_original(
+      selected_namespace,
+      scope,
+      definition_cid,
+      read,
+      (reference, row, intent) => {
+        inspect_client_local_saved_run_reference(
+          reference,
+          row,
+          intent,
+          installed.saved_policy(),
+          read,
+          _ => Ok(()),
+          "foreign",
+          fund_nested=Some((bytes, nodes, depth) => {
+            task_decode_funding.push((bytes, nodes, depth))
+            if refuse_task_decode.val {
+              Err("no task decode workspace")
+            } else {
+              Ok(())
+            }
+          }),
+        )
+      },
+      "foreign",
+      before_construction=Some(_ => Ok(())),
+      fund_task_read=Some(bytes => {
+        task_funding.push(bytes)
+        if fund_tasks {
+          Ok(())
+        } else {
+          Err("no task workspace")
+        }
+      }),
+    )
+  }
+
+  let observe = rows => observe_with(rows, namespace_id, true)
+
+  // The internal exact first group still has Preparing and cannot disclose a
+  // Saved snapshot before the independent outer owner settles the Submission.
+  assert_true(observe(first_rows) is Err("foreign"))
+  let ready = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+  ).unwrap()
+  let settled = first_rows.copy()
+  settled[3] = (
+    "client_submitted_intents",
+    { ..preparing, revision: preparing.revision + 1L, body: ready, },
+  )
+  let observed = observe(settled).unwrap()
+  assert_true(observed.support() is None)
+  assert_true(task_funding.is_empty())
+  assert_eq(points, [
+    ("client_run_reference_index", 4096L),
+    ("client_submitted_intents", 262144L),
+    ("client_runs", 131072L),
+  ])
+  let (snapshot, policy, observation) = observed.originals()
+  assert_eq(
+    client_saved_submission_run_row(snapshot).unwrap().body,
+    first_rows[1].1.body,
+  )
+  assert_eq(source.wire().unwrap(), observation.wire().unwrap())
+  let (held_row, held_run) = observed.run()
+  let restored : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = observed.restore_state()
+  assert_true(restored is Ok(None))
+  let run_id = @publication.run_definition_run_id(definition).unwrap()
+  let terminal_wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-10-12T00:00:01.000Z",
+    ["main"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    observed_terminal_outcome=Some(@publication.Failed),
+  ).unwrap()
+  let prepared_state = @publication.prepare_run_state_observation(
+    terminal_wire, run_id, 0L, 65536, 8192, 64,
+  ).unwrap()
+  let state_wire = prepared_state.wire(0L).unwrap()
+  let state_original = prepare_client_unpublished_run_state_original(
+    definition, state_wire,
+  ).unwrap()
+  let state_rows = settled.copy()
+  let state_row = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+    run_state_original=Some(state_original.wire()),
+    run_state_observation=Some((0L, Some(prepared_state.key()))),
+  ).unwrap()
+  state_rows[1] = ("client_runs", { ..held_row, revision: 9L, })
+  state_rows[3] = (
+    "client_submitted_intents",
+    { ..settled[3].1, body: state_row, },
+  )
+  let state : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = observe(state_rows).unwrap().restore_state()
+  let state = state.unwrap().unwrap()
+  assert_eq(state.control_revision, 9L)
+  assert_eq(state.state_wire, state_wire)
+  assert_true(state.original.unwrap().is_unpublished_terminal())
+  let unknown_wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-10-12T00:00:01.000Z",
+    ["main"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    execution_unknown=true,
+  ).unwrap()
+  let prepared_unknown = @publication.prepare_run_state_observation(
+    unknown_wire, run_id, 0L, 65536, 8192, 64,
+  ).unwrap()
+  let model_state = prepare_client_dependent_model_unknown_run_state_original(
+    definition,
+    prepared_unknown.wire(0L).unwrap(),
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+  ).unwrap()
+  let model_row = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+    run_state_original=Some(model_state.wire()),
+    run_state_observation=Some((0L, Some(prepared_unknown.key()))),
+  ).unwrap()
+  state_rows[3] = (
+    "client_submitted_intents",
+    { ..state_rows[3].1, body: model_row, },
+  )
+  let model = observe(state_rows).unwrap()
+  assert_true(model.support() is Some(SavedModelOwnerRequired))
+  let deferred : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = model.restore_state()
+  assert_true(deferred is Err(SavedModelProofRequired))
+  assert_true(
+    model.restore_state(
+      model=Some(((_, _) => Err("unselected"), (_, _) => Err("read lost"))),
+    )
+    is Err(SavedModelObservation("read lost")),
+  )
+  let original = inspect_client_saved_run_original(
+    reference,
+    held_row,
+    "foreign",
+    retained_identity=Some((request, definition)),
+  ).unwrap()
+  let (original_run, revision, original_observation) = client_saved_run_originals(
+    original,
+  )
+  assert_eq(revision, held_row.revision)
+  assert_eq(client_request_scope_cid(held_run.request), held_row.key)
+  assert_eq(client_request_scope_cid(original_run.request), held_row.key)
+  assert_eq(original_observation.wire().unwrap(), observation.wire().unwrap())
+  assert_eq(validate_client_saved_run_original_policy(original), Ok(()))
+  let constructed = Ref(false)
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, revision: -1L, },
+      "foreign",
+      before_construction=Some(_ => {
+        constructed.val = true
+        Ok(())
+      }),
+    )
+    is Err("foreign"),
+  )
+  assert_false(constructed.val)
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, key: scope, },
+      "foreign",
+    )
+    is Err("foreign"),
+  )
+  let (decoded, policy_wire, _) = decode_client_run_journal_row_with_observation_originals(
+    held_row.body,
+  ).unwrap()
+  verify_funded_saved_policy_evidence(
+    reference,
+    held_row,
+    decoded,
+    policy_wire.unwrap(),
+    observation.wire().unwrap(),
+    installed,
+    policy,
+  )
+  let read_cid = @publication.local_sdk_result_read_selection_cid(
+    installed.read,
+  )
+  let borrowed = inspect_client_saved_run_policy_evidence(
+    reference,
+    held_row,
+    decoded.request,
+    decoded.definition,
+    policy_wire.unwrap(),
+    () => Ok(original_observation),
+    "foreign",
+  ).unwrap()
+  let borrowed_policy = admit_client_saved_run_original_policy(
+    borrowed,
+    installed.profile,
+    installed.adoption_cid,
+    read_cid,
+  ).unwrap()
+  assert_eq(
+    client_local_run_policy_original_body(borrowed_policy),
+    client_local_run_policy_original_body(policy),
+  )
+  assert_true(
+    inspect_client_saved_run_policy_evidence(
+      reference,
+      held_row,
+      decoded.request,
+      decoded.definition,
+      policy_wire.unwrap(),
+      () => Ok({ ..original_observation, definition_cid: scope, }),
+      "foreign",
+    )
+    is Err("foreign"),
+  )
+  let incomplete = client_run_journal_row_body(
+    decoded,
+    local_run_policy_originals=policy_wire,
+  ).unwrap()
+  let invalid_observation = client_run_journal_row_body(
+    decoded,
+    local_run_policy_originals=policy_wire,
+    run_observation_originals=Some("invalid"),
+  ).unwrap()
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, body: incomplete, },
+      "row",
+      invalid_observation=Some("observation"),
+    )
+    is Err("row"),
+  )
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, body: invalid_observation, },
+      "row",
+      invalid_observation=Some("observation"),
+    )
+    is Err("observation"),
+  )
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, body: invalid_observation, },
+      "row",
+    )
+    is Err("row"),
+  )
+  let original_retention = client_local_run_policy_original_retention(policy)
+  assert_eq(
+    @publication.result_retention_available_until(original_retention),
+    Ok("2026-10-13T00:00:00.000Z"),
+  )
+  let locator = settled[2]
+  settled[2] = (locator.0, { ..locator.1, revision: 1L, })
+  assert_true(observe(settled) is Err("foreign"))
+  settled[2] = (locator.0, { ..locator.1, body: Bytes::makei(4097, _ => 65), })
+  assert_true(observe(settled) is Err("foreign"))
+  assert_eq(points, [("client_run_reference_index", 4096L)])
+  settled[2] = locator
+  let run = settled[1]
+  let (record, _, wire) = decode_client_run_journal_row_with_observation_originals(
+    run.1.body,
+  ).unwrap()
+  let malformed = client_run_journal_row_body(
+    record,
+    local_run_policy_originals=Some("invalid"),
+    run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, body: malformed, })
+  assert_true(observe(settled) is Err("foreign"))
+
+  let material = "original task material"
+  let material_cid = client_task_material_original_cid(material).unwrap()
+  let material_keys = client_task_material_read_keys(run.1.key)
+  let (_, _, original_wire) = decode_client_run_journal_row_with_observation_originals(
+    run.1.body,
+  ).unwrap()
+  let with_material = client_run_journal_row_body(
+    { ..record, task_materials_cid: Some(material_cid), },
+    local_run_policy_originals=policy_wire,
+    run_observation_originals=original_wire,
+  ).unwrap()
+  let task_rows = settled.copy()
+  task_rows[1] = (run.0, { ..run.1, body: with_material, })
+  assert_true(observe(task_rows) is Err("foreign"))
+
+  let task_table = "client_task_run_materials"
+  let first_slot = inventory_row(material_keys[0], @utf8.encode(material))
+  let task_slot_index = task_rows.length()
+  task_rows.push((task_table, first_slot))
+  let original = observe(task_rows).unwrap()
+  let (task_snapshot, _, _) = original.originals()
+  assert_eq(
+    client_saved_submission_task_materials_original(task_snapshot),
+    Some(material),
+  )
+  assert_eq(points.filter(point => point.0 == task_table), [
+    (task_table, 131072L),
+    (task_table, 131072L),
+    (task_table, 131072L),
+    (task_table, 131072L),
+  ])
+  assert_eq(task_funding.length(), 3)
+  assert_true(
+    task_funding[0] < task_funding[1] && task_funding[1] < task_funding[2],
+  )
+
+  assert_true(
+    observe_with(task_rows, namespace_id, false) is Err("no task workspace"),
+  )
+  assert_false(points.any(point => point.0 == task_table))
+
+  task_rows[task_slot_index] = (
+    task_table,
+    { ..first_slot, body: b"altered  task material", },
+  )
+  assert_true(observe(task_rows) is Err("foreign"))
+  task_rows[task_slot_index] = (task_table, first_slot)
+  let excess = task_rows.copy()
+  excess.push((task_table, inventory_row(material_keys[3], b"unexpected")))
+  assert_true(observe(excess) is Err("foreign"))
+
+  task_rows[2] = (locator.0, { ..locator.1, revision: 1L, })
+  assert_true(observe(task_rows) is Err("foreign"))
+  assert_false(points.any(point => point.0 == task_table))
+
+  let foreign_locator = client_saved_run_reference_locator_key(
+    "foreign", scope, definition_cid,
+  )
+  task_rows[2] = (locator.0, { ..locator.1, key: foreign_locator, })
+  assert_true(observe_with(task_rows, "foreign", true) is Err("foreign"))
+  assert_false(points.any(point => point.0 == task_table))
+  assert_true(task_funding.is_empty())
+
+  let foreign_input = derive_client_request_identity(
+    {
+      program_definition_cid: client_request_program_cid(request),
+      parameter_values_cid: client_request_parameters_cid(request),
+    },
+    scope,
+    client_request_caller_id(request),
+    client_submitted_intent_cid(intent),
+  ).unwrap()
+  assert_true(
+    client_request_input_cid(foreign_input) !=
+    source_free_caller_input_intent_cid(),
+  )
+  assert_eq(client_request_scope_cid(foreign_input), run.1.key)
+  let foreign_policy = bind_client_local_run_policy_original(
+    installed.profile,
+    reference,
+    foreign_input,
+    definition,
+    original_retention,
+    client_local_run_policy_original_issued_at(policy),
+    installed.adoption_cid,
+    read_cid,
+  ).unwrap()
+  let foreign_policy_wire = @utf8.decode(
+    client_local_run_policy_original_body(foreign_policy),
+  )
+  let foreign_body = client_run_journal_row_body(
+    {
+      ..record,
+      request: foreign_input,
+      task_materials_cid: Some(material_cid),
+    },
+    local_run_policy_originals=Some(foreign_policy_wire),
+    run_observation_originals=original_wire,
+  ).unwrap()
+  let foreign_run = { ..run.1, body: foreign_body, }
+  let valid_foreign = inspect_client_saved_run_original(
+    reference, foreign_run, "foreign",
+  ).unwrap()
+  assert_true(
+    admit_client_saved_run_original_policy(
+      valid_foreign.policy_evidence(),
+      installed.profile,
+      installed.adoption_cid,
+      read_cid,
+    )
+    is Ok(_),
+  )
+  let other_intent = prepare_client_submitted_intent(
+    (
+      #|{"kind":"aql","input":{"format":"sql","text":"SELECT 2 AS n"},"parameters":null}
+    ),
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  assert_false(
+    captured_task_input_matches_submission(foreign_input, other_intent),
+  )
+  fn replace_submitted_intent(selected : ClientSubmittedIntent) {
+    let body = client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(reference),
+      selected,
+      run_admission=Some((foreign_input, definition_cid, 0L)),
+    ).unwrap()
+    task_rows[3] = (settled[3].0, { ..settled[3].1, body, })
+  }
+  task_rows[2] = locator
+  task_rows[1] = (run.0, foreign_run)
+  replace_submitted_intent(other_intent)
+  assert_true(observe(task_rows) is Err("foreign"))
+  assert_false(points.any(point => point.0 == task_table))
+  assert_true(task_funding.is_empty())
+  assert_true(task_decode_funding.is_empty())
+
+  // The matching intent can acquire its own Task slots, but a byte-authentic
+  // non-codec body must still fail instead of becoming an unsupported Run.
+  replace_submitted_intent(intent)
+  assert_true(observe(task_rows) is Err("foreign"))
+  assert_eq(points.filter(point => point.0 == task_table).length(), 4)
+  assert_eq(task_decode_funding, [(material.length(), 32, 2)])
+  refuse_task_decode.val = true
+  assert_true(observe(task_rows) is Err("no task decode workspace"))
+  assert_eq(task_decode_funding, [(material.length(), 32, 2)])
+  refuse_task_decode.val = false
+
+  let cancel_id = "values-cancel"
+  let cancellation_key = client_cancellation_journal_index(
+    namespace_id, scope, cancel_id,
+  ).unwrap()
+  let cancellation = client_cancellation_journal_row_body({
+    namespace_id,
+    cancel_id,
+    expected_revision: 0,
+    request,
+    definition,
+    identity: prepare_client_cancellation_identity(
+      namespace_id, scope, cancel_id, definition, 0,
+    ).unwrap(),
+    action: AcceptCancellation,
+    observed_revision: 1L,
+  }).unwrap()
+  let (record, policy, wire) = decode_client_run_journal_row_with_observation_originals(
+    run.1.body,
+  ).unwrap()
+  let cancelled = client_run_journal_row_body(
+    {
+      ..record,
+      cancellation_head: Some({
+        record_key: cancellation_key,
+        observed_revision: 1L,
+      }),
+    },
+    local_run_policy_originals=policy,
+    run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, revision: 1L, body: cancelled, })
+  settled.push(
+    ("client_cancellations", inventory_row(cancellation_key, cancellation)),
+  )
+  settled.push(
+    (
+      "client_cancel_originals",
+      inventory_row(cancellation_key, @utf8.encode(@sha.hex(cancellation))),
+    ),
+  )
+  assert_true(observe(settled) is Ok(_))
+  assert_eq(points, [
+    ("client_run_reference_index", 4096L),
+    ("client_submitted_intents", 262144L),
+    ("client_runs", 131072L),
+    ("client_cancellations", 262144L),
+    ("client_cancel_originals", 64L),
+  ])
+}
+
+///|
+fn verify_funded_saved_policy_evidence(
+  reference : ClientSubmissionReferenceRecord,
+  original_row : ClientJournalPhysicalRow,
+  original_run : ClientRunJournalEncoding,
+  policy_wire : String,
+  observation_wire : String,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  policy : ClientLocalRunPolicyOriginal,
+) -> Unit raise {
+  // Fill the opaque publication field just below the legacy aggregate bound.
+  // The independently valid observation takes the full canonical row over it.
+  let run = { ..original_run, publication_policy_originals: Some(""), }
+  let legacy = client_run_journal_row_body(
+    run,
+    local_run_policy_originals=Some(policy_wire),
+  ).unwrap()
+  let companion = "x".repeat(
+    CLIENT_RUN_JOURNAL_BODY_BYTES - legacy.length() - 64,
+  )
+  let body = client_run_journal_row_body(
+    { ..run, publication_policy_originals: Some(companion), },
+    local_run_policy_originals=Some(policy_wire),
+    run_observation_originals=Some(observation_wire),
+    measure_construction=true,
+    before_construction=Some((extent, _, _) => {
+      if extent <= 2 * CLIENT_RUN_JOURNAL_BODY_BYTES {
+        Ok(())
+      } else {
+        Err(CapacityExceeded)
+      }
+    }),
+  ).unwrap()
+  assert_true(body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES)
+  let row = { ..original_row, body, }
+  let quotes : Array[Int] = []
+  let (decoded, policy_wire, observation_wire, _, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
+    body,
+    Some((run.request, run.definition)),
+    before_construction=Some(stage => {
+      let extent = match stage {
+        RunJournalParse(bytes)
+        | RunJournalCanonical(bytes, _, _, _)
+        | RunJournalRetained(bytes, _, _, _) => bytes
+      }
+      quotes.push(extent)
+      if extent == body.length() {
+        Ok(())
+      } else {
+        Err(CustodyLost)
+      }
+    }),
+  ).unwrap()
+  assert_true(!quotes.is_empty())
+  let observed = restore_client_run_observation_originals_wire(
+    decoded.definition,
+    observation_wire.unwrap(),
+    CLIENT_RUN_JOURNAL_BODY_BYTES,
+    8192,
+    64,
+    program=Some(client_request_program_cid(decoded.request)),
+  ).unwrap()
+  let evidence = inspect_client_saved_run_policy_evidence(
+    reference,
+    row,
+    decoded.request,
+    decoded.definition,
+    policy_wire.unwrap(),
+    () => Ok(observed),
+    "foreign",
+  ).unwrap()
+  let admitted = admit_client_saved_run_original_policy(
+    evidence,
+    installed.profile,
+    installed.adoption_cid,
+    @publication.local_sdk_result_read_selection_cid(installed.read),
+  ).unwrap()
+  assert_eq(
+    client_local_run_policy_original_body(admitted),
+    client_local_run_policy_original_body(policy),
+  )
+  let cold_constructed = Ref(false)
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      row,
+      "cold",
+      before_construction=Some(_ => {
+        cold_constructed.val = true
+        Ok(())
+      }),
+    )
+    is Err("cold"),
+  )
+  assert_false(cold_constructed.val)
+}

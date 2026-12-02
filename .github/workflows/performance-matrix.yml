@@ -279,7 +279,7 @@ jobs:
           npm run build:typescript
       - name: Install pinned MoonBit for source and generation verification only
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"
@@ -1213,7 +1213,7 @@ jobs:
       - run: npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
       - name: Install pinned MoonBit
         run: |
-          node scripts/setup-moonbit.mjs
+          node --experimental-strip-types scripts/setup-moonbit.mts
           toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$toolchain" >> "$GITHUB_ENV"
           echo "$toolchain/bin" >> "$GITHUB_PATH"

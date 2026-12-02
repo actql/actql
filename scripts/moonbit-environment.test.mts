@@ -12,7 +12,7 @@ test('CI installs and exposes the pinned formatter before specification checks',
   const workflow: { jobs: { spec: { steps: Array<{ run?: string }> } } } =
     parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
   const steps = workflow.jobs.spec.steps;
-  const installation = steps.findIndex(step => /node scripts\/setup-moonbit\.mjs/.test(step.run ?? ''));
+  const installation = steps.findIndex(step => /node --experimental-strip-types scripts\/setup-moonbit\.mts/.test(step.run ?? ''));
   const specification = steps.findIndex(step => /npm run check:spec/.test(step.run ?? ''));
   assert.ok(installation >= 0 && specification >= 0, 'CI must install MoonBit and run specification checks');
   assert.ok(installation < specification, 'check:spec invokes moonfmt and must follow pinned MoonBit setup');

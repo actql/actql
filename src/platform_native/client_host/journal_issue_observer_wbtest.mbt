@@ -21,6 +21,7 @@ fn test_observe_adoption(
     CustodyLost => emit(105)
     SourceChanged => emit(106)
     AmbiguousInitialization => emit(107)
+    InterruptedInitialization => emit(130)
     Closed => emit(108)
     Encoding => emit(109)
     Crypto(p0) => {
