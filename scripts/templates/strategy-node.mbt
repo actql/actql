@@ -257,9 +257,11 @@ pub fn strategy_host_managed_input_matches_material(
 #export_name("strategyHostModules")
 pub fn strategy_host_modules(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
-  @builtin.configured_compute_module_keys(
-    @builtin.configured_host_modules(host),
+) -> FixedArray[String] {
+  FixedArray::from_array(
+    @builtin.configured_compute_module_keys(
+      @builtin.configured_host_modules(host),
+    ),
   )
 }
 
@@ -274,7 +276,7 @@ pub fn strategy_host_task(task : @host_driver.PreparedTaskDispatch) -> Int {
 pub fn strategy_host_task_capacity(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   task : Int,
-) -> Array[Int64] raise NodeHostFailure {
+) -> FixedArray[Int64] raise NodeHostFailure {
   guard @strategy.strategy_task_envelope(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
       task,
@@ -389,11 +391,11 @@ pub fn strategy_host_has_effects(
 #export_name("strategyHostResultNames")
 pub fn strategy_host_result_names(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
+) -> FixedArray[String] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
-  Array::makei(@strategy.graph_result_count(graph), index => {
+  FixedArray::makei(@strategy.graph_result_count(graph), index => {
     @strategy.graph_result_name(graph, index).unwrap()
   })
 }
@@ -3714,7 +3716,7 @@ pub fn strategy_host_explain(
 #export_name("strategyHostUsage")
 pub fn strategy_host_usage(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   let usage = @resources.ledger_usage(
     @strategy.captured_dag_ledger(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
