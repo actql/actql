@@ -373,7 +373,7 @@ def declarations(root: Path = ROOT) -> dict:
     if remaining:
         raise ValueError('Missing ABI export declarations: ' + ', '.join(sorted(remaining)))
     version_source = (root / 'src/client_host_wasm/version.mbt').read_text()
-    version = re.search(r'^pub fn host_abi_version\(\) -> Int\s*\{\s*(\d+)\s*\}', declaration_source(version_source), re.M)
+    version = re.search(r'^pub fn host_abi_version\(\) -> Int(?:32)?\s*\{\s*(\d+)\s*\}', declaration_source(version_source), re.M)
     if version is None:
         raise ValueError('Unsupported ABI version declaration')
     groups = {family: {} for family in FAMILIES}
