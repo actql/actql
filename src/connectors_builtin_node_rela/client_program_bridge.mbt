@@ -9096,26 +9096,26 @@ pub fn client_program_row_source_declaration_json(
     _ => return "null"
   }
   let views : Array[Json] = declaration.views.map(view => {
-    "resource": view.resource.to_json(),
-    "source_ref": view.source_ref.to_json(),
-    "view_cid": view.view_cid.to_json(),
-    "fields": view.fields.to_json(),
-    "carrier_schema_cid": view.carrier_schema_cid.to_json(),
-    "data_policy_cid": view.data_policy_cid.to_json(),
+    "resource": Json(view.resource),
+    "source_ref": Json(view.source_ref),
+    "view_cid": Json(view.view_cid),
+    "fields": Json(view.fields),
+    "carrier_schema_cid": Json(view.carrier_schema_cid),
+    "data_policy_cid": Json(view.data_policy_cid),
   })
   let json : Json = {
-    "connector_id": declaration.connector_id.to_json(),
-    "connector_registration": declaration.connector_registration.to_json(),
-    "connector_version": declaration.connector_version.to_json(),
-    "catalog": declaration.catalog.to_json(),
-    "catalog_cid": declaration.catalog_cid.to_json(),
-    "contracts": declaration.contracts.to_json(),
+    "connector_id": Json(declaration.connector_id),
+    "connector_registration": Json(declaration.connector_registration),
+    "connector_version": Json(declaration.connector_version),
+    "catalog": Json(declaration.catalog),
+    "catalog_cid": Json(declaration.catalog_cid),
+    "contracts": Json(declaration.contracts),
     "views": Json::array(views),
-    "view_bodies": declaration.view_bodies.to_json(),
-    "manifest_entry": declaration.manifest_entry.to_json(),
-    "manifest_entry_cid": declaration.manifest_entry_cid.to_json(),
-    "evidence_schemas": schemas.to_json(),
-    "evidence_capabilities": capabilities.to_json(),
+    "view_bodies": Json(declaration.view_bodies),
+    "manifest_entry": Json(declaration.manifest_entry),
+    "manifest_entry_cid": Json(declaration.manifest_entry_cid),
+    "evidence_schemas": Json(schemas),
+    "evidence_capabilities": Json(capabilities),
   }
   json.stringify()
 }
@@ -9397,12 +9397,12 @@ pub fn client_program_row_source_advance_listing_page(
   @client_row_source_host.advance_row_run_listing_page(run, quantum, elapsed_ms).map(value => {
       let body : Json = match value {
         ListingPageContinue(work~) =>
-          { "status": "continue", "work": work.to_json() }
+          { "status": "continue", "work": Json(work) }
         ListingPageComplete(rows~, work~) =>
           {
             "status": "complete",
-            "rows": rows.to_json(),
-            "work": work.to_json(),
+            "rows": Json(rows),
+            "work": Json(work),
           }
       }
       body.stringify()
@@ -9572,7 +9572,7 @@ fn client_row_source_prepare_mapping(
   select_guarded_operation? : Bool = false,
 ) -> String {
   let refused = (name : String) => {
-    ({ "issue": name.to_json() } : Json).stringify()
+    ({ "issue": Json(name) } : Json).stringify()
   }
   // File Mapping entrances validate the bounded source map before the stdlib
   // reconstruction. The established non-file CREATE entry keeps its parser.
@@ -9638,11 +9638,11 @@ fn client_row_mapping_result_json(
     Ok(mapping) =>
       (
         {
-          "mapping_ref": mapping.mapping_ref.to_json(),
-          "mapping_cid": mapping.mapping_cid.to_json(),
-          "body": mapping.body.to_json(),
-          "write_fields": mapping.write_fields.to_json(),
-          "omittable": mapping.omittable.to_json(),
+          "mapping_ref": Json(mapping.mapping_ref),
+          "mapping_cid": Json(mapping.mapping_cid),
+          "body": Json(mapping.body),
+          "write_fields": Json(mapping.write_fields),
+          "omittable": Json(mapping.omittable),
         } : Json).stringify()
     Err(issue) => {
       let name = match issue {
@@ -9655,7 +9655,7 @@ fn client_row_mapping_result_json(
         InvalidNullBehavior(_) => "InvalidNullBehavior"
         OutputLimit => "OutputLimit"
       }
-      ({ "issue": name.to_json() } : Json).stringify()
+      ({ "issue": Json(name) } : Json).stringify()
     }
   }
 }

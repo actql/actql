@@ -360,12 +360,12 @@ test "keyed UPSERT Mapping binds the original Form key and both permissions, pre
     @json.parse(record_update_mapping(update).body) is Object(update_body) else {
     fail("Original Mapping body required")
   }
-  assert_eq(body.get("primary_identity"), Some("customer_code".to_json()))
+  assert_eq(body.get("primary_identity"), Some(Json("customer_code")))
   assert_eq(
     body.get("resource_identity_cid"),
     update_body.get("resource_identity_cid"),
   )
-  assert_eq(body.get("minimum_approval"), Some("required".to_json()))
+  assert_eq(body.get("minimum_approval"), Some(Json("required")))
   assert_eq(body.get("required_fields"), Some((["memo"] : Json)))
   assert_eq(body.get("writable_fields"), Some((["memo"] : Json)))
   assert_eq(

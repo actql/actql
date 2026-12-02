@@ -16,9 +16,9 @@ fn bigquery_record_wire(
 ) -> String {
   // This independent vector is not obtained from the record emitter.
   "{\"body\":" +
-  body.to_json().stringify() +
+  Json(body).stringify() +
   ",\"format\":\"actql.bigquery-job-original/0.1\",\"jobId\":" +
-  job.to_json().stringify() +
+  Json(job).stringify() +
   ",\"location\":\"EU\",\"method\":\"POST\",\"path\":\"/bigquery/v2/projects/acme-project/jobs\",\"project\":\"acme-project\"}"
 }
 

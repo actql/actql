@@ -377,7 +377,7 @@ fn generate_relation_row_declaration_with_resource_identities(
     bodies.push(
       object([
         ("fields", map),
-        ("version", "actql-relation-schema/0.1".to_json()),
+        ("version", Json("actql-relation-schema/0.1")),
       ]),
     )
   }

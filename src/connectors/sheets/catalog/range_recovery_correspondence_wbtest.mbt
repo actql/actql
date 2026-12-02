@@ -17,16 +17,16 @@ fn original_range_recovery_for_comparison(
   for index, effect in effects {
     guard effect is Object(effect_fields) &&
       effect_fields.get("effect_id") is Some(String(effect_id)) &&
-      effect_fields.get("effect_kind") == Some("command".to_json()) &&
+      effect_fields.get("effect_kind") == Some(Json("command")) &&
       effect_fields.get("resolved_command_contract_cid") ==
-      Some(binding.command_cid.to_json()) &&
+      Some(Json(binding.command_cid)) &&
       effect_fields.get("changes") is Some(Array(changes)) else {
       return Err(range_failure("SheetsRangeRecoveryMismatch"))
     }
     let entries = saved.filter(entry => {
       guard entry is Object(entry) else { return false }
       range_integer(entry.get("memberIndex")) == Some(index) &&
-      entry.get("kind") == Some("sheets-range-request".to_json())
+      entry.get("kind") == Some(Json("sheets-range-request"))
     })
     guard entries.length() == 1 &&
       entries[0] is Object(entry) &&
@@ -88,9 +88,9 @@ test "range original metadata reuse preserves old request bytes identity and exa
     _ => fail("authored metadata")
   }
   guard metadata is Object(fields) else { fail("authored fields") }
-  fields["foreign"] = "é\n".repeat(128).to_json()
+  fields["foreign"] = Json("é\n".repeat(128))
   let unrelated_wire = range_canonical(metadata, owned_limits()).unwrap()
-  entry["wire"] = unrelated_wire.to_json()
+  entry["wire"] = Json(unrelated_wire)
   let unrelated = saved.stringify()
   let cases = [
     (effects, recovery),

@@ -936,7 +936,7 @@ fn original_graph_parallel_requirements(
   fields.remove("evidence_bundle_cid")
   let body = @identity.from_json(Json::object(fields), 10000, 100, 100000)
   let cid = @identity.cid_value(body, 100000, 10000, 100)
-  fields["evidence_bundle_cid"] = cid.to_json()
+  fields["evidence_bundle_cid"] = Json(cid)
   let wire = @identity.stringify_value(
     @identity.from_json(Json::object(fields), 10000, 100, 100000),
     100000,

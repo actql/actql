@@ -22,7 +22,7 @@ pub fn github_pull_requests_request_json(
       },
       { state, labels, },
     ) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => {
       let name = match issue {
         InvalidNodeId => "InvalidNodeId"
@@ -32,7 +32,7 @@ pub fn github_pull_requests_request_json(
         InvalidLabel => "InvalidLabel"
         InvalidSince => "InvalidSince"
       }
-      { "refused": name.to_json() }
+      { "refused": Json(name) }
     }
   }
   value.stringify()
@@ -86,26 +86,26 @@ fn pull_request_row_json(row : @catalog.PullRequestRow) -> Json {
   let common = row.common
   let native = row.native
   {
-    "number": common.number.to_string().to_json(),
-    "node_id": common.node_id.to_json(),
-    "title": common.title.to_json(),
-    "state": common.state.to_json(),
+    "number": Json(common.number.to_string()),
+    "node_id": Json(common.node_id),
+    "title": Json(common.title),
+    "state": Json(common.state),
     "state_reason": optional_text(common.state_reason),
     "body": optional_text(common.body),
     "author": optional_text(common.author),
-    "assignees": common.assignees.to_json(),
-    "labels": common.labels.to_json(),
-    "url": common.url.to_json(),
-    "comments": common.comments.to_string().to_json(),
+    "assignees": Json(common.assignees),
+    "labels": Json(common.labels),
+    "url": Json(common.url),
+    "comments": Json(common.comments.to_string()),
     "milestone": optional_text(common.milestone),
-    "created_at": common.created_at.to_json(),
-    "updated_at": common.updated_at.to_json(),
+    "created_at": Json(common.created_at),
+    "updated_at": Json(common.updated_at),
     "closed_at": optional_text(common.closed_at),
-    "base": native.base.to_json(),
-    "head": native.head.to_json(),
-    "draft": native.draft.to_json(),
+    "base": Json(native.base),
+    "head": Json(native.head),
+    "draft": Json(native.draft),
     "mergeable": match native.mergeable {
-      Some(value) => value.to_json()
+      Some(value) => Json(value)
       None => Json::null()
     },
     "merged_at": optional_text(native.merged_at),
@@ -122,8 +122,8 @@ pub fn github_pull_request_page_read_finish_json(
   @catalog.pull_request_page_read_finish(read).map(page => {
     (
       {
-        "rows": page.rows.map(pull_request_row_json).to_json(),
-        "hasNextPage": page.has_next_page.to_json(),
+        "rows": Json(page.rows.map(pull_request_row_json)),
+        "hasNextPage": Json(page.has_next_page),
         "endCursor": optional_text(page.end_cursor),
         "repository": graphql_repository_json(page.repository),
       } : Json).stringify()

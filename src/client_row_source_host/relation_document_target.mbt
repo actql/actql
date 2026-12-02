@@ -164,7 +164,7 @@ fn relation_document_integer(
       raise RelationDocumentStop(InvalidPage)
     }
   }
-  let cursor = @decode.admit_raw_json(text.to_json(), span, {
+  let cursor = @decode.admit_raw_json(Json(text), span, {
     max_nodes: limits.max_nodes,
     max_depth: limits.max_depth,
     max_string_bytes: limits.max_text_bytes,

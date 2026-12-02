@@ -58,7 +58,7 @@ test "saved Model attachment inventory binds exact capture call and authority" {
       ],
     }
     guard body is Json::Object(fields) else { abort("fixture") }
-    fields[field] = value.to_json()
+    fields[field] = Json(value)
     attachment_test_seal("model_attachment_admission", body)
   }
   let make_capture = (references : Array[String]) => {

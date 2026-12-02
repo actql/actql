@@ -26,7 +26,7 @@ fn whole_run_selected_trajectory(
     guard assignment is Array(fields) && fields.length() == 6 else {
       abort("WholeRunAssignmentProjection")
     }
-    if fields[0] == position.to_json() {
+    if fields[0] == Json(position) {
       guard fields[5] is Array(tasks) else { abort("WholeRunTaskProjection") }
       println("whole-run-initial-assignment:" + assignment.stringify())
       return tasks
@@ -88,7 +88,7 @@ fn whole_run_residual_position(
     "whole-run-residual-position:" +
     task.to_string() +
     ":" +
-    best.to_json().stringify(),
+    Json(best).stringify(),
   )
   best
 }

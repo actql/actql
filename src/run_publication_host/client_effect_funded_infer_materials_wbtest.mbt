@@ -195,7 +195,7 @@ test "funded Model inventory rejects replaced execution against its sealed origi
   fields.remove("self_cid")
   fields["max_total_wire_bytes"] = 1024
   let (_, cid) = source_extent_json(Json::object(fields))
-  fields["self_cid"] = cid.to_json()
+  fields["self_cid"] = Json(cid)
   let (wire, _) = source_extent_json(Json::object(fields))
   let foreign = @environment.read_model_execution_contract(
     @environment.model_execution_task(execution),

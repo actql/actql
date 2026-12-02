@@ -534,9 +534,9 @@ fn dependency_boundary_execute_static(
       }
       fail(
         "DependencyBoundary.ExecutionConstructors=" +
-        codes.to_json().stringify() +
+        Json(codes).stringify() +
         ";reports=" +
-        reports.to_json().stringify() +
+        Json(reports).stringify() +
         ";selected=" +
         @debug.to_string(selected) +
         ";live=" +

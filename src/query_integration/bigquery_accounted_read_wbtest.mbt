@@ -53,25 +53,25 @@ fn bigquery_fields() -> Array[Json] {
   [
     Json::object(
       Map([
-        ("name", "ACCOUNT_ID".to_json()),
-        ("type", "STRING".to_json()),
-        ("mode", "REQUIRED".to_json()),
+        ("name", Json("ACCOUNT_ID")),
+        ("type", Json("STRING")),
+        ("mode", Json("REQUIRED")),
       ]),
     ),
     Json::object(
       Map([
-        ("name", "ACTIVE_USERS".to_json()),
-        ("type", "BIGNUMERIC".to_json()),
-        ("mode", "REQUIRED".to_json()),
-        ("precision", "38".to_json()),
-        ("scale", "0".to_json()),
+        ("name", Json("ACTIVE_USERS")),
+        ("type", Json("BIGNUMERIC")),
+        ("mode", Json("REQUIRED")),
+        ("precision", Json("38")),
+        ("scale", Json("0")),
       ]),
     ),
     Json::object(
       Map([
-        ("name", "TREND".to_json()),
-        ("type", "STRING".to_json()),
-        ("mode", "NULLABLE".to_json()),
+        ("name", Json("TREND")),
+        ("type", Json("STRING")),
+        ("mode", Json("NULLABLE")),
       ]),
     ),
   ]
@@ -83,23 +83,23 @@ fn bigquery_read_description(
 ) -> @bigquery_catalog.TableDescription {
   let body = Json::object(
     Map([
-      ("kind", "bigquery#table".to_json()),
-      ("etag", "metadata-original".to_json()),
-      ("type", "TABLE".to_json()),
+      ("kind", Json("bigquery#table")),
+      ("etag", Json("metadata-original")),
+      ("type", Json("TABLE")),
       (
         "tableReference",
         Json::object(
           Map([
-            ("projectId", "acme-project".to_json()),
-            ("datasetId", "product".to_json()),
-            ("tableId", "usage".to_json()),
+            ("projectId", Json("acme-project")),
+            ("datasetId", Json("product")),
+            ("tableId", Json("usage")),
           ]),
         ),
       ),
       (
         "schema",
         Json::object(
-          Map([("fields", fields.unwrap_or(bigquery_fields()).to_json())]),
+          Map([("fields", Json(fields.unwrap_or(bigquery_fields())))]),
         ),
       ),
     ]),
@@ -283,9 +283,9 @@ fn bigquery_row(account : String, users : String, trend : Json) -> Json {
     Map([
       (
         "f",
-        [account.to_json(), users.to_json(), trend]
+        Json([Json(account), Json(users), trend]
         .map(v => Json::object(Map([("v", v)])))
-        .to_json(),
+        ),
       ),
     ]),
   )
@@ -300,29 +300,29 @@ fn bigquery_body(
   job? : String = "original_job-1",
 ) -> Bytes {
   let fields = Map([
-    ("kind", "bigquery#getQueryResultsResponse".to_json()),
+    ("kind", Json("bigquery#getQueryResultsResponse")),
     (
       "jobReference",
       Json::object(
         Map([
-          ("projectId", "acme-project".to_json()),
-          ("jobId", job.to_json()),
-          ("location", "EU".to_json()),
+          ("projectId", Json("acme-project")),
+          ("jobId", Json(job)),
+          ("location", Json("EU")),
         ]),
       ),
     ),
-    ("jobComplete", true.to_json()),
+    ("jobComplete", Json(true)),
     (
       "schema",
       Json::object(
-        Map([("fields", schema_fields.unwrap_or(bigquery_fields()).to_json())]),
+        Map([("fields", Json(schema_fields.unwrap_or(bigquery_fields())))]),
       ),
     ),
-    ("totalRows", total.to_json()),
-    ("rows", rows.to_json()),
+    ("totalRows", Json(total)),
+    ("rows", Json(rows)),
   ])
   if token is Some(value) {
-    fields["pageToken"] = value.to_json()
+    fields["pageToken"] = Json(value)
   }
   @utf8.encode(Json::object(fields).stringify())
 }
@@ -333,7 +333,7 @@ fn bigquery_rows() -> Array[Json] {
     bigquery_row(
       "a1",
       "99999999999999999999999999999999999999",
-      "down".to_json(),
+      Json("down"),
     ),
     bigquery_row("a2", "0", Json::null()),
   ]

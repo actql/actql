@@ -74,19 +74,19 @@ pub fn slack_message_replies_request_json(
 ) -> String {
   let cursor : Json = match
     @catalog.slack_message_replies_request_cursor(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let oldest : Json = match
     @catalog.slack_message_replies_request_oldest(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   (
     {
-      "channel": @catalog.slack_message_replies_request_channel(request).to_json(),
-      "ts": @catalog.slack_message_replies_request_ts(request).to_json(),
-      "ordinal": @catalog.slack_message_replies_request_ordinal(request).to_json(),
+      "channel": Json(@catalog.slack_message_replies_request_channel(request)),
+      "ts": Json(@catalog.slack_message_replies_request_ts(request)),
+      "ordinal": Json(@catalog.slack_message_replies_request_ordinal(request)),
       "cursor": cursor,
       "oldest": oldest,
     } : Json).stringify()

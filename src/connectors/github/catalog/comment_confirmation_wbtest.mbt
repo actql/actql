@@ -16,14 +16,14 @@ fn confirmation_reply(
     {
       "data": {
         "node": {
-          "__typename": kind.to_json(),
-          "id": node_id.to_json(),
-          "databaseId": id.to_json(),
-          "body": content.to_json(),
-          "issue": { "__typename": "Issue", "id": subject.to_json() },
+          "__typename": Json(kind),
+          "id": Json(node_id),
+          "databaseId": Json(id),
+          "body": Json(content),
+          "issue": { "__typename": "Issue", "id": Json(subject) },
           "repository": {
             "__typename": "Repository",
-            "id": repository.to_json(),
+            "id": Json(repository),
             "databaseId": 13,
             "nameWithOwner": "o/r",
           },

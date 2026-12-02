@@ -38,7 +38,7 @@ pub fn gmail_label_list_rows_wire(
 pub fn gmail_label_list_metadata_json(
   page : @catalog.GmailLabelListPage,
 ) -> String {
-  ({ "rowCount": @catalog.gmail_label_list_row_count(page).to_json() } : Json).stringify()
+  ({ "rowCount": Json(@catalog.gmail_label_list_row_count(page)) } : Json).stringify()
 }
 
 ///|

@@ -269,8 +269,8 @@ pub fn salesforce_single_write_request_target_json(
   request : @catalog.SingleWriteRequest,
 ) -> String? {
   match request.target {
-    RecordId(text) | ExternalText(text) => Some(text.to_json().stringify())
-    ExternalInt(number) => Some(number.to_json().stringify())
+    RecordId(text) | ExternalText(text) => Some(Json(text).stringify())
+    ExternalInt(number) => Some(Json(number).stringify())
     NoWriteTarget => None
   }
 }

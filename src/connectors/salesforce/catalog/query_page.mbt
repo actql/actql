@@ -652,10 +652,10 @@ pub fn query_page_value_violation(
 /// A violation as canonical JSON.
 pub fn query_value_violation_json(value : QueryValueViolation) -> String {
   object([
-    ("expected_type", value.expected_type.to_json()),
-    ("field", value.field.to_json()),
-    ("kind", value.kind.to_json()),
-    ("resource", value.resource.to_json()),
+    ("expected_type", Json(value.expected_type)),
+    ("field", Json(value.field)),
+    ("kind", Json(value.kind)),
+    ("resource", Json(value.resource)),
   ]).stringify()
 }
 

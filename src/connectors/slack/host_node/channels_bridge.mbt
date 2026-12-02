@@ -64,12 +64,12 @@ pub fn slack_channel_list_metadata_json(
   page : @catalog.SlackChannelListPage,
 ) -> String {
   let next : Json = match page.next_cursor {
-    Some(cursor) => cursor.to_json()
+    Some(cursor) => Json(cursor)
     None => Json::null()
   }
   (
     {
-      "rowCount": @catalog.slack_channel_list_row_count(page).to_json(),
+      "rowCount": Json(@catalog.slack_channel_list_row_count(page)),
       "nextCursor": next,
     } : Json).stringify()
 }

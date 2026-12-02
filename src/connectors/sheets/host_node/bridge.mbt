@@ -5,27 +5,27 @@
 fn issue_json(issue : @catalog.Issue) -> Json {
   match issue {
     CellError(row~, column~) =>
-      { "kind": "CellError", "row": row.to_json(), "column": column.to_json() }
+      { "kind": "CellError", "row": Json(row), "column": Json(column) }
     MissingEffectiveValue(row~, column~) =>
       {
         "kind": "MissingEffectiveValue",
-        "row": row.to_json(),
-        "column": column.to_json(),
+        "row": Json(row),
+        "column": Json(column),
       }
     RequiredCell(row~, column~) =>
       {
         "kind": "RequiredCell",
-        "row": row.to_json(),
-        "column": column.to_json(),
+        "row": Json(row),
+        "column": Json(column),
       }
     InvalidCell(row~, column~) =>
       {
         "kind": "InvalidCell",
-        "row": row.to_json(),
-        "column": column.to_json(),
+        "row": Json(row),
+        "column": Json(column),
       }
     UnrepresentableWrite(column) =>
-      { "kind": "UnrepresentableWrite", "column": column.to_json() }
+      { "kind": "UnrepresentableWrite", "column": Json(column) }
     InvalidLimits => { "kind": "InvalidLimits" }
     BudgetExceeded => { "kind": "BudgetExceeded" }
     InvalidRange => { "kind": "InvalidRange" }
@@ -122,7 +122,7 @@ pub fn sheets_grid_request_json(
       columns,
       limits,
     ) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => { "refused": issue_json(issue) }
   }
   result.stringify()
@@ -160,7 +160,7 @@ pub fn sheets_grid_page_json(
       {
         "page": {
           "rows": Json::array(@catalog.page_rows(page)),
-          "excludedBlankRows": @catalog.excluded_blank_rows(page).to_json(),
+          "excludedBlankRows": Json(@catalog.excluded_blank_rows(page)),
         },
       }
     Err(issue) => { "refused": issue_json(issue) }
@@ -208,9 +208,9 @@ pub fn sheets_append_request_json(
     }
     let scalar : Json = match value.value {
       @source.Null => Json::null()
-      @source.String(text) => text.to_json()
-      @source.Number(number) => number.to_json()
-      @source.Bool(boolean) => boolean.to_json()
+      @source.String(text) => Json(text)
+      @source.Number(number) => Json(number)
+      @source.Bool(boolean) => Json(boolean)
       _ =>
         return (
           { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
@@ -219,7 +219,7 @@ pub fn sheets_append_request_json(
   }
   let result : Json = match
     @catalog.append_request(sheet_id, columns, values, limits) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => { "refused": issue_json(issue) }
   }
   result.stringify()
@@ -284,9 +284,9 @@ pub fn sheets_update_request_json(
       }
       let scalar : Json = match @decode.view(value) {
         NullValue => Json::null()
-        TextValue(text) => text.to_json()
-        NumberValue(number) => number.to_json()
-        BoolValue(boolean) => boolean.to_json()
+        TextValue(text) => Json(text)
+        NumberValue(number) => Json(number)
+        BoolValue(boolean) => Json(boolean)
         _ =>
           return (
             { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
@@ -302,7 +302,7 @@ pub fn sheets_update_request_json(
       values,
       limits,
     ) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => { "refused": issue_json(issue) }
   }
   result.stringify()

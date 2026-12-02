@@ -43,7 +43,7 @@ test "true strict property guards refine the same original Object receivers only
     ] {
     let checked = @relation_typing.check(
       Filter,
-      cursor(predicate.to_json().stringify()),
+      cursor(Json(predicate).stringify()),
       input,
       None,
       limits(),
@@ -94,7 +94,7 @@ test "alternative paths computed receivers and null-safe comparisons do not prov
     ] {
     let checked = @relation_typing.check(
       Filter,
-      cursor(predicate.to_json().stringify()),
+      cursor(Json(predicate).stringify()),
       input,
       None,
       limits(),

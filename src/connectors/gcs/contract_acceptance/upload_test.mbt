@@ -113,7 +113,7 @@ fn upload_environment_details() -> (
   }
   let expected = cid(body)
   guard body is Object(fields) else { abort("environment") }
-  fields["evidence_bundle_cid"] = expected.to_json()
+  fields["evidence_bundle_cid"] = Json(expected)
   let wire = canonical(body)
   (
     @environment.read(@utf8.encode(wire), expected, caps()).unwrap(),

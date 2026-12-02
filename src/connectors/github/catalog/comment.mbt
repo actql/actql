@@ -45,8 +45,8 @@ pub fn comment_subject_request(
   Ok(
     (
       {
-        "query": comment_subject_query.to_json(),
-        "variables": { "id": subject_id.to_json() },
+        "query": Json(comment_subject_query),
+        "variables": { "id": Json(subject_id) },
       } : Json).stringify(),
   )
 }
@@ -71,10 +71,10 @@ pub fn add_comment_request(
   Ok(
     (
       {
-        "query": add_comment_mutation.to_json(),
+        "query": Json(add_comment_mutation),
         "variables": {
-          "subjectId": subject_id.to_json(),
-          "body": body.to_json(),
+          "subjectId": Json(subject_id),
+          "body": Json(body),
         },
       } : Json).stringify(),
   )

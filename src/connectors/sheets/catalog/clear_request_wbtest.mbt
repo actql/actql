@@ -31,7 +31,7 @@ fn clear_saved_effect(binding : ClearRangeBinding) -> Json {
   {
     "effect_id": "clear",
     "effect_kind": "command",
-    "resolved_command_contract_cid": binding.original.command_cid.to_json(),
+    "resolved_command_contract_cid": Json(binding.original.command_cid),
     "changes": [
       { "intended_changes": { "value": {} }, "target_row_identity": target },
     ],

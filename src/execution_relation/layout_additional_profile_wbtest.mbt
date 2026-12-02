@@ -234,7 +234,7 @@ fn profile_additional_layout(
       ",\"columns\":" +
       width.to_string() +
       ",\"same_keys\":false,\"disposal_included\":true,\"phases_us\":" +
-      phases.to_json().stringify() +
+      Json(phases).stringify() +
       ",\"end_to_end_us\":" +
       total.to_string() +
       ",\"retained_slots\":" +

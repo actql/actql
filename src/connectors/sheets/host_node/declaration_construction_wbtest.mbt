@@ -228,7 +228,7 @@ test "two original Command declarations fit their unchanged observed Source quot
     "endColumn": 3,
   }
   let native = sheets_range_declaration_construction_capacity(
-    @utf8.encode(columns.to_json().stringify()).length(),
+    @utf8.encode(Json(columns).stringify()).length(),
     3,
     @utf8.encode(range.stringify()).length(),
     10,

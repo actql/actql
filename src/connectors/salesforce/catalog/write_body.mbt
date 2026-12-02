@@ -387,10 +387,10 @@ pub fn write_body_value_refusal_json(
   }
   Some(
     object([
-      ("expected_type", expected_type.to_json()),
-      ("field", field.to_json()),
-      ("kind", kind.to_json()),
-      ("resource", projection.resource.to_json()),
+      ("expected_type", Json(expected_type)),
+      ("field", Json(field)),
+      ("kind", Json(kind)),
+      ("resource", Json(projection.resource)),
     ]).stringify(),
   )
 }

@@ -61,16 +61,16 @@ fn range_declaration_template(clear : Bool, one_field : Bool) -> Json {
     range_output_fields_document(clear),
   )
   if input is Object(fields) {
-    fields["cid"] = cid.to_json()
+    fields["cid"] = Json(cid)
   }
   if output is Object(fields) {
-    fields["cid"] = cid.to_json()
+    fields["cid"] = Json(cid)
   }
   let command = range_command_document(
     connector_id, command_id, input, output, input_fields, operation,
   )
   if command is Object(fields) {
-    fields["contract_cid"] = cid.to_json()
+    fields["contract_cid"] = Json(cid)
   }
   range_command_bundle_document(
     command,
@@ -221,7 +221,7 @@ pub fn range_write_construction_bounds(
   }
   let empty = update_request_document(range, [])
   let row = update_request_document(range, [{ "values": [] }])
-  let cell = literal_cell_document(Text, "x".to_json()).unwrap()
+  let cell = literal_cell_document(Text, Json("x")).unwrap()
   let one = update_request_document(range, [{ "values": [cell] }])
   let rows = metadata.rows.to_int64()
   let cells = rows * metadata.columns.to_int64()

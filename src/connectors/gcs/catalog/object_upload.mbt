@@ -303,10 +303,10 @@ pub fn prepare_object_multipart_upload(
   let metadata = match
     upload_json(
       {
-        "name": before.name.to_json(),
-        "contentType": content_type.to_json(),
-        "crc32c": crc32c.to_json(),
-        "metadata": { "actql-request": marker.to_json() },
+        "name": Json(before.name),
+        "contentType": Json(content_type),
+        "crc32c": Json(crc32c),
+        "metadata": { "actql-request": Json(marker) },
       },
       binding.limits.metadata.max_bytes,
       binding.limits.metadata,
@@ -388,22 +388,22 @@ fn upload_request_wire(
     "version": "actql-gcs-object-upload-request/0.1",
     "resource_origin": "https://storage.googleapis.com",
     "method": "POST",
-    "path": path.to_json(),
-    "body_sha256": ("sha256:" + @sha.hex(body)).to_json(),
-    "body_bytes": body.length().to_json(),
-    "body_media_type": body_media_type.to_json(),
-    "collection_identity_cid": binding.collection.identity_cid.to_json(),
-    "catalog_cid": binding.catalog_cid.to_json(),
-    "installation_cid": binding.collection.installation_cid.to_json(),
-    "command_cid": binding.command_cid.to_json(),
+    "path": Json(path),
+    "body_sha256": Json(("sha256:" + @sha.hex(body))),
+    "body_bytes": Json(body.length()),
+    "body_media_type": Json(body_media_type),
+    "collection_identity_cid": Json(binding.collection.identity_cid),
+    "catalog_cid": Json(binding.catalog_cid),
+    "installation_cid": Json(binding.collection.installation_cid),
+    "command_cid": Json(binding.command_cid),
     "permissions": Json::array(
-      binding.permissions.map(value => value.to_json()),
+      binding.permissions.map(value => Json(value)),
     ),
-    "original_response_sha256": before.response_sha256.to_json(),
-    "content_ref_cid": content_ref_cid.to_json(),
-    "content_cid": expected_content_cid.to_json(),
+    "original_response_sha256": Json(before.response_sha256),
+    "content_ref_cid": Json(content_ref_cid),
+    "content_cid": Json(expected_content_cid),
     "overwrite": match overwrite {
-      Some(value) => value.to_json()
+      Some(value) => Json(value)
       None => Json::null()
     },
   }
@@ -487,21 +487,21 @@ pub fn object_upload_projection_json(
       "origin": "https://storage.googleapis.com",
       "operation": "gcs:object:upload",
       "method": "POST",
-      "path": request.path.to_json(),
-      "request_cid": request.cid.to_json(),
-      "bucket": binding.bucket.to_json(),
-      "name": request.before.name.to_json(),
-      "content_type": request.content_type.to_json(),
-      "size_bytes": request.content_size.to_json(),
-      "crc32c": request.content_crc32c.to_json(),
-      "body_byte_length": request.body.length().to_json(),
-      "body_media_type": request.body_media_type.to_json(),
-      "generation": request.before.original
+      "path": Json(request.path),
+      "request_cid": Json(request.cid),
+      "bucket": Json(binding.bucket),
+      "name": Json(request.before.name),
+      "content_type": Json(request.content_type),
+      "size_bytes": Json(request.content_size),
+      "crc32c": Json(request.content_crc32c),
+      "body_byte_length": Json(request.body.length()),
+      "body_media_type": Json(request.body_media_type),
+      "generation": Json(request.before.original
       .map(value => value.fields.generation.to_string())
       .unwrap_or("0")
-      .to_json(),
+      ),
       "metageneration": match request.before.original {
-        Some(value) => value.fields.metageneration.to_string().to_json()
+        Some(value) => Json(value.fields.metageneration.to_string())
         None => Json::null()
       },
       "protocol_behavior": "assign_original_request_marker:actql-request",

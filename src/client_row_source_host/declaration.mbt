@@ -223,10 +223,10 @@ fn row_declaration_contract_fields(
   body : Json,
 ) -> Array[(String, Json)] {
   [
-    ("schema", "actql.contract/0.1".to_json()),
-    ("id", id.to_json()),
-    ("version", version.to_json()),
-    ("kind", kind.to_json()),
+    ("schema", Json("actql.contract/0.1")),
+    ("id", Json(id)),
+    ("version", Json(version)),
+    ("kind", Json(kind)),
     ("body", body),
   ]
 }
@@ -250,9 +250,9 @@ fn Envelopes::add(
     self.texts.push(canonical_text(envelope, self.limits))
   }
   object([
-    ("id", id.to_json()),
-    ("version", self.version.to_json()),
-    ("cid", cid.to_json()),
+    ("id", Json(id)),
+    ("version", Json(self.version)),
+    ("cid", Json(cid)),
   ])
 }
 
@@ -382,9 +382,9 @@ fn generate_row_declaration_impl(
           Some(bodies) => bodies[view_index].0
           None =>
             object([
-              ("type", "object".to_json()),
-              ("nullable", false.to_json()),
-              ("additional_properties", false.to_json()),
+              ("type", Json("object")),
+              ("nullable", Json(false)),
+              ("additional_properties", Json(false)),
               ("fields", object([])),
             ])
         },
@@ -396,9 +396,9 @@ fn generate_row_declaration_impl(
           Some(bodies) => bodies[view_index]
           None =>
             object([
-              ("type", "object".to_json()),
-              ("nullable", false.to_json()),
-              ("additional_properties", false.to_json()),
+              ("type", Json("object")),
+              ("nullable", Json(false)),
+              ("additional_properties", Json(false)),
               (
                 "fields",
                 object(
@@ -407,7 +407,7 @@ fn generate_row_declaration_impl(
                       field.name,
                       object([
                         ("nullable", Json::boolean(field.nullable)),
-                        ("type", field.value_type.to_json()),
+                        ("type", Json(field.value_type)),
                       ]),
                     )
                   }),
@@ -428,9 +428,9 @@ fn generate_row_declaration_impl(
         name + "/policy",
         "data_policy",
         object([
-          ("version", "actql-source-data-policy/0.1".to_json()),
-          ("source_ref", source_ref.to_json()),
-          ("classification", classification.to_json()),
+          ("version", Json("actql-source-data-policy/0.1")),
+          ("source_ref", Json(source_ref)),
+          ("classification", Json(classification)),
         ]),
       )
       // Only projection is pushed: the common admission keeps the fields the
@@ -439,9 +439,9 @@ fn generate_row_declaration_impl(
         name + "/pushdown",
         "pushdown",
         object([
-          ("version", "actql-source-view-pushdown/0.1".to_json()),
-          ("carrier", "relation".to_json()),
-          ("operations", Json::array(["projection".to_json()])),
+          ("version", Json("actql-source-view-pushdown/0.1")),
+          ("carrier", Json("relation")),
+          ("operations", Json::array([Json("projection")])),
         ]),
       )
       let acquisition_spec = match requests {
@@ -459,21 +459,21 @@ fn generate_row_declaration_impl(
         Err(issue) => return Err(issue)
       }
       let view_fields = [
-        ("schema", "actql.source_view/0.1".to_json()),
-        ("connector_id", connector_id.to_json()),
-        ("connector_version", connector_version.to_json()),
-        ("resource_kind", view.resource_kind.to_json()),
-        ("view_id", "records".to_json()),
-        ("view_version", connector_version.to_json()),
+        ("schema", Json("actql.source_view/0.1")),
+        ("connector_id", Json(connector_id)),
+        ("connector_version", Json(connector_version)),
+        ("resource_kind", Json(view.resource_kind)),
+        ("view_id", Json("records")),
+        ("view_version", Json(connector_version)),
         ("acquisition", acquisition),
         (
           "request_processing",
-          object([("mutates_business_state", false.to_json())]),
+          object([("mutates_business_state", Json(false))]),
         ),
         (
           "output",
           object([
-            ("carrier", "relation".to_json()),
+            ("carrier", Json("relation")),
             ("schema", row),
             ("facts", facts),
             ("data_policy", policy),
@@ -483,7 +483,7 @@ fn generate_row_declaration_impl(
           "pushdown",
           object([
             ("contract", pushdown),
-            ("operations", Json::array(["projection".to_json()])),
+            ("operations", Json::array([Json("projection")])),
           ]),
         ),
       ]
@@ -552,9 +552,9 @@ fn generate_row_declaration_impl(
     })
     let (catalog, catalog_cid) = seal(
       [
-        ("schema", "actql.connector_catalog/0.1".to_json()),
-        ("connector_id", connector_id.to_json()),
-        ("connector_version", connector_version.to_json()),
+        ("schema", Json("actql.connector_catalog/0.1")),
+        ("connector_id", Json(connector_id)),
+        ("connector_version", Json(connector_version)),
         ("source_views", Json::array(members.map(entry => entry.1))),
         ("commands", Json::array(commands)),
         (
@@ -566,9 +566,9 @@ fn generate_row_declaration_impl(
       limits,
     )
     let entry = object([
-      ("connector", connector_registration.to_json()),
-      ("connector_id", connector_id.to_json()),
-      ("connector_version", connector_version.to_json()),
+      ("connector", Json(connector_registration)),
+      ("connector_id", Json(connector_id)),
+      ("connector_version", Json(connector_version)),
     ])
     let manifest_entry_cid = canonical_cid(entry, limits)
     let local_file_store = match (local_file_root, store) {

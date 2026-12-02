@@ -162,7 +162,7 @@ fn salesforce_whole_environment(
     100000,
     100,
   )
-  base["evidence_bundle_cid"] = evidence.to_json()
+  base["evidence_bundle_cid"] = Json(evidence)
   let wire = @identity.stringify_value(
     @identity.from_json(parsed, 100000, 100, 1000000),
     1000000,

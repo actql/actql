@@ -38,11 +38,11 @@ pub fn calendar_list_rows_wire(
 pub fn calendar_list_metadata_json(page : @catalog.CalendarListPage) -> String {
   (
     {
-      "responseSha256": page.response_sha256.to_json(),
-      "rowCount": @catalog.calendar_list_row_count(page).to_json(),
-      "ids": @catalog.calendar_list_ids(page).to_json(),
+      "responseSha256": Json(page.response_sha256),
+      "rowCount": Json(@catalog.calendar_list_row_count(page)),
+      "ids": Json(@catalog.calendar_list_ids(page)),
       "nextPageToken": match page.next_page_token {
-        Some(value) => value.to_json()
+        Some(value) => Json(value)
         None => Json::null()
       },
     } : Json).stringify()

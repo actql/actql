@@ -133,7 +133,7 @@ fn publication_row_policy_prepared(
   capacity["max_relation_output_rows"] = Json::number(relation_rows.to_double())
   let evidence = @identity.from_json(Json::object(body), 10000, 100, 100000)
   let cid = @identity.cid_value(evidence, 100000, 10000, 100)
-  body["evidence_bundle_cid"] = cid.to_json()
+  body["evidence_bundle_cid"] = Json(cid)
   let wire = @identity.stringify_value(
     @identity.from_json(Json::object(body), 10000, 100, 100000),
     100000,

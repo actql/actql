@@ -319,7 +319,7 @@ fn snowflake_result_body(
       Map([
         ("name", Json::string("ACTIVE_USERS")),
         ("type", Json::string("FIXED")),
-        ("precision", precision.to_json()),
+        ("precision", Json(precision)),
         ("scale", Json::number(0)),
         ("nullable", Json::boolean(false)),
       ]),
@@ -342,12 +342,12 @@ fn snowflake_result_body(
           Json::object(
             Map([
               ("format", Json::string("jsonv2")),
-              ("numRows", total.to_json()),
+              ("numRows", Json(total)),
               ("rowType", Json::array(columns)),
               (
                 "partitionInfo",
                 Json::array(
-                  parts.map(n => Json::object(Map([("rowCount", n.to_json())]))),
+                  parts.map(n => Json::object(Map([("rowCount", Json(n))]))),
                 ),
               ),
             ]),

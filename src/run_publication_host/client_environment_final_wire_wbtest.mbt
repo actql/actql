@@ -86,7 +86,7 @@ test "funded Local Model environment keeps the admitted wire and installed polic
     ignore(policy.remove("text_time_evaluation"))
     ignore(body.remove("evidence_bundle_cid"))
     let (_, cid) = source_extent_json(Json::object(body))
-    body["evidence_bundle_cid"] = cid.to_json()
+    body["evidence_bundle_cid"] = Json(cid)
     let (wire, _) = source_extent_json(Json::object(body))
     (wire, cid)
   }

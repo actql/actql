@@ -17,7 +17,7 @@ fn ordered_file_target_fixture(reverse? : Bool = false) -> RowDeclaration {
               "label": { "type": "string", "nullable": true },
             },
             "facts": {
-              "relation_keys": { "candidate_keys": [fields.to_json()] },
+              "relation_keys": { "candidate_keys": [Json(fields)] },
             },
           },
         ],

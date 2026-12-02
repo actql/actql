@@ -543,5 +543,5 @@ pub fn issued_native_ids(value : IssuedNativeFixture) -> String {
   let (issuer, attempt, view) = @duckdb_query.duckdb_native_attempt_identity(
     value.attempt,
   ).unwrap()
-  [issuer, attempt, view].to_json().stringify()
+  Json([issuer, attempt, view]).stringify()
 }

@@ -164,7 +164,7 @@ fn bounded_sequence_try_fixture(
       "\"as\":\"" +
       start_name +
       "\",\"where\":" +
-      first_predicate.to_json().stringify() +
+      Json(first_predicate).stringify() +
       "},{" +
       "\"as\":\"end\",\"where\":\"value = 2\"}" +
       pattern_tail +

@@ -27,9 +27,9 @@ pub fn pull_requests_request(
     return Err(InvalidCursor)
   }
   let states : Json = match filters.state {
-    "open" => ["OPEN".to_json()]
-    "closed" => ["CLOSED".to_json()]
-    "merged" => ["MERGED".to_json()]
+    "open" => [Json("OPEN")]
+    "closed" => [Json("CLOSED")]
+    "merged" => [Json("MERGED")]
     "all" => Json::null()
     _ => return Err(InvalidState)
   }
@@ -40,16 +40,16 @@ pub fn pull_requests_request(
   Ok(
     (
       {
-        "query": pull_requests_query.to_json(),
+        "query": Json(pull_requests_query),
         "variables": {
-          "id": node_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(node_id),
+          "first": Json(first),
           "after": optional_json(after),
           "states": states,
           "labels": if filters.labels.is_empty() {
             Json::null()
           } else {
-            filters.labels.to_json()
+            Json(filters.labels)
           },
         },
       } : Json).stringify(),

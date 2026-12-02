@@ -28,7 +28,7 @@ fn store_command_fixture(
     @sha.hex(@utf8.encode(canonical_fixture(entry)))
   let mapping = @json.parse(mapping_shape_preimage())
   guard mapping is Object(fields) else { abort("fixture mapping") }
-  fields["connector_manifest_cid"] = manifest_cid.to_json()
+  fields["connector_manifest_cid"] = Json(manifest_cid)
   fields["permission_rules"] = [
     {
       "effect_kind": operation,
@@ -227,7 +227,7 @@ test "STORE relationship cannot substitute a compatible foreign Catalog Command 
     ] {
     let value = @json.parse(canonical_fixture(relationship))
     guard value is Object(fields) else { abort("fixture relationship") }
-    fields[field] = replacement.to_json()
+    fields[field] = Json(replacement)
     let (environment, _) = store_command_fixture(relationship=Some(value))
     let mapping = mapping_shape_at(
       check_mapping_contract_shapes(environment, mapping_shape_limits(), 100).unwrap(),
@@ -270,7 +270,7 @@ test "STORE relationship changes cannot retain the old Mapping self identity" {
     mapping_fields["store_command"] is Object(relationship) else {
     abort("fixture originals")
   }
-  relationship["catalog_cid"] = ("sha256:" + "a".repeat(64)).to_json()
+  relationship["catalog_cid"] = Json(("sha256:" + "a".repeat(64)))
   ignore(environment_fields.remove("evidence_bundle_cid"))
   let changed = sealed_fixture(
     Json::object(environment_fields),

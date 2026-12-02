@@ -43,7 +43,7 @@ fn definition_capacity_fixture(
     Err(issue) =>
       fail(
         "DefinitionCapacity.Constructors=" +
-        definition_capacity_failure_codes(issue).to_json().stringify(),
+        Json(definition_capacity_failure_codes(issue)).stringify(),
       )
   }
   (recovery, run, run.ledger.unwrap(), definition)

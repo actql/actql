@@ -102,13 +102,13 @@ pub fn issue_page_read_next_request(
     Some(
       (
         {
-          "query": issue_field_query(next.field, read.pull_request).to_json(),
+          "query": Json(issue_field_query(next.field, read.pull_request)),
           "variables": {
-            "id": read.page.repository.node_id.to_json(),
+            "id": Json(read.page.repository.node_id),
             // The original GraphQL Int was checked before this conversion.
-            "number": row.number.to_int().to_json(),
-            "first": first.to_json(),
-            "after": next.after.to_json(),
+            "number": Json(row.number.to_int()),
+            "first": Json(first),
+            "after": Json(next.after),
           },
         } : Json).stringify(),
     ),

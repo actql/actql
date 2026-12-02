@@ -395,7 +395,7 @@ fn effective_cell(
       match @decode.lookup(value, "stringValue") {
         Some(text) =>
           match @decode.text(text) {
-            Ok(value) => Some(value.to_json())
+            Ok(value) => Some(Json(value))
             _ => None
           }
         None => None
@@ -404,7 +404,7 @@ fn effective_cell(
       match @decode.lookup(value, "numberValue") {
         Some(number) =>
           match @decode.finite_number(number) {
-            Ok(value) => Some(value.to_json())
+            Ok(value) => Some(Json(value))
             _ => None
           }
         None => None
@@ -413,7 +413,7 @@ fn effective_cell(
       match @decode.lookup(value, "boolValue") {
         Some(boolean) =>
           match @decode.boolean(boolean) {
-            Ok(value) => Some(value.to_json())
+            Ok(value) => Some(Json(value))
             _ => None
           }
         None => None
@@ -452,11 +452,11 @@ pub fn read_request_document(range : GridRange) -> Json {
     "dataFilters": [
       {
         "gridRange": {
-          "sheetId": range.sheet_id.to_json(),
-          "startRowIndex": range.start_row.to_json(),
-          "endRowIndex": range.end_row.to_json(),
-          "startColumnIndex": range.start_column.to_json(),
-          "endColumnIndex": range.end_column.to_json(),
+          "sheetId": Json(range.sheet_id),
+          "startRowIndex": Json(range.start_row),
+          "endRowIndex": Json(range.end_row),
+          "startColumnIndex": Json(range.start_column),
+          "endColumnIndex": Json(range.end_column),
         },
       },
     ],
@@ -621,7 +621,7 @@ pub fn append_request_document(sheet_id : Int, cells : Array[Json]) -> Json {
     "requests": [
       {
         "appendCells": {
-          "sheetId": sheet_id.to_json(),
+          "sheetId": Json(sheet_id),
           "rows": [{ "values": Json::array(cells) }],
           "fields": "userEnteredValue",
         },
@@ -654,9 +654,9 @@ fn literal_cells(
 pub fn literal_cell_document(cell_type : CellType, value : Json) -> Json? {
   let extended : Json = match (cell_type, value) {
     (Text, String(value)) if !value.is_empty() =>
-      { "stringValue": value.to_json() }
+      { "stringValue": Json(value) }
     (Number, Number(value, ..)) if !value.is_nan() && !value.is_inf() =>
-      { "numberValue": value.to_json() }
+      { "numberValue": Json(value) }
     (Boolean, True) => { "boolValue": true }
     (Boolean, False) => { "boolValue": false }
     _ => return None
@@ -714,11 +714,11 @@ pub fn update_request_document(
       {
         "updateCells": {
           "range": {
-            "sheetId": range.sheet_id.to_json(),
-            "startRowIndex": range.start_row.to_json(),
-            "endRowIndex": range.end_row.to_json(),
-            "startColumnIndex": range.start_column.to_json(),
-            "endColumnIndex": range.end_column.to_json(),
+            "sheetId": Json(range.sheet_id),
+            "startRowIndex": Json(range.start_row),
+            "endRowIndex": Json(range.end_row),
+            "startColumnIndex": Json(range.start_column),
+            "endColumnIndex": Json(range.end_column),
           },
           "rows": Json::array(encoded_rows),
           "fields": "userEnteredValue",

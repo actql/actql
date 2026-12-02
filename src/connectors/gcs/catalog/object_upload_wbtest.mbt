@@ -42,7 +42,7 @@ test "GCS upload exact names preserve legal controls without changing the collec
     let before = admit_object_upload_observation(binding, name, 404, b"{}").unwrap()
     let request = upload_request(binding, before).unwrap()
     let projection = object_upload_projection_json(binding, request, 8192).unwrap()
-    assert_true(projection.contains(name.to_json().stringify()))
+    assert_true(projection.contains(Json(name).stringify()))
   }
   for name in ["in/a\rb", "in/a\nb", "outside/a", "in", ""] {
     assert_true(

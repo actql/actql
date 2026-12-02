@@ -83,8 +83,8 @@ pub fn prepare_row_file_upsert_mapping(
 ///|
 fn file_tuple_identity_body(fields : Array[String]) -> Json {
   object([
-    ("kind", "tuple".to_json()),
-    ("fields", Json::array(fields.map(field => field.to_json()))),
+    ("kind", Json("tuple")),
+    ("fields", Json::array(fields.map(field => Json(field)))),
   ])
 }
 

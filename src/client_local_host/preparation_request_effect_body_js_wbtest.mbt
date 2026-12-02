@@ -1413,7 +1413,7 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
       is Err(ForeignOriginal),
     )
     template_fields.remove("bound_invocation_template_cid")
-    template_fields["check_environment_cid"] = other_cid.to_json()
+    template_fields["check_environment_cid"] = Json(other_cid)
     let other_template = @publication.seal_run_evidence_value(
       "bound_invocation_template",
       Json::object(template_fields).stringify(),

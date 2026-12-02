@@ -23,7 +23,7 @@ test "clear Command keeps the complete closed role bodies and independent identi
     abort("clear declaration")
   }
   let expected = "sha256:54f3da4509fc84f409ea96b9bcb93d10cde9c71190c01d3b90ff2745774f0c1a"
-  assert_eq(command.get("contract_cid"), Some(expected.to_json()))
+  assert_eq(command.get("contract_cid"), Some(Json(expected)))
   command.remove("contract_cid") |> ignore
   assert_eq(
     range_content_cid(Json::object(command), owned_limits()),
@@ -31,9 +31,9 @@ test "clear Command keeps the complete closed role bodies and independent identi
   )
   assert_eq(
     command.get("command_id"),
-    Some("command:sheets-book.sheets.clear_range.v1".to_json()),
+    Some(Json("command:sheets-book.sheets.clear_range.v1")),
   )
-  assert_eq(command.get("permissions"), Some(["sheets:cells:clear"].to_json()))
+  assert_eq(command.get("permissions"), Some(Json(["sheets:cells:clear"])))
   assert_eq(
     command.get("input_contract"),
     Some(({ "additional_properties": false, "fields": {} } : Json)),

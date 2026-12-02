@@ -224,9 +224,9 @@ fn commit_empirical_probe(
         "task-processing-median"
       }) +
       "\",\"positions\":" +
-      ranking.positions.to_json().stringify() +
+      Json(ranking.positions).stringify() +
       ",\"selected_position\":" +
-      ranking.selected_position.to_json().stringify() +
+      Json(ranking.selected_position).stringify() +
       "}",
     )
     operational_require(@resources.ledger_usage(ledger) == before)
@@ -1711,7 +1711,7 @@ fn main {
       @execution.completed_column_name(output, column).unwrap(),
     )
   }
-  println("result-schema-fields:" + schema_fields.to_json().stringify())
+  println("result-schema-fields:" + Json(schema_fields).stringify())
   let cid = @execution.row_wire_cid(
     @execution.identify_completed_rows(output, {
       max_columns: columns,

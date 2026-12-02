@@ -369,7 +369,7 @@ test "Request Effect input order refusal retains the original typed diagnostic" 
     parent,
     receipt,
     request_diagnostic_test_json(
-      "{\"format\":\"json\",\"text\":" + document.to_json().stringify() + "}",
+      "{\"format\":\"json\",\"text\":" + Json(document).stringify() + "}",
     ),
     request_diagnostic_test_json("null"),
     environment,

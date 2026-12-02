@@ -28,7 +28,7 @@ fn sequence_scale(
       ",\"same_keys\":" +
       same.to_string() +
       ",\"disposal_included\":true,\"phases_us\":" +
-      phases.to_json().stringify() +
+      Json(phases).stringify() +
       ",\"end_to_end_us\":" +
       total_us.to_string() +
       ",\"retained_slots\":" +

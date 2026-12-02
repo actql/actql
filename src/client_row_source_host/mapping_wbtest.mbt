@@ -39,7 +39,7 @@ fn collection_write(sheet_id? : Int = 7) -> String {
           "primary_identity": null,
           "collection_identity": {
             "spreadsheet_id": "book",
-            "sheet_id": sheet_id.to_json(),
+            "sheet_id": Json(sheet_id),
           },
           "fields": [{ "name": "body", "type": "string", "nullable": false }],
           "create": {

@@ -141,12 +141,12 @@ fn compose_properties(
   }
   let metadata : Map[String, Json] = Map([])
   for (key, value) in entries {
-    metadata[key] = value.to_json()
+    metadata[key] = Json(value)
   }
-  metadata["actql-request"] = marker.to_json()
+  metadata["actql-request"] = Json(marker)
   let destination : Map[String, Json] = Map([])
   destination["metadata"] = Json::object(metadata)
-  destination["contentType"] = content_type.to_json()
+  destination["contentType"] = Json(content_type)
   Ok(({ content_type, metadata: entries, }, Json::object(destination)))
 }
 
@@ -207,10 +207,10 @@ pub fn prepare_object_compose(
     size += fields.size
     checksum = compose_crc_join(checksum, crc, fields.size)
     source_objects.push({
-      "name": fields.name.to_json(),
-      "generation": fields.generation.to_string().to_json(),
+      "name": Json(fields.name),
+      "generation": Json(fields.generation.to_string()),
       "objectPreconditions": {
-        "ifGenerationMatch": fields.generation.to_string().to_json(),
+        "ifGenerationMatch": Json(fields.generation.to_string()),
       },
     })
   }
@@ -218,8 +218,8 @@ pub fn prepare_object_compose(
   guard destination is Object(destination) else {
     abort("internal compose destination")
   }
-  destination["name"] = before.name.to_json()
-  destination["storageClass"] = storage_class.to_json()
+  destination["name"] = Json(before.name)
+  destination["storageClass"] = Json(storage_class)
   let body = match
     upload_json(
       {
@@ -254,16 +254,16 @@ pub fn prepare_object_compose(
     "version": "actql-gcs-object-compose-request/0.1",
     "resource_origin": "https://storage.googleapis.com",
     "method": "POST",
-    "path": path.to_json(),
-    "body": body.to_json(),
-    "collection_identity_cid": target.collection.identity_cid.to_json(),
-    "catalog_cid": target.catalog_cid.to_json(),
-    "installation_cid": target.collection.installation_cid.to_json(),
-    "command_cid": target.command_cid.to_json(),
-    "permissions": Json::array(target.permissions.map(value => value.to_json())),
-    "original_response_sha256": before.response_sha256.to_json(),
+    "path": Json(path),
+    "body": Json(body),
+    "collection_identity_cid": Json(target.collection.identity_cid),
+    "catalog_cid": Json(target.catalog_cid),
+    "installation_cid": Json(target.collection.installation_cid),
+    "command_cid": Json(target.command_cid),
+    "permissions": Json::array(target.permissions.map(value => Json(value))),
+    "original_response_sha256": Json(before.response_sha256),
     "source_responses_sha256": Json::array(
-      sources.map(value => value.response_sha256.to_json()),
+      sources.map(value => Json(value.response_sha256)),
     ),
   }
   let wire = match
@@ -363,7 +363,7 @@ pub fn object_compose_projection_json(
   }
   let metadata : Map[String, Json] = Map([])
   for (key, value) in request.properties.metadata {
-    metadata[key] = value.to_json()
+    metadata[key] = Json(value)
   }
   let body_bytes = match
     @scalar.admit_utf8_length(
@@ -376,11 +376,11 @@ pub fn object_compose_projection_json(
   let sources : Array[Json] = request.sources.map(value => {
     let fields = value.fields
     {
-      "name": fields.name.to_json(),
-      "generation": fields.generation.to_string().to_json(),
-      "metageneration": fields.metageneration.to_string().to_json(),
-      "size_bytes": fields.size.to_string().to_json(),
-      "crc32c": fields.crc32c.unwrap().to_json(),
+      "name": Json(fields.name),
+      "generation": Json(fields.generation.to_string()),
+      "metageneration": Json(fields.metageneration.to_string()),
+      "size_bytes": Json(fields.size.to_string()),
+      "crc32c": Json(fields.crc32c.unwrap()),
     }
   })
   upload_json(
@@ -388,29 +388,29 @@ pub fn object_compose_projection_json(
       "origin": "https://storage.googleapis.com",
       "operation": "gcs:object:compose",
       "method": "POST",
-      "path": request.path.to_json(),
-      "request_cid": request.cid.to_json(),
+      "path": Json(request.path),
+      "request_cid": Json(request.cid),
       "body_media_type": "application/json",
-      "body_byte_length": body_bytes.to_json(),
-      "bucket": binding.target.bucket.to_json(),
-      "name": request.before.name.to_json(),
+      "body_byte_length": Json(body_bytes),
+      "bucket": Json(binding.target.bucket),
+      "name": Json(request.before.name),
       "before": request.before.original
       .map(value => metadata_fields_json(object_metadata_fields(value)))
       .unwrap_or(Json::null()),
       "after": {
-        "content_type": request.properties.content_type.to_json(),
+        "content_type": Json(request.properties.content_type),
         "metadata": Json::object(metadata),
-        "size_bytes": request.size.to_string().to_json(),
-        "storage_class": request.storage_class.to_json(),
-        "crc32c": request.crc32c.to_json(),
+        "size_bytes": Json(request.size.to_string()),
+        "storage_class": Json(request.storage_class),
+        "crc32c": Json(request.crc32c),
       },
       "sources": Json::array(sources),
       "protocol_behavior": "assign_original_request_marker:actql-request",
-      "property_selection": (if request.before.original is Some(_) {
+      "property_selection": Json((if request.before.original is Some(_) {
         "captured_destination"
       } else {
         "first_source_type_empty_user_metadata"
-      }).to_json(),
+      })),
     },
     max_bytes,
     binding.target.limits.metadata,

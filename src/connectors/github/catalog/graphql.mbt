@@ -42,7 +42,7 @@ pub fn repository_access_valid(owner : String, name : String) -> Bool {
 ///|
 fn optional_json(value : String?) -> Json {
   match value {
-    Some(text) => text.to_json()
+    Some(text) => Json(text)
     None => Json::null()
   }
 }
@@ -52,8 +52,8 @@ fn optional_json(value : String?) -> Json {
 pub fn repository_request(owner : String, name : String) -> String {
   (
     {
-      "query": repository_query.to_json(),
-      "variables": { "owner": owner.to_json(), "name": name.to_json() },
+      "query": Json(repository_query),
+      "variables": { "owner": Json(owner), "name": Json(name) },
     } : Json).stringify()
 }
 
@@ -96,8 +96,8 @@ pub fn issues_request(
     return Err(InvalidCursor)
   }
   let states : Json = match filters.state {
-    "open" => ["OPEN".to_json()]
-    "closed" => ["CLOSED".to_json()]
+    "open" => [Json("OPEN")]
+    "closed" => [Json("CLOSED")]
     "all" => Json::null()
     _ => return Err(InvalidState)
   }
@@ -116,16 +116,16 @@ pub fn issues_request(
   Ok(
     (
       {
-        "query": issues_query.to_json(),
+        "query": Json(issues_query),
         "variables": {
-          "id": node_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(node_id),
+          "first": Json(first),
           "after": optional_json(after),
           "states": states,
           "labels": if filters.labels.is_empty() {
             Json::null()
           } else {
-            filters.labels.to_json()
+            Json(filters.labels)
           },
           "since": optional_json(since),
         },

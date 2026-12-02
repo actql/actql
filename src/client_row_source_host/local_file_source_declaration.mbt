@@ -74,7 +74,7 @@ fn local_file_source_carrier_cid(
   let fields = @json.parse(view.schema_wire)
   let body = object([
     ("fields", fields),
-    ("version", "actql-relation-schema/0.1".to_json()),
+    ("version", Json("actql-relation-schema/0.1")),
   ])
   canonical_cid(
     object(
@@ -284,7 +284,7 @@ fn local_file_source_specification(
       "paths": {
         "type": "array",
         "nullable": true,
-        "max_items": selected.max_files.to_json(),
+        "max_items": Json(selected.max_files),
         "items": string(false),
       },
       "glob": string(true),
@@ -360,13 +360,13 @@ fn local_file_source_specification(
             "admitted_scope_contract_cid": Json::string(scope),
             "listing_schema_contract_cid": Json::string(listing_carrier),
             "version_capability": version_capability,
-            "max_listing_items": selected.max_files.to_json(),
-            "max_examined_items": selected.max_entries.to_json(),
-            "max_listing_pages": selected.max_pages.to_json(),
-            "max_request_attempts": selected.max_attempts.to_json(),
-            "max_listing_bytes": selected.max_listing_bytes.to_json(),
-            "max_listing_duration_ms": selected.max_duration_ms.to_json(),
-            "maximum_path_length": selected.max_path_bytes.to_json(),
+            "max_listing_items": Json(selected.max_files),
+            "max_examined_items": Json(selected.max_entries),
+            "max_listing_pages": Json(selected.max_pages),
+            "max_request_attempts": Json(selected.max_attempts),
+            "max_listing_bytes": Json(selected.max_listing_bytes),
+            "max_listing_duration_ms": Json(selected.max_duration_ms),
+            "maximum_path_length": Json(selected.max_path_bytes),
           },
         },
         limits,
@@ -390,8 +390,8 @@ fn local_file_source_specification(
             "version": "actql-lookup-capacity/0.1",
             "completeness": "complete_per_requested_key",
             "max_rows_per_key": 1,
-            "max_pages_per_request": selected.max_pages.to_json(),
-            "max_response_bytes_per_page": selected.max_page_bytes.to_json(),
+            "max_pages_per_request": Json(selected.max_pages),
+            "max_response_bytes_per_page": Json(selected.max_page_bytes),
           },
         },
         limits,

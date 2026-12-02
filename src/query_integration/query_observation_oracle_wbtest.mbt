@@ -1,6 +1,6 @@
 ///|
 fn query_oracle_quote(text : String) -> String {
-  text.to_json().stringify()
+  Json(text).stringify()
 }
 
 ///|

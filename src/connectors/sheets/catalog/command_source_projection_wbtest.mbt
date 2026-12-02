@@ -24,7 +24,7 @@ fn source_command_projection(command : String) -> Unit raise {
     fail("Expected original installed command")
   }
   assert_eq(projected["command_bodies"], Json::array([installed["body"]]))
-  assert_eq(projected["view_bodies"], Json::array(["original-view".to_json()]))
+  assert_eq(projected["view_bodies"], Json::array([Json("original-view")]))
   // Adding the retained body does not change the original Catalog's command
   // or its contracts. Environment construction can consume that SAME body.
   guard projected["catalog"] is String(catalog_wire) else {

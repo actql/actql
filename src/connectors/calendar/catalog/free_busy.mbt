@@ -243,7 +243,7 @@ pub fn project_calendar_free_busy(
         ] {
         // Admission accounts each retained cell, even a repeated calendar ID.
         let cursor = match
-          @decode.admit_raw_json(text.to_json(), @decode.cursor_span(cursor), {
+          @decode.admit_raw_json(Json(text), @decode.cursor_span(cursor), {
             max_nodes: 1,
             max_depth: 1,
             max_string_bytes: limits.max_bytes,

@@ -73,24 +73,24 @@ pub fn slack_message_history_request_json(
 ) -> String {
   let cursor : Json = match
     @catalog.slack_message_history_request_cursor(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let latest : Json = match
     @catalog.slack_message_history_request_latest(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let value : Json = {
-    "channel": @catalog.slack_message_history_request_channel(request).to_json(),
-    "ordinal": @catalog.slack_message_history_request_ordinal(request).to_json(),
+    "channel": Json(@catalog.slack_message_history_request_channel(request)),
+    "ordinal": Json(@catalog.slack_message_history_request_ordinal(request)),
     "cursor": cursor,
     "latest": latest,
   }
   // An absent lower bound keeps the legacy private request bytes unchanged.
   if @catalog.slack_message_history_request_oldest(request) is Some(oldest) &&
     value is Object(fields) {
-    fields["oldest"] = oldest.to_json()
+    fields["oldest"] = Json(oldest)
   }
   value.stringify()
 }

@@ -63,18 +63,18 @@ pub fn gmail_thread_request_json(
   request : @catalog.GmailThreadRequest,
 ) -> String {
   let token : Json = match @catalog.gmail_thread_request_page_token(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let id : Json = match @catalog.gmail_thread_request_target_id(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   (
     {
-      "mailbox": @catalog.gmail_thread_request_mailbox(request).to_json(),
-      "ordinal": @catalog.gmail_thread_request_ordinal(request).to_json(),
-      "isList": @catalog.gmail_thread_request_is_list(request).to_json(),
+      "mailbox": Json(@catalog.gmail_thread_request_mailbox(request)),
+      "ordinal": Json(@catalog.gmail_thread_request_ordinal(request)),
+      "isList": Json(@catalog.gmail_thread_request_is_list(request)),
       "pageToken": token,
       "threadId": id,
     } : Json).stringify()

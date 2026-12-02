@@ -25,7 +25,7 @@ fn request_body(
   name? : String = "original",
 ) -> WriteBody {
   // The fixture's value is JSON-escaped by the same public string encoder.
-  let wire = ({ "name": name.to_json() } : Json).stringify()
+  let wire = ({ "name": Json(name) } : Json).stringify()
   prepare_write_body(catalog, ["name"], @utf8.encode(wire), write_limits()).unwrap()
 }
 

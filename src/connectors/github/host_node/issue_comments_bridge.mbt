@@ -60,16 +60,16 @@ pub fn github_issue_comments_read_page_json(
       None => Json::null()
       Some(page) =>
         {
-          "rows": page.rows
+          "rows": Json(page.rows
           .map(row => {
-            "id": row.id.to_string().to_json(),
-            "subject_number": row.subject_number.to_string().to_json(),
+            "id": Json(row.id.to_string()),
+            "subject_number": Json(row.subject_number.to_string()),
             "author": optional_text(row.author),
-            "body": row.body.to_json(),
-            "created_at": row.created_at.to_json(),
-            "updated_at": row.updated_at.to_json(),
+            "body": Json(row.body),
+            "created_at": Json(row.created_at),
+            "updated_at": Json(row.updated_at),
           })
-          .to_json(),
+          ),
         }
     }
     ({ "page": value } : Json).stringify()

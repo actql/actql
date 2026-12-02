@@ -230,8 +230,8 @@ test "BigQuery constructor quote funds Unicode and repeated nested decimal origi
         field(
           "金額",
           "NUMERIC",
-          precision=Some("38".to_json()),
-          scale=Some("9".to_json()),
+          precision=Some(Json("38")),
+          scale=Some(Json("9")),
         ),
         field("引用\"\\名", "STRING"),
       ]),

@@ -195,9 +195,9 @@ test "comment Source request chooses closed native subject and fixed read query 
     let json = @json.parse(request) catch { _ => abort("invalid request JSON") }
     guard json is Object(root) else { abort("request not object") }
     let expected : Json = {
-      "id": "S_original".to_json(),
+      "id": Json("S_original"),
       "first": Json::number(100.0),
-      "after": "cursor-original".to_json(),
+      "after": Json("cursor-original"),
     }
     assert_eq(root.get("variables"), Some(expected))
     assert_true(request.contains("comments(first: $first"))

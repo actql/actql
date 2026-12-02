@@ -27,7 +27,7 @@ pub fn github_original_marked_comment_request_json(
       logical_body,
       request_tag,
     ) {
-    Ok(_) => { "original": { "subject_id": subject_id.to_json() } }
+    Ok(_) => { "original": { "subject_id": Json(subject_id) } }
     Err(issue) => { "refused": graphql_issue_name(issue) }
   }
   json.stringify()
@@ -82,8 +82,8 @@ pub fn github_comment_confirmation_json(
       {
         "comment": {
           "id": Json::number(comment_id),
-          "node_id": comment_node_id.to_json(),
-          "subject_id": subject_id.to_json(),
+          "node_id": Json(comment_node_id),
+          "subject_id": Json(subject_id),
         },
       }
     Err(issue) => { "refused": graphql_issue_name(issue) }

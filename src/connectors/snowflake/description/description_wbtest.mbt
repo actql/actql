@@ -107,13 +107,13 @@ fn metadata_response(
         Json::object(
           Map([
             ("format", Json::string("jsonv2")),
-            ("numRows", total.to_json()),
+            ("numRows", Json(total)),
             ("rowType", Json::array(columns)),
             (
               "partitionInfo",
               Json::array(
                 partition_counts.map(value => {
-                  Json::object(Map([("rowCount", value.to_json())]))
+                  Json::object(Map([("rowCount", Json(value))]))
                 }),
               ),
             ),

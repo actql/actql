@@ -72,10 +72,10 @@ pub fn issue_comments_request(
   Ok(
     (
       {
-        "query": query.to_json(),
+        "query": Json(query),
         "variables": {
-          "id": subject.node_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(subject.node_id),
+          "first": Json(first),
           "after": optional_json(after),
         },
       } : Json).stringify(),
@@ -280,10 +280,10 @@ pub fn issue_comment_subjects_request(
   Ok(
     (
       {
-        "query": query.to_json(),
+        "query": Json(query),
         "variables": {
-          "id": repository_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(repository_id),
+          "first": Json(first),
           "after": optional_json(after),
         },
       } : Json).stringify(),

@@ -5,23 +5,23 @@ fn bigquery_job_status(
   sql? : String = "SELECT `ACCOUNT_ID`, `ACTIVE_USERS`, `TREND` FROM `acme-project`.`product`.`usage`",
   failed? : Bool = false,
 ) -> Bytes {
-  let status = Map([("state", state.to_json())])
+  let status = Map([("state", Json(state))])
   if failed {
     status["errorResult"] = Json::object(
-      Map([("reason", "invalidQuery".to_json())]),
+      Map([("reason", Json("invalidQuery"))]),
     )
   }
   @utf8.encode(
     Json::object(
       Map([
-        ("kind", "bigquery#job".to_json()),
+        ("kind", Json("bigquery#job")),
         (
           "jobReference",
           Json::object(
             Map([
-              ("projectId", "acme-project".to_json()),
-              ("jobId", job.to_json()),
-              ("location", "EU".to_json()),
+              ("projectId", Json("acme-project")),
+              ("jobId", Json(job)),
+              ("location", Json("EU")),
             ]),
           ),
         ),
@@ -33,9 +33,9 @@ fn bigquery_job_status(
                 "query",
                 Json::object(
                   Map([
-                    ("query", sql.to_json()),
-                    ("maximumBytesBilled", "1000000".to_json()),
-                    ("useLegacySql", false.to_json()),
+                    ("query", Json(sql)),
+                    ("maximumBytesBilled", Json("1000000")),
+                    ("useLegacySql", Json(false)),
                   ]),
                 ),
               ),

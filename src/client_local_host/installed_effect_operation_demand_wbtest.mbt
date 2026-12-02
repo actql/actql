@@ -386,9 +386,9 @@ fn effect_operation_source_plan_fixture(
   let document = if source_width == 1 || whole_inputs {
     document
   } else {
-    let names = fields
+    let names = Json(fields
       .map(field => Json::string(field.name))
-      .to_json()
+      )
       .stringify()
     document.replace(
       old="{\"select\":[\"id\"],\"as\":\"captured\"}",

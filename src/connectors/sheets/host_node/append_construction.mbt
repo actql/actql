@@ -260,7 +260,7 @@ pub fn sheets_append_request_construction_profile(
   let fixed = @catalog.append_request_document(2147483647, [])
     .stringify()
     .length()
-  let cell = @catalog.literal_cell_document(Text, "x".to_json())
+  let cell = @catalog.literal_cell_document(Text, Json("x"))
     .unwrap()
     .stringify()
     .length()
@@ -426,7 +426,7 @@ pub fn sheets_grid_read_construction_capacity(
     start_column,
     end_column,
   }).stringify()
-  let output = ({ "body": body.to_json() } : Json).stringify()
+  let output = ({ "body": Json(body) } : Json).stringify()
   let b = body.length()
   let refused = ({ "refused": issue_json(BudgetExceeded) } : Json).stringify()
   let o = Int::max(output.length(), refused.length())

@@ -31,10 +31,10 @@ test "GCS Content metadata retains exact original decimal and decomposed path DA
   guard @json.parse(projection) is Object(root) else {
     abort("private projection")
   }
-  assert_eq(root.get("objectName"), Some("in/é%2F.csv".to_json()))
-  assert_eq(root.get("generation"), Some("9007199254740993".to_json()))
-  assert_eq(root.get("metageneration"), Some("9007199254740995".to_json()))
-  assert_eq(root.get("sizeBytes"), Some("9".to_json()))
+  assert_eq(root.get("objectName"), Some(Json("in/é%2F.csv")))
+  assert_eq(root.get("generation"), Some(Json("9007199254740993")))
+  assert_eq(root.get("metageneration"), Some(Json("9007199254740995")))
+  assert_eq(root.get("sizeBytes"), Some(Json("9")))
   assert_true(
     content_test_read(content_test_wire(), maximum=8L) is Err(MetadataMismatch),
   )
@@ -86,7 +86,7 @@ test "GCS Content metadata representation and checksum refusals stay separate" {
     is Object(gzip) else {
     abort("private projection")
   }
-  assert_eq(gzip.get("contentEncoding"), Some("gzip".to_json()))
+  assert_eq(gzip.get("contentEncoding"), Some(Json("gzip")))
 }
 
 ///|

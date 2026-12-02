@@ -74,11 +74,11 @@ fn wired_inputs_fixture(
     )
     .replace(
       old="\"x\":\"$n\"",
-      new="\"x\":" + expression.to_json().stringify(),
+      new="\"x\":" + Json(expression).stringify(),
     )
     .replace(
       old="\"x\":\"$n\"",
-      new="\"x\":" + expression.to_json().stringify(),
+      new="\"x\":" + Json(expression).stringify(),
     ),
     {
       source: { max_input_bytes: 10000, max_nodes: 1000, max_depth: 100, },

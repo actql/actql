@@ -89,8 +89,8 @@ pub fn calendar_free_busy_metadata_json(
 ) -> String {
   (
     {
-      "responseSha256": page.response_sha256.to_json(),
-      "rowCount": @catalog.calendar_free_busy_row_count(page).to_json(),
+      "responseSha256": Json(page.response_sha256),
+      "rowCount": Json(@catalog.calendar_free_busy_row_count(page)),
     } : Json).stringify()
 }
 

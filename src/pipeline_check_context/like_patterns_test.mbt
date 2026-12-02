@@ -56,7 +56,7 @@ test "LIKE validates escape parity including unused branches and nullable bindin
   for source in ["", "%_%", "\\%", "\\_", "\\q", "\\\\", "\\😀", "a\n%"] {
     let context = regex_fixture(
       "NULL LIKE $p",
-      supplied=Some(cursor("{\"p\":" + source.to_json().stringify() + "}")),
+      supplied=Some(cursor("{\"p\":" + Json(source).stringify() + "}")),
       profile=capacity_profile(false),
     )
     assert_true(check_patterns(context, pattern_limits()) is Ok(_))
@@ -64,7 +64,7 @@ test "LIKE validates escape parity including unused branches and nullable bindin
   for (source, offset) in [("\\", 0), ("a\\", 1), ("\\\\\\", 2), ("😀\\", 2)] {
     let context = regex_fixture(
       "if(TRUE, TRUE, NULL LIKE $p)",
-      supplied=Some(cursor("{\"p\":" + source.to_json().stringify() + "}")),
+      supplied=Some(cursor("{\"p\":" + Json(source).stringify() + "}")),
     )
     match check_patterns(context, pattern_limits()) {
       Err(Like(TrailingEscape(site, actual))) => {
@@ -104,7 +104,7 @@ test "LIKE validates escape parity including unused branches and nullable bindin
     let context = regex_fixture(
       "NULL LIKE $p",
       supplied=Some(
-        cursor("{\"p\":" + "\\".repeat(n).to_json().stringify() + "}"),
+        cursor("{\"p\":" + Json("\\".repeat(n)).stringify() + "}"),
       ),
     )
     assert_eq(check_patterns(context, pattern_limits()) is Ok(_), n % 2 == 0)
