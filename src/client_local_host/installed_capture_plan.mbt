@@ -740,27 +740,21 @@ pub fn open_installed_managed_keyed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   if value.source_free_opening || value.source_free_captured is Some(_) {
-    return Err(Managed(AlreadyBound))
+    raise Managed(AlreadyBound)
   }
   value.source_free_opening = true
-  let result = Ok(
-    open_installed_managed_keyed_capture_host_owned(
-      value, prepared, request, lookup,
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    value.source_free_opening = false
   }
-  value.source_free_opening = false
-  result
+  open_installed_managed_keyed_capture_host_owned(
+    value, prepared, request, lookup,
+  )
 }
 
 ///|

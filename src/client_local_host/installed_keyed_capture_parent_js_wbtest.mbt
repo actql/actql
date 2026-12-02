@@ -225,15 +225,17 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   let wrong = @publication_host.start_client_keyed_lookup_input(
     left, foreign, 4096, 100000,
   ).unwrap()
-  assert_true(
+  let wrong_ledger = Ok(
     open_installed_managed_keyed_capture_host(
       owner,
       plan.prepared,
       plan.request,
       wrong,
-    )
-    is Err(Keyed(_)),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(wrong_ledger is Err(Keyed(_)))
   assert_true(owner.source_free_captured is None)
   @publication_host.stop_client_keyed_lookup_input(wrong)
   while !@publication_host.cleanup_client_keyed_lookup_input(wrong, 10).unwrap() {
@@ -253,22 +255,24 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     plan.prepared,
     plan.request,
     lookup,
-  ).unwrap()
+  )
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), parent.ledger))
   assert_true(physical_equal(sequences, plan.sequences))
   assert_true(
     owner.source_free_captured is Some(original) &&
     physical_equal(original, dag),
   )
-  assert_true(
+  let repeated_open = Ok(
     open_installed_managed_keyed_capture_host(
       owner,
       plan.prepared,
       plan.request,
       lookup,
-    )
-    is Err(Managed(AlreadyBound)),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(repeated_open is Err(Managed(AlreadyBound)))
   @strategy.stop_captured_dag(dag)
   @publication_host.stop_client_keyed_lookup_input(lookup)
   while !@publication_host.cleanup_client_keyed_lookup_input(lookup, 10).unwrap() {
