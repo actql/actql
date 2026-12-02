@@ -16,7 +16,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent
 HARNESS = ROOT.parent / 'signed-mock'
-PHASE_HELPER_SHA = 'eb84ec25accfbbd71275550d8f3c47d3dbb0bcd34cc9a0323d96e39e3f9ea25e'
+PHASE_HELPER_SHA = '32db2b15cdb5615aa16ea56c6634d5dc04a89f383ab35f1ce08f1e7046fe0bbc'
 INDEX_SHA = '818d003cc33e6514cb63f1e670f367fbeaa3aca4836c1b0a911d580fca0957e3'
 
 
@@ -56,7 +56,7 @@ def read_closed(project, record, oracle, harness, verify):
     db = project/'.actql/state/client.sqlite3'
     assert db.is_file() and not db.is_symlink()
     assert all(not db.with_name(db.name+suffix).exists() for suffix in ('-journal','-wal','-shm'))
-    counts = harness['closed_counts'](db)
+    counts = harness['closed_counts'](project, verify.open_closed_publication)
     assert counts == {'client_submitted_intents':1, 'client_runs':1, 'public_index':1,
                       **dict.fromkeys(harness['EFFECT_ROWS'], 0)}
     with closing(sqlite3.connect(db.as_uri()+'?mode=ro&immutable=1', uri=True)) as store:

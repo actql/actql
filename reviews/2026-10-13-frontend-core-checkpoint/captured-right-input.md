@@ -1,5 +1,7 @@
 # Preserve the requested capture boundary for a JOIN-chain right Source
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/prepared-checks.mjs) refer to the linked historical revision.
+
 Starting from the submitted Values-bound repair, normally adopt current main
 `9ad0802cc694361a9df7cea500e062c287fb4d58` as merge
 `b8d158d91f275dda68c6f74bca88cd1a30b5faa2`. Submitted parent PRs remain separate;

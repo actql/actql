@@ -1,0 +1,111 @@
+{
+  "source": "48bfe98346f300b974e69977eec776b9b5288d06",
+  "previousRevision": "39dd62b8c546a0240ca472f1d940076921f3afce",
+  "target": "js",
+  "rule": "literal-native-options-with-bound-source-membership",
+  "toolchain": {
+    "path": "toolchain.json",
+    "mode": "100644",
+    "object": "8f3b73c148c66b2d9fca6570d4020af34ddc01ef",
+    "bytes": 753,
+    "sha256": "8a3a1396f02ba4d5d780382960d1bcf95ccc8d6b97c3da446c0899b98874819a"
+  },
+  "configuration": {
+    "path": "src/platform_native/sqlite/moon.pkg",
+    "mode": "100644",
+    "object": "6056c384d918bb7d5eb7d4a763c17872da0e19d2",
+    "bytes": 2373,
+    "sha256": "3d6b0ed6dc45a9b5de848f245f3a08ea0de541598addc3727186906fa480da0a"
+  },
+  "previousConfiguration": {
+    "path": "src/platform_native/sqlite/moon.pkg",
+    "mode": "100644",
+    "object": "0c1c718b04c0580b0e8d9bcf9e0a0893f249d73d",
+    "bytes": 2152,
+    "sha256": "89b8f42a7fd17decf2451d0d7a361b1ec86040d72513e0ca55c5336921861305"
+  },
+  "addedSelectors": {
+    "journal_capacity_native.mbt": [
+      "native"
+    ],
+    "journal_body_batch_native.mbt": [
+      "native"
+    ],
+    "journal_body_batch_native_wbtest.mbt": [
+      "native"
+    ],
+    "journal_body_batch_unsupported.mbt": [
+      "not",
+      "native"
+    ]
+  },
+  "addedImports": {},
+  "retainedInputs": [
+    {
+      "path": "src/platform_native/sqlite/journal_capacity_native.mbt",
+      "mode": "100644",
+      "object": "86d5d6b236c79e67047a28ae0e99a6415dc34794",
+      "bytes": 4556,
+      "sha256": "8391d079e5118a9b06ffeac90a35009ba4cfa49ad2b20242d022898934b81370"
+    },
+    {
+      "path": "src/platform_native/sqlite/journal_body_batch_native.mbt",
+      "mode": "100644",
+      "object": "f8346fa1ec35875d2aa7fa8ae9e5f396ca0e9391",
+      "bytes": 5879,
+      "sha256": "396300f1721fee5cdffd2e4320540683309e09cee10ccc4f1e49ccde4f451bc8"
+    },
+    {
+      "path": "src/platform_native/sqlite/journal_body_batch_native_wbtest.mbt",
+      "mode": "100644",
+      "object": "61ff9e2c6846510b492f4a631f9d66aa4bc1b2e4",
+      "bytes": 5439,
+      "sha256": "e71cdeca630620030fb4cdb4bf0e20fcc49c057924503344037578ee3581cff6"
+    },
+    {
+      "path": "src/platform_native/sqlite/journal_body_batch_unsupported.mbt",
+      "mode": "100644",
+      "object": "d6a3483ed1bb8485077e095e52831e22fc14ae2e",
+      "bytes": 313,
+      "sha256": "659b81210c330b316b7aec436853ffbda9ff09a106eb6507d33b198c101591d4"
+    },
+    {
+      "path": "src/platform_native/sqlite/sqlite_stub.c",
+      "mode": "100644",
+      "object": "869b8a0c7e7abc01d295a72f6e94db5d2c5660b5",
+      "bytes": 139255,
+      "sha256": "fc7d4bb5a2829166cd50c9d64c5e706fa60b580562a918c8d84f899356a7f48d"
+    },
+    {
+      "path": "src/platform_native/sqlite/journal_body_batch.inc",
+      "mode": "100644",
+      "object": "eabd829a501fabb34f45df7cd66082f7111196ce",
+      "bytes": 8431,
+      "sha256": "812818f79771e45db4feb717978b1a85ba2e107042ab702ea91160c3bfffb0a1"
+    },
+    {
+      "path": "src/platform_native/sqlite/local_journal_capacity.inc",
+      "mode": "100644",
+      "object": "a334d98896e4bb21086a964b119c83045ba8f2b8",
+      "bytes": 7308,
+      "sha256": "35067b422055de3171eedd2f5f5bf6e1f963f72c89a86206116124213ee0cec6"
+    },
+    {
+      "path": "src/platform_native/sqlite/local_journal_catalog.inc",
+      "mode": "100644",
+      "object": "116a18c6632d1d65a03ec4a0688b437fb79cceab",
+      "bytes": 13325,
+      "sha256": "d8d5706cf2b6017eb3a34c9ca90fc6c224823f666b8329e8f892810cd7a71993"
+    },
+    {
+      "path": "src/platform_native/sqlite/local_sqlite_format_generated.h",
+      "mode": "100644",
+      "object": "3065cd45b0a1eed8d8edd7f97a17a36c8c0ef197",
+      "bytes": 15370,
+      "sha256": "e61ae1366205bf72b57a4659cb4277cae3c3e1cc9741b9b4df2bb4612ffb844f"
+    }
+  ],
+  "qualification": "Exact JS Session input review. The Native batch and capacity implementation and tests are bound source inputs.",
+  "meaning": "Four literal file selections bind the Native batch, its white-box tests, the Native capacity path, and the unsupported JS/Wasm body-batch result. The capacity arithmetic and filesystem dependencies are unchanged.",
+  "refusalPolicy": "The previous review remains historical. Another path, toolchain, target, hook, selector, alias or input digest requires its own review."
+}

@@ -32,7 +32,7 @@ import {explanationOriginalTable, explanationContextOriginalTable, explanationPl
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody,
   assertJournalIntentCustody, assertJournalCancellationCustody} from './client-request-journal-format.mjs';
-import {captureOriginalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalAttempts, createJournalCancellation} from './client-request-journal-attempts.mjs';
 import {createJournalSubmissionOriginals, createJournalSubmissionRows} from './client-request-journal-submission-originals.mjs';
 export {validateSourceInventory};
@@ -268,7 +268,7 @@ function readDebugEntryResume(entry: DebugEntryOriginal, ref: WireRunRef, contro
 const originalJournalCustodyGet = WeakMap.prototype.get;
 const originalJournalCustodySet = WeakMap.prototype.set;
 const {facilityNativeRealpath, facilityRealpath, nativePathOptions,
-  assertOriginalClientRequestJournalFacilityCurrent} = captureOriginalClientRequestJournalFacility();
+  assertOriginalClientRequestJournalFacilityCurrent} = originalClientRequestJournalFacility;
 export {assertOriginalClientRequestJournalFacilityCurrent};
 
 // Private physical-facility observation, not request/Run authority or a

@@ -1,5 +1,7 @@
 # Calendar series in the existing selected installation
 
+The reproduction commands for [prepared-calendar-installation.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-calendar-runtime/prepared-calendar-installation.mjs) refer to the linked historical revision.
+
 This child keeps the original Calendar profile, checked operation, bound range,
 static preparation upper bound and physical Schema. Only the Series generator
 joins the existing source-free root classification, bounded family row chain,

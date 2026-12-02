@@ -3300,6 +3300,12 @@ class InstalledLocalHost:
             raise ValueError('Foreign original Local Effect publication handoff')
         selected_header: list[bytes] = []
 
+        def inspect_publication(reader: _NamespaceReader, consume: Callable[[_Output], object]) -> None:
+            binding.inspect_publication_observation(consume, journal_reader=reader)
+
+        # The first descriptor transfer already validates the durable index.
+        borrow_current = inspect_publication if final_publication else binding.inspect_reader
+
         def transfer(operation: int, packet: bytes, current: _Output) -> tuple[_Output, bytes]:
             source = self._fill_original_input(packet)
             output = self._reserve(lambda: self._core.reserve_submission_projection(
@@ -3366,7 +3372,7 @@ class InstalledLocalHost:
                 self._core.validate_saved_effect_resolution(output, current)
                 original.file_journal_writes = tuple(writes)
                 identity.append(header[end:].decode('ascii'))
-            binding.inspect_reader(reader, prepare)
+            borrow_current(reader, prepare)
 
         retained_reserve = 32768 if final_publication else (
             len(rows) * min(262144, store._max_record_bytes) + 32768)
@@ -3383,7 +3389,7 @@ class InstalledLocalHost:
 
             def inspect(reader: _NamespaceReader) -> None:
                 files.current()
-                binding.inspect_reader(reader, lambda current:
+                borrow_current(reader, lambda current:
                     self._core.validate_saved_effect_resolution(output, current))
 
             with binding.fenced() as fences:
@@ -3721,6 +3727,16 @@ class InstalledLocalHost:
                 configuration.handle, source, kind, cleanup=lambda: True))
             self._projections.append(output)
             self._append_sources[output.ticket] = source
+            binding = installation.binding
+            project = self._project_configuration
+            mock = project is not None and project._mock_inputs is not None
+
+            def inspect(consume: Callable[[_Output], object], *, closed: bool = False) -> None:
+                if mock:
+                    binding.inspect_publication(lambda current, _reader: consume(current))
+                else:
+                    binding.inspect(consume, _sample_stamp=closed, _closed_read=closed)
+
             if kind == 5:
                 admission: list[bytes] = []
                 def attach(current: _Output) -> None:
@@ -3729,8 +3745,7 @@ class InstalledLocalHost:
                         # The saved admission and live File claim share this original Store snapshot.
                         self._runs.observe_sdk_file_start(file_start)
                     admission.append(raw)
-                closed = file_start is None and installation.binding._store._ordinary
-                installation.binding.inspect(attach, _sample_stamp=closed, _closed_read=closed)
+                inspect(attach, closed=file_start is None and binding._store._ordinary)
                 if not self._close_projection(output):
                     raise LocalProductCleanupPending(self)
                 return admission[0]
@@ -3738,7 +3753,7 @@ class InstalledLocalHost:
             def observe(current: _Output) -> None:
                 raw = self._core.produce_and_read_submission_lookup(output, current)
                 captured.append(_object(raw, output.limit))
-            installation.binding.inspect(observe)
+            inspect(observe)
             original = captured[0]
             action = None
             expected_identity = None
@@ -3762,7 +3777,7 @@ class InstalledLocalHost:
             fields = ({'kind'} if observed_kind == 'missing' else {'kind', 'intentCid'}
                       if observed_kind == 'preparing' else {'kind', 'intentCid', 'admission'}
                       if observed_kind == 'ready' else {'kind', 'intentCid', 'problemCode', 'problemClassification'}
-                      if observed_kind == 'preparation_failed' else set())
+                      if observed_kind in ('not_accepted', 'preparation_failed') else set())
             if not fields or set(original) != fields:
                 raise ValueError('Invalid original Local submission lookup')
             if observed_kind == 'missing':
@@ -3776,7 +3791,7 @@ class InstalledLocalHost:
                     if type(original['admission']) is not str:
                         raise ValueError('Invalid original saved Local admission')
                     result['admission'] = _object(original['admission'].encode('utf-8'), 4096)
-                elif observed_kind == 'preparation_failed':
+                elif observed_kind in ('not_accepted', 'preparation_failed'):
                     result['problem'] = {'code': original['problemCode'],
                                          'classification': original['problemClassification']}
             if not wire.submission_outcome(result, _LOCAL_SELECTION, captured_reference, lookup=True):  # type: ignore[no-untyped-call]
@@ -7565,7 +7580,6 @@ class InstalledLocalHost:
                 count, project = entries[0]
                 def before_commit() -> None:
                     for fact in facts: fact.before_commit(publisher)
-                binding._store._validate_effect_publication_points(effect_fences, effect_fences)
                 def apply(_: _Output, inspect: _PublicationInspection) -> tuple[int, ...] | None:
                     self._publication_write_attempts.add(projection._publication.ticket)
                     self._pending_publication_write = projection
@@ -7575,7 +7589,7 @@ class InstalledLocalHost:
                         before_commit=before_commit, _publication_index_ordinal=count - 1)
 
                 generations = binding.with_publication_write(
-                    apply, journal_fences=effect_fences, _lend_journal_facts=lend_journal_facts)
+                    apply, effect_points=effect_fences, _lend_journal_facts=lend_journal_facts)
                 if generations is None:
                     raise LocalStorageError('Original publication write conflicted; lookup is required')
 

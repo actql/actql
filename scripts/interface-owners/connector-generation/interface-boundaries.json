@@ -602,7 +602,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -790,15 +790,15 @@
                 "anchor": "Node installation touches only the configured module subset"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -822,7 +822,7 @@
                 "anchor": "installed Notion optional TLS authority is bounded original PEM before native transport"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-channels.test.mts",
                 "anchor": "test('installed Slack channels original Source"
               },
               {
@@ -830,15 +830,15 @@
                 "anchor": "## Installed messages Source"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack messages uses original messages Account decisions"
               },
               {
-                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mjs",
+                "path": "adapters/connectors/slack/test/installed-slack-messages.test.mts",
                 "anchor": "test('installed Slack channels Account permission cannot substitute"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               }
             ]
@@ -1908,7 +1908,7 @@
             ],
             "synchronization": [
               {
-                "path": "scripts/fixtures/external-rest/normal-case.test.mjs",
+                "path": "scripts/fixtures/external-rest/normal-case.test.mts",
                 "anchor": "assert.deepEqual(observedSource, originalSource)"
               }
             ],
@@ -3143,7 +3143,7 @@
             ],
             "synchronization": [
               {
-                "path": "scripts/health-monitor.mjs",
+                "path": "scripts/health-monitor.mts",
                 "anchor": "Installed command links changed"
               }
             ],
@@ -3170,7 +3170,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/health-monitor.test.mjs",
+                "path": "scripts/health-monitor.test.mts",
                 "anchor": "browser distribution invokes the installed esbuild executable and retains import refusals"
               }
             ]
