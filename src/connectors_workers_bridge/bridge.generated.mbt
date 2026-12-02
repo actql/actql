@@ -1208,11 +1208,41 @@ pub fn strategy_captured_run_fixture_phase(
 }
 
 ///|
+pub type StrategyHostStartEffectfulFinalReceipt = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  @publication.EffectPreviewIdentity,
+  String,
+  FixedArray[String],
+  Int32,
+  Int32,
+  Int32,
+) -> @publication.PublicationContract?
+
+///|
 /// Issue the final Effectful Receipt only from an admitted computation chain
 /// and the exact private Preview and Effect Set receipts. This is not apply
 /// authority or a durable publication commit.
 #export_name("strategyIssueEffectfulFinalRunReceipt")
 pub fn strategy_issue_effectful_final_run_receipt(
+  prepare : (
+    StrategyHostStartEffectfulFinalReceipt,
+    StrategyHostPublicationInputArray,
+  ) -> @publication.PublicationContract?,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  match prepare(issue_strategy_effectful_final_receipt, Array::makei) {
+    Some(value) => value
+    None => raise InvalidCommand
+  }
+}
+
+///|
+fn issue_strategy_effectful_final_receipt(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
@@ -1222,21 +1252,22 @@ pub fn strategy_issue_effectful_final_run_receipt(
   captured_run : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
   set_receipt_wire : String,
-  member_receipt_wires : Array[String],
+  member_receipt_wires : FixedArray[String],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> @publication.PublicationContract raise NodeHostFailure {
+) -> @publication.PublicationContract? {
+  let member_receipt_wires = member_receipt_wires[:]
   let final_receipt = match
-    @publication.issue_effectful_final_run_receipt(
+    @publication.issue_effectful_final_run_receipt_view(
       run_definition, computation_receipt, captured_run, preview, set_receipt_wire,
       member_receipt_wires, max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
-    Err(_) => raise InvalidCommand
+    Err(_) => return None
   }
   match
-    @publication.admit_effectful_final_run_evidence_chain(
+    @publication.admit_effectful_final_run_evidence_with_outcomes_view(
       run_definition,
       invocation,
       definitions,
@@ -1252,8 +1283,8 @@ pub fn strategy_issue_effectful_final_run_receipt(
       max_nodes,
       max_depth,
     ) {
-    Ok(_) => final_receipt
-    Err(_) => raise InvalidCommand
+    Ok(_) => Some(final_receipt)
+    Err(_) => None
   }
 }
 

@@ -561,7 +561,7 @@ pub fn strategy_issue_effect_set_apply_receipt_from_members(@run_publication.Eff
 
 pub fn strategy_issue_effectful_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], FixedArray[@run_publication.CapturedEffectSourceArtifact], FixedArray[@run_publication.CapturedLocalEffectSourceEvidence], FixedArray[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue], @run_publication.EffectPreviewIdentity, FixedArray[String], FixedArray[String], Int32, Int32, Int32, String?) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_effectful_final_run_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_effectful_final_run_receipt(((@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract?, (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]) -> @run_publication.PublicationContract?) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int32, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -1550,5 +1550,7 @@ type StrategyHostResultTransformation
 pub type StrategyHostPublicationInputArray = (Int32, (Int32) -> @run_publication.PublicationContract) -> Array[@run_publication.PublicationContract]
 
 pub type StrategyHostStartEffectFreeChainCheck = (@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> @run_publication.ComputationEvidenceCheck
+
+pub type StrategyHostStartEffectfulFinalReceipt = (@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract?
 
 // Traits

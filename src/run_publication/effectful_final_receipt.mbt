@@ -442,6 +442,46 @@ pub fn admit_effectful_final_run_evidence_with_outcomes(
   (PublicationContract, EffectSetApplyReceiptEvidence),
   EffectfulFinalChainIssue,
 ] {
+  admit_effectful_final_run_evidence_with_outcomes_view(
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    manifest,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires[:],
+    final_receipt_wire,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    prepared_capture~,
+  )
+}
+
+///|
+pub fn admit_effectful_final_run_evidence_with_outcomes_view(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  manifest : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : ArrayView[String],
+  final_receipt_wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
+) -> Result[
+  (PublicationContract, EffectSetApplyReceiptEvidence),
+  EffectfulFinalChainIssue,
+] {
   let checked = match prepared_capture {
     None =>
       validate_effectful_computation_evidence_chain(
@@ -458,7 +498,7 @@ pub fn admit_effectful_final_run_evidence_with_outcomes(
     Ok(_) => ()
     Err(issue) => return Err(Computation(issue))
   }
-  admit_effectful_final_receipt_evidence(
+  admit_effectful_final_receipt_evidence_view(
     run_definition,
     computation_receipt,
     captured_run,
@@ -514,6 +554,38 @@ fn admit_effectful_final_receipt_evidence(
   preview : EffectPreviewIdentity,
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
+  final_receipt_wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
+) -> Result[
+  (PublicationContract, EffectSetApplyReceiptEvidence),
+  EffectfulFinalReferenceIssue,
+] {
+  admit_effectful_final_receipt_evidence_view(
+    run_definition,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires[:],
+    final_receipt_wire,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    prepared_capture~,
+  )
+}
+
+///|
+fn admit_effectful_final_receipt_evidence_view(
+  run_definition : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : ArrayView[String],
   final_receipt_wire : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -611,7 +683,7 @@ fn admit_effectful_final_receipt_evidence(
     return Err(ForeignEffectInventory)
   }
   let set_receipt = match
-    admit_effect_set_apply_receipt_evidence(
+    admit_effect_set_apply_receipt_evidence_view(
       preview, set_receipt_wire, member_receipt_wires, max_wire_bytes, max_nodes,
       max_depth,
     ) {
@@ -684,6 +756,33 @@ pub fn issue_effectful_final_run_receipt(
   max_depth : Int32,
   prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
+  issue_effectful_final_run_receipt_view(
+    run_definition,
+    computation_receipt,
+    captured_run,
+    preview,
+    set_receipt_wire,
+    member_receipt_wires[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    prepared_capture~,
+  )
+}
+
+///|
+pub fn issue_effectful_final_run_receipt_view(
+  run_definition : PublicationContract,
+  computation_receipt : PublicationContract,
+  captured_run : PublicationContract,
+  preview : EffectPreviewIdentity,
+  set_receipt_wire : String,
+  member_receipt_wires : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
+) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
   if prepared_capture is Some(original) &&
     !physical_equal(captured_run, original.captured) {
     return Err(References(ForeignComputation))
@@ -692,7 +791,7 @@ pub fn issue_effectful_final_run_receipt(
     return Err(InvalidComputation)
   }
   let set = match
-    admit_effect_set_apply_receipt_references(
+    admit_effect_set_apply_receipt_evidence_view(
       preview, set_receipt_wire, member_receipt_wires, max_wire_bytes, max_nodes,
       max_depth,
     ) {
@@ -704,7 +803,7 @@ pub fn issue_effectful_final_run_receipt(
       computation_receipt,
       captured_run,
       preview,
-      set.identity,
+      set.receipt.identity,
       max_wire_bytes,
       max_nodes,
       max_depth,
@@ -713,7 +812,7 @@ pub fn issue_effectful_final_run_receipt(
     Err(issue) => return Err(issue)
   }
   match
-    admit_effectful_final_receipt_references(
+    admit_effectful_final_receipt_evidence_view(
       run_definition,
       computation_receipt,
       captured_run,
@@ -726,7 +825,7 @@ pub fn issue_effectful_final_run_receipt(
       max_depth,
       prepared_capture~,
     ) {
-    Ok(value) => Ok(value)
+    Ok((value, _)) => Ok(value)
     Err(issue) => Err(References(issue))
   }
 }
