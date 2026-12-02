@@ -70,7 +70,7 @@ pub fn start_effect_free_run_evidence_check_retained(
 priv enum PublicationCommitInputOrigin {
   BorrowedInputs
   OwnedInputs
-  StoredInputs
+  StoredInputs(Int?)
 }
 
 ///|

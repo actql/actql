@@ -136,7 +136,8 @@ type Runtime = Readonly<{
       fileName: string, digest: string, namespace: string) => boolean): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
-    read: ReadPhysical, current: () => boolean, consume: (owner: object, view: object, index: object) => boolean): unknown;
+    read: ReadPhysical, current: () => boolean, maxResults: number, reserve: (cost: number) => boolean,
+    consume: (owner: object, view: object, index: object) => boolean): unknown;
   clientObserveNodeValuesRequestCancellationPublication(run: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: ReadPhysical, current: () => boolean): unknown;
@@ -284,7 +285,8 @@ function physicalWords(database: Database) {
 // state lease. Authority is read from that adopted Publisher before each use.
 export function bindNodeValuesPublicationInstallation(
   moon: unknown, journal: Journal, database: Database,
-  namespace: string, authority: string, observeAuthority: () => string, observeAccount?: () => unknown,
+  namespace: string, authority: string, observeAuthority: () => string, maxResults: number,
+  observeAccount?: () => unknown,
 ) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientSelectNodeLocalPublicationStore !== 'function' ||
@@ -334,7 +336,8 @@ export function bindNodeValuesPublicationInstallation(
         let observation: Readonly<{value: Value}> | undefined;
         let failure: Readonly<{cause: unknown}> | undefined;
         const raw = runtime.clientWithNodeValuesStoredPublication(saved.original, installation, original, namespace,
-          observeAuthority(), physicalWords(database), read, scopedCurrent, (owner, view, index) => {
+          observeAuthority(), physicalWords(database), read, scopedCurrent, maxResults,
+          cost => fund.construction(BigInt(cost)), (owner, view, index) => {
             try {
               if (usesInstalledResultAuthority && requiredResult !== undefined) {
                 if (observeAccount === undefined || typeof runtime.clientAuthorizeNodeValuesInstalledResult !== 'function' ||

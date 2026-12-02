@@ -3387,8 +3387,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     });
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
     const currentAccount = () => observeInstalledAccount(moon, local.authorization, accountConstruction);
+    const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
-      scope.namespaceId, authorityCid(), authorityCid, currentAccount);
+      scope.namespaceId, authorityCid(), authorityCid, maxResults, currentAccount);
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: local.authorization,
       principalId: local.principal, ...scope});
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);
@@ -3422,7 +3423,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         };
       },
     });
-    const {maxResults} = hostResultReadPolicy;
     await preparation.prepareManagedCompute();
     const requestPreparation = preparation.requestPreparation();
     const readRunState = bindNodeValuesRunState(moon, local.journal);

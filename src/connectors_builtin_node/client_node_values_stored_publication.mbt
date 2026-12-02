@@ -48,6 +48,8 @@ pub fn client_with_node_values_stored_publication(
   coordinates : Array[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
+  max_results : Int,
+  reserve : (Int) -> Bool,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -73,7 +75,7 @@ pub fn client_with_node_values_stored_publication(
   }
   with_node_values_stored_publication_original(
     request, definition, binding, fence, installation, store, namespace_id, observed_authority_cid,
-    coordinates, physical_read, current, consume,
+    coordinates, physical_read, current, Some((max_results, reserve)), consume,
   )
 }
 
@@ -117,6 +119,7 @@ pub fn client_observe_node_values_request_cancellation_publication(
     coordinates,
     physical_read,
     current,
+    None,
     (_, _, _) => true,
   ).map(disposition => disposition != 0)
 }
@@ -134,6 +137,7 @@ fn with_node_values_stored_publication_original(
   coordinates : Array[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
+  fund_results : (Int, (Int) -> Bool)?,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -161,6 +165,33 @@ fn with_node_values_stored_publication_original(
       return Err(Storage(cause))
     Err(_) => return Err(OriginalChanged)
   }
+  let fund_inventory = fund_results.map(funding => {
+    let (default_results, reserve) = funding
+    let lend = fn(
+      original : @publication.PublicationContract,
+      extent : (Int64, Int64, Int64),
+    ) -> Result[Bool, Int] {
+      guard current() &&
+        client_node_local_publication_store_matches_run(
+          store, installation, original, @publication.publication_contract_identity(original),
+          binding, observed_authority_cid, coordinates,
+        ) else {
+        return Err(1)
+      }
+      guard @execution.preparation_representation_cost({
+          record_headers: extent.0,
+          reference_slots: extent.1,
+          scalar_words: extent.2,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        }) is Some(bytes) &&
+        bytes > 0L && bytes <= 2147483647L else {
+        return Ok(false)
+      }
+      Ok(reserve(bytes.to_int()))
+    }
+    (default_results, lend)
+  })
   let selected = @publication.read_stored_effect_free_publication(
     namespace_id,
     scope,
@@ -183,6 +214,7 @@ fn with_node_values_stored_publication_original(
         max_contract_bytes=remaining,
       )
     }),
+    fund_inventory~,
   )
   let owner = match selected {
     Ok(Some(owner)) => owner
