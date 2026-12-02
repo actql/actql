@@ -102,6 +102,7 @@ fn read_local_preparation_target_record(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   row : @sqlite.NativeJournalEntry,
+  reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalPreparationOriginalTarget, NativeClientRunJournalIssue] {
   if row.revision != 0L {
     return Err(CustodyLost)
@@ -118,7 +119,7 @@ fn read_local_preparation_target_record(
     epoch_hex_bytes(envelope[1]) is Some(tag) else {
     return Err(CustodyLost)
   }
-  let (key, _, _) = match read_epoch_custody(host.database) {
+  let (key, _, _) = match read_epoch_custody(host.database, reads~) {
     Ok(value) => value
     Err(issue) => return Err(Epoch(issue))
   }
@@ -156,8 +157,16 @@ fn NativeLocalHostConnection::lookup_preparation_target_original_locked(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   original : NativeLocalGrantOriginal,
+  capture? : NativeLocalJournalCapture? = None,
+  operations? : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalPreparationOriginalTarget?, NativeClientRunJournalIssue] {
-  match self.lookup_local_grant_original_locked(crypto, original) {
+  match
+    self.lookup_local_grant_original_locked(
+      crypto,
+      original,
+      capture~,
+      operations~,
+    ) {
     Ok(Some(_)) => ()
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
@@ -167,13 +176,21 @@ fn NativeLocalHostConnection::lookup_preparation_target_original_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.database.read("client_local_preparation_target_originals", key) {
+  let reads = operations.map(value => value.reads)
+  match
+    read_client_journal_value(
+      self.database,
+      "client_local_preparation_target_originals",
+      key,
+      reads,
+    ) {
     Ok(row) =>
-      read_local_preparation_target_record(self, original, {
-        key,
-        body: row.body,
-        revision: row.revision,
-      }).map(value => Some(value))
+      read_local_preparation_target_record(
+        self,
+        original,
+        { key, body: row.body, revision: row.revision, },
+        reads~,
+      ).map(value => Some(value))
     Err(@sqlite.NotFound) => Ok(None)
     Err(issue) => Err(Physical(issue))
   }

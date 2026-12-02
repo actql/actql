@@ -74,6 +74,71 @@ fn sdk_terminal_saved_rows(
 }
 
 ///|
+test "SDK terminal validates the staged revisions of its exact proposal" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let encoding = sdk_payload_encoding_fixture(fixture)
+  let rows = sdk_payload_codec_rows(fixture)
+  encoding.feed(b"[{\"n\":1}]", true).unwrap() |> ignore
+  encoding.confirm_chunk().unwrap() |> ignore
+  let terminal = sdk_terminal_prepare(
+    fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
+  ).unwrap()
+  let mut current_count = 0
+  let mut revoked = false
+  let validate = (staged : Array[@host.ClientJournalPhysicalStagedMutation]) => {
+    current_count = 0
+    terminal.validate_applied_for_source(
+      live_sdk_read_source(fixture.preflight, selection=fixture.selection),
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      16,
+      staged,
+      () => {
+        current_count += 1
+        if revoked && current_count == 2 {
+          Err("revoked")
+        } else {
+          Ok(())
+        }
+      },
+    )
+  }
+  let applied : Array[@host.ClientJournalPhysicalStagedMutation] = [
+    AppliedMutation(0L),
+    AppliedMutation(0L),
+    AppliedMutation(1L),
+  ]
+  assert_true(validate(applied) is Ok(_))
+  assert_eq(current_count, 2)
+  revoked = true
+  assert_true(validate(applied) is Err(Query("revoked")))
+  revoked = false
+  assert_true(
+    validate([AppliedMutation(0L), AppliedMutation(1L)]) is Err(ChangedOriginal),
+  )
+  assert_true(
+    validate([AppliedMutation(0L), AppliedMutation(1L), AppliedMutation(0L)])
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    validate([
+      RetainedExactMutation(0L),
+      AppliedMutation(0L),
+      AppliedMutation(1L),
+    ])
+    is Err(ChangedOriginal),
+  )
+}
+
+///|
 // Existing checked publication and actual framer/serializer/sink/issuance.
 // Typed Store double only: no SQLite COMMIT, real Wasm, SDK sink or Run finish.
 test "SDK terminal proposal requires explicit sink completion and is not saved success" {
@@ -109,6 +174,33 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
+  let record_key = @publication.publication_contract_identity(terminal.record)
+  let record_body = @utf8.encode(
+    @publication.publication_contract_json(terminal.record),
+  )
+  let mutations = terminal
+    .storage_mutations_from_store(read, () => Ok(()))
+    .unwrap()
+  let receipt = terminal.receipt.unwrap()
+  let receipt_key = @publication.publication_contract_identity(receipt)
+  let receipt_body = @utf8.encode(
+    @publication.publication_contract_json(receipt),
+  )
+  assert_eq(
+    mutations.map(row => {
+      (
+        row.target.namespace_name,
+        row.target.key,
+        row.expected_revision,
+        row.body,
+      )
+    }),
+    [
+      ("publication_contract", receipt_key, None, receipt_body),
+      ("publication_contract", record_key, None, record_body),
+      ("delivery_record_head", terminal.head_key, Some(0L), record_body),
+    ],
+  )
   let packet = terminal.storage_from_store(read, () => Ok(())).unwrap()
   guard @json.parse(packet) is Array(entries) else {
     fail("Expected terminal CAS array")
@@ -139,18 +231,93 @@ test "SDK terminal observes actual saved receipt after lost ACK without proposin
     fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
   ).unwrap()
   sdk_terminal_saved_rows(rows, terminal)
-  let reads = Ref(0)
+  let terminal_key = "publication_contract|" +
+    @publication.publication_contract_identity(terminal.record)
+  let receipt_key = "publication_contract|" +
+    @publication.publication_contract_identity(terminal.receipt.unwrap())
+  let head_key = "delivery_record_head|" + terminal.head_key
+  let reads : Array[String] = []
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     table,
     key,
   ) => {
-    reads.val += 1
-    Ok(rows.get(table + "|" + key))
+    let point = table + "|" + key
+    reads.push(point)
+    Ok(rows.get(point))
   }
   assert_true(
     sdk_terminal_observe(fixture, terminal, read, () => Ok(())) is Ok(_),
   )
-  assert_true(reads.val > 0)
+  for point in [head_key, receipt_key, terminal_key] {
+    assert_eq(reads.filter(value => value == point).length(), 1)
+  }
+  reads.clear()
+  let cold = sdk_delivery_observe(fixture, read, () => Ok(())).unwrap()
+  assert_eq(cold.action, @publication.DeliveryConfirmSucceededRecord)
+  for point in [head_key, receipt_key, terminal_key] {
+    assert_eq(reads.filter(value => value == point).length(), 1)
+  }
+  let original_terminal = rows[terminal_key]
+  let original_receipt = rows[receipt_key]
+  let original_head = rows[head_key]
+  let extents : Array[(String, Int)] = []
+  fn observe_bounded() -> Result[
+    (@publication.PublicationContract, @publication.PublicationContract?),
+    @host.ClientPublicationDeliveryRecordIssue[String],
+  ] {
+    @host.observe_client_publication_delivery_record(
+      cold.attempt,
+      original_head,
+      65536,
+      8192,
+      64,
+      (table, key, bound) => {
+        let point = table + "|" + key
+        extents.push((point, bound))
+        Ok(rows.get(point))
+      },
+      require_streaming_original=true,
+    )
+  }
+  assert_true(observe_bounded() is Ok((_, Some(_))))
+  assert_eq(extents, [
+    (receipt_key, 65536),
+    (terminal_key, original_head.body.length()),
+  ])
+  rows.remove(receipt_key)
+  assert_true(observe_bounded() is Err(MissingReceipt))
+  rows.set(receipt_key, original_receipt)
+  rows.remove(terminal_key)
+  assert_true(observe_bounded() is Err(MissingRecord))
+  assert_true(
+    sdk_terminal_observe(fixture, terminal, read, () => Ok(()))
+    is Err(Observation(MissingOriginal)),
+  )
+  assert_true(
+    sdk_delivery_observe(fixture, read, () => Ok(())) is Err(MissingOriginal),
+  )
+  rows.set(terminal_key, { ..original_terminal, revision: 1L, })
+  assert_true(
+    sdk_terminal_observe(fixture, terminal, read, () => Ok(()))
+    is Err(Observation(ChangedOriginal)),
+  )
+  rows.set(terminal_key, original_terminal)
+  rows.set(receipt_key, { ..original_receipt, revision: 1L, })
+  assert_true(
+    sdk_terminal_observe(fixture, terminal, read, () => Ok(()))
+    is Err(Observation(ChangedOriginal)),
+  )
+  rows.set(receipt_key, original_receipt)
+  let uncanonical = @utf8.encode(
+    @publication.publication_contract_json(terminal.record) + " ",
+  )
+  rows.set(head_key, { ..original_head, body: uncanonical, })
+  rows.set(terminal_key, { ..original_terminal, body: uncanonical, })
+  assert_true(
+    sdk_delivery_observe(fixture, read, () => Ok(())) is Err(ChangedOriginal),
+  )
+  rows.set(head_key, original_head)
+  rows.set(terminal_key, original_terminal)
   assert_true(
     terminal.storage_from_store(read, () => Ok(())) is Err(UnresolvedOriginal),
   )
@@ -158,6 +325,60 @@ test "SDK terminal observes actual saved receipt after lost ACK without proposin
     sdk_terminal_prepare(fixture, encoding, "2026-10-13T00:00:07.000Z", rows)
     is Err(Current(ChangedOriginal)),
   )
+}
+
+///|
+test "an exact streaming read keeps the Native immutable-row requirement" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let first = sdk_payload_codec_first(fixture)
+  let streaming_key = @publication.publication_contract_identity(
+    first.streaming,
+  )
+  let head : @host.ClientJournalPhysicalRow = {
+    key: @publication.publication_contract_identity(first.attempt),
+    revision: 0L,
+    body: @utf8.encode(@publication.publication_contract_json(first.streaming)),
+  }
+  let points : Array[(String, String, Int)] = []
+  let read : (String, String, Int) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    String,
+  ] = (table, key, extent) => {
+    points.push((table, key, extent))
+    Err("same original Read stopped")
+  }
+  assert_true(
+    @host.observe_client_publication_delivery_record(
+      first.attempt,
+      head,
+      65536,
+      8192,
+      64,
+      read,
+    )
+    is Ok((_, None)),
+  )
+  assert_true(points.is_empty())
+  assert_true(
+    @host.observe_client_publication_delivery_record(
+      first.attempt,
+      head,
+      65536,
+      8192,
+      64,
+      read,
+      require_streaming_original=true,
+    )
+    is Err(Read("same original Read stopped")),
+  )
+  assert_eq(points, [
+    (
+      @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      streaming_key,
+      head.body.length(),
+    ),
+  ])
 }
 
 ///|
@@ -236,6 +457,14 @@ test "SDK terminal rejects changed successor generation and retains original exp
       (table, key) => Ok(rows.get(table + "|" + key)),
       () => Ok(()),
     )
+    is Err(Observation(ChangedOriginal)),
+  )
+  assert_true(
+    sdk_delivery_observe(
+      fixture,
+      (table, key) => Ok(rows.get(table + "|" + key)),
+      () => Ok(()),
+    )
     is Err(ChangedOriginal),
   )
 }
@@ -284,6 +513,27 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
+  let record_key = @publication.publication_contract_identity(terminal.record)
+  let record_body = @utf8.encode(
+    @publication.publication_contract_json(terminal.record),
+  )
+  let mutations = terminal
+    .storage_mutations_from_store(read, () => Ok(()))
+    .unwrap()
+  assert_eq(
+    mutations.map(row => {
+      (
+        row.target.namespace_name,
+        row.target.key,
+        row.expected_revision,
+        row.body,
+      )
+    }),
+    [
+      ("publication_contract", record_key, None, record_body),
+      ("delivery_record_head", terminal.head_key, Some(0L), record_body),
+    ],
+  )
   let packet = terminal.storage_from_store(read, () => Ok(())).unwrap()
   guard @json.parse(packet) is Array(entries) else {
     fail("Expected cancelled original terminal array")
@@ -299,5 +549,48 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
   )
   assert_true(
     terminal.storage_from_store(read, () => Ok(())) is Err(UnresolvedOriginal),
+  )
+}
+
+///|
+test "shared failed delivery uses exactly its original terminal record and head CAS" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let first = sdk_payload_first_for_source(
+    fixture,
+    live_sdk_read_source(fixture.preflight, selection=fixture.selection),
+  )
+  let state = @publication.delivery_failure_terminal_state(
+    @publication.prepare_delivery_failure_terminal(false),
+  )
+  let terminal = @publication.issue_delivery_record(
+    first.attempt,
+    Some(first.streaming),
+    state,
+    0,
+    "exact",
+    None,
+    None,
+    None,
+    None,
+    "2026-10-13T00:00:06.000Z",
+    [],
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let record_key = @publication.publication_contract_identity(terminal)
+  let head_key = @publication.publication_contract_identity(first.attempt)
+  let body = @utf8.encode(@publication.publication_contract_json(terminal))
+  assert_eq(
+    @publication.publication_store_terminal_delivery_rows(
+      first.attempt,
+      terminal,
+      None,
+    ),
+    [
+      ("publication_contract", record_key, None, body),
+      ("delivery_record_head", head_key, Some(0L), body),
+    ],
   )
 }

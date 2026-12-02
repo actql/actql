@@ -2,6 +2,7 @@
 // Controlled Model and File approval cases use the same installed Native
 // artifact. The consumer loads no repository runtime or Node Host.
 import assert from 'node:assert/strict';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {createReadStream} from 'node:fs';
@@ -603,7 +604,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
     'profile.json': profile,
     'operator.json': {version: 'actql-config/0.1', account_config: 'account.json', native: {
       check_environment: {file: 'environment.json', evidence_bundle_cid: environment.evidence_bundle_cid},
-      local: {account_id: principal, principal, connection, state_parent: project, state_name: 'host',
+      local: {account_id: principal, principal, connection, state_parent: project, state_name: localSqliteFormat.storeLocation.stateDirectory,
         managed_root: project, sqlite_library: libraries.sqlite, signature_library: libraries.crypto,
         submission_ttl_ms: 86400000, journal_record_limit: journalRecordLimit, journal_snapshot_bytes: 8388608,
         installation_files: ['run.json', 'read.json', 'retention.json', 'store.json', 'runtime.json', 'profile.json', 'file-read.json'],

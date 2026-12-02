@@ -723,9 +723,7 @@ test "Native retained Checkpoint without its original custody witness is not rep
   let scope = @host.client_request_scope_cid(request)
   let before_initialization = database.read("client_runs", scope).unwrap()
   assert_true(
-    journal.transaction(() => {
-      initialize_native_client_run_journal_rows(database)
-    })
+    journal.transaction(() => reject_nonempty_test_journal(database))
     is Err(CustodyLost),
   )
   let after_initialization = database.read("client_runs", scope).unwrap()

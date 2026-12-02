@@ -82,36 +82,6 @@ fn original_publication_observation_contracts(
 }
 
 ///|
-/// The actual inspected Index selects the exact-original transport. Current
-/// Store and publication checks remain required on the actual dependent rows.
-pub fn publication_observation_exact_index(
-  nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.publications.get(handle) is Some(record) &&
-    value.run_configurations.get(current_configuration) is Some(current) &&
-    record.lookup_borrow is Some(_) &&
-    record.lookup_index is Some(_) &&
-    !record.lookup_failed &&
-    !record.lookup_closing &&
-    record.observation_input is None else {
-    return -2
-  }
-  match publication_commit_export_view(value, record, current.account) {
-    Err(code) => code
-    Ok((owner, view)) =>
-      if original_publication_observation_contracts(record, owner, view)
-        is Some(_) {
-        1
-      } else {
-        0
-      }
-  }
-}
-
-///|
 fn publication_observation_text_matches(
   text : String,
   wire : Bytes,
@@ -200,6 +170,8 @@ fn publication_observation_publisher(
   current_configuration : Int,
   index : @publication.PublicationContract?,
   file_state? : (Int, @host.ClientSavedRunStateUpdate)? = None,
+  fresh_sdk_transfer? : Bool = false,
+  physical_commit? : @publication.PublicationPublisherPhysicalCommit[Unit, Unit]? = None,
 ) -> Int {
   guard value.publishers.get(publisher) is Some(child) &&
     child.port is Some(port) &&
@@ -215,11 +187,27 @@ fn publication_observation_publisher(
     parent.closing {
     return -5
   }
+  let observation = match index {
+    None => None
+    Some(index) => {
+      let retained = record.observation
+      guard retained is Some(ObservedStored(_, _, admitted) as original) &&
+        physical_equal(index, admitted) &&
+        publication_observation_still_retained(record, publisher, original) else {
+        return -32
+      }
+      retained
+    }
+  }
+  if physical_commit is Some(_) &&
+    (index is Some(_) || !(parent.origin is ComputePublicationPreflight(_))) {
+    return -35
+  }
   if parent.origin is FilePublicationPreflight(file) {
     if file.request_publisher != Some(publisher) {
       return -35
     }
-    return match index {
+    let code = match index {
       None =>
         authorize_file_preflight_request(
           value, publisher, child, parent, file, port, current_configuration, current,
@@ -238,6 +226,9 @@ fn publication_observation_publisher(
           file_state~,
         )
     }
+    return publication_observation_check_result(
+      record, publisher, observation, code,
+    )
   }
   if parent.origin is SavedEffectPublicationPreflight(effect) {
     guard record.saved_effect is Some(origin) &&
@@ -265,62 +256,113 @@ fn publication_observation_publisher(
     child.unknown = false
     let checked = publisher_check_status(
       child,
-      port.check(
-        request,
-        attempt,
-        store,
-        if index is Some(_) {
-          @publication.ReturnCommitted
-        } else {
-          @publication.Request
-        },
-        index,
+      check_publication_observation_stage(
+        port, request, attempt, store, observation,
       ),
     )
     if checked != 0 {
       return checked
     }
-    return saved_effect_publication_preflight_current(
+    let checked = saved_effect_publication_preflight_current(
       value,
       effect,
       current.account,
     )
+    return publication_observation_check_result(
+      record, publisher, observation, checked,
+    )
   }
   guard parent.origin
-    is ComputePublicationPreflight({ prepared: Some(preflight), .. }) else {
+    is ComputePublicationPreflight({ prepared: Some(preflight), compute, .. }) else {
     return -2
   }
   if !publication_current(value, record, current.account) {
     return -32
+  }
+  if fresh_sdk_transfer && record.publications.length() == 1 {
+    let code = validate_compute_publisher_start(value, compute, live_only=true)
+    if code != 0 {
+      return code
+    }
   }
   child.configuration = current_configuration
   child.unknown = false
   let (request, attempt) = @local_run.local_publication_preflight_contracts(
     preflight,
   )
-  let result = port.check(
-    request,
-    attempt,
-    child.store,
-    if index is Some(_) {
-      @publication.ReturnCommitted
-    } else {
-      @publication.Request
-    },
-    index,
-  )
+  let result = match physical_commit {
+    None =>
+      check_publication_observation_stage(
+        port,
+        request,
+        attempt,
+        child.store,
+        observation,
+      )
+    Some(DefiniteIndexConflict(_) as outcome) =>
+      port
+      .admit_physical_commit_result(request, attempt, child.store, outcome)
+      .map(_ => ())
+    Some(_) => Err(@publication.ReferenceMismatch)
+  }
   if child.unknown {
     return -36
   }
   if !publication_current(value, record, current.account) {
     return -32
   }
-  match result {
-    Ok(_) => 0
-    Err(AccessDenied) => -35
-    Err(NotCurrent) => -32
-    Err(_) => -31
+  publication_observation_check_result(
+    record,
+    publisher,
+    observation,
+    publisher_check_status(child, result),
+  )
+}
+
+///|
+fn check_publication_observation_stage(
+  port : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  store : String,
+  observation : PublicationCommitObservation?,
+) -> Result[Unit, @publication.PublicationPublisherIssue] {
+  match observation {
+    None => port.check(request, attempt, store, @publication.Request, None)
+    Some(ObservedStored(_, stored_attempt, index)) =>
+      port.check_observed_commit(request, attempt, store, stored_attempt, index)
+    _ => Err(@publication.ReferenceMismatch)
   }
+}
+
+///|
+fn publication_observation_check_result(
+  record : StoredPublication,
+  publisher : Int,
+  observation : PublicationCommitObservation?,
+  code : Int,
+) -> Int {
+  if code == 0 &&
+    observation is Some(original) &&
+    !publication_observation_still_retained(record, publisher, original) {
+    -32
+  } else {
+    code
+  }
+}
+
+///|
+fn publication_observation_still_retained(
+  record : StoredPublication,
+  publisher : Int,
+  original : PublicationCommitObservation,
+) -> Bool {
+  !record.observation_closing &&
+  !record.lookup_closing &&
+  !record.observation_failed &&
+  record.observation_publisher == Some(publisher) &&
+  record.observation is Some(active) &&
+  physical_equal(active, original)
 }
 
 ///|
@@ -387,8 +429,7 @@ fn prepare_original_publication_observation(
   if record.lookup_failed {
     return -33
   }
-  if record.lookup_input is Some(_) &&
-    record.lookup_publisher != Some(publisher) {
+  if record.lookup_publisher is Some(original) && original != publisher {
     return -2
   }
   if record.pending || record.observation_failed {
@@ -416,6 +457,7 @@ fn prepare_original_publication_observation(
     publisher,
     current_configuration,
     None,
+    fresh_sdk_transfer=exact,
   )
   if auth != 0 {
     return auth
@@ -457,10 +499,8 @@ fn prepare_original_publication_observation(
         record.lookup_identity is Some(identity) &&
         record.lookup_publisher == Some(publisher) &&
         @publication.publication_contract_identity(index) == identity &&
-        commit.view_inspected_index_reference(view, identity, admitted_index, 0)
-        is Ok(request_identity) &&
-        commit.view_inspected_index_reference(view, identity, admitted_index, 1)
-        is Ok(attempt_identity) &&
+        commit.view_inspected_index_dependencies(view, identity, admitted_index)
+        is Ok((request_identity, attempt_identity)) &&
         @publication.publication_contract_identity(request) == request_identity &&
         @publication.publication_contract_identity(attempt) == attempt_identity else {
         record.pending = false
@@ -499,130 +539,107 @@ fn prepare_original_publication_observation(
 }
 
 ///|
-/// Share capture/commit's original total work limit; a fresh response cannot
-/// issue a new budget. Non-Stored observations require no semantic traversal.
-pub fn advance_publication_observation(
+/// Observe the original Store outcome in one bounded Wait turn. Charge the
+/// retained work first; finish with the existing Publisher and original index
+/// under the same Read when ready. Low three bits carry the existing action.
+pub fn advance_wait_publication_observation(
   nonce : Int64,
   handle : Int,
   current_configuration : Int,
   quantum : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.publications.get(handle) is Some(record) &&
-    value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
-  }
-  let (commit, view) = match
-    publication_commit_export_view(value, record, current.account) {
-    Ok(original) => original
-    Err(code) => return code
-  }
-  if record.observation_closing || record.lookup_closing {
-    return -5
-  }
-  if quantum <= 0 {
-    return -3
-  }
-  if record.pending || record.observation_failed || record.observation_checked {
-    return -33
-  }
-  guard record.observation is Some(observation) else { return -33 }
-  match observation {
-    ObservedStored(_, _, _) => ()
-    _ => return 0
-  }
-  if record.observation_progress is Some((true, _)) {
-    return -33
-  }
-  let remaining = record.max_work - record.work
-  if remaining <= 0L {
-    record.observation_failed = true
-    return -32
-  }
-  let selected_quantum = if remaining < quantum.to_int64() {
-    remaining.to_int()
-  } else {
-    quantum
-  }
-  record.pending = true
-  let result = commit.advance_observed_commit(view, selected_quantum)
-  record.pending = false
-  match result {
-    Err(_) => {
-      record.observation_failed = true
-      -32
-    }
-    Ok((done, work)) => {
-      if work < 0 || work > selected_quantum {
-        record.observation_failed = true
-        return -33
-      }
-      record.work += work.to_int64()
-      record.observation_progress = Some((done, work))
-      if !publication_current(value, record, current.account) {
-        record.observation_failed = true
-        return -32
-      }
-      0
-    }
-  }
-}
-
-///|
-pub fn publication_observation_progress(
-  nonce : Int64,
-  handle : Int,
-  field : Int,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
-    value.publications.get(handle) is Some(record) else {
-    return -2L
-  }
-  if field == 2 {
-    return record.work
-  }
-  guard record.observation_progress is Some((done, work)) else { return -33L }
-  match field {
-    0 => if done { 1L } else { 0L }
-    1 => work.to_int64()
-    _ => -3L
-  }
-}
-
-///|
-/// Return an existing Core failure action, not an accepted/committed boolean.
-/// AppendUnknown still needs the original durable record Owner and Store ACK.
-pub fn finish_publication_observation(
-  nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
+    return -2L
   }
   let (commit, view) = match
     publication_commit_export_view(value, record, current.account) {
     Ok(original) => original
-    Err(code) => return code
+    Err(code) => return code.to_int64()
   }
   if record.observation_closing || record.lookup_closing {
-    return -5
+    return -5L
   }
-  if record.pending || record.observation_failed {
-    return -33
+  if quantum <= 0 || quantum > 1024 {
+    return -3L
+  }
+  if record.pending || record.observation_failed || record.observation_checked {
+    return -33L
   }
   guard record.observation is Some(observation) &&
-    record.observation_publisher is Some(publisher) &&
-    record.observation_progress is Some((true, _)) else {
-    return -7
+    record.observation_publisher is Some(publisher) else {
+    return -7L
   }
+  let mut work = 0
+  if observation is ObservedStored(_, _, _) &&
+    !(record.observation_progress is Some((true, _))) {
+    let remaining = record.max_work - record.work
+    if remaining <= 0L {
+      record.observation_failed = true
+      return -32L
+    }
+    let requested = if record.file is Some(_) {
+      Int::min(quantum, 256)
+    } else {
+      quantum
+    }
+    let selected_quantum = if remaining < requested.to_int64() {
+      remaining.to_int()
+    } else {
+      requested
+    }
+    record.pending = true
+    let progress = commit.advance_observed_commit(view, selected_quantum)
+    record.pending = false
+    let (done, used) = match progress {
+      Ok(progress) => progress
+      Err(_) => {
+        record.observation_failed = true
+        return -32L
+      }
+    }
+    if used < 0 || used > selected_quantum {
+      record.observation_failed = true
+      return -33L
+    }
+    work = used
+    record.work += work.to_int64()
+    record.observation_progress = Some((done, work))
+    if !publication_current(value, record, current.account) {
+      record.observation_failed = true
+      return -32L
+    }
+    if !done {
+      return work.to_int64() * 8L
+    }
+  }
+  guard record.observation_progress is Some((true, _)) else { return -7L }
+  let action = finish_wait_publication_observation(
+    value, record, commit, view, observation, publisher, current_configuration,
+  )
+  if action < 0 {
+    action.to_int64()
+  } else {
+    work.to_int64() * 8L + action.to_int64()
+  }
+}
+
+///|
+fn finish_wait_publication_observation(
+  value : Instance,
+  record : StoredPublication,
+  commit : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  observation : PublicationCommitObservation,
+  publisher : Int,
+  current_configuration : Int,
+) -> Int {
   let index = match observation {
-    ObservedStored(_, _, _) =>
+    ObservedStored(_, _, admitted) =>
       match commit.finish_observed_commit(view) {
-        Ok(index) => Some(index)
-        Err(_) => {
+        Ok(index) if physical_equal(index, admitted) => Some(index)
+        _ => {
           record.observation_failed = true
           return -32
         }
@@ -634,6 +651,9 @@ pub fn finish_publication_observation(
   )
   if auth != 0 {
     return auth
+  }
+  guard publication_observation_still_retained(record, publisher, observation) else {
+    return -33
   }
   record.observation_index = index
   record.observation_checked = true

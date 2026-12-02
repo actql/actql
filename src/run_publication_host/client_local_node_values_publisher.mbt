@@ -1,0 +1,73 @@
+///|
+/// The existing Node Local Values publication policy preimage. The adopted
+/// Account has its own original identity and supplies a separate permission.
+fn client_local_node_values_publication_policy_cid() -> String {
+  let body = b"{\"version\":\"actql-installed-local-policy/0.1\",\"name\":\"local-publication\"}"
+  "sha256:" + @sha.hex(body)
+}
+
+///|
+/// Bind the actual Node Values Run and its selected Store to the shared
+/// publication port. The trusted Host supplies current Run/Store custody and
+/// the live Account. An unchanged policy CID does not imply current consent.
+pub fn install_client_local_node_values_publisher(
+  first : ClientLocalNodeValuesFirstWrite,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
+  let context = match
+    @publication.project_publication_request_context(request) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if first.publication.body != store.binding ||
+    context.publication_target_cid != store.authority_cid {
+    return Err(@publication.InvalidStore)
+  }
+  if context.namespace_id != store.namespace_id ||
+    context.authority_scope_cid !=
+    client_request_authority_scope_cid(first.original.request) ||
+    context.run_definition_cid !=
+    @publication.publication_contract_identity(first.original.definition) ||
+    context.publication_policy_cid !=
+    client_local_node_values_publication_policy_cid() {
+    return Err(@publication.ForeignRequest)
+  }
+  let tuple : @authorization.AccessTuple = {
+    principal,
+    connection,
+    resource: "run",
+    operation: "publish",
+  }
+  let original = store.installation.account
+  if !(@authorization.evaluate_account(original, tuple)
+    is @authorization.Allow(_)) {
+    return Err(@publication.AccessDenied)
+  }
+  @publication.install_publication_publisher_port(
+    request,
+    attempt,
+    store.authority_cid,
+    () => {
+      if !current() {
+        return false
+      }
+      guard read_account() is Some(account) &&
+        account.account_id() == original.account_id() else {
+        return false
+      }
+      @authorization.evaluate_account(account, tuple) is @authorization.Allow(_) &&
+      current()
+    },
+    authorize,
+  )
+}

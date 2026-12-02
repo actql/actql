@@ -28,18 +28,8 @@ fn local_execute_original_publish_file_source(
   if business.model_run is Some(_) {
     selection.prepare_configured_model_works(business, request, run, store)
   }
-  let publisher = selection.host
-    .bind_original_run_publisher(
-      operation,
-      settings.principal,
-      settings.connection,
-      request,
-      definition,
-      settings.run_file.unwrap_or_else(() => {
-        stop("LocalRunInstallationRequired")
-      }),
-      store,
-    )
+  let publisher = selection
+    .bind_original_publisher(operation, settings, request, definition, store)
     .unwrap_or_else(() => stop("LocalPublisherAuthorityUnavailable"))
   business.publication_publisher = Some(publisher)
   let authoring = selection.publication_authoring(prepared)

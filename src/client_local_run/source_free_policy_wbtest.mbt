@@ -12,12 +12,27 @@ fn source_free_policy_plan(
   input : @input.LocalPreparedInput,
   cid? : String = source_free_original_policy_cid,
   body? : String = source_free_original_policy,
+  original? : (
+    @input.LocalSubmittedPreparation,
+    @host.ClientSubmissionReferenceRecord,
+  )? = None,
 ) -> Result[LocalRunPlan, LocalRunIssue] {
   let current = account(Allow)
+  let (authority, request, submitted) = match original {
+    None => ("sha256:" + "b".repeat(64), "original-submission", None)
+    Some((submitted, reference)) =>
+      (
+        @host.client_submission_epoch_token_authority_scope_cid(
+          @host.client_submission_reference_record_epoch(reference),
+        ),
+        @host.client_submission_reference_record_request_id(reference),
+        Some(submitted),
+      )
+  }
   prepare_source_free_local_publication_run(
     input,
-    "sha256:" + "b".repeat(64),
-    "original-submission",
+    authority,
+    request,
     permit(input, current),
     current,
     tuple(),
@@ -28,6 +43,7 @@ fn source_free_policy_plan(
     "2026-10-12T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
     (cid, body),
+    submitted~,
   )
 }
 

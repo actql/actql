@@ -140,6 +140,26 @@ pub fn NativeClientRunJournal::lookup_submitted_result_delivery(
   @publication_store.NativeResultDeliveryLookup?,
   NativeClientSubmittedResultIssue,
 ] {
+  self.lookup_submitted_result_delivery_with_operations(
+    authority, reference, authority_scope_cid, current, now, service, selection,
+  )
+}
+
+///|
+fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
+  self : NativeClientRunJournal,
+  authority : NativeClientEpochAuthority,
+  reference : NativeClientSubmissionReference,
+  authority_scope_cid : String,
+  current : () -> Bool,
+  now : Double,
+  service : @result_access.NativeResultAccessService,
+  selection : NativeClientDeliveryAttemptSelection,
+  operations? : NativeClientJournalOperationAccess? = None,
+) -> Result[
+  @publication_store.NativeResultDeliveryLookup?,
+  NativeClientSubmittedResultIssue,
+] {
   let admission = match
     self.resolve_submitted_result_binding(
       authority,
@@ -149,6 +169,7 @@ pub fn NativeClientRunJournal::lookup_submitted_result_delivery(
       now,
       service,
       selection.namespace_id,
+      operations~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -168,4 +189,41 @@ pub fn NativeClientRunJournal::lookup_submitted_result_delivery(
     return Err(Journal(AuthorizationDenied))
   }
   observed.map_err(issue => ResultAccess(issue))
+}
+
+///|
+/// The active adoption Read supplies the original Submission and Journal route
+/// for this read-only delivery lookup. The same current predicate authorizes
+/// the original named Result before and after its existing Store observation.
+pub fn NativeLocalJournalCapture::lookup_submitted_delivery_attempt_in_original_read(
+  self : NativeLocalJournalCapture,
+  reference : NativeClientSubmissionReference,
+  scope : String,
+  current : () -> Bool,
+  now : Double,
+  service : @result_access.NativeResultAccessService,
+  selection : NativeClientDeliveryAttemptSelection,
+) -> Result[
+  @publication_store.NativeResultDeliveryLookup?,
+  NativeClientSubmittedResultIssue,
+] {
+  match
+    self.with_current_adoption_material_in_original_read((host, _, operations) => {
+      Ok(
+        host.journal.lookup_submitted_result_delivery_with_operations(
+          host.epoch,
+          reference,
+          scope,
+          current,
+          now,
+          service,
+          selection,
+          operations=Some(operations),
+        ),
+      )
+    }) {
+    Ok(observed) => observed
+    Err(NativeLocalAdoptionIssue::Journal(issue)) => Err(Journal(issue))
+    Err(_) => Err(Journal(CustodyLost))
+  }
 }

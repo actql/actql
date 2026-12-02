@@ -1,4 +1,4 @@
-import {checked} from './runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
 
 type ValidationLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
@@ -15,6 +15,19 @@ type EffectCommitChain = Readonly<{
   durableBindings: readonly unknown[];
   manifest: unknown;
   computationReceipt: unknown;
+  capturedRun: unknown;
+}>;
+export type NodeValuesPublicationEvidence = Readonly<{
+  runDefinition: unknown;
+  invocation: unknown;
+  definitions: readonly unknown[];
+  artifacts: readonly unknown[];
+  derivations: readonly unknown[];
+  orderings: readonly unknown[];
+  retentions: readonly unknown[];
+  durableBindings: readonly unknown[];
+  manifest: unknown;
+  receipt: unknown;
   capturedRun: unknown;
 }>;
 type EffectCommitReceipts = Readonly<{
@@ -90,8 +103,9 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
   capturedComputationPreparations, recoveredEffectCaptures, computationPreviewTokens,
   token, issuanceLimits, capturedPreparationLimits,
 }: PublicationValidationPorts) {
-  const finishProgramValidation = async (validation: unknown, signal?: ValidationSignal,
-    requireCurrent?: () => unknown) => {
+  const withProgramValidation = async <Value extends SynchronousRuntimeData>(
+    validation: unknown, consume: () => Value, signal?: ValidationSignal, requireCurrent?: () => unknown,
+  ): Promise<Value> => {
     try {
       requireCurrent?.();
       checked(moon.clientProgramStartValidation(validation));
@@ -108,8 +122,7 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         if (progress[0]) {
           signal?.throwIfAborted();
           requireCurrent?.();
-          checked(moon.clientProgramFinishValidation(validation));
-          return true;
+          return consume();
         }
         await new Promise(resolve => typeof setImmediate === 'function'
           ? setImmediate(resolve) : setTimeout(resolve, 0));
@@ -118,6 +131,11 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
       moon.clientProgramCancelValidation(validation);
     }
   };
+  const finishProgramValidation = (validation: unknown, signal?: ValidationSignal,
+    requireCurrent?: () => unknown) => withProgramValidation(validation, () => {
+      checked(moon.clientProgramFinishValidation(validation));
+      return true;
+    }, signal, requireCurrent);
   const finishStoreValidation = async (validation: unknown, requireCurrent: () => unknown) => {
     try {
       while (true) {
@@ -233,6 +251,24 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         token(indexEntry),
       ));
       return finishStoreValidation(validation, requireCurrent);
+    },
+    async withNodeValuesCommitValidation<Value extends SynchronousRuntimeData>(
+      evidence: NodeValuesPublicationEvidence, request: unknown, attempt: unknown, index: unknown,
+      requireCurrent: () => undefined, consume: (validation: object) => Value,
+    ): Promise<Value> {
+      requireCurrent();
+      const retained = capturedComputationPreparations.get(evidence.capturedRun as object) as PreparationView | undefined;
+      if (retained?.program === undefined) throw new TypeError('Original Node Program publication required');
+      const validation = checked(moon.clientProgramPrepareCommitValidation(
+        retained.program, token(evidence.runDefinition), token(evidence.invocation), evidence.definitions.map(token),
+        evidence.artifacts.map(token), evidence.derivations.map(token), evidence.orderings.map(token),
+        evidence.retentions.map(token), evidence.durableBindings.map(token),
+        token(evidence.manifest), token(evidence.receipt), token(evidence.capturedRun), token(request), token(attempt), token(index),
+      ));
+      if (typeof validation !== 'object' || validation === null) {
+        throw new TypeError('Invalid original Node Program publication validation');
+      }
+      return withProgramValidation(validation, () => consume(validation), undefined, requireCurrent);
     },
     async effectFreeCommitValid(runDefinition: unknown, invocation: unknown,
       definitions: readonly unknown[], artifacts: readonly unknown[], derivations: readonly unknown[],

@@ -316,6 +316,10 @@ export interface ResultDeliveryControl {
     attempt: AttemptView,
     delivered: Readonly<{byteCount: number; sha256: string}>,
     limits: PublicationLimits): ReceiptView;
+  prepareResultDeliverySuccess(index: IndexView, manifest: ManifestView,
+    grant: GrantView, attempt: AttemptView, streaming: RecordView,
+    delivered: Readonly<{byteCount: number; sha256: string}>, observedAt: string,
+    limits: PublicationLimits): Readonly<{receipt: ReceiptView; record: RecordView}>;
   issueDeliveryRecord(attempt: AttemptView,
     previous: RecordView | undefined,
     update: Readonly<{state: string; confirmedByteCount: number;
@@ -3928,6 +3932,18 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
         deliveryToken(index), deliveryToken(manifest), deliveryToken(grant),
         deliveryToken(attempt), delivered.byteCount, delivered.sha256,
         ...limitsOf(limits));
+    },
+    prepareResultDeliverySuccess(index, manifest, grant, attempt, streaming, delivered, observedAt, limits) {
+      const result = deliveryResult('clientValuesHostPrepareResultDeliverySuccess',
+        deliveryToken(index), deliveryToken(manifest), deliveryToken(grant), deliveryToken(attempt),
+        deliveryToken(streaming), delivered.byteCount, delivered.sha256, observedAt, ...limitsOf(limits));
+      if (!Array.isArray(result) || result.length !== 2) {
+        throw new TypeError('InvalidRunHostDeliverySuccess');
+      }
+      return Object.freeze({
+        receipt: deliveryView(publicationContract(result[0])) as ReceiptView,
+        record: deliveryView(publicationContract(result[1])) as RecordView,
+      });
     },
     issueDeliveryRecord(attempt, previous, update, limits) {
       return issuedDelivery('clientValuesHostIssueDeliveryRecord',

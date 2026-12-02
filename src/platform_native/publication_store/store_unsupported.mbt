@@ -18,7 +18,29 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 }
 
 ///|
+pub fn initialize_canonical_publication_catalog(
+  _database : @sqlite.Database,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 type Store
+
+///|
+type NativeCommittedResultFact
+
+///|
+pub fn NativeCommittedResultFact::retained_generation_current(
+  _self : NativeCommittedResultFact,
+) -> Bool {
+  false
+}
+
+///|
+pub fn Store::uses_stamped_publication_reads(_self : Store) -> Bool {
+  false
+}
 
 ///|
 type PayloadWriter
@@ -411,6 +433,61 @@ pub fn Store::resolve_committed_result(
 }
 
 ///|
+pub fn Store::resolve_stamped_committed_result(
+  _self : Store,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _result_name : String,
+  _max_wire_bytes : Int,
+  _max_nodes : Int,
+  _max_depth : Int,
+  prior? : NativeCommittedResultFact? = None,
+) -> Result[
+  (NativeCommittedResult?, NativeCommittedResultFact?),
+  NativePublicationStoreIssue,
+] {
+  ignore(prior)
+  Err(UnsupportedTarget)
+}
+
+///|
+type NativePublicationFirstDeliveryEvidence
+
+///|
+pub fn Store::confirm_first_delivery_evidence(
+  _self : Store,
+  _request : @run_host.ClientRequestIdentity,
+  _attempt_id : String,
+  _expected : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::read_first_delivery_evidence(
+  _self : Store,
+  _request : @run_host.ClientRequestIdentity,
+  _attempt_id : String,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::prepare_first_delivery_evidence(
+  _self : Store,
+  _request : @run_host.ClientRequestIdentity,
+  _public_index_cid : String,
+  _attempt_id : String,
+  _authorization : String,
+  _ceiling : String,
+  _egress : String,
+  _maximum_scopes : Int,
+) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::begin_result_delivery(
   _self : Store,
   _index : @publication.PublicationContract,
@@ -431,7 +508,9 @@ pub fn Store::begin_result_delivery(
   _max_nodes : Int,
   _max_depth : Int,
   _max_delivery_bytes : Int64,
+  evidence? : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
+  ignore(evidence)
   Err(UnsupportedTarget)
 }
 
@@ -600,9 +679,15 @@ pub fn open_original_local_store_with_custody(
   _max_record_bytes : Int64,
   existing? : Bool = false,
   diagnostic_ceiling? : Int? = None,
+  root_ownership? : @filesystem.NativeFileOwnership? = None,
+  canonical_storage? : NativePublicationSharedStorage? = None,
+  canonical_identity? : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
+  ignore(root_ownership)
+  ignore(canonical_storage)
+  ignore(canonical_identity)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 

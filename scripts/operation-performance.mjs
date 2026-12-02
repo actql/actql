@@ -1,6 +1,9 @@
 import {createHash} from 'node:crypto';
-import {join} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {bindPythonOrdinaryLatency, pythonReleaseLatencyLimits} from './python-release-latency-policy.mjs';
+import {assessPythonSeededColdEvidence, isSeededPythonColdOperation} from './operation-performance-python-seeded-cold.mjs';
 import {publicLatencyTarget, integer, requireValue, latencySummary, resourceSummary,
   assessPublicLatencySamples} from './operation-performance-sample-summary.mjs';
 export {publicLatencyTarget, latencySummary, resourceSummary, assessPublicLatencySamples} from
@@ -40,9 +43,17 @@ export function recordOperationMeasurements(series) {
 export const sqliteComparisonPolicy = Object.freeze({ratio: 3, minimumSamples: 100,
   noise: 'matched baseline p95 minus median', essentialTransactionsPerNewRun: 1});
 const evidenceHash = value => createHash('sha256').update(JSON.stringify(value) ?? 'null').digest('hex');
-const explicitSqliteSettings = value => value?.journal_mode === 'wal' && value.synchronous === 2 &&
-  typeof value.sqliteVersion === 'string' && [0, 1].includes(value.fullfsync) &&
-  [0, 1].includes(value.checkpoint_fullfsync);
+function explicitSqliteSettings(value) {
+  const {journalMode, lockingMode, synchronous} = localSqliteFormat.connectionProfile;
+  if (value?.journal_mode !== journalMode || value.synchronous !== synchronous ||
+      typeof value.sqliteVersion !== 'string' || ![0, 1].includes(value.fullfsync) ||
+      ![0, 1].includes(value.checkpoint_fullfsync)) return false;
+  // Older diagnostic receipts predate both connection observations. A new
+  // receipt must retain both, and the exact-settings match keeps them apart.
+  if (!Object.hasOwn(value, 'locking_mode') && !Object.hasOwn(value, 'journal_size_limit')) return true;
+  return value.locking_mode === lockingMode && integer(value.wal_autocheckpoint) &&
+    Number.isSafeInteger(value.journal_size_limit) && value.journal_size_limit >= -1;
+}
 function sqliteSettingsComparison(observed, comparator) {
   const result = {matched: false, equivalentDifferences: []};
   if (!explicitSqliteSettings(observed) || !explicitSqliteSettings(comparator)) return result;
@@ -422,7 +433,7 @@ export function assessPythonOrdinaryLatency(series, comparison) {
   return assessLatencyTarget(series, {...calibrated.target, ...policy}, calibrated.missing, policy);
 }
 
-function assessLatencyTarget(series, target, initialMissing = [], publicLimits) {
+export function assessLatencyTarget(series, target, initialMissing = [], publicLimits, allowAdditionalSamples = false) {
   requireValue(digest(series.cohortSha256) && digest(series.fixtureSha256) && digest(series.environmentSha256),
     'Exact cohort, fixture and environment identities are required');
   requireValue(['diagnostic', 'final'].includes(series.mode) && Array.isArray(series.samples), 'Invalid measurement mode');
@@ -450,7 +461,10 @@ function assessLatencyTarget(series, target, initialMissing = [], publicLimits) 
   if (series.profiled !== false) missing.push('uninstrumented latency samples');
   if (series.load !== 'isolated') missing.push('controlled isolated measurement');
   if (series.stoppedEarly) missing.push('measurement stopped early');
-  if (summary.count !== target.samples || verifiedSummary.count !== target.samples) missing.push(`${target.samples} successful raw samples`);
+  const populationIncomplete = allowAdditionalSamples
+    ? verifiedSummary.count < target.samples
+    : summary.count !== target.samples || verifiedSummary.count !== target.samples;
+  if (populationIncomplete) missing.push(`${target.samples} successful raw samples`);
   if (target.publicEndToEnd) {
     const actual = assessPublicLatencySamples(series.samples, target.samples, series.operation, publicLimits);
     failures.push(...actual.failures); missing.push(...actual.missing);
@@ -497,7 +511,7 @@ const fullCheckKinds = Object.freeze(['physical-validation', 'current-validation
 const activityCounters = Object.freeze(['materialGetterCalls', 'materialCacheHits', 'decodeCalls',
   'databaseReads', 'sqlPrepares']);
 const nonempty = value => typeof value === 'string' && value.length > 0;
-export function assessStructure(report) {
+export function assessStructure(report, allowPythonColdNewRun = false) {
   const failures = [], missing = [];
   if (!Array.isArray(report.operations) || !report.operations.length) return outcome([], ['actual public-operation counters']);
   if (Object.hasOwn(report, 'frames')) missing.push('legacy frames do not establish public-operation coverage');
@@ -505,7 +519,8 @@ export function assessStructure(report) {
   const measured = [];
   for (const operation of report.operations) {
     requireValue(nonempty(operation.id) && !ids.has(operation.id), 'Duplicate or missing public-operation identity');
-    requireValue(Object.hasOwn(operationTargets, operation.operation), 'Unknown measured public operation');
+    requireValue(Object.hasOwn(operationTargets, operation.operation) ||
+      allowPythonColdNewRun && operation.operation === 'cold-new-run', 'Unknown measured public operation');
     ids.add(operation.id);
     const label = operation.id;
     if (operation.complete !== true || operation.overflow !== false) missing.push(`${label}: complete non-overflow counters`);
@@ -627,7 +642,7 @@ export function assessHistory(rows) {
   return assessHistoryOperations(rows, Object.keys(operationTargets).filter(name => name.startsWith('warm-')));
 }
 
-function assessHistoryOperations(rows, requiredOperations) {
+export function assessHistoryOperations(rows, requiredOperations) {
   const failures = [], missing = [], operations = new Map();
   for (const row of rows) {
     requireValue(historySizes.includes(row.size), 'Unsupported history selection');
@@ -776,7 +791,7 @@ export function assessPerformanceEvidence(report) {
   return assessBoundPerformanceEvidence(report);
 }
 
-function assessBoundPerformanceEvidence(report, pythonBinding) {
+function assessBoundPerformanceEvidence(report, pythonBinding, seededCold) {
   requireValue(/^[a-f0-9]{40}$/u.test(report.sourceSha ?? '') && digest(report.cohortSha256), 'Fixed ordinary cohort identity required');
   requireValue(digest(report.environmentSha256) && digest(report.historyProtocolSha256), 'Environment and history protocol identities required');
   const native = report.comparison?.nativeSqliteDiagnostic;
@@ -793,9 +808,16 @@ function assessBoundPerformanceEvidence(report, pythonBinding) {
       series.historyProtocolSha256 === report.historyProtocolSha256, 'Latency environment or history protocol differs');
     requireValue(!seen.has(series.operation), 'Duplicate operation series');
     seen.add(series.operation);
-    gates[series.operation] = pythonBinding
-      ? assessPythonOrdinaryLatency(series, report.comparison) : assessLatency(series, report.comparison);
+    if (seededCold && series.operation === 'cold-new-run') {
+      const limits = pythonReleaseLatencyLimits(series.operation);
+      const target = {samples: 30, publicEndToEnd: true, ...limits};
+      gates[series.operation] = assessLatencyTarget(series, target, [], limits);
+    } else {
+      gates[series.operation] = pythonBinding
+        ? assessPythonOrdinaryLatency(series, report.comparison) : assessLatency(series, report.comparison);
+    }
   }
+  if (seededCold) gates.seededPythonProcess = seededCold;
   for (const operation of Object.keys(operationTargets)) if (!seen.has(operation)) missing.push(operation);
   for (const [name, assess] of [['functional', assessFunctions], ['structure', assessStructure], ['history', assessHistory],
     ['chunks', assessChunks], ['boundaries', assessBoundaries]]) {
@@ -949,13 +971,105 @@ function assessPriorityPopulation(series) {
   return outcome(failures, missing);
 }
 
+const durableCid = (value) => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value);
+const decimal = (value) => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/u.test(value);
+const lineageKeys = {
+    run: /^namespace:11:client_runs:sha256:[a-f0-9]{64}$/u,
+    locator: /^namespace:26:client_run_reference_index:[a-f0-9]{64}$/u,
+    submission: /^namespace:24:client_submitted_intents:sha256:[a-f0-9]{64}$/u,
+};
+function assessPriorityPythonDurability(report) {
+    const evidence = report.durableOriginals;
+    const missing = ['closed original Python priority Run, submission and delivery custody'];
+    const invalid = ['closed Python priority custody differs from the original timed operations'];
+    if (!evidence)
+        return outcome([], missing);
+    const first = report.firstQuery;
+    if (!first || report.cleanup?.closed !== true || !digest(evidence.childSha256) ||
+        evidence.pid !== first.pid || evidence.hostId !== first.hostId || evidence.stateId !== first.stateId ||
+        !['sourceSha', 'cohortSha256', 'environmentSha256', 'historyProtocolSha256']
+            .every(field => evidence[field] === report[field]))
+        return outcome(invalid, []);
+    if (evidence.status === 'missing')
+        return outcome([], missing);
+    if (evidence.status !== 'observed' || !decimal(evidence.store?.device) || !decimal(evidence.store?.inode) ||
+        !Array.isArray(evidence.originals))
+        return outcome(invalid, []);
+    if (report.packageVersion === '0.0.3' && report.mode === 'final' &&
+        (!decimal(evidence.publicationStore?.device) || !decimal(evidence.publicationStore?.inode) ||
+        isDeepStrictEqual(evidence.publicationStore, evidence.store) ||
+        !digest(evidence.journalAdoption?.sha256))) {
+        return outcome(invalid, []);
+    }
+    const fresh = [first, ...(report.latency?.find(series => series.operation === 'warm-select')?.samples ?? [])];
+    const saved = report.latency?.find(series => series.operation === 'warm-result')?.samples ?? [];
+    const expected = new Map();
+    const publicIds = new Set();
+    const identities = ['runRefSha256', 'resultRefSha256', 'expectedSha256'];
+    for (const sample of fresh) {
+        const { publicOperationId, resultRefSha256 } = sample;
+        if (typeof publicOperationId !== 'string' || publicIds.has(publicOperationId) ||
+            typeof resultRefSha256 !== 'string' || !digest(resultRefSha256) ||
+            expected.has(resultRefSha256) || !identities.every(key => digest(sample[key])))
+            return outcome(invalid, []);
+        publicIds.add(publicOperationId);
+        expected.set(resultRefSha256, { sample, ids: [publicOperationId] });
+    }
+    for (const sample of saved) {
+        const { publicOperationId, resultRefSha256 } = sample;
+        const entry = resultRefSha256 && expected.get(resultRefSha256);
+        if (!entry || typeof publicOperationId !== 'string' || publicIds.has(publicOperationId) ||
+            !identities.every(key => entry.sample[key] === sample[key]))
+            return outcome(invalid, []);
+        publicIds.add(publicOperationId);
+        entry.ids.push(publicOperationId);
+    }
+    if (evidence.originals.length !== expected.size || expected.size > 101 || saved.length > 100)
+        return outcome(invalid, []);
+    const seenRows = new Set(), seenAttempts = new Set(), seenCarriers = new Set();
+    const records = evidence.originals;
+    for (const [index, { sample, ids }] of [...expected.values()].entries()) {
+        const row = records[index], carrier = row?.carrier;
+        if (!row || !carrier || !identities.every(key => row[key] === sample[key]) ||
+            !isDeepStrictEqual(row.publicOperationIds, ids) || !Array.isArray(row.attempts) || row.attempts.length !== ids.length ||
+            !durableCid(carrier?.materialCid) || !durableCid(carrier?.manifestCid) || !durableCid(carrier?.artifactCid) ||
+            seenCarriers.has(carrier.materialCid) || !digest(carrier.physicalSha256) ||
+            !integer(carrier.physicalBytes) || carrier.physicalBytes < 1)
+            return outcome(invalid, []);
+        seenCarriers.add(carrier.materialCid);
+        for (const [role, shape] of Object.entries(lineageKeys)) {
+            const physical = row.lineage?.[role];
+            if (!physical || typeof physical.key !== 'string' || !shape.test(physical.key) || seenRows.has(physical.key) ||
+                !decimal(physical.generation) || (role === 'locator' && physical.generation !== '0') ||
+                !digest(physical.sha256))
+                return outcome(invalid, []);
+            seenRows.add(physical.key);
+        }
+        for (const attempt of row.attempts) {
+            if (!durableCid(attempt?.attemptCid) || seenAttempts.has(attempt.attemptCid) || !digest(attempt.custodySha256) ||
+                attempt.manifestCid !== carrier.manifestCid || attempt.artifactCid !== carrier.artifactCid)
+                return outcome(invalid, []);
+            seenAttempts.add(attempt.attemptCid);
+        }
+    }
+    return outcome([], []);
+}
 // The explicit input combines untouched raw reports from both ordinary SDK
 // artifacts. Missing collector fields remain incomplete: CI must not synthesize
 // variation, safety or environmental observations to satisfy this selection.
 // This decision only changes work prioritization, never release acceptance.
-export function assessPriorityTransition(input) {
+export function assessPriorityTransition(input, ordinaryOriginalsVerified) {
   requireValue(/^[a-f0-9]{40}$/u.test(input.sourceSha ?? ''), 'Fixed priority-transition source required');
   const gates = {}, failures = [], missing = [];
+  if (ordinaryOriginalsVerified === false) missing.push('retained ordinary producer, package and sample originals');
+  if (ordinaryOriginalsVerified === true) {
+    const attempt = input.collectorAttempt;
+    requireValue([attempt?.runId, attempt?.runAttempt].every(value =>
+      typeof value === 'string' && /^[1-9][0-9]*$/u.test(value)), 'Original priority collector attempt required');
+    for (const adapter of ['node', 'python']) {
+      if (attempt.jobs?.[adapter] !== 'success') missing.push(adapter + ': successful original collector job');
+    }
+  }
   for (const platform of ['node', 'python']) {
     const reports = input.platforms?.[platform];
     if (!Array.isArray(reports) || !reports.length) {missing.push(`${platform}: ordinary raw reports`); continue;}
@@ -972,6 +1086,11 @@ export function assessPriorityTransition(input) {
       if (report.executionPath !== `${platform}-sdk`) localMissing.push('actual ordinary public SDK execution path');
       if (report.installedPayloadsUnchanged !== true) localMissing.push('successful installed-package correspondence');
       if (report.packageFailure || report.firstFailure || report.cleanup?.failure) localFailures.push('reported public/package/cleanup failure');
+      if (ordinaryOriginalsVerified === true && platform === 'python') {
+        const durability = assessPriorityPythonDurability(report);
+        localFailures.push(...durability.failures);
+        localMissing.push(...durability.missing);
+      }
       if (report.managedRunObservations !== undefined) {
         const observed = report.managedRunObservations;
         requireValue(observed?.scope === 'managed-run-ledger' &&
@@ -1084,6 +1203,8 @@ export function assessPriorityTransition(input) {
     missing.push(...localMissing.map(reason => `${platform}: ${reason}`));
   }
   return outcome(failures, missing, {purpose: 'priority-transition-only', sourceSha: input.sourceSha,
+    ...(input.collectorAttempt === undefined ? {} : {collectorAttempt:input.collectorAttempt}),
+    ...(ordinaryOriginalsVerified === undefined ? {} : {ordinaryOriginalsVerified}),
     target: priorityTransitionTarget, gates, releaseAccepted: false, fullPerformanceAccepted: false,
     qualification: 'Assesses supplied ordinary evidence only. Passing does not establish SQLite equivalence, release readiness or full product completion.'});
 }
@@ -1231,18 +1352,24 @@ export function assessNativeOperations(report) {
 }
 
 async function main(args) {
-  const {readFile, writeFile, stat} = await import('node:fs/promises');
+  const {readFile, writeFile, stat, lstat} = await import('node:fs/promises');
   const calibration = args[0] === '--calibrate-sqlite';
   const priority = args[0] === '--priority-transition';
   const native = args[0] === '--native-operations';
+  const pythonRelease = args[0] === '--python-release';
+  const freezePythonSqlite = args[0] === '--freeze-python-sqlite-profile';
   requireValue(args.length >= 2 && args.length % 2 === 0 &&
-    ['--input', '--calibrate-sqlite', '--priority-transition', '--native-operations'].includes(args[0]),
-    'Usage: --input REPORT [--native-sqlite-control CONTROL --native-sqlite-protocol PROTOCOL] [--python-ordinary-packages ROOT --python-ordinary-operation OPERATION] | --native-operations REPORT | --priority-transition COMBINED_REPORT | --calibrate-sqlite BASELINE [--result-control CONTROL] [--output JSON]');
+    ['--input', '--calibrate-sqlite', '--priority-transition', '--native-operations',
+      '--python-release','--freeze-python-sqlite-profile'].includes(args[0]),
+    'Usage: --python-release STAGING --platform TARGET --measurements DIRECTORY | --freeze-python-sqlite-profile STAGING --platform TARGET --sqlite-controls DIRECTORY --output FILE | --input REPORT [--native-sqlite-control CONTROL --native-sqlite-protocol PROTOCOL] [--python-ordinary-packages ROOT --python-ordinary-operation OPERATION] | --native-operations REPORT | --priority-transition COMBINED_REPORT | --calibrate-sqlite BASELINE [--result-control CONTROL] [--output JSON]');
   const options = {};
   for (let index = 2; index < args.length; index += 2) {
     const key = args[index];
-    requireValue((key === '--output' || calibration && key === '--result-control' || !calibration && !priority && !native &&
-      ['--native-sqlite-control', '--native-sqlite-protocol', '--python-ordinary-packages', '--python-ordinary-operation'].includes(key)) &&
+    requireValue((key === '--output' || calibration && key === '--result-control' ||
+      args[0] === '--input' && ['--native-sqlite-control', '--native-sqlite-protocol',
+        '--python-ordinary-packages', '--python-ordinary-operation'].includes(key) ||
+      (pythonRelease || freezePythonSqlite) && ['--platform','--sqlite-controls'].includes(key) ||
+      pythonRelease && ['--measurements','--saved-run-history','--sqlite-profile','--sqlite-profile-sha256'].includes(key)) &&
       !Object.hasOwn(options, key), 'Unknown or duplicate assessment option');
     options[key] = args[index + 1];
   }
@@ -1252,6 +1379,15 @@ async function main(args) {
   };
   const boundedInput = async path => JSON.parse((await boundedBytes(path)).toString('utf8'));
   const input = await boundedInput(args[1]);
+  if (pythonRelease || freezePythonSqlite) {
+    requireValue(input?.python?.packageVersion === '0.0.3', 'Expected the original v0.0.3 Python stage');
+    const {runPythonReleaseAssessment} = await import('./operation-performance-python-release.mjs');
+    const result = await runPythonReleaseAssessment(input, options, freezePythonSqlite);
+    const body = JSON.stringify(result, null, 2) + '\n';
+    if (options['--output']) await writeFile(options['--output'],body,{flag:'wx'});
+    process.stdout.write(body);
+    return result.status === 'passed' ? 0 : 1;
+  }
   const nativeControl = options['--native-sqlite-control'], nativeProtocol = options['--native-sqlite-protocol'];
   requireValue(Boolean(nativeControl) === Boolean(nativeProtocol), 'Native control and protocol must be supplied together');
   if (nativeControl) {
@@ -1263,13 +1399,24 @@ async function main(args) {
   const pythonPackages = options['--python-ordinary-packages'], pythonOperation = options['--python-ordinary-operation'];
   requireValue(Boolean(pythonPackages) === Boolean(pythonOperation), 'Select both the ordinary Python package root and operation');
   requireValue(!pythonPackages || !nativeControl, 'Ordinary Python cannot use Native diagnostic selection');
+  const pythonCohort = pythonPackages ? await boundedBytes(join(pythonPackages, 'packages', 'cohort.json')) : undefined;
   const pythonBinding = pythonPackages ? bindPythonOrdinaryLatency(input,
-    await boundedInput(join(pythonPackages, 'source.json')),
-    await boundedBytes(join(pythonPackages, 'packages', 'cohort.json')), pythonOperation) : undefined;
+    await boundedInput(join(pythonPackages, 'source.json')), pythonCohort, pythonOperation) : undefined;
+  const seededCold = pythonBinding && isSeededPythonColdOperation(pythonOperation)
+    ? await assessPythonSeededColdEvidence(input, pythonOperation, JSON.parse(pythonCohort.toString('utf8')), async name => {
+      const path = join(dirname(args[1]), name);
+      requireValue((await lstat(path)).isFile(), 'Expected the original regular Python process receipt');
+      return boundedInput(path);
+    }) : undefined;
+  let ordinaryOriginalsVerified;
+  if (priority) {
+    const {verifyOrdinaryPriorityEvidence} = await import('./ordinary-priority-evidence.mjs');
+    ordinaryOriginalsVerified = await verifyOrdinaryPriorityEvidence(dirname(resolve(args[1])), input, process.env);
+  }
   const resultControl = options['--result-control'] ? await boundedInput(options['--result-control']) : undefined;
   const result = calibration ? {baseline: input, ...(resultControl ? {resultControl} : {}),
     profile: calibrateSqliteComparisonProfile(input, resultControl)}
-    : priority ? assessPriorityTransition(input) : native ? assessNativeOperations(input) : assessBoundPerformanceEvidence(input, pythonBinding);
+    : priority ? assessPriorityTransition(input, ordinaryOriginalsVerified) : native ? assessNativeOperations(input) : assessBoundPerformanceEvidence(input, pythonBinding, seededCold);
   const body = JSON.stringify(result, null, 2) + '\n';
   if (options['--output']) await writeFile(options['--output'], body, {flag: 'wx'});
   process.stdout.write(body);
@@ -1277,6 +1424,9 @@ async function main(args) {
 }
 const {pathToFileURL} = await import('node:url');
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { process.exitCode = await main(process.argv.slice(2)); }
-  catch (error) { console.error(String(error.message)); process.exitCode = 2; }
+  // The release assessment imports these shared scorers after this module loads.
+  main(process.argv.slice(2)).then(exitCode => {process.exitCode = exitCode;}, error => {
+    console.error(String(error.message));
+    process.exitCode = 2;
+  });
 }

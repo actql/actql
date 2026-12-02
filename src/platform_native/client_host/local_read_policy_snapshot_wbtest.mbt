@@ -121,11 +121,11 @@ test "selected read snapshot shares original admission and rejects changed targe
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    guard host.journal.admitted_record is Some((_, _, _, _, admitted)) else {
+    guard host.journal.admitted_record is Some(admitted) else {
       return Err(Journal(CustodyLost))
     }
     match host.journal.retained(request, reads=Some(reads)) {
-      Ok(Some(same)) => Ok(physical_equal(admitted, same))
+      Ok(Some(same)) => Ok(physical_equal(admitted.record, same))
       _ => Err(Journal(CustodyLost))
     }
   }).unwrap()

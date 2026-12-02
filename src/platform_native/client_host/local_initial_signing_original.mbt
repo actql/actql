@@ -718,7 +718,7 @@ pub fn NativeLocalHostConnection::restore_initial_signing_original(
   let original_read = match capture {
     None => None
     Some(capture) => {
-      if !capture.read_callback_active || !capture.read_facts_valid {
+      if !capture.read_operation.may_reuse() {
         return Err(OriginalResourceScopePending)
       }
       let material = match

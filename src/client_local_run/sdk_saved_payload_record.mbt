@@ -14,18 +14,26 @@ pub fn restore_local_sdk_saved_payload_record(
   (@payload.PublicationPayloadRecord, @publication.PublicationContract),
   LocalSDKReadOriginalsIssue,
 ] {
-  let durable = match @payload.admit_durable_publication_payload_record(body) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidOriginal)
-  }
-  let record = match
-    @payload.restore_durable_publication_payload_record(durable) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidOriginal)
+  let record = match decode_local_sdk_saved_payload_record(body) {
+    Ok(record) => record
+    Err(issue) => return Err(issue)
   }
   validate_local_sdk_saved_payload_record(
     source, account, owner, view, result_name, record,
   ).map(binding => (record, binding))
+}
+
+///|
+fn decode_local_sdk_saved_payload_record(
+  body : Bytes,
+) -> Result[@payload.PublicationPayloadRecord, LocalSDKReadOriginalsIssue] {
+  let durable = match @payload.admit_durable_publication_payload_record(body) {
+    Ok(value) => value
+    Err(_) => return Err(InvalidOriginal)
+  }
+  @payload.restore_durable_publication_payload_record(durable).map_err(_ => {
+    InvalidOriginal
+  })
 }
 
 ///|
@@ -54,11 +62,20 @@ pub fn validate_local_sdk_saved_payload_record(
     Ok(value) => value
     Err(issue) => return Err(StoredChain(issue))
   }
+  validate_local_sdk_payload_record_material(owner, view, material.read, record)
+}
+
+///|
+fn validate_local_sdk_payload_record_material(
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  read : @publication.CommittedResultRead,
+  record : @payload.PublicationPayloadRecord,
+) -> Result[@publication.PublicationContract, LocalSDKReadOriginalsIssue] {
   let attempt = match owner.view_contract(view, 6) {
     Ok(value) => value
     Err(issue) => return Err(StoredChain(Commit(issue)))
   }
-  let read = material.read
   let request = @payload.publication_payload_record_request(record)
   guard @payload.publication_payload_record_state(record) is Sealed &&
     @payload.publication_payload_record_generation(record) is Some(generation) &&

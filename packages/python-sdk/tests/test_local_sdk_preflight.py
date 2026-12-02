@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from actql_sdk._local_core import LocalCoreError, _PublisherFact
+from actql_sdk._local_core import LocalCoreError
 from actql_sdk._local_product import LocalProductCleanupPending
 from actql_sdk._local_storage import LocalStorageError
 import test_local_sdk_start as start_fixture
@@ -52,11 +52,6 @@ class SDKPreflightAssemblyTests(unittest.TestCase):
                         return -36
                     if name == 'authorize':
                         self.assertEqual(args[2:], (0, 0))
-                        callback = core._publisher_callbacks(ticket)
-                        fact = _PublisherFact('request', 'local', 'sha256:' + 'a' * 64,
-                                              'sha256:' + 'b' * 64, 'sha256:' + 'c' * 64, None)
-                        if not callback.authorize(fact):
-                            return -35
                     return 0
                 if name in ('close', 'close_source_free', 'retire_output'):
                     return core._cleanup(outputs[args[0]][1])

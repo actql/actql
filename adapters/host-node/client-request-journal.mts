@@ -4,7 +4,7 @@ import './host-journal-facility-fields.cjs';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
-import {throwSqliteInitializationFailure} from
+import {createSqliteTransaction, throwSqliteInitializationFailure} from
   '../host-common/sqlite-transaction.mjs';
 import {captureOriginalLocalExecutionOwner, originalLocalExecutionOwnerStopped} from '../store-local/prepared-publication-store-ownership.mjs';
 import {isHostObservationProjection, type installHostObservation} from '../host-common/observation.mjs';
@@ -326,8 +326,9 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
   let closed = false;
   let databaseClosed = false;
   try {
-    const transaction = initializationCleanup.open(primarySqlLimits, primaryExecutionLimits, walFrames);
-    const {database, selectedSql} = initializationCleanup;
+    const database = initializationCleanup.open(primarySqlLimits, primaryExecutionLimits, walFrames);
+    const {selectedSql} = initializationCleanup;
+    const transaction = createSqliteTransaction(database, 'ClientRequestJournal');
     initializeJournalPrimaryStorage(database, transaction, root, directory, existed,
       configuration, selectedSql, ownedOriginal);
   // Statement preparation is part of initialization: no journal owner has

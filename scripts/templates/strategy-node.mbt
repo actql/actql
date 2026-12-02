@@ -2581,6 +2581,31 @@ pub fn strategy_issue_delivery_record(
 }
 
 ///|
+#export_name("strategyPrepareResultDeliverySuccess")
+pub fn strategy_prepare_result_delivery_success(
+  index : @publication.PublicationContract,
+  manifest : @publication.PublicationContract,
+  grant : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  streaming : @publication.PublicationContract,
+  confirmed_bytes : Int,
+  delivered_sha256 : String,
+  observed_at : String,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Array[@publication.PublicationContract] raise NodeHostFailure {
+  match
+    @publication.prepare_result_delivery_success(
+      index, manifest, grant, attempt, streaming, confirmed_bytes, delivered_sha256,
+      observed_at, max_wire_bytes, max_nodes, max_depth,
+    ) {
+    Ok((receipt, record)) => [receipt, record]
+    Err(_) => raise InvalidCommand
+  }
+}
+
+///|
 #export_name("strategyPrepareResultDeliverySerializer")
 pub fn strategy_prepare_result_delivery_serializer(
   format : String,
