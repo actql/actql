@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
-const entropyDeclaration = 'b726a2e5b8f133516e86e50677140d78b3e08831b242c0367dfe0fab13f1fd58';
+const entropyDeclaration = 'b0d523d1c44b7fe6f6f0a43622f14206347fa53e8be44474955357c891e47bf9';
 
 export function walk(node: unknown, visit: (node: AnyNode) => void) {
   if (!node || typeof node !== 'object') return;
