@@ -227,10 +227,10 @@ fn[I, P] prepare_program_check_carriers_owned(
 /// budget/metadata and outside debit remain held on this request's parent.
 pub fn[I, P] reconcile_program_check_carriers(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     CarriersPrepared,
     CarriersRetained,
-  )
+  ).unwrap_or_error()
 }

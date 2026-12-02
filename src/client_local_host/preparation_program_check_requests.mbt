@@ -6,9 +6,8 @@ pub fn[I, P] prepare_program_check_requests(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
   if owner.phase == CarriersPrepared {
-    match reconcile_program_check_carriers(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_carriers(owner) catch {
+      issue => return Err(issue)
     }
   }
   if owner.phase == RequestsInspected {

@@ -157,10 +157,10 @@ fn[I, P] prepare_program_check_contents_owned(
 ///|
 pub fn[I, P] reconcile_program_check_contents(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     ContentsPrepared,
     ContentsRetained,
-  )
+  ).unwrap_or_error()
 }

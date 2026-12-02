@@ -6,9 +6,8 @@ pub fn[I, P] prepare_program_check_references(
   owner : ClientProgramCheckPreparation[I, P],
 ) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
   if owner.phase == ContentsPrepared {
-    match reconcile_program_check_contents(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    reconcile_program_check_contents(owner) catch {
+      issue => return Err(issue)
     }
   }
   guard !owner.busy &&
