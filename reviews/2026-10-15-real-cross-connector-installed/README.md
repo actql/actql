@@ -1,5 +1,7 @@
 # Normally installed real cross-Connector acceptance
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-real-cross-connector-installed/prepared-checks.mjs) refer to the linked historical revision.
+
 This is one selected opt-in SQL or AQL route over Local or HTTPS, not a mocked Connector or a general
 release certification. Its independent input is two rows in a new real DuckDB
 file, joined by object name with the real GCS Connector's metadata-only

@@ -979,9 +979,7 @@ fn NativeLocalJournalReadQueries::read_canonical_adoption(
   reads : NativeClientJournalReadAccess,
   selection : @host.ClientLocalJournalAdoptionSelection,
 ) -> Result[@sqlite.NativeJournalEntry, NativeLocalAdoptionIssue] {
-  let exact = match selection {
-    @host.InitializeOriginal(row) | @host.ObserveRetainedOriginal(row) => row
-  }
+  let exact = native_journal_adoption_row(selection)
   self.with_original_journal_snapshot(reads, fn() {
     // Do not reuse an external mark. This connection already began the
     // original Read; its next SQLite access samples main before any matches.

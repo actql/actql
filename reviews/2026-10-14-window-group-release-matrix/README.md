@@ -1,5 +1,7 @@
 # Original window-group acceptance through the normal release
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-window-group-release-matrix/prepared-checks.mjs) refer to the linked historical revision.
+
 This prepares the existing F05 named `window_group` public completion unit for
 the normal four release packages. The original nine normal cases and nine
 refusals in `scripts/fixtures/window-group-source-input.mjs` retain their inventory,

@@ -2,30 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-// @ts-expect-error TS7016: The action-catalog validator is maintained in JavaScript.
-import {readCatalog, preserveProtectedActions, initialRegistrationRevision, catalogPath} from './actions.mjs';
-// @ts-expect-error TS7016: The CI execution recipe validator is maintained in JavaScript.
+import {readCatalog, preserveProtectedActions, initialRegistrationRevision, catalogPath, type Action} from './actions.mjs';
 import {checkExecutionRecipes, executionRecipes, localExecutionSuites} from './execution-recipes.mjs';
 
-type Action = {
-  id: string;
-  command: string[];
-  target: string;
-  profile: string;
-  premises: string[];
-  minimumUnits: number;
-  dependencies: string[];
-};
-type Catalog = Readonly<{actions: Action[]}>;
-
-type Recipe = {
-  role: string;
-  runId: string;
-  action: Action;
-  coverage: {fixture: string; scopes: readonly string[]};
-};
-
-const catalog = readCatalog() as Catalog;
+const catalog = readCatalog();
 const additional = {id: 'local-correlation', fixture: 'src/execution_relation/correlation_wbtest.mbt',
   package: 'src/execution_relation', minimumTests: 2, profile: 'independent finite correlation fixture',
   premises: ['limited fixture domain; no new derived capacity claim'],
@@ -45,7 +25,7 @@ test('the Bridge adds four executed obligations and preserves all original 26 ac
 });
 
 test('actual runner recipes retain every initial command, target, scope, minimum and dependency', () => {
-  const recipes = checkExecutionRecipes(catalog) as Recipe[];
+  const recipes = checkExecutionRecipes(catalog);
   assert.equal(recipes.length, 30);
   assert.equal(recipes.filter(recipe => recipe.role === 'external').length, 1);
   assert.equal(recipes.find(recipe => recipe.action.id === 'model')!.runId, 'lean');
@@ -58,7 +38,7 @@ test('actual runner recipes retain every initial command, target, scope, minimum
 test('additive local fixtures use the same target loops while preserving all protected obligations', () => {
   // Controlled registration fixture: this does not claim a new production
   // correlation operation was executed or any runtime closure was proved.
-  const recipes = executionRecipes([...localExecutionSuites, additional]) as Recipe[];
+  const recipes = executionRecipes([...localExecutionSuites, additional]);
   const candidate = {...catalog, actions: recipes.map(recipe => recipe.action)};
   const comparison = preserveProtectedActions(catalog, candidate);
   assert.deepEqual(comparison.changed, ['local-correlation-js', 'local-correlation-wasm', 'local-correlation-native']);
@@ -100,7 +80,7 @@ for (const [field, mutate] of ([
   ['minimum', (action: Action) => {action.minimumUnits = 1;}],
   ['dependencies', (action: Action) => {action.dependencies = [];}],
  ] satisfies ReadonlyArray<readonly [string, (action: Action) => void]>)) test(`new local ${field} must match its actual execution recipe`, () => {
-  const recipes = executionRecipes([...localExecutionSuites, additional]) as Recipe[];
+  const recipes = executionRecipes([...localExecutionSuites, additional]);
   const candidate = {...catalog, actions: structuredClone(recipes.map(recipe => recipe.action))};
   mutate(candidate.actions.find(action => action.id === 'local-correlation-js')!);
   assert.throws(() => checkExecutionRecipes(candidate, recipes), /Registration differs/u);
@@ -108,6 +88,7 @@ for (const [field, mutate] of ([
 
 test('invalid local package, filters and duplicate fixture identities are rejected before execution', () => {
   for (const suite of [{...additional, package: 'src/other'}, {...additional, filter: 1},
-    {...additional, minimumTests: 0}]) assert.throws(() => executionRecipes([...localExecutionSuites, suite]));
+    {...additional, minimumTests: 0}]) assert.throws(() => executionRecipes([...localExecutionSuites, suite] as unknown as
+      Parameters<typeof executionRecipes>[0]));
   assert.throws(() => executionRecipes([...localExecutionSuites, additional, additional]), /duplicate action/u);
 });

@@ -237,6 +237,13 @@ _START_MUTATION_ROW_BYTES = 1024 * 1024
 _START_MUTATION_MAX = _START_MUTATION_ROW_BYTES + 2 * 4096 + 28
 _DELIVERY_MUTATION_HEADER = 8
 _DELIVERY_MUTATION_ROW_HEADER = 20
+_FIRST_JOURNAL_MUTATION_ROWS = 20
+_FIRST_JOURNAL_MUTATION_ROW_BYTES = 65536
+# Six base settings at 64 KiB, two SDK and three approval settings at
+# 8 KiB, the manifest and adoption at 8 KiB, plus epoch and six counters.
+_FIRST_JOURNAL_MUTATION_MAX = (6 * 65536 + 7 * 8192 + 4096 + 8
+    + _DELIVERY_MUTATION_HEADER
+    + _FIRST_JOURNAL_MUTATION_ROWS * (_DELIVERY_MUTATION_ROW_HEADER + 2 * 4096))
 _EVIDENCE_RESERVATION_HEADER = 71 + 4 * 8 + 4
 _EVIDENCE_RESERVATION_NAMESPACE = 'client_local_read_evidence'
 
@@ -270,14 +277,23 @@ class _ProjectedDeliveryWrite:
 
 
 def _decode_journal_mutations(packet: bytearray, *, start: bool = False,
-                              first_evidence: bool = False) -> _JournalMutationGroup:
+                              first_evidence: bool = False,
+                              first_journal: bool = False) -> _JournalMutationGroup:
     """Decode bounded physical fields without interpreting a contract body."""
-    packet_max = _START_MUTATION_MAX if start else _DELIVERY_MUTATION_MAX
-    row_max = _START_MUTATION_ROW_BYTES if start else _DELIVERY_MUTATION_ROW_BYTES
+    if first_journal:
+        if start or first_evidence:
+            raise ValueError('Conflicting original Local mutation packet purposes')
+        packet_max, row_max, row_count = (
+            _FIRST_JOURNAL_MUTATION_MAX, _FIRST_JOURNAL_MUTATION_ROW_BYTES, _FIRST_JOURNAL_MUTATION_ROWS)
+    elif start:
+        packet_max, row_max, row_count = _START_MUTATION_MAX, _START_MUTATION_ROW_BYTES, 1
+    else:
+        packet_max, row_max, row_count = _DELIVERY_MUTATION_MAX, _DELIVERY_MUTATION_ROW_BYTES, _DELIVERY_MUTATION_ROWS
     if type(packet) is not bytearray or not _DELIVERY_MUTATION_HEADER <= len(packet) <= packet_max:
         raise ValueError('Invalid original Local mutation packet extent')
     count, replay_ordinal = _unpack_from('<II', packet)
-    if not 0 < count <= (1 if start else _DELIVERY_MUTATION_ROWS) or not replay_ordinal < count:
+    minimum_rows = 9 if first_journal else 1
+    if not minimum_rows <= count <= row_count or not replay_ordinal < count:
         raise ValueError('Invalid original Local mutation packet coordinates')
     writes: list[ByteWrite] = []
     seen: set[str] = set()
@@ -308,6 +324,8 @@ def _decode_journal_mutations(packet: bytearray, *, start: bool = False,
                 or not -1 <= revision < 2**63 - 1):
             raise ValueError('Invalid original Local mutation row extent or revision')
         namespace = str(source[pos:key_at], 'utf-8')
+        if first_journal and revision != -1:
+            raise ValueError('Original Local installation mutations must insert')
         if start and (namespace != 'client_runs' or revision < 0 or body_bytes == 0):
             raise ValueError('Invalid original Local start mutation coordinates')
         key = LocalByteStore.namespaced_key(namespace, str(source[key_at:body_at], 'utf-8'))
@@ -1584,6 +1602,8 @@ class LocalByteStore:
                            current: Callable[[], object],
                            _sample_stamp: bool = False,
                            _installation_read: _InstallationRead | None = None,
+                           _retain_task_points: bool = False,
+                           _effect_points: tuple[ByteFence, ...] = (),
                            _read_fence: tuple[str, Callable[[StoredBytes | None], ByteFence],
                                               Callable[[], ByteFence | None]] | None = None) -> None:
         """Supply original namespace queries in a fenced read-only transaction.
@@ -1599,6 +1619,7 @@ class LocalByteStore:
             self._open()
             database = self._physical
             self._validate_metadata_fences(fences, ())
+            self._validate_effect_publication_points(_effect_points, fences)
             original_file = None
             if _sample_stamp:
                 if (not self._ordinary or type(database) is not _SQLiteByteDatabase
@@ -1648,7 +1669,9 @@ class LocalByteStore:
                         raise LocalStorageError('Original Local namespace fences changed')
                     self._inspect_namespace_locked(inspect, read_fences, current, _readonly=True,
                                                    _metadata=metadata, _stamp=stamp, _entered=entered,
-                                                   _epoch_fence=epoch_fence)
+                                                   _epoch_fence=epoch_fence,
+                                                   _retain_task_points=_retain_task_points,
+                                                   _effect_points=_effect_points)
                     self._fenced_current(current)
                     if not metadata.matches(False):
                         raise LocalStorageError('Original Local namespace fences changed')
@@ -1839,9 +1862,8 @@ class LocalByteStore:
         retain_task_points = (_retain_task_points and not successors
             and original_snapshot is not None and original_control_epoch is not None
             and (_readonly or not _prewrite and _projected_prewrite is None))
-        # The write owner validates these exact two metadata fences before
-        # the transaction's projected rows and excludes their keys from all
-        # writes. Each use still matches the live transaction and current port.
+        # The original Journal has compared both fences in this Read.
+        # Lend their DATA only inside that same snapshot and current port.
         effect_points = {fence.key: fence for fence in _effect_points}
         task_key: str | None = None
         task_points: dict[str, tuple[str, StoredBytes] | None] = {}
@@ -2936,9 +2958,7 @@ class LocalByteStore:
             namespace: Callable[[_NamespaceReader, Callable[[], None]], object],
             current: Callable[[], object],
             before_lookup: Callable[[], object],
-            _before_row: Callable[[_NamespaceReader], object] | None = None,
-            _retain_task_points: bool = False,
-            _effect_points: tuple[ByteFence, ...] = ()) -> None:
+            _before_row: Callable[[_NamespaceReader], object] | None = None) -> None:
         """Borrow typed current and raw Core-issued keys in the same read TX.
 
         The namespace supplier wraps the entire original index/request/attempt
@@ -2949,14 +2969,10 @@ class LocalByteStore:
         if (not callable(namespace) or not callable(current)
                 or _before_row is not None and not callable(_before_row)):
             raise ValueError('Invalid Local publication current namespace supplier')
-        fences = (*fences, *_effect_points)
         self._validate_metadata_fences(fences, ())
-        self._validate_effect_publication_points(_effect_points, fences)
         self._inspect_publication_projected(
             inspect, originals, current=before_lookup, namespace=namespace,
-            fences=fences, physical_current=current, row_current=_before_row,
-            _retain_task_points=_retain_task_points,
-            _effect_points=_effect_points)
+            fences=fences, physical_current=current, row_current=_before_row)
 
     def _inspect_publication_projected(
             self, inspect: Callable[[_PublicationRows], object],
@@ -2965,8 +2981,7 @@ class LocalByteStore:
             namespace: Callable[[_NamespaceReader, Callable[[], None]], object] | None = None,
             fences: tuple[ByteFence, ...] = (),
             physical_current: Callable[[], object] | None = None,
-            row_current: Callable[[_NamespaceReader], object] | None = None,
-            _retain_task_points: bool = False, _effect_points: tuple[ByteFence, ...] = ()) -> None:
+            row_current: Callable[[_NamespaceReader], object] | None = None) -> None:
         """Transport bounded original-key reads under one physical snapshot.
 
         The trusted Host holds Core, then File, before this Store lock. It
@@ -3151,8 +3166,7 @@ class LocalByteStore:
 
                     self._inspect_namespace_locked(
                         consume_namespace, fences, physical_current,
-                        _readonly=True, _retain_task_points=_retain_task_points, _effect_points=_effect_points,
-                        _metadata=metadata)
+                        _readonly=True, _metadata=metadata)
                 if consumption_failure is not None:
                     raise consumption_failure
                 if not complete:
@@ -3276,7 +3290,6 @@ class LocalByteStore:
             inspect: Callable[[_NamespaceReader, Callable[[], None]], object],
             current: Callable[[], object],
             before_commit: Callable[[], object],
-            _effect_points: tuple[ByteFence, ...] = (),
             _publication_index_ordinal: int | None = None) -> tuple[int, ...] | None:
         """Borrow this same write transaction for the existing current Owner.
 
@@ -3290,7 +3303,6 @@ class LocalByteStore:
         if not callable(inspect) or not callable(current):
             raise ValueError('Invalid Local projected current inspection')
         self._validate_metadata_fences(fences, ())
-        self._validate_effect_publication_points(_effect_points, fences)
         if _publication_index_ordinal is not None and (
                 type(count) is not int or type(_publication_index_ordinal) is not int
                 or _publication_index_ordinal != count - 1):
@@ -3298,7 +3310,7 @@ class LocalByteStore:
         return self._projected_attached(
             count, None, originals, before_commit=before_commit,
             reuse_identical=True, fences=fences, inspect=inspect, current=current,
-            _effect_points=_effect_points, _publication_index_ordinal=_publication_index_ordinal,
+            _publication_index_ordinal=_publication_index_ordinal,
             _publication_project=project)
 
     def _validate_effect_publication_points(
@@ -3331,7 +3343,6 @@ class LocalByteStore:
             _sdk_terminal_precommit: bool = False, _journal_projection: bool = False,
             _journal_prewrite: bool = False,
             _sdk_first_evidence: bool = False,
-            _effect_points: tuple[ByteFence, ...] = (),
             _publication_index_ordinal: int | None = None,
             _publication_project: _PublicationWindowProject | None = None) -> tuple[int, ...] | None:
         if (type(count) is not int or not 1 <= count <= self._max_records
@@ -3677,7 +3688,7 @@ class LocalByteStore:
                         _terminal_prewrite=_sdk_terminal_precommit,
                         _first_delivery_prewrite=_sdk_first_evidence,
                         _journal_prewrite=_journal_prewrite,
-                        _effect_points=_effect_points, _metadata=metadata)
+                        _metadata=metadata)
                 if consumption_failure is not None:
                     raise consumption_failure
                 if not complete:

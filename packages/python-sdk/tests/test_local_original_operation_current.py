@@ -261,10 +261,18 @@ class OriginalOperationCurrentTests(unittest.TestCase):
             operation = core._host_operation_id
             for _ in range(3):
                 binding.inspect(consume)
-            selected = [name for family, name, _ in calls if family == 'current']
-            # No cached permission or reader: only this original completed
-            # binding is reused across its three actual physical transactions.
-            self.assertEqual(selected, ['bind', 'validate'])
+            selected = [(name, args) for family, name, args in calls if family == 'current']
+            # The completed binding is reused, with a fresh physical loan
+            # and its matching return for each transaction.
+            self.assertEqual([name for name, _ in selected], [
+                'enter_read', 'bind', 'validate', 'leave_read',
+                'enter_read', 'leave_read', 'enter_read', 'leave_read',
+            ])
+            entered = [args[4] for name, args in selected if name == 'enter_read']
+            returned = [args[2] for name, args in selected if name == 'leave_read']
+            self.assertEqual(entered, returned)
+            self.assertEqual(len(set(entered)), 3)
+            self.assertTrue(all(serial > 0 for serial in entered))
             self.assertGreater(operation, 0)
             self.assertIs(core._loans[original_input.ticket], original_input)
             self.assertIs(core._loans[original_current.ticket], original_current)
@@ -285,5 +293,5 @@ class OriginalOperationCurrentTests(unittest.TestCase):
             self.assertGreater(core._host_operation_id, operation)
             binding.inspect(consume)
         self.assertEqual([name for family, name, _ in calls if family == 'current'],
-                         ['bind', 'validate'])
+                         ['enter_read', 'bind', 'validate', 'leave_read'])
         self.assertEqual(fuel, [_NORMAL_HOST_OPERATION_FUEL] * 2)

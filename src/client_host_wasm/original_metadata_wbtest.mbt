@@ -1,7 +1,14 @@
 ///|
 fn metadata_selection_projection_fixture(
   wire : String,
-) -> (Bytes, (UInt64, UInt64)?, String?, StoredSDKSettingsCids?)? {
+  first_write? : Bool = false,
+) -> (
+  Bytes,
+  (UInt64, UInt64)?,
+  String?,
+  StoredSDKSettingsCids?,
+  @host.ClientLocalJournalSettingsOriginal?,
+)? {
   let source = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
     max_input_bytes: 1048576,
     max_nodes: 16384,
@@ -14,7 +21,7 @@ fn metadata_selection_projection_fixture(
     max_total_string_bytes: 1048576,
   }).unwrap()
   let object = @decode.closed_object(cursor, ["files", "managed_root"]).unwrap()
-  original_configuration_selection_projection(object)
+  original_configuration_selection_projection(object, first_write)
 }
 
 ///|
@@ -90,6 +97,16 @@ test "original metadata selection covers eight files and a large original body" 
     files.join(",") +
     "],\"managed_root\":{\"device\":\"16777234\",\"inode\":\"377981423\",\"path\":\"/original/results\"}}"
   let result = metadata_selection_fixture(wire).unwrap()
+  let (first_manifest, _, _, _, original) = metadata_selection_projection_fixture(
+    wire,
+    first_write=true,
+  ).unwrap()
+  assert_eq(first_manifest, result)
+  let rows = original.unwrap().rows()
+  assert_eq(rows.length(), 9)
+  assert_eq(rows[1].target.key, "file:compute.json")
+  assert_eq(rows[1].body, @utf8.encode(body))
+  assert_true(metadata_selection_projection_fixture(wire).unwrap().4 is None)
   let source = @source.parse_json_bytes_preserving(result, {
     max_input_bytes: 8192,
     max_nodes: 128,
@@ -139,7 +156,7 @@ test "original metadata selection requires lexical order and refuses duplicates"
 
 ///|
 test "retained SDK selection holds the exact three original setting digests" {
-  let (_, _, store, cids) = metadata_selection_projection_fixture(
+  let (_, _, store, cids, _) = metadata_selection_projection_fixture(
     "{\"files\":[{\"name\":\"result-policy.json\",\"body\":\"{}\",\"device\":\"1\",\"inode\":\"2\",\"size\":\"2\"},{\"name\":\"run-policy-profile.json\",\"body\":\"[]\",\"device\":\"1\",\"inode\":\"3\",\"size\":\"2\"},{\"name\":\"sdk-read.json\",\"body\":\"null\",\"device\":\"1\",\"inode\":\"4\",\"size\":\"4\"},{\"name\":\"store.json\",\"body\":\"true\",\"device\":\"1\",\"inode\":\"5\",\"size\":\"4\"}],\"managed_root\":{\"device\":\"9\",\"inode\":\"10\",\"path\":\"/original/results\"}}",
   ).unwrap()
   assert_eq(
@@ -271,6 +288,9 @@ test "retained standard SDK admission requires the same live Account and actual 
     output_closed: false,
     project: None,
     journal_metadata_workspace: None,
+    first_write_capacity: 0,
+    first_settings: None,
+    first_settings_workspace: None,
     installation: None,
     managed_root: None,
     managed_settings_cid: Some(settings_cid),

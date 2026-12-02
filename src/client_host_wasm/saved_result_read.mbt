@@ -174,11 +174,9 @@ fn begin_saved_result_read(
     Err(code) => return Err(code)
   }
   let (run, _, _) = @host.client_saved_run_originals(run_original)
-  guard run.publication_binding is Some(publication_binding) &&
-    publication_binding ==
-    @host.client_local_publication_store_binding(sdk.publication_store) else {
-    return Err(-32)
-  }
+  let publication_binding = @host.client_local_publication_store_binding(
+    sdk.publication_store,
+  )
   let effect = if run.effect_material_originals is Some(_) {
     // No generic proof-less path for an Effectful Run.
     guard !effect_fences.is_empty() &&
@@ -187,6 +185,9 @@ fn begin_saved_result_read(
     }
     Some(preview)
   } else {
+    if run.publication_binding != Some(publication_binding) {
+      return Err(-32)
+    }
     None
   }
   let retained : StoredSavedResultRead = {
@@ -345,6 +346,15 @@ fn begin_saved_result_read(
     }
   }
   let read = (table, key) => {
+    // The Effect witness already read these points from this same Publication
+    // scope. Lend the bytes to the loader before returning the physical Read.
+    if effect is Some(_) &&
+      retained.fences
+      .iter()
+      .find_first(item => item.0 == table && item.1 == key)
+      is Some(original) {
+      return check().map(_ => Some(original.3))
+    }
     let observed = if grouped &&
       phase.closed_points &&
       current.publication_read is Some(_) {

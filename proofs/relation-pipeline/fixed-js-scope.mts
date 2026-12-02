@@ -1,9 +1,10 @@
 // One local finite campaign; it never changes the complete part's obligations.
 import assert from 'node:assert/strict';
 import {mutationNamesByPart, logicalMutationNamesByPart} from './proof-parts.mjs';
+import type {ExecutionTarget} from './fixture.mjs';
 type CampaignScope = Readonly<{
   profile: string; mode: string; partId: string | null; revision: string | null;
-  targets: readonly string[];
+  targets: readonly ExecutionTarget[];
 }>;
 type CampaignOptions = Partial<Omit<CampaignScope, 'targets'>>;
 type FixedJsAction = Readonly<{id: string; part: 'L-M0'; mode: 'fixed'; target: 'js'; phases: readonly string[]}>;
@@ -24,5 +25,5 @@ export function mutationCampaignScope(options: CampaignOptions = {}): CampaignSc
     assert(typeof revision === 'string' && /^[a-f0-9]{40}$/u.test(revision), 'Missing local candidate identity');
   } else assert.equal(revision, null, 'Full campaign obtains its revision from Git');
   return Object.freeze({profile, mode, partId, revision,
-    targets: Object.freeze(profile === 'full' ? ['js', 'wasm', 'native'] : ['js'])});
+    targets: Object.freeze<ExecutionTarget[]>(profile === 'full' ? ['js', 'wasm', 'native'] : ['js'])});
 }

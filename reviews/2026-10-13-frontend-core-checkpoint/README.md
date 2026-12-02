@@ -1,5 +1,7 @@
 # Frontend checkpoint repair: WITH JOIN dispatch
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/prepared-checks.mjs) refer to the linked historical revision.
+
 This finite unit starts at main `afd58cbe3abc06686473702e734a271dd8bb4378`.
 The original G checkpoint remains `ee7cae5a7494305775ec9cb7dacf2b5531eb089e`:
 13,763 executed cases, 13,629 passes and 134 failures, exit 2. This repair does
