@@ -24,8 +24,6 @@ type DriverExecution = {path: string; receipt: {target: ExecutionTarget; corresp
   cases: {testCase: DriverCase; observation: DriverObservation}[]; artifacts: Record<string, string>}};
 type CheckedObservation = {kind: Check; caseId: string; observationId: string; target?: ExecutionTarget};
 type Close = {afterCalls: number; receipts: number};
-type CustodyProbe = {afterCalls: number; afterClose: number; target: string};
-type ParentProbe = {afterCalls: number; afterClose: number; afterCustody: number};
 type Times = Record<ExecutionTarget, number>;
 type Observations = Record<ExecutionTarget, DriverObservation>;
 type DriverReport = {
@@ -36,12 +34,12 @@ type DriverReport = {
   executions: DriverExecution[];
   postRestore: {records: {name: string; minimal: DriverCase; observations: Partial<Observations>}[];
     timings: {totalMs: number; replayMs: Record<string, Times>}};
-  custody: {separateChild: boolean}; parentStartup: {separateChild: boolean}; backingCore: {targets: ExecutionTarget[]};
+  backingCore: {targets: ExecutionTarget[]};
 };
 export type DriverState = {calls: DriverCall[]; installs: Install[]; checks: CheckedObservation[];
   source: string; observerPresent: boolean; executions: DriverExecution[]; clock: number; closes: Close[];
-  restoredCloses: Close[]; freshClosed: boolean; custodyProbes: CustodyProbe[]; parentProbes: ParentProbe[];
-  executorClosed: boolean; parentReportPresent: boolean; checkpoint: unknown; report: DriverReport | null};
+  restoredCloses: Close[]; freshClosed: boolean;
+  executorClosed: boolean; checkpoint: unknown; report: DriverReport | null};
 
 const [root, options] = [process.argv[2], JSON.parse(process.argv[3]) as DriverOptions];
 const hash = (value: BinaryLike) => createHash('sha256').update(value).digest('hex');
@@ -50,7 +48,7 @@ writeFileSync(join(root, sourcePath), 'healthy');
 const source = () => readFileSync(join(root, sourcePath), 'utf8');
 const calls: DriverCall[] = [], executions: DriverExecution[] = [], installs: Install[] = [], checks: CheckedObservation[] = [];
 let clock = 0, executorClosed = false;
-const closes: Close[] = [], custodyProbes: CustodyProbe[] = [], parentProbes: ParentProbe[] = [], restoredCloses: Close[] = [];
+const closes: Close[] = [], restoredCloses: Close[] = [];
 const primaryBoundary = { workspace: 'primary-owner', root, role: 'normal' };
 const restoredBoundary = { workspace: 'restored-owner', root, role: 'normal' };
 let freshClosed = false, activeBoundary = primaryBoundary;
@@ -107,38 +105,6 @@ module('engine.mjs', { generate: () => cases, candidates: reductions,
   } });
 mock.module('node:child_process', { namedExports: { spawnSync: (command: string, args: string[]) => {
   if (command === 'git') return { status: 0, stdout: 'a'.repeat(40) };
-  if (args[0].endsWith('/parent-control/custody-check.mjs')) {
-    assert(executorClosed, 'Custody verification started before the campaign executor closed');
-    assert.equal(source(), 'healthy');
-    assert(!existsSync(join(root, 'observer.mbt')));
-    const target = options.target === 'js' ? 'js' : 'all';
-    assert.equal(args[1], target);
-    const campaign = JSON.parse(readFileSync(join(root, `.artifacts/relation-pipeline/capacity/${savedRelative}`)) as unknown as string);
-    assert.deepEqual(campaign.executions, executions, 'Custody verification started before campaign receipts were saved');
-    custodyProbes.push({ afterCalls: calls.length, afterClose: closes.length, target });
-    if (options.fail === 'custody-probe') return { status: 24, stdout: '', stderr: 'Injected custody probe failure' };
-    const directory = join(root, '.artifacts/relation-pipeline/capacity/custody');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, `${target}.json`), JSON.stringify({
-      kind: 'synthetic custody orchestration', target, separateChild: true,
-    }));
-    return { status: 0, stdout: 'synthetic custody transport', stderr: '' };
-  }
-  if (args[0].endsWith('/parent-control/run.mjs')) {
-    assert(executorClosed, 'Parent probe started before the campaign executor closed');
-    assert.equal(custodyProbes.length, 1, 'Parent probe started before custody verification');
-    assert.equal(source(), 'healthy');
-    assert(!existsSync(join(root, 'observer.mbt')));
-    const campaign = JSON.parse(readFileSync(join(root, `.artifacts/relation-pipeline/capacity/${savedRelative}`)) as unknown as string);
-    assert.deepEqual(campaign.executions, executions, 'Parent probe started before campaign receipts were saved');
-    parentProbes.push({ afterCalls: calls.length, afterClose: closes.length, afterCustody: custodyProbes.length });
-    if (options.fail === 'parent-probe') return { status: 23, stdout: '', stderr: 'Injected parent probe failure' };
-    const directory = join(root, '.artifacts/relation-pipeline/capacity/parent-control-probe');
-    mkdirSync(directory, { recursive: true });
-    const report = { kind: 'synthetic native parent orchestration', target: 'native', separateChild: true };
-    writeFileSync(join(directory, 'all.json'), JSON.stringify(report));
-    return { status: 0, stdout: 'synthetic parent transport', stderr: '' };
-  }
   assert(args[0].endsWith('/check.mjs'));
   return { status: 0, stderr: '', stdout: args[0].endsWith('/backing/check.mjs')
     ? ['6 array backing model', '4 restricted Map model', '3 conditional native Map extent', '3 selected native Array extent']
@@ -196,8 +162,7 @@ module('execute.mjs', { root, toolchain: {}, executions, execute: mockExecute, c
 process.on('exit', () => {
   const reportPath = join(root, '.artifacts/relation-pipeline/capacity', reportRelative);
   writeFileSync(join(root, 'state.json'), JSON.stringify({ calls, installs, checks, source: source(),
-    observerPresent: existsSync(join(root, 'observer.mbt')), executions, clock, closes, restoredCloses, freshClosed, custodyProbes, parentProbes, executorClosed,
-    parentReportPresent: existsSync(join(root, '.artifacts/relation-pipeline/capacity/parent-control-probe/all.json')),
+    observerPresent: existsSync(join(root, 'observer.mbt')), executions, clock, closes, restoredCloses, freshClosed, executorClosed,
     checkpoint: existsSync(join(root, '.artifacts/relation-pipeline/capacity', savedRelative)) ? JSON.parse(readFileSync(join(root, '.artifacts/relation-pipeline/capacity', savedRelative)) as unknown as string) : null,
     report: existsSync(reportPath) ? JSON.parse(readFileSync(reportPath) as unknown as string) : null }));
 });

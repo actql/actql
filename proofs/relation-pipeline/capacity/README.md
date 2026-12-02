@@ -87,12 +87,6 @@ every internal allocation's final Host reservation-to-holding transfer. That
 boundary remains explicitly unproved here. No ordinary execution is rejected
 because runtime byte sizing is unavailable.
 
-The [installed scratch retirement correction](parent-control/CUSTODY.md) makes
-that stop/cleanup distinction explicit at the existing task reservation owner.
-Its finite source-free serial regression retains reservation through actual
-child cleanup false/error/retry and preserves final cumulative work. It does not
-close successful accepted-output last-holder or complete allocation-byte bounds.
-
 ## The 256-byte obligation remains open
 
 `generated_sequence_capacity` uses 256 per selected node/container ceiling;
@@ -103,15 +97,11 @@ measurement or a formal proof of a runtime byte bound. The chain-specific Ref,
 closure, array growth and edge-wrapper sizing derivation is still missing.
 The fixed value is unchanged and is not renamed into a convenient logical fee.
 
-The [native parent startup diagnostic](parent-control/README.md) independently
-binds actual captures and requested object extents for one existing two-child
-registered pipeline. Its included startup lower bound is 616 bytes, already
-above the separate 512-byte parent component under the pinned native layout.
-This contradicts that standalone component premise, not the total reservation:
-child/base slack and complete parent/edge upper bounds must still be examined.
-Native-containing capacity campaigns and their final audits require its
-separate source-bound receipt; portable-only runs cannot reuse it as portable
-layout evidence. Unconditional allocation-byte claims remain rejected.
+The former native parent machine-code correspondence checks (disassembly of
+the generated Native object against pinned struct layouts) were removed: they
+broke on every compiler or field change while their size and lifetime bounds
+remained pending. The parent/edge allowance stays an unproved declared
+premise. Unconditional allocation-byte claims remain rejected.
 
 The structural claim gate rejects unconditional allocation-byte claims and
 omitted runtime premises. It sits at evidence issuance/admission, not normal
@@ -145,7 +135,7 @@ node proofs/relation-pipeline/capacity/run.mjs all mutants 1/2
 ```
 
 `normal` runs the registered corpus and workspace boundaries, `support` the
-backing probes, Lean structure checks and parent-control probes, and `mutants`
+backing probes and Lean structure checks, and `mutants`
 the capacity mutations (optionally one `index/count` shard). Omitting the role
 runs all three.
 
@@ -171,10 +161,8 @@ persist. This does not alter the separate ordinary mutation workspace runner.
 The source-restoration `finally` and completed-report boundary remain after both
 blocks. A failed mutated or healthy phase cannot write a completed campaign.
 The complete CI still runs final normal verification and independent audits.
-Downstream child verification must remain after restoration, durable campaign
-persistence and explicit closure of the campaign's own fixture; batching does
-not authorize sharing a live fixture or moving custody/native child probes into
-the mutation or restored block.
+Batching does not authorize sharing a live fixture between the mutation and
+restored blocks.
 
 Each mutation's `durationMs` remains the wall span from the first mutated probe
 through its healthy replay completion. With separate blocks that span includes

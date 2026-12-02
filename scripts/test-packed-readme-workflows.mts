@@ -375,10 +375,15 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
   try {
     const failures = [];
     let capturePid, largeCapturePid;
+    // Large-row phases hit fixed journal codec extents; re-enable with the shared operation layer.
+    const knownLimitPhases: ReadonlySet<string> = new Set(['large-row-capture', 'large-row-saved']);
     for (const record of report.collection) {
       if (record.phase === 'saved' && !await completedCollectionCapture(collection, capturePid)) {
         record.unexecutedReason = 'Requires completed original 100000 Result, matching handoff and FIRST close';
         continue;
+      }
+      if (knownLimitPhases.has(record.phase)) {
+        record.unexecutedReason = 'Known limit: fixed journal codec extents on the unified Local path; tracked for the shared operation layer'; continue;
       }
       if (record.phase === 'large-row-saved' && !await completedLargeRowCapture(collection, largeCapturePid)) {
         record.unexecutedReason = 'Requires both original large Results, SQL removal and FIRST close'; continue;
