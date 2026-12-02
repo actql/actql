@@ -2,7 +2,7 @@
 // Inverse of the existing 22-field Result output ABI.
 fn client_publication_limit_values(
   limits : @publication_host.PublicationOutputExportLimits,
-) -> Array[Int] {
+) -> FixedArray[Int] {
   [
     limits.max_result_fields,
     limits.max_result_mapping_work,
@@ -35,7 +35,7 @@ pub fn client_program_prepared_local_publication_limits(
   original : @client_local_host.ClientInstalledManagedSourceFreePreparation,
   prepared : @publication_host.PreparedClientProgram,
   max_payload_bytes : Int,
-) -> Array[Int] {
+) -> FixedArray[Int] {
   guard @client_local_host.prepared_installed_managed_publication_limits(
       original, prepared, max_payload_bytes,
     )
@@ -51,7 +51,7 @@ pub fn client_program_installed_managed_publication_limits(
   original : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   max_payload_bytes : Int,
-) -> Array[Int] {
+) -> FixedArray[Int] {
   guard @client_local_host.installed_managed_publication_limits(
       original, prepared, max_payload_bytes,
     )
@@ -69,7 +69,7 @@ pub fn client_program_installed_effect_publication_limits(
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   max_payload_bytes : Int,
-) -> Array[Int] {
+) -> FixedArray[Int] {
   guard @client_local_host.installed_effect_managed_publication_limits(
       original, prepared, request, plan, max_payload_bytes,
     )

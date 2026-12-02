@@ -1,4 +1,10 @@
 ///|
+extern "js" fn publication_limits_are_js_array(
+  values : FixedArray[Int],
+) -> Bool =
+  #|(values) => Array.isArray(values)
+
+///|
 test "publication limit ABI round trips twenty two distinct sentinels" {
   let limits = client_program_effect_input_export_limits(
     101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116,
@@ -10,6 +16,7 @@ test "publication limit ABI round trips twenty two distinct sentinels" {
   assert_eq(limits.logical_wire.max_depth, 117)
   assert_eq(limits.schema.max_bytes, 119)
   let projected = client_publication_limit_values(limits)
+  assert_true(publication_limits_are_js_array(projected))
   assert_eq(projected.length(), 22)
   for index in 0..<22 {
     assert_eq(projected[index], 101 + index)
