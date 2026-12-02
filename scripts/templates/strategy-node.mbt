@@ -2720,8 +2720,8 @@ pub fn strategy_grow_durable_result_row_frame_buffer(
 pub fn strategy_feed_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
-) -> Array[String] raise NodeHostFailure {
-  match @publication.feed_durable_result_row_frames(frames, chunk) {
+) -> @publication_js.JsDurableResultRows raise NodeHostFailure {
+  match @publication_js.feed_durable_result_row_frames(frames, chunk) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }

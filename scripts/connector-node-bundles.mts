@@ -472,6 +472,8 @@ if (hasClientProgramBridge) {
   dependencies.set('actql/actql/query_program', 'query_program');
   dependencies.set('actql/actql/query_syntax', 'query_syntax');
 }
+// Keep numbered connector aliases stable when adding a shared bridge import.
+dependencies.set('actql/actql/run_publication_js', 'publication_js');
 if (buildInputs !== undefined) {
   for (const path of dependencies.keys()) {
     if (path === `${buildInputs.host.namespace}/${assembly}`) continue;
