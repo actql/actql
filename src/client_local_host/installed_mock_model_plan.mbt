@@ -194,14 +194,11 @@ pub fn open_installed_model_whole_source_compute(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   source : @query.CapturedInputSource,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   guard !adopted.effect_operation_closing &&
     model.captured is Some(captured) &&
     captured.whole_sources.length() == 1 &&
@@ -213,11 +210,9 @@ pub fn open_installed_model_whole_source_compute(
     physical_equal(model.request, request) &&
     physical_equal(model.compiled, compiled) &&
     physical_equal(model.definition, definition) else {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
-  Ok(open_installed_managed_capture_host(adopted, prepared, request, [source])) catch {
-    issue => Err(issue)
-  }
+  open_installed_managed_capture_host(adopted, prepared, request, [source])
 }
 
 ///|
