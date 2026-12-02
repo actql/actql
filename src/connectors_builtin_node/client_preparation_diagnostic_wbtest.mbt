@@ -223,7 +223,7 @@ test "Request original observation bridge returns optional String through the ac
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(original_result is Err(CheckOutcome(_)))
   let project = () => {
     client_program_project_request_check_outcome(
@@ -278,7 +278,7 @@ test "Request original observation bridge never upgrades undisclosable NeedsInpu
     environment,
     publication,
     None,
-  )
+  ).0
   guard original_result is Err(CheckOutcome(@program_check.NeedsInputs(_))) else {
     fail("must retain the actual nominal NeedsInputs frontier")
   }
@@ -336,7 +336,7 @@ test "Request failure projection uses the original semantic issue without anothe
       environment,
       publication,
       None,
-    )
+    ).0
     assert_true(result is Err(_))
     assert_eq(request_diagnostic_checked_issue_code(result), Some(expected))
     @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -375,7 +375,7 @@ test "Request Effect input order refusal retains the original typed diagnostic" 
     environment,
     publication,
     None,
-  )
+  ).0
   guard result
     is Err(Preparation(ProgramCheck(EffectInput(Computation(cause))))) else {
     fail("expected the original Effect input construction refusal")
@@ -426,7 +426,7 @@ test "Request failure projection keeps input admission and nonsemantic uncertain
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -438,7 +438,7 @@ test "Request failure projection keeps input admission and nonsemantic uncertain
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
   assert_eq(
@@ -547,7 +547,7 @@ test "native Query terminal projects original syntax declaration and missing-inp
       environment,
       publication,
       None,
-    )
+    ).0
     assert_true(result is Err(_))
     assert_eq(request_diagnostic_checked_issue_code(result), Some(expected))
     @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -576,7 +576,7 @@ test "native Query terminal keeps foreign and retired originals outside semantic
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -588,7 +588,7 @@ test "native Query terminal keeps foreign and retired originals outside semantic
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
 }
@@ -615,7 +615,7 @@ test "native Source document terminal projects original invalid Program instead 
       environment,
       publication,
       None,
-    )
+    ).0
     assert_true(
       result
       is Err(
@@ -652,7 +652,7 @@ test "original Query implementation refusal is distinct from unavailable Host ca
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(result is Err(_))
   assert_eq(
     request_diagnostic_checked_issue_code(result),
@@ -695,7 +695,7 @@ test "original Query refusal projects its same supplied type violation without a
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(
     result
     is Err(
@@ -743,7 +743,7 @@ test "original selector absence uses the same prepared publication Catalog witho
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(result is Err(CheckOutcome(_)))
   let project = (proof, receipt) => {
     client_program_project_request_check_outcome(
@@ -890,10 +890,10 @@ test "Request checked Source ARRAY refusal reaches existing public rejection wit
       environment,
       publication,
       None,
-    ).unwrap()
+    ).0.unwrap()
     let result = client_program_finish_request_computation(
       parent, receipt, environment, publication,
-    )
+    ).0
     assert_true(
       result
       is Err(
@@ -983,7 +983,7 @@ test "Request exact UNPIVOT integer fixture keeps original unsafe syntax and saf
       environment,
       publication,
       None,
-    )
+    ).0
     if safe {
       let cause = match result {
         Err(QueryLowering(original)) =>

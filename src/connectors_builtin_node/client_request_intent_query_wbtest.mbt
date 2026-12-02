@@ -28,12 +28,12 @@ test "normal actual intent finish retains the original SQL compiler continuation
     environment,
     publication,
     None,
-  )
+  ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   match result {
@@ -89,12 +89,12 @@ test "normal native Program after original intent keeps typed preparation and or
     environment,
     publication,
     None,
-  )
+  ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   let same_intent = client_program_request_submitted_intent_original(

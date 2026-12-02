@@ -100,12 +100,12 @@ test "Request published Subgraph support gap retains original typed cause and pu
     environment,
     publication,
     None,
-  )
+  ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   let cause = match result {
@@ -156,12 +156,12 @@ test "Request published malformed Subgraph stays protected and authority remains
       environment,
       publication,
       None,
-    )
+    ).0
     let result = match checked {
       Ok(_) =>
         client_program_finish_request_computation(
           parent, receipt, environment, publication,
-        )
+        ).0
       Err(issue) => Err(issue)
     }
     let cause = match result {
@@ -185,7 +185,7 @@ test "Request published malformed Subgraph stays protected and authority remains
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -197,7 +197,7 @@ test "Request published malformed Subgraph stays protected and authority remains
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
 }

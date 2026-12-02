@@ -512,7 +512,7 @@ pub fn client_program_prepare_request_keyed_content_plan(
   max_value_depth : Int,
   max_frames : Int,
   workspace : @execution.ExecutionCapacity?,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedKeyedPreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
@@ -520,7 +520,7 @@ pub fn client_program_prepare_request_keyed_content_plan(
     prefix_max_rows, prefix_max_work, max_entries, max_value_bytes, max_value_nodes,
     max_value_depth, max_frames,
   )
-  @client_local_host.prepare_request_keyed_content_plan(
+  let result = @client_local_host.prepare_request_keyed_content_plan(
     parent,
     input,
     request,
@@ -542,7 +542,8 @@ pub fn client_program_prepare_request_keyed_content_plan(
     execution,
     measurement,
     workspace,
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|

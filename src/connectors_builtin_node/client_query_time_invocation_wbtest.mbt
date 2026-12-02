@@ -21,13 +21,13 @@ test "pre-module QueryTime bridge forwards its original Option into the same Req
       environment,
       publication,
       None,
-    ).unwrap(),
+    ).0.unwrap(),
     (),
   )
   assert_eq(
     client_program_finish_request_computation(
       parent, input, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
   let held = client_program_borrow_request_program_plan_input(parent, input).unwrap()
@@ -44,7 +44,7 @@ test "pre-module QueryTime bridge forwards its original Option into the same Req
   ).unwrap()
   let artifact = client_program_prepare_request_program_compilation(
     parent, input, contracts, true,
-  ).unwrap()
+  ).0.unwrap()
   let compiled = match artifact {
     Values(_) =>
       client_program_issue_original_values_compiled_run(
@@ -90,7 +90,7 @@ test "pre-module QueryTime bridge forwards its original Option into the same Req
     true,
     invocation,
     None,
-  ).unwrap()
+  ).0.unwrap()
   let run = client_program_adopt_request_program_preparation(parent, request).unwrap()
   let adopted = client_program_installed_managed_run_invocation_original(
     run, prepared,

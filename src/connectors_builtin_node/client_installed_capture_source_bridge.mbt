@@ -37,12 +37,12 @@ pub fn client_program_prepare_request_capture_module_body(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )?,
-) -> Result[Unit, ClientRequestProgramModuleBridgeIssue] {
+) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_capture_module_body(
+  let result = @client_local_host.prepare_request_capture_module_body(
     parent,
     input,
     plan,
@@ -50,7 +50,8 @@ pub fn client_program_prepare_request_capture_module_body(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=installed_client_family_providers,
     invocation~,
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|

@@ -43,7 +43,7 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
         environment,
         publication,
         None,
-      )
+      ).0
     Some(max_tasks) => {
       // Existing explicit-limit entry, same Source/check/compiler Owner.
       // Standard work, bytes and all unrelated configuration remain exact.
@@ -68,7 +68,7 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   match result {

@@ -37,7 +37,7 @@ test "Request timestamp pattern refusal preserves the exact authored parser caus
       environment,
       publication,
       None,
-    )
+    ).0
     assert_true(result is Err(_))
     assert_eq(
       request_diagnostic_checked_issue_code(result),
@@ -68,7 +68,7 @@ test "Request timestamp projection keeps missing profile foreign and retired ori
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -80,7 +80,7 @@ test "Request timestamp projection keeps missing profile foreign and retired ori
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
   let missing = original_lookup_diagnostic_environment(false)
@@ -99,7 +99,7 @@ test "Request timestamp projection keeps missing profile foreign and retired ori
     missing,
     missing_publication,
     None,
-  )
+  ).0
   assert_true(unavailable is Err(_))
   assert_true(
     request_diagnostic_checked_issue_code(unavailable) !=
@@ -138,7 +138,7 @@ test "original Core timestamp failure enters the same Node nominal refusal assoc
     environment,
     publication,
     None,
-  )
+  ).0
   assert_true(result is Err(_))
   assert_true(
     request_timestamp_pattern_public_refusal(

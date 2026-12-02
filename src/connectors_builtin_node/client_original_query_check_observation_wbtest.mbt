@@ -33,7 +33,7 @@ test "Request projection keeps original syntax and unresolved Query terminals" {
       environment,
       publication,
       None,
-    )
+    ).0
     assert_true(original is Err(_))
     let report = client_program_project_request_check_outcome(
         parent,
@@ -102,7 +102,7 @@ test "Request Query projection refuses another equal-input original failure" {
       environment,
       publication,
       None,
-    )
+    ).0
   }
   let original = prepare(parent, receipt)
   let other_result = prepare(foreign, other)

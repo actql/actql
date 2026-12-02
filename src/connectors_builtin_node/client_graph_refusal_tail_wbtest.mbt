@@ -49,12 +49,12 @@ test "remaining Common Graph callers retain actual published Request preparation
       environment,
       publication,
       None,
-    )
+    ).0
     let result = match checked {
       Ok(_) =>
         client_program_finish_request_computation(
           parent, receipt, environment, publication,
-        )
+        ).0
       Err(issue) => Err(issue)
     }
     let code = client_program_request_preparation_issue_code(result)
@@ -150,12 +150,12 @@ test "remaining Graph strategy values retain typed original public input refusal
       environment,
       publication,
       None,
-    )
+    ).0
     let result = match checked {
       Ok(_) =>
         client_program_finish_request_computation(
           parent, receipt, environment, publication,
-        )
+        ).0
       Err(issue) => Err(issue)
     }
     let original = match result {

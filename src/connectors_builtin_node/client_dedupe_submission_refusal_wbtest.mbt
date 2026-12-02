@@ -87,12 +87,12 @@ test "Request quoted Dedupe missing null placement retains its typed public refu
     environment,
     publication,
     None,
-  )
+  ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   let original_cause = match result {
@@ -148,12 +148,12 @@ test "Request original accepted Dedupe sibling validates the same input setup" {
     environment,
     publication,
     None,
-  )
+  ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   client_program_abort_request_preparation(parent).unwrap()
@@ -207,11 +207,11 @@ test "Request original scoped positional analytic prepares with ordinary limits"
       environment,
       publication,
       None,
-    ) {
+    ).0 {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   client_program_abort_request_preparation(parent).unwrap()
@@ -330,11 +330,11 @@ fn check_request_original_corresponding_fixture(
       environment,
       publication,
       None,
-    ) {
+    ).0 {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   client_program_abort_request_preparation(parent).unwrap()

@@ -528,11 +528,11 @@ pub fn client_program_prepare_request_model_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -557,7 +557,8 @@ pub fn client_program_prepare_request_model_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -582,11 +583,11 @@ pub fn client_program_prepare_request_model_provider_capture_module(
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -604,7 +605,8 @@ pub fn client_program_prepare_request_model_provider_capture_module(
     installed_client_family_providers,
     query_time~,
     providers=Some([provider]),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -656,11 +658,11 @@ pub fn client_program_prepare_request_model_provider_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -688,7 +690,8 @@ pub fn client_program_prepare_request_model_provider_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -720,11 +723,11 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -755,7 +758,8 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -788,11 +792,11 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -823,7 +827,8 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -847,11 +852,11 @@ pub fn client_program_prepare_request_model_source_free_component_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedSourceFreePreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_source_free_module(
+  let result = @client_local_host.prepare_request_model_source_free_module(
     parent,
     input,
     request,
@@ -871,7 +876,8 @@ pub fn client_program_prepare_request_model_source_free_component_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -965,11 +971,11 @@ pub fn client_program_prepare_request_models_source_free_component_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedSourceFreePreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_source_free_module(
+  let result = @client_local_host.prepare_request_model_source_free_module(
     parent,
     input,
     request,
@@ -989,7 +995,8 @@ pub fn client_program_prepare_request_models_source_free_component_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1018,11 +1025,11 @@ pub fn client_program_prepare_request_models_provider_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -1048,7 +1055,8 @@ pub fn client_program_prepare_request_models_provider_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|

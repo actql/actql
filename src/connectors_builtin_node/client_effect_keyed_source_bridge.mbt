@@ -165,13 +165,14 @@ pub fn client_program_prepare_request_effect_keyed_plan(
   keyed : @publication_host.ClientKeyedAcquisition,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   declarations : Array[@client_row_source_host.RowDeclaration],
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientEffectKeyedPlanGraph,
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  @client_local_host.prepare_request_effect_keyed_plan(
+  let result = @client_local_host.prepare_request_effect_keyed_plan(
     parent, input, keyed, contracts, declarations,
   )
+  ClientNodeReply(result)
 }
 
 ///|

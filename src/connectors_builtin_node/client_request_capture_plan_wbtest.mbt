@@ -55,11 +55,11 @@ fn request_capture_bridge_fixture() -> (
     environment,
     publication,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, receipt, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
   let holder = client_program_borrow_request_program_plan_input(parent, receipt).unwrap()
@@ -151,7 +151,7 @@ test "actual Request captured Source bridge keeps original Plan acquisition and 
     receipt,
     plan,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_true(
     physical_equal(
       client_program_preparation_borrow_read(holder).unwrap(),
@@ -278,7 +278,7 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
       request_diagnostic_test_receipt(),
       plan,
       None,
-    )
+    ).0
     is Err(Preparation(Preparation(ForeignOriginal))),
   )
   client_program_prepare_request_capture_module_body(
@@ -286,14 +286,14 @@ test "actual Request capture bridge rejects changed inventory query-time and ori
     receipt,
     plan,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_true(
     client_program_prepare_request_capture_module_body(
       parent,
       receipt,
       plan,
       None,
-    )
+    ).0
     is Err(Preparation(Preparation(WrongPhase))),
   )
   let run = client_program_adopt_request_capture_preparation(parent, request).unwrap()
