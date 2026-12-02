@@ -98,7 +98,7 @@ fn request_model_module_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   // The first real compiled Run/Definition below must already be backed by
   // this SAME capacity, alongside the original Graph and compiler output.
   assert_true(
@@ -432,14 +432,18 @@ test "Model compiler metadata grow refusal keeps emitted artifact on original fa
   ).unwrap()
   selected.val = Some(parent)
   assert_true(
-    prepare_request_model_compilation(
-      parent,
-      input,
-      graph,
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-    )
+    (Ok(
+      prepare_request_model_compilation(
+        parent,
+        input,
+        graph,
+        contracts,
+        manifests~,
+        compilation_limits=limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   selected.val = None

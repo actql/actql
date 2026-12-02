@@ -250,14 +250,18 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   }
   self.with_business_request(capture, () => {
     let result = if count == 1 {
-      @local_values.prepare_request_model_compilation(
-        parent,
-        input,
-        graphs[0],
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits~,
-      )
+      Ok(
+        @local_values.prepare_request_model_compilation(
+          parent,
+          input,
+          graphs[0],
+          contracts,
+          manifests=native_request_manifests,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     } else {
       Ok(
         @local_values.prepare_request_models_compilation(

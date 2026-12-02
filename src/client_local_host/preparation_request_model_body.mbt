@@ -67,23 +67,16 @@ pub fn[I] prepare_request_model_compilation(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
-  Ok(
-    prepare_request_model_compilation_owned(
-      owner,
-      input,
-      graph,
-      contracts,
-      manifests,
-      compilation_limits,
-      reserve_invocation_metadata=true,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
+  prepare_request_model_compilation_owned(
+    owner,
+    input,
+    graph,
+    contracts,
+    manifests,
+    compilation_limits,
+    reserve_invocation_metadata=true,
+  )
 }
 
 ///|

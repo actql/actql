@@ -20,7 +20,7 @@ test "same Request source-free Model module needs its original bound QueryTime" 
     contracts,
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,

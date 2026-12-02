@@ -327,7 +327,7 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       contracts,
       manifests~,
       compilation_limits=limits,
-    ).unwrap()
+    )
     let components = @publication_host.client_task_compilation_infers(
       compilation,
     )
@@ -486,7 +486,7 @@ test "same Request retains Content component before the original serialized Mode
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       @publication_host.client_task_compilation_infers(compilation)[0],
@@ -674,7 +674,7 @@ fn request_serialized_model_fixture(
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
