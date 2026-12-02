@@ -1,15 +1,16 @@
-import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeTupleFromFields, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
+import {bytesCid} from './local-account-config.mjs';
 
 type File = LocalSqliteFileIdentity & Readonly<{size: bigint}>;
 type JournalAdoption = NonNullable<LocalSqliteStoreProfile['journalAdoption']>;
 type Installation = Readonly<{
   account: object;
   accountOriginal: Uint8Array;
-  settingsOriginal: Uint8Array;
+  settings: SelectedNodeJournalSettings;
   nonce: string;
   stateName: string;
   parent: LocalSqliteFileIdentity;
@@ -24,9 +25,12 @@ type Observed = Readonly<{configuration: Uint8Array; journal: Uint8Array}> & (
   | Readonly<{kind: 'retained'; marker: Uint8Array}>
 );
 type ActiveAdoption = 'fresh' | 'retained';
-declare const installedOriginal: unique symbol, adoptedOriginal: unique symbol;
+declare const installedOriginal: unique symbol, adoptedOriginal: unique symbol,
+  settingsOriginal: unique symbol, firstAdoption: unique symbol;
 export type SelectedNodeJournalInstallation = Readonly<{[installedOriginal]: true}>;
 export type SelectedNodeJournalAdoption<Kind extends ActiveAdoption> = Readonly<{[adoptedOriginal]: Kind}>;
+export type SelectedNodeJournalSettings = Readonly<{[settingsOriginal]: true}>;
+type FirstNodeJournalAdoption = Readonly<{[firstAdoption]: true}>;
 export type NodeValuesInstalledPolicy = Readonly<{
   original: object; dataPolicyCid: string; authorityScopeCid: string; principal: string; connection: string;
   namedResultAuthority: boolean; then?: never;
@@ -38,20 +42,24 @@ export type NodeValuesPolicyFiles = Readonly<{
 type ProjectSettingsRuntime = Readonly<{
   clientProjectNodeLocalSettings(
     files: readonly Record<string, unknown>[], managedPath: string,
-    managedIdentity: readonly number[], visit: (namespace: string, key: string, body: Uint8Array) => boolean,
+    managedIdentity: readonly number[], digest: (body: Uint8Array) => string,
+    visit: ((namespace: string, key: string, body: Uint8Array) => boolean) | undefined,
   ): unknown;
 }>;
 type Runtime = Readonly<{
   clientSelectNodeLocalJournalInstallation(account: object, accountOriginal: Uint8Array,
-    settingsOriginal: Uint8Array, nonce: string, sourceFile: string, sourcePath: string, stateName: string,
+    settings: SelectedNodeJournalSettings, nonce: string, sourceFile: string, sourcePath: string, stateName: string,
     words: readonly number[], select: (expectedInitialization: Uint8Array) => Uint8Array): unknown;
   clientSelectNodeLocalJournalAdoption(installation: SelectedNodeJournalInstallation, requested: ActiveAdoption, words: readonly number[],
     observe: (configuration: Uint8Array, journal: Uint8Array) => object,
-    visit: (initialize: boolean, namespace: string, key: string, low: number, high: number, body: Uint8Array) => boolean): unknown;
+    visit: (namespace: string, key: string, low: number, high: number, body: Uint8Array) => boolean): unknown;
 }>;
 
-const originalAdoptions = new WeakMap<object, Readonly<{
-  kind: ActiveAdoption; state: LocalSqliteFileIdentity; database: LocalSqliteFileIdentity; profile: JournalAdoption;
+type AdmittedJournalAdoption =
+  | Readonly<{kind: 'fresh'; first: FirstNodeJournalAdoption}>
+  | Readonly<{kind: 'retained'}>;
+const originalAdoptions = new WeakMap<object, AdmittedJournalAdoption & Readonly<{
+  state: LocalSqliteFileIdentity; database: LocalSqliteFileIdentity; profile: JournalAdoption;
   runtime: unknown; installation: SelectedNodeJournalInstallation;
 }>>();
 const sameIdentity = (a: LocalSqliteFileIdentity, b: LocalSqliteFileIdentity) =>
@@ -77,9 +85,9 @@ export function originalNodeJournalAdoption<Kind extends ActiveAdoption>(
   const actual = originalAdoptions.get(selected);
   if (actual === undefined || actual.kind !== kind || actual.runtime !== runtime ||
       !sameIdentity(actual.state, state) || !sameIdentity(actual.database, database)) return fail();
-  return Object.freeze({installation: actual.installation,
-    profile: {...actual.profile, body: ownedBytes(actual.profile.body)}});
-
+  const held = {installation: actual.installation, profile: {...actual.profile, body: ownedBytes(actual.profile.body)}};
+  return actual.kind === 'fresh' ? Object.freeze({...held, kind: actual.kind, first: actual.first})
+    : Object.freeze({...held, kind: actual.kind});
 }
 
 // These callbacks only borrow bounded Common bytes and return physically
@@ -91,11 +99,11 @@ export function installNodeJournalAdoption(moon: unknown) {
   const installations = new WeakSet<object>();
   return Object.freeze({
     installation(input: Installation, observe: (expected: Uint8Array) => Uint8Array): SelectedNodeJournalInstallation {
-      const {account, accountOriginal, settingsOriginal, nonce, sourceFile, sourcePath, stateName} = input;
+      const {account, accountOriginal, settings, nonce, sourceFile, sourcePath, stateName} = input;
       const words = [...identityWords(input.parent), ...identityWords(input.state), ...identityWords(input.sourceRoot),
         ...fileWords(input.source)];
       const selected = checked(runtime.clientSelectNodeLocalJournalInstallation(account, ownedBytes(accountOriginal),
-        ownedBytes(settingsOriginal), nonce, sourceFile, sourcePath, stateName, words,
+        settings, nonce, sourceFile, sourcePath, stateName, words,
         expected => ownedBytes(observe(ownedBytes(expected)))));
       if (typeof selected !== 'object' || selected === null) return fail();
       installations.add(selected);
@@ -120,18 +128,26 @@ export function installNodeJournalAdoption(moon: unknown) {
           return runtimeTupleFromFields({0: original.kind, 1: ownedBytes(original.configuration),
             2: ownedBytes(original.journal), 3: marker});
         },
-        (initialize, namespace, key, low, high, body) => {
-          if (profile !== undefined || !kindMatches || initialize !== (kind === 'fresh')) return false;
+        (namespace, key, low, high, body) => {
+          if (profile !== undefined || !kindMatches) return false;
           const maxBodyBytes = decodeJournalWord64(low, high, 'i64');
           if (maxBodyBytes < 1n || typeof namespace !== 'string' || typeof key !== 'string' ||
               !(body instanceof Uint8Array) || body.byteLength === 0 || BigInt(body.byteLength) > maxBodyBytes) return false;
           profile = Object.freeze({namespace, key, maxBodyBytes, body: ownedBytes(body)});
           return true;
         });
-      checked(outcome);
+      const first = runtimeUnboxedReferenceOption(checked(outcome));
       if (profile === undefined) return fail();
+      let admitted: AdmittedJournalAdoption;
+      if (kind === 'fresh') {
+        if (typeof first !== 'object' || first === null) return fail();
+        admitted = {kind, first: first as FirstNodeJournalAdoption};
+      } else {
+        if (first !== undefined) return fail();
+        admitted = {kind};
+      }
       const selected = Object.freeze(Object.create(null)) as SelectedNodeJournalAdoption<Kind>;
-      originalAdoptions.set(selected, Object.freeze({kind, profile, state: originalState, database: originalDatabase,
+      originalAdoptions.set(selected, Object.freeze({...admitted, profile, state: originalState, database: originalDatabase,
         runtime: moon, installation}));
       return selected;
     },
@@ -140,24 +156,25 @@ export function installNodeJournalAdoption(moon: unknown) {
 
 export function projectNodeLocalSettings(moon: unknown,
   files: readonly Readonly<{name: string; body: Uint8Array; identity: File}>[],
-  results: Readonly<{identity: LocalSqliteFileIdentity; path: string}>,
+  results: Readonly<{identity: LocalSqliteFileIdentity; path: string}>, retained: boolean,
 ) {
   const runtime = moon as ProjectSettingsRuntime;
   if (typeof runtime?.clientProjectNodeLocalSettings !== 'function') return fail();
-  const selected = files.map(file => {
-    if (BigInt(file.body.byteLength) !== file.identity.size) return fail();
-    return runtimeTupleFromFields({0: file.name, 1: file.body, 2: fileWords(file.identity)});
-  });
+  const selected = files.map(file =>
+    runtimeTupleFromFields({0: file.name, 1: file.body, 2: fileWords(file.identity)}));
   const rows: LocalSqliteInstallationRow[] = [];
   const projected = checked(runtime.clientProjectNodeLocalSettings(selected, results.path, identityWords(results.identity),
-    (namespace, key, body) => {
+    bytesCid,
+    retained ? (namespace, key, body) => {
       if (typeof namespace !== 'string' || typeof key !== 'string' || !(body instanceof Uint8Array) ||
           rows.length === files.length + 1) return false;
       rows.push(Object.freeze({namespace, key, body: ownedBytes(body)}));
       return true;
-    }));
-  if (!(projected instanceof Uint8Array) || rows.length !== files.length + 1) return fail();
-  return Object.freeze({manifest: ownedBytes(projected), installationRows: Object.freeze(rows)});
+    } : undefined));
+  if (typeof projected !== 'object' || projected === null ||
+      (retained && rows.length !== files.length + 1)) return fail();
+  return Object.freeze({settings: projected as SelectedNodeJournalSettings,
+    installationRows: retained ? Object.freeze(rows) : undefined});
 }
 
 export function selectNodeValuesInstalledPolicy(moon: unknown, installation: SelectedNodeJournalInstallation,

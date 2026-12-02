@@ -133,6 +133,29 @@ export const inferResultPolicy = Object.freeze({kind: 'data_policy', wire: infer
 export function sourceFreeValuesAdmissionEvidence(plan: object) {
   return valuesAdmissions.get(plan);
 }
+function selectSourceFreeRetention<Retention>({
+  control, requestIdentity, preparedProgram, publicationOriginal, publicationPreparation,
+  retainedDefinitionWire, installedValuesPolicy, now,
+}: Pick<PublicationOptions<Retention>, 'control' | 'requestIdentity' | 'preparedProgram' |
+  'publicationOriginal' | 'publicationPreparation' | 'retainedDefinitionWire' | 'installedValuesPolicy' | 'now'>,
+  createdAt: string, dataPolicyCid: string) {
+  if (installedValuesPolicy !== undefined) {
+    if (publicationOriginal?.kind !== 'installed_run' || retainedDefinitionWire !== undefined ||
+        typeof control.issueNodeValuesInstalledRetention !== 'function') {
+      throw new TypeError('OriginalProgramRetentionOwnerRequired');
+    }
+    const originalRetention = control.issueNodeValuesInstalledRetention(publicationPreparation, preparedProgram,
+      requestIdentity, installedValuesPolicy.original, createdAt, limits);
+    const valuesPolicy = originalRetention === undefined ? undefined
+      : Object.freeze({createdAt, retention: originalRetention, installedPolicy: installedValuesPolicy});
+    return {originalRetention, valuesPolicy};
+  }
+  const originalRetention = publicationOriginal?.kind !== 'installed_run' ? undefined
+    : control.issueProgramInitialRetention(publicationPreparation, preparedProgram, requestIdentity, dataPolicyCid,
+      control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
+  return {originalRetention, valuesPolicy: undefined};
+}
+
 export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
   authorityScopeCid, namespaceId, storeAuthorityCid, now,
   retainedDefinitionWire, requestIdentity, publicationOriginal, compilationOriginal, publicationPreparation,
@@ -171,20 +194,13 @@ export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
         publicationPreparation !== publicationOriginal.value)) {
     throw new TypeError('OriginalProgramRetentionOwnerRequired');
   }
-  let originalRetention: Retention | undefined;
-  if (installedValuesPolicy !== undefined) {
-    if (publicationOriginal?.kind !== 'installed_run' || retainedDefinitionWire !== undefined ||
-        typeof control.issueNodeValuesInstalledRetention !== 'function') {
-      throw new TypeError('OriginalProgramRetentionOwnerRequired');
-    }
-    originalRetention = control.issueNodeValuesInstalledRetention(publicationPreparation, preparedProgram,
-      requestIdentity, installedValuesPolicy.original, createdAt, limits);
-  } else if (publicationOriginal?.kind === 'installed_run') {
-    const clock = control.selectLocalNodePublicationClock(now());
-    originalRetention = control.issueProgramInitialRetention(publicationPreparation, preparedProgram,
-      requestIdentity, dataPolicyCid, clock, retentionDependencies, limits);
-  }
-  const plan = localPublicationPlan({control, originalRetention, admission, runDefinition, invocation,
+  const {originalRetention, valuesPolicy} = selectSourceFreeRetention({
+    control, requestIdentity, preparedProgram, publicationOriginal, publicationPreparation,
+    retainedDefinitionWire, installedValuesPolicy, now,
+  }, createdAt, dataPolicyCid);
+  const plan = localPublicationPlan({control, originalRetention,
+    preparedSourceFreeRetention: publicationOriginal?.kind === 'preparation' ? true : undefined,
+    admission, runDefinition, invocation,
     observation, compiledPlanCid: compiledPlan.identity,
     programDefinitionCid: moon.clientProgramDefinitionCid(preparedProgram),
     inputRelationCids: [], sourceEvidence: [], authorityScopeCid,
@@ -200,8 +216,6 @@ export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
     prepared: compiled.preparedEvidence.wire,
     authorization: compiled.authorization.wire,
   }));
-  const valuesPolicy = installedValuesPolicy === undefined || originalRetention === undefined ? undefined :
-    Object.freeze({createdAt, retention: originalRetention, installedPolicy: installedValuesPolicy});
   return retainOriginalPlan(plan, compiled, preparedProgram, control, queryTime, originalExplanationPreparation, valuesPolicy);
 }
 
@@ -256,8 +270,8 @@ export function checkedTaskRunAdmission({control, preparedProgram, inferGraph, s
 export function sourceFreeTaskPlan<Retention>(options: PublicationOptions<Retention>) {
   const acquired = acquiredTaskRunAdmission(options);
   const {moon, control, preparedProgram, authorityScopeCid, namespaceId,
-    storeAuthorityCid, now, publicationOriginal, publicationPreparation} = options;
-  const dataPolicyCid = policyCid('local-result-data');
+    storeAuthorityCid, now, publicationOriginal, publicationPreparation, installedValuesPolicy} = options;
+  const dataPolicyCid = installedValuesPolicy?.dataPolicyCid ?? policyCid('local-result-data');
   const {observation, invocation} = control.issueCheckedClientCompiledInvocation(
     acquired.compiled, acquired.runDefinition, {dataPolicyCid}, limits,
     publicationPreparation, preparedProgram);
@@ -266,10 +280,10 @@ export function sourceFreeTaskPlan<Retention>(options: PublicationOptions<Retent
         publicationPreparation !== publicationOriginal.value)) {
     throw new TypeError('OriginalProgramRetentionOwnerRequired');
   }
-  const originalRetention = publicationOriginal?.kind !== 'installed_run' ? undefined :
-    control.issueProgramInitialRetention(publicationPreparation, preparedProgram, acquired.requestIdentity, dataPolicyCid,
-      control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);
-  const plan = localPublicationPlan({control, originalRetention, admission: acquired.admission,
+  const {originalRetention, valuesPolicy} = selectSourceFreeRetention(options, acquired.createdAt, dataPolicyCid);
+  const plan = localPublicationPlan({control, originalRetention,
+    preparedSourceFreeRetention: publicationOriginal?.kind === 'preparation' ? true : undefined,
+    admission: acquired.admission,
     runDefinition: acquired.runDefinition, invocation, observation,
     compiledPlanCid: acquired.compiledPlan.identity,
     programDefinitionCid: moon.clientProgramDefinitionCid(preparedProgram),
@@ -280,6 +294,7 @@ export function sourceFreeTaskPlan<Retention>(options: PublicationOptions<Retent
     outputLimits: (checkedLocalOutputLimits as ProjectOutputLimits)(moon, preparedProgram, publicationOriginal)});
   valuesAdmissions.set(plan, Object.freeze({prepared: acquired.preparedEvidence.wire,
     authorization: acquired.authorization.wire}));
-  originalPlans.set(plan, originalPlans.get(acquired));
+  const retained = originalPlans.get(acquired)!;
+  originalPlans.set(plan, valuesPolicy === undefined ? retained : Object.freeze({...retained, valuesPolicy}));
   return plan;
 }

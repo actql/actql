@@ -1,5 +1,7 @@
 # Explicit Calendar installation and normal-package public six
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-calendar-host-installation/prepared-checks.mjs), [prepared-release-public.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-calendar-host-installation/prepared-release-public.mjs) refer to the linked historical revision.
+
 This child of #2165 connects the already checked Calendar artifact to the
 ordinary Local, Node and HTTPS Host installation. `calendarArtifact` supplies
 the exact canonical table body bytes, original selection, artifact admission

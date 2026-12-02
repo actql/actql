@@ -188,6 +188,8 @@ jobs:
           # Keep this fixed workflow checker independent of optional unpinned external tools.
           "$tool/actionlint" -oneline -shellcheck= -pyflakes=
       - run: npm ci
+      - name: Check tracked JavaScript source exceptions
+        run: npm run check:javascript-sources
       - name: Reject inconsistent operation support and acceptance evidence before fan-out
         run: node --test scripts/pure-operation-inventory.test.mjs
       - name: Check Native diagnostic counter assignments before fan-out
@@ -322,7 +324,7 @@ jobs:
         run: python3 -I -B scripts/benchmark-ordinary-processes.test.py
       - name: Test ordinary artifact reuse and controlled performance gate
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test scripts/ordinary-operation-packages.test.mjs scripts/packed-provider-ai-sdk.test.mjs scripts/typescript-packaging.test.mjs scripts/typescript-bootstrap.test.mjs
+        run: node --test scripts/ordinary-operation-packages.test.mjs scripts/packed-provider-ai-sdk.test.mjs scripts/typescript-packaging.test.mjs scripts/typescript-bootstrap.test.mjs scripts/javascript-source-inventory.test.mjs
       - name: Test Client CI partition and aggregate requirements
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/client-ci.test.mjs scripts/native-cli-project-init.test.mjs scripts/native-cli-project-scaffold.test.mjs scripts/native-cli-linux-local-ci.test.mjs scripts/produce-native-cli-linux-local.test.mjs scripts/native-cli-source-free-install.test.mjs scripts/release-test-registry.test.mjs scripts/native-cli-linux-local-recipe.test.mjs scripts/ci-native-cli-installed.test.mjs scripts/native-cli-mock-scenario.test.mjs
@@ -1515,7 +1517,7 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- adapters/host-node/infer-original-http-common.test.mjs
       - name: Test bounded retained storage and process lifecycle
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/publication-store.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/client-dispatch-original-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/host-node/completion-custody.test.mjs adapters/store-local/publication-capacity.test.mjs adapters/store-local/prepared-custody-queue.test.mjs
+        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/publication-store.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/semantic-control-custody.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/client-dispatch-original-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/host-node/completion-custody.test.mjs adapters/store-local/publication-capacity.test.mjs adapters/store-local/prepared-custody-queue.test.mjs
       - name: Test prepared holder cleanup owner
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/store-local/prepared-holder-owner.test.mjs
@@ -2791,7 +2793,7 @@ jobs:
         with:
           python: 'true'
       - name: Install selected Linux compiler
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: bash scripts/ci-install-linux-clang.sh
       - name: Install existing component producer Python dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4

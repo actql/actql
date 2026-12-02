@@ -27,7 +27,7 @@ type FileIdentity = {name?: string; device?: unknown; inode?: unknown; bytes?: u
 type Inventory = Record<string, FileIdentity & {mode?: unknown}>;
 type SavedBoundary = {
   protocol: {resultName: string}; originalRun: RunReference; attachedRun?: unknown;
-  stops?: {core?: Stop; hash?: Stop};
+  stops?: {hash?: Stop};
   truncation?: {refusal?: {code?: unknown; rows?: unknown; attemptId?: unknown};
     offer?: {sourceBytes?: unknown; sourceEof?: unknown; prefixBytes?: unknown; output?: unknown};
     closed?: Record<string, unknown>; delivery?: Delivery; deliveryAfterReadback?: unknown};
@@ -43,7 +43,7 @@ type SavedBoundary = {
 };
 type SavedObservation = {boundary?: SavedBoundary; successful_reads?: readonly SavedRead[]; rows?: unknown;
   bytes?: unknown; sha256?: unknown; physical_bytes?: unknown; physical_sha256?: unknown; first_close?: unknown};
-type SavedRead = {attemptId?: unknown; delivery?: Delivery};
+type SavedRead = {attemptId?: unknown; core_turns?: unknown; delivery?: Delivery};
 type StoredRecord = {key: string; generation: string; sha256: string};
 type ReopenBoundary = {seedPid?: unknown; reopenedPid?: unknown; seedClosed?: unknown; reopenedClosed?: unknown;
   originalRun?: unknown; reopenedRun?: unknown; beforeStore?: unknown; afterStore?: unknown;
@@ -84,15 +84,15 @@ export function verifyPythonPublicationReplyLoss(input: unknown) {
 
 export function verifyPythonSavedContinuation(input: unknown, operation: string) {
   const section = input as OriginalSection<SavedObservation>;
-  const protocol = {kind: 'installed-python-saved-continuation/4', facade: 'AsyncClient', resultName: 'answer',
-    valueBytes: 16512, stopPhases: ['core', 'hash', 'response-before-confirm', 'missing-configuration', 'changed-payload']};
+  const protocol = {kind: 'installed-python-saved-continuation/5', facade: 'AsyncClient', resultName: 'answer',
+    valueBytes: 16512, stopPhases: ['hash', 'response-before-confirm', 'missing-configuration', 'changed-payload']};
   requireValue(operation === 'warm-result' && isDeepStrictEqual(section.protocol, protocol) &&
     section.historyProtocolSha256 === createHash('sha256').update(JSON.stringify(section.protocol)).digest('hex') &&
     !Object.hasOwn(section, 'rows'),
   'Foreign Python Saved continuation protocol');
   const {processPid, observed} = section;
   const {boundary, successful_reads: successful} = observed ?? {};
-  const {core, hash} = boundary?.stops ?? {};
+  const {hash} = boundary?.stops ?? {};
   const expected = 'x'.repeat(protocol.valueBytes);
   const delivered = JSON.stringify({s: expected}) + '\n';
   const physical = JSON.stringify([{s: expected}]);
@@ -104,14 +104,14 @@ export function verifyPythonSavedContinuation(input: unknown, operation: string)
     observed.rows === 1 && matches(delivered, observed.bytes, observed.sha256) &&
     matches(physical, observed.physical_bytes, observed.physical_sha256) &&
     observed.first_close === true && Array.isArray(successful) && successful.length === 2 &&
-    core?.transferOffset === 0 && hash?.transferOffset === 16384,
+    successful.every(read => read.core_turns === 0) && hash?.transferOffset === 16384,
   'Missing original Python Saved continuation evidence');
-  const attempts = [core, hash, boundary.truncation?.refusal, ...successful].map(value => value?.attemptId);
+  const attempts = [hash, boundary.truncation?.refusal, ...successful].map(value => value?.attemptId);
   requireValue(attempts.every(nonempty) && new Set(attempts).size === attempts.length &&
-    [core, hash].every(stop => stop.cancellingBefore === 0 && stop.cancellingAfter === 1 &&
-      stop.sameAdvance === true && stop.advanceDone === true && stop.termination === 'StopAsyncIteration' &&
-      stop.rowsYielded === 0 && stop.delivery === 'not_found' && stop.scopeRetired === true &&
-      stop.carrierReleased === true && stop.originalStatus === 'succeeded'),
+    hash.cancellingBefore === 0 && hash.cancellingAfter === 1 &&
+    hash.sameAdvance === true && hash.advanceDone === true && hash.termination === 'StopAsyncIteration' &&
+    hash.rowsYielded === 0 && hash.delivery === 'not_found' && hash.scopeRetired === true &&
+    hash.carrierReleased === true && hash.originalStatus === 'succeeded',
   'Python Saved cancellation contradicts original stop, delivery or cleanup evidence');
   verifyPythonSavedTruncation(boundary, successful, observed);
   const configuration = verifyPythonMissingConfiguration(boundary, [{s: expected}]);
@@ -151,7 +151,7 @@ function verifyPythonSavedTruncation(boundary: SavedBoundary, successful: readon
   const stopped = delivery?.attempt;
   const record = delivery?.record;
   const run = boundary.originalRun.runDefinitionCid;
-  const children = ['response', 'file', 'chunk', 'input', 'output', 'clock', 'stream', 'saved'];
+  const children = ['response', 'file', 'chunk', 'input', 'output', 'operation', 'stream', 'saved'];
   requireValue(refusal?.code === 'IncompleteResultStream' && refusal.rows === 0 &&
     offer?.sourceBytes === 16384 && offer.sourceEof === false &&
     integer(offer.prefixBytes) && offer.prefixBytes <= offer.sourceBytes && integer(offer.output) && offer.output > 0 &&
@@ -182,7 +182,7 @@ function verifyPythonMissingConfiguration(boundary: SavedBoundary, expected: unk
   const chain = [['LocalProductCleanupPending', null], ['LocalInstallationCleanupPending', null],
     ['LocalOriginalAcquisitionError', null], ['FileNotFoundError', 2]];
   const ports = ['bootstrapReservation', 'bootstrapProduction', 'hostBinding', 'submissionAuthority',
-    'issueEpoch', 'readGrant', 'keyGeneration'];
+    'issueEpoch', 'readGrantPreparation', 'keyGeneration'];
   requireValue(configuration?.path === original && configuration.code === 'LocalClientInitializationCleanupPending' &&
     isDeepStrictEqual(configuration.originalChain, chain) && configuration.failedReopenClose === true &&
     isDeepStrictEqual(calls, Object.fromEntries(ports.map(name => [name, 0]))),
@@ -202,7 +202,7 @@ function verifyPythonMissingConfiguration(boundary: SavedBoundary, expected: unk
   requireValue(isDeepStrictEqual(configuration.savedRun, boundary.originalRun) &&
     isDeepStrictEqual(configuration.rows, expected) && configuration.savedClose === true,
   'Missing original Python Saved read after configuration restoration');
-  return {case: 'configuration-missing', outcome: 'rejected', regrants: calls?.readGrant, rekeys: calls?.keyGeneration};
+  return {case: 'configuration-missing', outcome: 'rejected', regrants: calls?.readGrantPreparation, rekeys: calls?.keyGeneration};
 }
 
 export function verifyPythonReopenBoundary(input: unknown, operation: string) {

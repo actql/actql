@@ -1,5 +1,7 @@
 # Positive navigation offset connection
 
+The reproduction commands for [identity-preimage-preparation.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-positive-navigation-offset-control/identity-preimage-preparation.mjs) refer to the linked historical revision.
+
 Source baseline: `195fc902a6041432190d9f84272d47ce4bb2622b`, independently
 confirmed as public main through the GitHub branch API. Ordinary SSH fetch
 failed with DNS resolution; the exact matching commit was already present in

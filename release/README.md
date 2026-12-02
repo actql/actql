@@ -41,6 +41,19 @@ normal prepack payload files, not a replacement for ActQL's own license. The
 lightweight SDK also retains its existing Standard Schema license. Updating
 the Core pin must update the matching upstream notice files together.
 
+## Prepare release tooling
+
+On a clean checkout, prepare the tooling from the repository root with the
+pinned Node version before using the release commands in this guide.
+
+```sh
+npm ci --ignore-scripts
+npm run build:typescript
+```
+
+This generates the `.mjs` entrypoints used in the Node, Native and Python release
+workflows below.
+
 The current epoch-bound installed Host deliberately refuses pre-Run delegated
 approval (`ACTQL_E_DELEGATION_UNAVAILABLE`). Release installation acceptance
 checks the typed refusal, original submission lookup after process restart and
@@ -401,11 +414,13 @@ Normal consumers keep their exact cohort and source checks. This mechanism
 is not formal registry publication or evidence of an installed E2E result.
 # Initial and continuing release preparation
 
-The common entry `node scripts/release.mjs plan <release-request.json>` validates
-an explicit candidate request without building, obtaining credentials, staging,
-uploading, creating tags or changing channels. `release-request.schema.json`
-describes its input; `release-policy.mjs` checks the cross-field rules. No real
-release request or version is selected by the synthetic test fixtures.
+After [preparing the release tooling](#prepare-release-tooling), run
+`node scripts/release.mjs plan <release-request.json>` to validate an explicit
+candidate request without building release artifacts, obtaining credentials,
+staging, uploading, creating tags or changing channels.
+`release-request.schema.json` describes its input; `release-policy.mjs` checks
+the cross-field rules. The synthetic test fixtures select no real release
+request or version.
 
 The initial allowed package line is `0.0`. Complete final, alpha, beta and RC
 versions are explicit inputs; no patch/minor/major bump or next-version update

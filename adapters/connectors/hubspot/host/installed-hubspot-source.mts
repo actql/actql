@@ -43,7 +43,7 @@ export type HubSpotReadCommon = Readonly<{
     maxColumns: number, maxSelectedUnits: number, maxDeclarationBytes: number, maxDeclarationNodes: number,
     maxDeclarationDepth: number): unknown;
 }>;
-type CapacityMethods = Readonly<{
+export type HubSpotReadCapacityMethods = Readonly<{
   clientProgramHubSpotMetadataIdentityCapacity(objects: number, bodyUnits: bigint, stringUnits: bigint): unknown;
   clientProgramHubSpotReadTargetCapacity(objects: number, targetFields: bigint): unknown;
   clientProgramHubSpotReadSequenceBounds(maxRequests: number, maxResponseBytes: number, originUnits: number,
@@ -308,7 +308,7 @@ export async function loadInstalledHubSpotSource(profile: unknown, {moon, provid
     const method = Object.getOwnPropertyDescriptor(moon, name);
     if (!method || !Object.hasOwn(method, 'value') || typeof method.value !== 'function') fail('HubSpotSourceConstructionUnavailable');
     return [name, (...args: unknown[]) => Reflect.apply(method.value, moon, args)];
-  }))) as CapacityMethods;
+  }))) as HubSpotReadCapacityMethods;
   const {installed, siteProfile, catalogs, declared, metadataCid} =
     await prepareHubSpotMaterials(profile, {moon, providerMoon: provider, construction}, ({views, ...materials}) => {
       const {objects, bodyUnits, stringUnits} = materials.identityExtent;

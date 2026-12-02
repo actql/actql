@@ -80,12 +80,16 @@ function fixture() {
 // counts describe these actual bodies, not product timing or physical reads.
 function openSequenceContracts(f) {
   const methods = [], blocks = [];
+  const declares = (statement, names) => statement.type === 'VariableDeclaration' &&
+    statement.declarations.some(declaration => names.includes(declaration.id.name));
+  const sequenceBindings = ['registryWire', 'sequenceContracts'];
+  const snapshotBinding = ['snapshotDirectory'];
   function walk(node) {
     if (node === null || typeof node !== 'object') return;
     if (node.type === 'Property' && node.key.name === 'readSequenceContracts') methods.push(node.value);
-    if (node.type === 'BlockStatement' && node.body.some(statement =>
-      statement.type === 'VariableDeclaration' && statement.declarations.some(declaration =>
-        ['registryWire', 'sequenceContracts'].includes(declaration.id.name)))) blocks.push(node);
+    if (node.type === 'BlockStatement' &&
+        node.body.some(statement => declares(statement, sequenceBindings)) &&
+        node.body.some(statement => declares(statement, snapshotBinding))) blocks.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(walk);
       else if (value !== null && typeof value === 'object') walk(value);
@@ -94,11 +98,10 @@ function openSequenceContracts(f) {
   walk(ast);
   assert.equal(methods.length, 1); assert.equal(blocks.length, 1);
   const method = methods[0], block = blocks[0];
-  const start = block.body.findIndex(statement => statement.type === 'VariableDeclaration' &&
-    statement.declarations.some(declaration => ['registryWire', 'sequenceContracts'].includes(declaration.id.name)));
-  const end = block.body.findIndex((statement, index) => index > start &&
-    statement.type === 'ExpressionStatement' && statement.expression.type === 'AwaitExpression' &&
-    statement.expression.argument.callee.name === 'mkdir');
+  // The legacy handoff supplies the snapshot setup with these bindings.
+  // Its physical directory opens later inside the separate factory.
+  const start = block.body.findIndex(statement => declares(statement, sequenceBindings));
+  const end = block.body.findIndex(statement => declares(statement, snapshotBinding));
   assert.ok(start >= 0 && end > start);
   const prepare = actual('prepareInstalledSequenceContractOriginal', f.ports);
   const read = new Function('prepareInstalledSequenceContractOriginal', 'originals',

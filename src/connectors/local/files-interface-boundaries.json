@@ -358,11 +358,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-content.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-content.test.mts",
                 "anchor": "test('Local Content"
               }
             ]
@@ -458,15 +458,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-content.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-content.test.mts",
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "observes exact payload content without returning bytes and fences the same name until close"
               }
             ]
@@ -1276,7 +1276,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-content.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-content.test.mts",
                 "anchor": "test('Local Content"
               },
               {
@@ -1296,15 +1296,15 @@
                 "anchor": "test('Local keyed cleanup preserves an original thrown undefined before typed retirement'"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "Local concurrent closes await the same original external cleanup without releasing twice"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "shared native Source never retires Core rows before original external cleanup acknowledgment"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "timed original Local wrapper forwards the same Host invocation constructor without invoking it"
               },
               {
@@ -1581,7 +1581,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-content.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-content.test.mts",
                 "anchor": "test('Local Content"
               },
               {
@@ -1589,15 +1589,15 @@
                 "anchor": "actual Local listing and Content defaults"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "Local concurrent closes await the same original external cleanup without releasing twice"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "shared native Source never retires Core rows before original external cleanup acknowledgment"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "timed original Local wrapper forwards the same Host invocation constructor without invoking it"
               },
               {
@@ -2145,7 +2145,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-content.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-content.test.mts",
                 "anchor": "test('Local Content"
               },
               {
@@ -2165,15 +2165,15 @@
                 "anchor": "test('Local keyed cleanup preserves an original thrown undefined before typed retirement'"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "Local concurrent closes await the same original external cleanup without releasing twice"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "shared native Source never retires Core rows before original external cleanup acknowledgment"
               },
               {
-                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mjs",
+                "path": "adapters/connectors/local/host/installed-project-files-managed.test.mts",
                 "anchor": "timed original Local wrapper forwards the same Host invocation constructor without invoking it"
               },
               {
@@ -3101,15 +3101,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/host/local-file-store-driver.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-driver.test.mts",
                 "anchor": "test('Local STORE recovered request connects"
               },
               {
-                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mts",
                 "anchor": "test('actual Local STORE selection reaches its same command Owner without UPDATE substitution'"
               },
               {
-                "path": "adapters/connectors/local/host/local-file-store-driver.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-driver.test.mts",
                 "anchor": "test('Local STORE projects a Command outcome admitted by actual Common without a provider action'"
               },
               {
@@ -3392,7 +3392,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mts",
                 "anchor": "test('actual Local STORE declaration retains"
               },
               {
@@ -3486,7 +3486,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mts",
                 "anchor": "test('actual Local STORE declaration retains"
               }
             ]
@@ -4035,7 +4035,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('actual Local write child defers acquisition"
               }
             ]
@@ -4139,7 +4139,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('actual Local write child defers acquisition"
               }
             ]
@@ -4243,7 +4243,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('actual Local write child defers acquisition"
               }
             ]
@@ -4449,7 +4449,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('actual Local stored Content writes original Store pieces"
               }
             ]
@@ -4553,7 +4553,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('actual Local stored Content writes original Store pieces"
               }
             ]
@@ -4723,11 +4723,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/host/local-file-store-plan.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-plan.test.mts",
                 "anchor": "test('Local STORE recipe consumes actual constructor bounds in distinct original occurrences'"
               },
               {
-                "path": "adapters/connectors/local/host/local-file-store-plan.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-plan.test.mts",
                 "anchor": "test('closed saved codec preserves the generic composed owner control allowance'"
               }
             ]
@@ -4798,7 +4798,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/host/local-file-store-plan.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-plan.test.mts",
                 "anchor": "test("
               }
             ]
@@ -5307,11 +5307,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "opens one confined payload file and preserves its owned bytes across close"
               },
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "losing the final-name reply keeps the same physical carrier without linking again"
               }
             ]
@@ -5483,7 +5483,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "observes exact payload content without returning bytes and fences the same name until close"
               }
             ]

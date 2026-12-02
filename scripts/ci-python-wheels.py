@@ -427,13 +427,12 @@ def accept_installed_saved(run, consumer: Path, destination: Path,
 
     continued = observed('installed-saved-continuation', continuation,
                          [work / 'continuation-state', '--installed-continuation', source], work)
-    core, hashed = (continued.get(name) for name in ('core_cancellation', 'hash_cancellation'))
+    hashed = continued.get('hash_cancellation')
     reads = continued.get('successful_reads')
     if (continued.get('first_close') is not True or continued.get('rows') != 1
-            or not core or core[-1].get('phase') != 'core'
             or not hashed or hashed[-1].get('phase') != 'hash'
             or type(reads) is not list or len(reads) != 2
-            or any(type(read.get('core_turns')) is not int or read['core_turns'] < 2 for read in reads)):
+            or any(type(read.get('core_turns')) is not int or read['core_turns'] != 0 for read in reads)):
         raise ValueError('Incomplete installed Saved suspension, cancellation or successful reads')
 
     warm = observed('installed-saved-fuel-warm', continuation,
@@ -444,16 +443,16 @@ def accept_installed_saved(run, consumer: Path, destination: Path,
                        [fuel, source], fuel)
     injections = stopped.get('injections')
     if type(injections) is not list or len(injections) != 1 or type(injections[0]) is not dict:
-        raise ValueError('Missing one actual Saved fuel injection under current')
+        raise ValueError('Missing one actual Saved fuel injection after its evidence copy')
     injection = injections[0]
     if (type(injection.get('before')) is not int or injection['before'] <= 0
             or type(injection.get('after')) is not int or injection['after'] != 0
             or type(injection.get('ticket')) is not int or injection['ticket'] <= 0
             or type(injection.get('operation')) is not int or injection['operation'] <= 0
-            or type(injection.get('actualJournalReadStatus')) is not int or injection['actualJournalReadStatus'] != 0
+            or type(injection.get('actualEvidenceBytes')) is not int or injection['actualEvidenceBytes'] != 237
             or type(injection.get('currentOperation')) is not int
             or injection['currentOperation'] != injection['operation']):
-        raise ValueError('Missing one actual Saved fuel injection under current')
+        raise ValueError('Missing one actual Saved fuel injection after its evidence copy')
     trap_code = stopped.get('originalTrapCode')
     out_of_fuel_code = stopped.get('outOfFuelTrapCode')
     if (stopped.get('passed') is not True or stopped.get('cases') != 1

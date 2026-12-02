@@ -26,7 +26,8 @@ import {createPublicationValidationControls} from './runtime-publication-validat
 import {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
 import {createInferOriginalReadControls} from './runtime-infer-original-read-control.mjs';
 import {createModelPreparationControls} from './runtime-model-preparation-control.mjs';
-import {createEffectPreparationControls} from './runtime-effect-preparation-control.mjs';
+import {createEffectPreparationControls, preparedLocalResultRetentionWire,
+  type PreparedLocalResultRetentionBody} from './runtime-effect-preparation-control.mjs';
 import {createEffectUnitResultControls} from './runtime-effect-unit-result-control.mjs';
 import {createEffectArtifactControls} from './runtime-effect-artifact-control.mjs';
 import {createEffectRecoveryControls} from './runtime-effect-recovery-control.mjs';
@@ -893,11 +894,16 @@ function publicationControl(moon: RuntimeBindings) {
       const value = Reflect.apply(describeExecutionFailure, moon, [cause]);
       return typeof value === 'string' ? value : undefined;
     },
-    seal(name: string, bodyWire: string, limits: WireLimits) {
+    seal(name: string, bodyWire: string | PreparedLocalResultRetentionBody, limits: WireLimits) {
       limits = captureContractLimits(limits, 'publication contract');
+      if (typeof bodyWire !== 'string' && (name !== 'result_retention_policy' ||
+          bodyWire?.kind !== 'prepared_local_result_retention')) {
+        throw new TypeError('InvalidPreparedLocalResultRetention');
+      }
+      const wire = typeof bodyWire === 'string' ? bodyWire : preparedLocalResultRetentionWire(moon, bodyWire);
       return inspect(checked(moon.strategyPublicationSeal(
         name,
-        bodyWire,
+        wire,
         limits.maxWireBytes,
         limits.maxNodes,
         limits.maxDepth,
@@ -1269,8 +1275,9 @@ function publicationControl(moon: RuntimeBindings) {
       model?: Readonly<{material: object; prepared: unknown; request: unknown}>,
     ): Value {
       const value = compiledRunTokens.get(compiled);
-      if (compiled.kind !== (model === undefined ? 'values' : 'infer') ||
-          typeof value !== 'object' || value === null) {
+      const eligible = model === undefined ? compiled.kind === 'values' || compiled.kind === 'tasks'
+        : compiled.kind === 'infer';
+      if (!eligible || typeof value !== 'object' || value === null) {
         throw new TypeError(model === undefined ? 'Foreign Client Values compiled Run' : 'Foreign Client Model compiled Run');
       }
       const modelCompilation = model === undefined ? undefined :

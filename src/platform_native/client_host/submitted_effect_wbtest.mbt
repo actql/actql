@@ -31,12 +31,10 @@ test "Native original Effect Submission is admitted without reserving or startin
   assert_false(before.dispatch_reserved)
   assert_false(before.physical_start_claimed)
   assert_true(before.checkpoint is None)
-  guard before.run_observation_originals is Some(observation_wire) else {
+  guard before.observation_original is Some(stored_observation) else {
     fail("original Effect admission omitted observation originals")
   }
-  let observation = read_native_run_observation_originals(
-    observation_wire, definition,
-  ).unwrap()
+  let observation = stored_observation.observation
   assert_eq(
     @publication.run_evidence_value_json(observation.prepared()),
     @publication.run_evidence_value_json(

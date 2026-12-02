@@ -29,10 +29,22 @@ class CancellationStopInterestTests(unittest.TestCase):
         host._publication_preflights, host._publishers = [preflight], [publisher]
         host._runs = SimpleNamespace(_run=lambda value: self.assertIs(value, run),
                                      _compute=lambda value: self.assertIs(value, compute))
-        current, projection, source = object(), object(), object()
+        current = SimpleNamespace(handle=82)
+        publication_current = SimpleNamespace(handle=83)
+        source = object()
         events = []
         callbacks = SimpleNamespace(failure=None)
-        binding = SimpleNamespace(inspect=lambda callback: callback(current))
+
+        def inspect(callback, *, _sample_stamp=False, _closed_read=False):
+            self.assertFalse(_sample_stamp)
+            self.assertFalse(_closed_read)
+            return callback(current)
+
+        def inspect_publication(callback):
+            self.assertTrue(core._lock._is_owned())
+            return callback(publication_current)
+
+        binding = SimpleNamespace(inspect=inspect, inspect_publication_observation=inspect_publication)
         installation = SimpleNamespace(_store=object(), _epoch=object(), binding=binding)
         host._active = lambda: installation
         host._checked_original_read = lambda entered, operation: operation()
@@ -50,8 +62,18 @@ class CancellationStopInterestTests(unittest.TestCase):
         body = {'connection': _LOCAL_SELECTION, 'ref': reference,
                 'cancelId': 'cancel-original', 'expectedRevision': 19, 'attemptRef': attempt}
         core.reserve_submission_projection = lambda *args, **kwargs: projection
-        core.produce_cancellation_append = lambda value, entered: events.append('produce')
-        core.read_cancellation_append = lambda value, entered: packet
+        def produce(value, entered):
+            self.assertIs(value, projection)
+            self.assertIs(entered, publication_current)
+            events.append('produce')
+
+        def read(value, entered):
+            self.assertIs(value, projection)
+            self.assertIs(entered, publication_current)
+            return packet
+
+        core.produce_cancellation_append = produce
+        core.read_cancellation_append = read
 
         def confirm(value, entered, **options):
             self.assertTrue(core._lock._is_owned())
@@ -76,7 +98,6 @@ class CancellationStopInterestTests(unittest.TestCase):
         # Opaque scalar/current ports are intentionally not actual constructor
         # or authority evidence. The production shim/caller remain imported.
         projection = SimpleNamespace(handle=91, ticket=92)
-        current = SimpleNamespace(handle=82)
         core._call = scalar
         core.cancellation_stop_interest = MethodType(LocalCore.cancellation_stop_interest, core)
         original = _OriginalExecution(host, run, reference=object())

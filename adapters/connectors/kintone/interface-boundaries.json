@@ -1007,7 +1007,7 @@
                 "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mts",
                 "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
               },
               {
@@ -1015,7 +1015,7 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               }
             ]
@@ -1144,7 +1144,7 @@
                 "anchor": "kintone before projection retains the exact original API ID and revision guard"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-preview.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-preview.test.mts",
                 "anchor": "actual original before refuses equal foreign Form, incomplete selection and missing output bound"
               },
               {
@@ -4800,7 +4800,7 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               },
               {
@@ -4812,7 +4812,7 @@
                 "anchor": "DELETE response projection requires the retained original target observation"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "kintone DELETE recipe binds all reads, finalization and the distinct DELETE child"
               }
             ]
@@ -4974,7 +4974,7 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               },
               {
@@ -4986,7 +4986,7 @@
                 "anchor": "DELETE response projection requires the retained original target observation"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "kintone DELETE recipe binds all reads, finalization and the distinct DELETE child"
               }
             ]
@@ -9351,11 +9351,11 @@
                 "anchor": "UPDATE verification:"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mts",
                 "anchor": "kintone DELETE driver keeps the original reads and issues one conditional write under its exact grant"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-key-upsert-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-key-upsert-request.test.mts",
                 "anchor": "keyed UPSERT driver uses only the original scoped"
               }
             ]
@@ -9963,7 +9963,7 @@
                 "anchor": "Installation verification:"
               },
               {
-                "path": "adapters/connectors/kintone/test/installed-kintone-effect.actual.test.mjs",
+                "path": "adapters/connectors/kintone/test/installed-kintone-effect.actual.test.mts",
                 "anchor": "standard kintone DELETE installs the exact guarded Mapping and closes without any provider call"
               }
             ]
@@ -10185,7 +10185,7 @@
                 "anchor": "Installation verification:"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "kintone DELETE recipe binds all reads, finalization and the distinct DELETE child"
               }
             ]
@@ -10305,7 +10305,7 @@
                 "anchor": "Installation verification:"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "kintone DELETE recipe binds all reads, finalization and the distinct DELETE child"
               }
             ]
@@ -10620,11 +10620,11 @@
                 "anchor": "- The compiled-runtime controls verify exact selector"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-request.test.mts",
                 "anchor": "DELETE recovery reprojects only the original bounded target bytes and conditional request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-outcome.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-outcome.test.mts",
                 "anchor": "row Effect DELETE response uses the retained target and exact approved Preview after restore"
               }
             ]
@@ -10728,7 +10728,7 @@
                 "anchor": "kintone DELETE construction charges the original target once and keeps form scratch temporary"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "kintone DELETE recipe binds all reads, finalization and the distinct DELETE child"
               }
             ]
@@ -11252,7 +11252,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/kintone/test/kintone-key-upsert-request.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-key-upsert-request.test.mts",
                 "anchor": "keyed UPSERT refuses unstable Form, incomplete absence and a rehashed opposite saved branch"
               }
             ]
