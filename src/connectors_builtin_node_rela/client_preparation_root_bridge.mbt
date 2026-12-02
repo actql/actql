@@ -283,7 +283,7 @@ pub fn client_program_prepare_request_model_capture_module(
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  let result = @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -300,8 +300,13 @@ pub fn client_program_prepare_request_model_capture_module(
     installed_client_family_provider_count(),
     installed_client_family_providers,
     query_time~,
-  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
-  ClientNodeReply(result)
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
