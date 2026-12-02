@@ -400,12 +400,12 @@ pub fn[I, P] begin_effect_program_check_preparation(
 ///|
 fn[I, P] current_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  guard owner.input is Some(input) else { return Err(WrongPhase) }
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  guard owner.input is Some(input) else { raise WrongPhase }
   match
     @resources.check_working_preparation_capacity_current(owner.capacity, input) {
-    Err(issue) => Err(Capacity(issue))
-    Ok(_) => Ok(())
+    Err(issue) => raise Capacity(issue)
+    Ok(_) => ()
   }
 }
 

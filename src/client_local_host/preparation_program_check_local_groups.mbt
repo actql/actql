@@ -119,10 +119,7 @@ fn[I, P] prepare_program_check_source_local_groups_owned(
     owner.phase = Failed
     raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent.to_int64()) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent.to_int64())
   match phase {
     RegistrationLocal => {
       owner.environment_scratch = Some(

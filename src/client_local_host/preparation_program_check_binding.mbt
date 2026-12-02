@@ -290,7 +290,9 @@ pub fn[I, P] take_program_check_input(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let current = current_program_check_preparation(owner)
+  let current = Ok(current_program_check_preparation(owner)) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   match current {
     Err(issue) => return Err(issue)

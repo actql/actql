@@ -25,10 +25,7 @@ fn[I, P] prepare_program_check_registry_owned(
   prelude : @checked.ParsedCheckPrelude,
 ) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == PreludePrepared {
-    match current_program_check_preparation(owner) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    current_program_check_preparation(owner)
     let work = match
       @resources.begin_preparation_phase_work64(
         owner.capacity,
@@ -178,7 +175,12 @@ pub fn[I, P] take_program_check_registry(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let current = current_program_check_preparation(owner)
+  let current = try {
+    current_program_check_preparation(owner)
+    Ok(())
+  } catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   match current {
     Err(issue) => return Err(issue)

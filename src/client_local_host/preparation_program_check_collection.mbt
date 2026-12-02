@@ -90,10 +90,7 @@ fn[I, P] inspect_program_check_source_collection_owned(
     owner.phase = Failed
     raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent)
   owner.environment_scratch = Some(
     program_source_collection_metadata_peak_bytes -
     program_source_collection_metadata_retained_bytes,
@@ -197,15 +194,11 @@ fn[I, P] prepare_program_check_source_collection_owned(
   }
   owner.work = Some(work)
   let phase = @context.advance_source_registration(read)
-  match
-    finish_program_check_source_work(
-      owner,
-      work,
-      @context.source_registration_collection_work(read).to_int64(),
-    ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(
+    owner,
+    work,
+    @context.source_registration_collection_work(read).to_int64(),
+  )
   match phase {
     RegistrationSelect => {
       owner.environment_scratch = Some(
@@ -232,21 +225,21 @@ fn[I, P] finish_program_check_source_work(
   owner : ClientProgramCheckPreparation[I, P],
   work : @resources.PreparationPhaseWork64,
   amount : Int64,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   let charged = @resources.spend_preparation_phase_work64(work, amount)
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      Err(Work(issue))
+      raise Work(issue)
     }
-    Ok(_) => Ok(())
+    Ok(_) => ()
   }
 }
 

@@ -94,10 +94,7 @@ fn[I, P] inspect_program_check_source_local_index_owned(
     owner.phase = Failed
     raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent)
   owner.environment_scratch = Some(
     program_source_local_index_metadata_peak_bytes -
     program_source_local_index_metadata_retained_bytes,
@@ -205,10 +202,7 @@ fn[I, P] prepare_program_check_source_local_index_owned(
     owner.phase = Failed
     raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, usage.work.to_int64()) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, usage.work.to_int64())
   match phase {
     RegistrationLocal => {
       owner.environment_scratch = Some(

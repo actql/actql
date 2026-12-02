@@ -48,12 +48,10 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
   input : I,
   context : @context.SourceViewContextInput,
 ) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  match
-    grow_program_check_source_body(
-      owner, input, program_topology_entry_peak_bytes,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  grow_program_check_source_body(
+    owner, input, program_topology_entry_peak_bytes,
+  ) catch {
+    issue => return Err(issue)
   }
   guard @context.sourceview_context_topology_entry_work_bound(context)
     is Some(bound) else {
@@ -87,9 +85,8 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
     owner.phase = SourceTopologyEntryFailed
     return Err(WrongPhase)
   }
-  match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  finish_program_check_source_work(owner, work, spent) catch {
+    issue => return Err(issue)
   }
   owner.environment_scratch = Some(program_context_input_driver_bytes)
   owner.phase = SourceTopologyEntryPrepared

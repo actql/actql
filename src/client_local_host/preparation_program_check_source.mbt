@@ -166,7 +166,12 @@ pub fn[I, P] take_program_check_source_registration(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let current = current_program_check_preparation(owner)
+  let current = try {
+    current_program_check_preparation(owner)
+    Ok(())
+  } catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   match current {
     Err(issue) => return Err(issue)

@@ -101,13 +101,9 @@ fn[I, P] inspect_program_check_context_input_owned(
   original : @checked.ParsedSourceRegistration,
 ) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceContextInputInitial {
-    match
-      grow_program_check_source_body(
-        owner, input, program_context_input_inspection_bytes,
-      ) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    grow_program_check_source_body(
+      owner, input, program_context_input_inspection_bytes,
+    )
     let read = @checked.parsed_source_registration_read(original)
     guard @context.source_registration_context_input_inspection_bound(read)
       is Some(bound) else {
@@ -133,10 +129,7 @@ fn[I, P] inspect_program_check_context_input_owned(
       owner.phase = Failed
       raise WrongPhase
     }
-    match finish_program_check_source_work(owner, work, g.inspection_work) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    finish_program_check_source_work(owner, work, g.inspection_work)
     owner.environment_scratch = Some(
       program_context_input_inspection_bytes -
       program_context_input_inspection_retained_bytes,
@@ -144,10 +137,8 @@ fn[I, P] inspect_program_check_context_input_owned(
     owner.phase = SourceContextInputInspected
   }
   if owner.phase == SourceContextInputInspected {
-    match reconcile_program_check_source_body_metadata(owner, input) {
-      Err(issue) => raise issue
-      Ok(_) => owner.phase = SourceContextInputRetained
-    }
+    reconcile_program_check_source_body_metadata(owner, input)
+    owner.phase = SourceContextInputRetained
   }
 }
 
@@ -213,10 +204,7 @@ fn[I, P] prepare_program_check_source_context_input_owned(
 ) -> Unit raise ClientProgramCheckPreparationIssue {
   quote_program_check_context_input(owner, original)
   let (peak, held) = owner.source_body_quote.unwrap()
-  match grow_program_check_source_body(owner, input, peak) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  grow_program_check_source_body(owner, input, peak)
   guard @checked.parsed_source_context_input_work_bound(original) is Some(bound) else {
     owner.phase = Failed
     raise WrongPhase
@@ -243,15 +231,11 @@ fn[I, P] prepare_program_check_source_context_input_owned(
       raise SourceRegistration(issue)
     }
   }
-  match
-    finish_program_check_source_work(
-      owner,
-      work,
-      @context.sourceview_context_input_work(value).to_int64(),
-    ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(
+    owner,
+    work,
+    @context.sourceview_context_input_work(value).to_int64(),
+  )
   owner.environment_scratch = Some(
     peak - held + program_context_input_quote_bytes,
   )

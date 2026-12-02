@@ -62,13 +62,10 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
   read : @context.SourceRegistrationRead,
 ) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalTailInitial {
-    match
-      grow_program_check_source_body(
-        owner, input, program_source_local_tail_quote_bytes,
-      ) {
-      Err(issue) => raise issue
-      Ok(_) => owner.phase = SourceLocalTailQuoted
-    }
+    grow_program_check_source_body(
+      owner, input, program_source_local_tail_quote_bytes,
+    )
+    owner.phase = SourceLocalTailQuoted
   }
   if owner.phase == SourceLocalTailQuoted {
     if owner.source_body_quote is None {
@@ -88,10 +85,7 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
       owner.source_body_quote = Some((peak, held))
     }
     let (peak, held) = owner.source_body_quote.unwrap()
-    match grow_program_check_source_body(owner, input, peak) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    grow_program_check_source_body(owner, input, peak)
     guard @context.source_registration_local_tail_inspection_bound(read)
       is Some(bound) else {
       owner.phase = Failed
@@ -118,20 +112,14 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
       owner.phase = Failed
       raise Overflow
     }
-    match
-      finish_program_check_source_work(owner, work, inventory.inspection_work) {
-      Err(issue) => raise issue
-      Ok(_) => ()
-    }
+    finish_program_check_source_work(owner, work, inventory.inspection_work)
     owner.environment_scratch = Some(peak - held)
     owner.source_body_quote = None
     owner.phase = SourceLocalTailInspected
   }
   if owner.phase == SourceLocalTailInspected {
-    match reconcile_program_check_source_body_metadata(owner, input) {
-      Err(issue) => raise issue
-      Ok(_) => owner.phase = SourceLocalTailRetained
-    }
+    reconcile_program_check_source_body_metadata(owner, input)
+    owner.phase = SourceLocalTailRetained
   }
 }
 
@@ -196,10 +184,7 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
 ) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   quote_program_check_local_tail_body(owner, read)
   let (peak, held) = owner.source_body_quote.unwrap()
-  match grow_program_check_source_body(owner, input, peak) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  grow_program_check_source_body(owner, input, peak)
   guard @context.source_registration_local_tail_work_bound(read) is Some(bound) else {
     owner.phase = Failed
     raise WrongPhase

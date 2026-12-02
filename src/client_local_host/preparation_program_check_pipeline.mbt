@@ -113,14 +113,12 @@ fn[I, P] prepare_program_check_source_pipeline_owned(
   }
   owner.work = Some(work)
   let phase = @context.advance_source_registration(read)
-  match
-    finish_program_check_source_work(
-      owner,
-      work,
-      @context.source_registration_pipeline_work(read).to_int64(),
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  finish_program_check_source_work(
+    owner,
+    work,
+    @context.source_registration_pipeline_work(read).to_int64(),
+  ) catch {
+    issue => return Err(issue)
   }
   match phase {
     RegistrationLocal => {

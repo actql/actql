@@ -122,10 +122,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     owner.phase = Failed
     raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent)
   owner.environment_scratch = Some(
     program_source_snapshot_reference_peak_bytes -
     program_source_snapshot_reference_retained_bytes,
