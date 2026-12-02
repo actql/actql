@@ -154,7 +154,7 @@ pub fn client_program_installed_table_construction_inventory(
 #export_name("clientProgramComposeInstalledSourceConstructionCapacity")
 pub fn client_program_compose_installed_source_construction_capacity(
   original : @execution.ExecutionCapacity,
-  providers : Array[@execution.ExecutionCapacity?],
+  providers : FixedArray[@execution.ExecutionCapacity?],
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
   // Native constructor quotes return this original Option. Consume it in
   // typed Core; the Host forwards it unchanged and never guesses/reboxes its
