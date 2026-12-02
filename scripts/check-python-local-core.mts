@@ -93,8 +93,9 @@ if(process.argv.includes('--build-and-consume')){
     'generate-local-duckdb-binding.py'])run(python,['scripts/'+generator,'--check']);
   const source=run('git',['rev-parse','HEAD']);
   const target=join(root,'_build/python-local-core/wasm');
-  run('moon',['build','--target','wasm','--release','src/client_host_wasm','--target-dir',target],120000);
-  const built=join(target,'wasm/release/build/client_host_wasm/client_host_wasm.wasm');
+  const portablePackage='client_host_wasm/export/client_host_wasm';
+  run('moon',['build','--target','wasm','--release',`src/${portablePackage}`,'--target-dir',target],120000);
+  const built=join(target,'wasm/release/build',portablePackage,'client_host_wasm.wasm');
   const digest=createHash('sha256').update(await readFile(built)).digest('hex');
   const receipt=join(root,'_build/python-local-core/artifacts',source);
   await mkdir(receipt,{recursive:true});
