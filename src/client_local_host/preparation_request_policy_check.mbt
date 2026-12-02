@@ -53,9 +53,13 @@ pub fn[I] supplement_request_computation_policies(
   child.busy = true
   preparation_module_call(
     () => {
-      let result = supplement_request_computation_policies_owned(
-        owner, input, child, arguments, environment, evidence, count,
-      )
+      let result = Ok(
+        supplement_request_computation_policies_owned(
+          owner, input, child, arguments, environment, evidence, count,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
       if result is Err(_) {
         // A selected failed supplement cannot compile the earlier verdict as
         // if its required Host policy step had succeeded. Cleanup keeps the
@@ -84,7 +88,7 @@ fn[I] supplement_request_computation_policies_owned(
   environment : @checked.CheckEnvironment,
   evidence : Array[@checked.HostRequestValuePolicyEvidence],
   count : Int,
-) -> Result[@checked.CheckEnvironment, ClientRequestTerminalIssue] {
+) -> @checked.CheckEnvironment raise ClientRequestTerminalIssue {
   // Only the input-sized copied proof references need another collection
   // extent. Fixed Environment/control frames use the existing trusted Host
   // overhead included by program_check_data_extent_cost below.
@@ -96,20 +100,20 @@ fn[I] supplement_request_computation_policies_owned(
     program_check_data_extent_cost(data) is Some(semantic_bytes) &&
     @execution.checked_preparation_add_product(copy_bytes, semantic_bytes, 1L)
     is Some(bytes) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(extents) => extents
   }
   guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   // Imported currentness may reenter; preserve exact ownership and the funded
@@ -120,7 +124,7 @@ fn[I] supplement_request_computation_policies_owned(
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     evidence.length() == count else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let selected = @checked.checking_environment_with_request_value_policies(
     environment, evidence,
@@ -129,7 +133,7 @@ fn[I] supplement_request_computation_policies_owned(
   // policy construction. Add that envelope while all old facts are retained;
   // no source inspection, Catalog admission, topology or checker replay occurs.
   guard data.semantic_work >= 0L && data.semantic_work <= 2147483647L else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   let limits = {
     ..arguments.limits.compilation,
@@ -142,7 +146,7 @@ fn[I] supplement_request_computation_policies_owned(
       @resources.RequestValuePolicyCheck,
       data.semantic_work,
     ) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(work) => work
   }
   child.work = Some(work)
@@ -162,7 +166,7 @@ fn[I] supplement_request_computation_policies_owned(
     }
     None => {
       guard child.check_outcome is Some(@checked.Checked(original)) else {
-        return Err(Preparation(WrongPhase))
+        raise Preparation(WrongPhase)
       }
       let (result, spent, complete) = @checked.observe_supplement_checked_request_value_policies(
         original, evidence, limits,
@@ -183,19 +187,19 @@ fn[I] supplement_request_computation_policies_owned(
     spent.to_int64(),
   )
   match @resources.finish_preparation_phase_work64(work) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => child.work = None
   }
   match charged {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => ()
   }
   match result {
-    Err(issue) => Err(Preparation(ProgramCheck(issue)))
+    Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => {
       child.arguments = Some({ ..arguments, environment: selected, })
       owner.phase = ProgramCheck
-      Ok(selected)
+      selected
     }
   }
 }

@@ -1306,10 +1306,8 @@ fn[I] prepare_request_compilation_owned(
       // These actual callers issue their first compiled Run/Definition just
       // after receiving this artifact. Back that co-held metadata NOW, rather
       // than treating a raw TaskCompilation as constructor funding.
-      match
-        reserve_request_domain_run_metadata(owner, input, prepared, artifact) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_domain_run_metadata(owner, input, prepared, artifact) catch {
+        issue => return Err(issue)
       }
     }
   }
@@ -1326,7 +1324,7 @@ fn[I] reserve_request_domain_run_metadata(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   artifact : @publication_host.ClientRunCompilation,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -1339,16 +1337,16 @@ fn[I] reserve_request_domain_run_metadata(
     owner.program_invocation_quote is None &&
     request_query_time_invocation_extent(geometry)
     is Some((retained, execution)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, retained, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, execution, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.program_invocation_quote = Some((r, e))
   let result = @resources.reserve_working_preparation_phase(
@@ -1364,9 +1362,12 @@ fn[I] reserve_request_domain_run_metadata(
     owner.program_compilation is Some(same_artifact) &&
     physical_equal(same_artifact, artifact) &&
     owner.program_invocation_quote == Some((r, e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  result.map_err(issue => Preparation(Capacity(issue)))
+  match result {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|

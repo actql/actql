@@ -16,15 +16,13 @@ pub fn[I] reserve_request_whole_source_construction(
 ] {
   preparation_module_call(
     () => {
-      let (direct, sources) = match
-        reserve_request_whole_source_routes(owner, input, request) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
+      let (direct, sources) = reserve_request_whole_source_routes(
+        owner, input, request,
+      ) catch {
+        issue => return Err(issue)
       }
-      match
-        reserve_request_selected_whole_source_inputs(owner, input, sources) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
+        issue => return Err(issue)
       }
       Ok((direct, sources))
     },
@@ -38,9 +36,9 @@ fn[I] reserve_request_selected_whole_source_inputs(
   input : I,
   sources : Array[@sourceviews.SourceAcquisition],
   phase? : ClientRequestPreparationPhase = ProgramPlanReserved,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let mut bytes = 0L
   for source in sources {
@@ -48,20 +46,19 @@ fn[I] reserve_request_selected_whole_source_inputs(
       is Some(input_bytes) &&
       @execution.checked_preparation_add_product(bytes, input_bytes, 1L)
       is Some(next) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     bytes = next
   }
   match
     reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   // Keep the successful extent after the checked grow. Earlier construction
   // backing and pending physical cleanup remain with the same parent.
   owner.program_domain_quote = None
   owner.phase = phase
-  Ok(())
 }
 
 ///|
@@ -107,21 +104,17 @@ pub fn[I] prepare_request_file_source_inputs(
 ) -> Result[ClientRequestFileSourceInputs[I], ClientRequestFileSourceIssue] {
   preparation_module_call(
     () => {
-      let (direct, sources) = match
-        reserve_request_whole_source_routes(
-          owner,
-          input,
-          request,
-          select_query=true,
-        ) {
-        Err(issue) => return Err(FileSourceSelection(issue))
-        Ok(value) => value
+      let (direct, sources) = reserve_request_whole_source_routes(
+        owner,
+        input,
+        request,
+        select_query=true,
+      ) catch {
+        issue => return Err(FileSourceSelection(issue))
       }
       if !sources.is_empty() {
-        match
-          reserve_request_selected_whole_source_inputs(owner, input, sources) {
-          Err(issue) => return Err(FileWholeConstruction(issue))
-          Ok(_) => ()
+        reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
+          issue => return Err(FileWholeConstruction(issue))
         }
         if sources is [source] &&
           @environment.source_request_file_listing(
@@ -637,10 +630,10 @@ pub fn[I] reserve_request_portable_model_whole_file(
   }
   preparation_module_call(
     () => {
-      let sources = match
-        reserve_request_whole_source_routes(owner, input, request, phase~) {
-        Err(issue) => return Err(issue)
-        Ok((_, sources)) => sources
+      let (_, sources) = reserve_request_whole_source_routes(
+        owner, input, request, phase~,
+      ) catch {
+        issue => return Err(issue)
       }
       guard sources is [source] &&
         @environment.source_request_file_listing(
@@ -658,7 +651,10 @@ pub fn[I] reserve_request_portable_model_whole_file(
         input,
         sources,
         phase~,
-      ).map(_ => { owner, request, source, })
+      ) catch {
+        issue => return Err(issue)
+      }
+      Ok({ owner, request, source, })
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
@@ -905,24 +901,25 @@ pub fn[I] reserve_request_model_file_source_inputs(
   }
   preparation_module_call(
     () => {
-      let (direct, sources) = match
-        reserve_request_whole_source_routes(
-          owner,
-          input,
-          request,
-          select_query=true,
-          phase=ModelPlanReserved,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
+      let (direct, sources) = reserve_request_whole_source_routes(
+        owner,
+        input,
+        request,
+        select_query=true,
+        phase=ModelPlanReserved,
+      ) catch {
+        issue => return Err(issue)
       }
       if !sources.is_empty() {
-        return reserve_request_selected_whole_source_inputs(
+        reserve_request_selected_whole_source_inputs(
           owner,
           input,
           sources,
           phase=ModelPlanReserved,
-        ).map(_ => (direct, sources))
+        ) catch {
+          issue => return Err(issue)
+        }
+        return Ok((direct, sources))
       }
       // File Query retains declarations, rows, provider capacities and the
       // shared transport vector while the module makes its acquisitions.
@@ -970,26 +967,21 @@ pub fn[I] prepare_request_native_file_source_inputs(
 ] {
   preparation_module_call(
     () => {
-      let (direct, sources) = match
-        reserve_request_whole_source_routes(
-          owner,
-          input,
-          request,
-          select_query=true,
-        ) {
-        Err(issue) => return Err(NativeFileSourceSelection(issue))
-        Ok(value) => value
+      let (direct, sources) = reserve_request_whole_source_routes(
+        owner,
+        input,
+        request,
+        select_query=true,
+      ) catch {
+        issue => return Err(NativeFileSourceSelection(issue))
       }
       if !sources.is_empty() {
-        return reserve_request_selected_whole_source_inputs(
-            owner, input, sources,
-          )
-          .map(_ => {
-            ClientRequestNativeFileSourceInputs::WholeSourceInputs(
-              direct, sources,
-            )
-          })
-          .map_err(issue => NativeFileWholeConstruction(issue))
+        reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
+          issue => return Err(NativeFileWholeConstruction(issue))
+        }
+        return Ok(
+          ClientRequestNativeFileSourceInputs::WholeSourceInputs(direct, sources),
+        )
       }
       // The selector requires at least one original and refuses mixed routes.
       // No Whole Source original here therefore means every route was Query.
