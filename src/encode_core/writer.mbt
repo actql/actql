@@ -539,6 +539,14 @@ fn quoted(
 }
 
 ///|
+fn ascii_span_view(text : String, start : Int, end : Int) -> StringView {
+  guard start >= 0 && start <= end && end <= text.length() else {
+    abort("Invalid index for View")
+  }
+  text.unsafe_view(start~, end~)
+}
+
+///|
 // Only quoted() calls this with a checked printable-ASCII slice, at most 257
 // bytes. Measurement/hashing allocate no substring; text sinks append once.
 // The span is already validated ASCII. Use a bounds-only view so a malformed
@@ -560,14 +568,14 @@ fn ascii_span(
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, text, start, end)
     TextOutput(output) | WorkTextOutput(output, _) =>
-      output.write_view(text.view(start_offset=start, end_offset=end))
+      output.write_view(ascii_span_view(text, start, end))
     BufferedTextOutput(buffer) =>
-      buffer.text.write_view(text.view(start_offset=start, end_offset=end))
+      buffer.text.write_view(ascii_span_view(text, start, end))
     HashOutput(hash) | WorkHashOutput(hash, _) =>
       hash_ascii_range(w, hash, text, start, end)
     BufferedHashOutput(buffer) => {
       hash_ascii_range(w, buffer.hash, text, start, end)
-      buffer.text.write_view(text.view(start_offset=start, end_offset=end))
+      buffer.text.write_view(ascii_span_view(text, start, end))
     }
   }
 }
