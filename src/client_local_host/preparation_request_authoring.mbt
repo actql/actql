@@ -195,14 +195,18 @@ fn[I, O] prepare_request_authoring_in_capacity(
     }
     return result.unwrap_or_error()
   }
-  prepare_request_program_authoring_owned(owner, input, state, capacity) catch {
+  let result = try {
+    prepare_request_program_authoring_owned(owner, input, state, capacity)
+    state.result.unwrap()
+  } catch {
     issue => {
-      state.result = Some(Err(issue))
+      let failed = Err(issue)
+      state.result = Some(failed)
       ignore(finish_request_program_authoring_work(owner))
-      raise issue
+      failed
     }
   }
-  state.result.unwrap().unwrap_or_error()
+  result.unwrap_or_error()
 }
 
 ///|
